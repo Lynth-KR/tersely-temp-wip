@@ -323,7 +323,7 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags, markdown: bool) {
                     let first = rows[last].text[column..].to_string();
                     read_markdown_part(&mut rows[last..end], Some(&first), module, true);
                 } else {
-                    mark_continuation(&mut rows[last + 1..end], None);
+                    mark_continuation(&mut rows[last + 1..end]);
                 }
             }
         }

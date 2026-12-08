@@ -359,38 +359,10 @@ pub(crate) fn head_place(
     Some((index + line, if line == 0 { column + tag_end } else { column }))
 }
 
-/// Decides the rows of a tag head and returns whether `find` found its end.
-/// `head_place` explains `index`, `end`, `tag_end` and `find`.
-pub(crate) fn mark_head(
-    rows: &mut [Row],
-    index: usize,
-    end: usize,
-    tag_end: usize,
-    find: impl FnOnce(&str) -> Option<usize>,
-) -> bool {
-    let Some((last, column)) = head_place(rows, index, end, tag_end, find) else {
-        return false;
-    };
-    for head in &mut rows[index..last] {
-        head.tag_markup();
-    }
-    rows[last].head_at(column);
-    true
-}
-
-/// Decides lines after the head of a tag, marking fenced Markdown code when `code` exists.
-pub(crate) fn mark_continuation(rows: &mut [Row], mut code: Option<&mut commonmark::MarkdownCode<'_>>) {
-    for row in rows.iter_mut() {
-        if row.role.is_some() {
-            continue;
-        }
-        if let Some(ref mut mc) = code
-            && mc.reads(row, false)
-        {
-            row.role = Some(Role::Code);
-        } else if !row.blank() {
-            row.tag_continuation();
-        }
+/// Decides lines after the head of a tag as the prose that continues it.
+pub(crate) fn mark_continuation(rows: &mut [Row]) {
+    for row in rows.iter_mut().filter(|row| row.role.is_none() && !row.blank()) {
+        row.tag_continuation();
     }
 }
 

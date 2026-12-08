@@ -430,7 +430,8 @@ mod tests {
         );
     }
 
-    // The cases below are examples of the CommonMark spec in which `MarkdownCode` gave other roles than the parsers.
+    // The cases below are examples of the CommonMark spec.
+    // A line-by-line classifier gives other roles than the parsers there.
     // Those are `package:markdown` 7.3.1 of dartdoc and `markdown-jvm` 0.7.10 of Dokka.
     // Both agree with `pulldown-cmark` there.
 

@@ -1,21 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! This module reads the code blocks and the link definitions in Markdown doc comments.
+//! The readers of Markdown doc comments share the width of the indent of a row and the removal of an indent.
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
-use crate::comments::doc_formats::{Role, Row};
-use crate::text::{Tags, label_of, match_tag};
-
-static FENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A( *)(`{3,}|~{3,})(.*)\z"));
-
-static ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|\z)"));
-
-/// Matches the fence regex against `trimmed`, after a check that skips the regex for a row that cannot hold a fence.
-fn fence_captures(trimmed: &str) -> Option<regex::Captures<'_>> {
-    trimmed.trim_start_matches(' ').starts_with(['`', '~']).then(|| FENCE_RE.captures(trimmed)).flatten()
-}
+use crate::comments::doc_formats::Row;
 
 /// Removes the leading whitespace indent shared by all non-blank rows.
 pub(crate) fn unindent(rows: &mut [Row]) {
@@ -26,11 +12,6 @@ pub(crate) fn unindent(rows: &mut [Row]) {
     for row in rows.iter_mut() {
         row.trim_leading(common);
     }
-}
-
-/// Reports whether a tag or label of the project starts `text`.
-pub(crate) fn project_tag(text: &str, tags: &Tags) -> bool {
-    label_of(text, tags).is_some() || match_tag(text).is_some_and(|tag| tags.contains(tag.name))
 }
 
 /// Computes the column width of leading spaces and tabs up to the first text character.
@@ -44,97 +25,6 @@ pub(crate) fn indent_of(text: &str) -> usize {
         }
     }
     width
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BlockState {
-    Closed,
-    Open,
-    Indented,
-}
-
-/// This classifier keeps state across the rows and marks fenced code and indented code.
-/// It copies a few patterns of CommonMark into a line-by-line state machine, so its block structure is approximate.
-/// The readers whose doc tool parses the body as CommonMark use `cmark::body_roles` instead.
-/// The other readers keep this classifier until each gets a port of its own tool.
-/// Those tools are Scaladoc, `LuaCATS`, and YARD (`RDoc`).
-pub(crate) struct MarkdownCode<'a> {
-    tags: Option<&'a Tags>,
-    width: usize,
-    margin: Option<usize>,
-    fence: Option<(char, usize)>,
-    in_list: bool,
-    block: BlockState,
-}
-
-impl MarkdownCode<'_> {
-    /// Creates a tracker with no project tags.
-    /// It reads code that needs four columns of indent from a margin of zero.
-    pub(crate) fn plain() -> Self {
-        Self { tags: None, width: 4, margin: Some(0), fence: None, in_list: false, block: BlockState::Open }
-    }
-
-    /// Updates block state from a row that another rule already decided.
-    pub(crate) fn settle(&mut self, row: &Row) {
-        self.block = if row.blank() || row.role == Some(Role::Code) { BlockState::Open } else { BlockState::Closed };
-    }
-
-    /// Advances by one row and returns `Some(Role::Code)` or `None`.
-    pub(crate) fn step(&mut self, row: &Row, indented: bool) -> Option<Role> {
-        let text = &row.text;
-        let trimmed = text.trim_end();
-        if let Some((fence_ch, fence_len)) = self.fence {
-            if let Some(close) = fence_captures(trimmed)
-                && let (Some(run), Some(info)) = (close.get(2), close.get(3))
-                && run.as_str().starts_with(fence_ch)
-                && run.as_str().len() >= fence_len
-                && info.as_str().is_empty()
-            {
-                self.fence = None;
-            }
-            return Some(Role::Code);
-        }
-        if row.blank() {
-            self.block = BlockState::Open;
-            return None;
-        }
-        let size = indent_of(text);
-        let margin = *self.margin.get_or_insert(size);
-        if let Some(opening) = fence_captures(trimmed)
-            && let (Some(run), Some(info)) = (opening.get(2), opening.get(3))
-            && let Some(ch) = run.as_str().chars().next()
-            && (size < 4 || self.in_list)
-            && !(ch == '`' && info.as_str().contains('`'))
-        {
-            self.fence = Some((ch, run.as_str().len()));
-            self.block = BlockState::Closed;
-            return Some(Role::Code);
-        }
-        if indented
-            && size >= margin.saturating_add(self.width)
-            && !self.in_list
-            && self.block != BlockState::Closed
-            && !self.tags.is_some_and(|t| project_tag(text, t))
-        {
-            self.block = BlockState::Indented;
-            return Some(Role::Code);
-        }
-        if ITEM_RE.is_match(text) {
-            self.in_list = true;
-        } else if self.block == BlockState::Open && size < margin.saturating_add(2) {
-            // After a blank line, CommonMark ends a list at a line with less indent than the text of its item.
-            // In the shortest item, `- foo`, that text starts 2 columns after the start of the marker.
-            // Without a blank line, the line joins the paragraph of the item, so the list continues.
-            self.in_list = false;
-        }
-        self.block = BlockState::Closed;
-        None
-    }
-
-    /// Advances by one row and reports whether the line is code.
-    pub(crate) fn reads(&mut self, row: &Row, indented: bool) -> bool {
-        self.step(row, indented) == Some(Role::Code)
-    }
 }
 
 #[cfg(test)]
@@ -166,60 +56,5 @@ mod tests {
         assert_eq!(rows[1].columns, Vec::new());
         assert_eq!(rows[2].text, "  \u{03b2}.");
         assert_eq!(rows[2].columns, places_of("  \u{03b2}.", 2));
-    }
-
-    #[test]
-    fn markdown_code_handles_fences_indents_and_lists() {
-        let rows = vec![
-            row(1, "Intro."),
-            row(2, ""),
-            row(3, "    let x = 1;"),
-            row(4, ""),
-            row(5, " - item one"),
-            row(6, "    not code inside list"),
-            row(7, "```rust"),
-            row(8, "fn f() {}"),
-            row(9, "```"),
-            row(10, ""),
-            row(11, "After."),
-        ];
-        let mut code = MarkdownCode::plain();
-        let roles: Vec<Option<Role>> = rows.iter().map(|row| code.step(row, true)).collect();
-        let code = Some(Role::Code);
-        assert_eq!(roles, [None, None, code, None, None, None, code, code, code, None, None]);
-    }
-
-    fn plain_roles(texts: &[&str]) -> Vec<Option<Role>> {
-        let mut code = MarkdownCode::plain();
-        texts.iter().enumerate().map(|(number, text)| code.step(&row(number + 1, text), true)).collect()
-    }
-    #[test]
-    fn a_fence_closes_only_at_a_fence_of_its_mark_that_is_not_shorter_and_has_no_text() {
-        let code = Some(Role::Code);
-        assert_eq!(plain_roles(&["````", "```", "text", "````", "after"]), [code, code, code, code, None]);
-        assert_eq!(plain_roles(&["~~~", "```", "~~~ x", "~~~", "after"]), [code, code, code, code, None]);
-    }
-
-    #[test]
-    fn a_fence_with_a_backtick_in_its_info_string_is_no_fence() {
-        assert_eq!(plain_roles(&["``` a`b", "text"]), [None, None]);
-    }
-
-    #[test]
-    fn a_fence_has_at_most_three_spaces_of_indent() {
-        let code = Some(Role::Code);
-        assert_eq!(plain_roles(&["   ```", "x", "```", "y"]), [code, code, code, None]);
-        assert_eq!(plain_roles(&["text", "", "    ```", "x"]), [None, None, code, None]);
-    }
-
-    #[test]
-    fn an_indent_of_four_spaces_or_a_tab_starts_code_after_a_blank_line_only() {
-        let code = Some(Role::Code);
-        assert_eq!(
-            plain_roles(&["text", "    no", "", "    yes", "    more", "text"]),
-            [None, None, None, code, code, None]
-        );
-        assert_eq!(plain_roles(&["text", "", "\tyes"]), [None, None, code]);
-        assert_eq!(plain_roles(&["text", "", "   no"]), [None, None, None]);
     }
 }

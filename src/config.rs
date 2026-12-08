@@ -12,8 +12,7 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::comments::doc_formats::{DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, ScaladocStyle};
-use crate::comments::doc_formats::{DocStyle, DocstringStyle, LuaDocStyle, RubyDocStyle, ScaladocStyle};
+use crate::comments::doc_formats::{DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, RubyDocStyle, ScaladocStyle};
 use crate::diagnostic::Severity;
 use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
