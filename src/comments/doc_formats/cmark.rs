@@ -61,7 +61,7 @@ pub(crate) enum Tool {
 impl Tool {
     /// Returns the extensions that the tool enables.
     /// Smart punctuation changes no line, so no tool sets it here.
-    fn options(self) -> Options {
+    pub(crate) fn options(self) -> Options {
         match self {
             // `main_body_opts` enables tables, footnotes, strikethrough, task lists and smart punctuation.
             Self::Rustdoc => {

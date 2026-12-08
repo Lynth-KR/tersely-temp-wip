@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: MIT
 //! This module reads Swift markup doc comments (`///` and `/** */`) as `DocC` reads them.
 //!
+//! `source_text` gives the lines as DocC receives them: the compiler cuts the markers, and DocC takes off the indent.
 //! `DocC` parses the lines of the comment with `BlockDirectiveParser` of swift-markdown.
 //! It extracts the callouts and the parameters with `TaggedListItemExtractor` of swift-docc.
 //! The parser splits the lines into runs of Markdown, block directives (`@Name { }`) and Doxygen commands.
 //! The rows of a run take their roles from `cmark.rs`, and the heads of the callouts come from the event tree.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
 use crate::comments::doc_formats::cmark::{Tool, read_body};
 use crate::comments::doc_formats::commonmark::indent_of;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
-use crate::comments::extract::Language;
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
+use crate::comments::extract::{Comment, Language};
+use crate::document::places_of;
 use crate::text::Tags;
 
 /// These are the lowercased raw values of `Aside.Kind.allCases` in `Aside.swift` of swift-markdown.
@@ -188,11 +190,6 @@ fn after_blanks(source: &str, from: usize, limit: usize, tabs: bool) -> usize {
     from + source.as_bytes()[from..limit].iter().take_while(|&&ch| blank(ch)).count()
 }
 
-/// Returns the extensions of `parseString` in `CommonMarkConverter.swift` of swift-markdown.
-fn options() -> Options {
-    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
-}
-
 /// Where the prose of the rows starts, as `(row number, byte in the row)`.
 struct Heads {
     /// This is the end of the head of a callout or of an aside.
@@ -211,7 +208,7 @@ fn heads_of(rows: &[Row], root: bool) -> Heads {
         starts.push(offset);
         offset += row.text.len() + 1;
     }
-    let events: Events = Parser::new_ext(&text, options()).into_offset_iter().collect();
+    let events: Events = Parser::new_ext(&text, Tool::Swift.options()).into_offset_iter().collect();
     let (mut ends, mut cuts) = (HashMap::new(), HashMap::new());
     let row_of = |at: usize| starts.partition_point(|&start| start <= at).saturating_sub(1);
     let mut put = |end: usize| {
@@ -726,6 +723,120 @@ fn read_swift(rows: &mut [Row]) {
     }
 }
 
+/// A part of a source line that holds the text of one line of the comment.
+struct Part {
+    index: usize,
+    start: usize,
+    end: usize,
+}
+
+/// Returns the parts of the lines of `///` comments.
+/// `getLineList` in `lib/Markup/LineList.cpp` of the Swift compiler drops the three bytes of the marker.
+fn line_parts(lines: &[&str]) -> Option<Vec<Part>> {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let lead = line.len() - line.trim_start().len();
+            line[lead..].starts_with("///").then_some(Part { index, start: lead + 3, end: line.len() })
+        })
+        .collect()
+}
+
+/// Returns the bytes that `measureASCIIArt` skips at the start of a line of a block comment.
+/// `indent` is the column of the opening `/**`, which the art repeats as spaces. A line that ends the text has no newline.
+fn ascii_art(text: &str, indent: usize, newline: bool) -> usize {
+    let Some(rest) = text.strip_prefix(&" ".repeat(indent)) else { return 0 };
+    if rest.starts_with(" * ") {
+        indent + 3
+    } else if newline && rest == " *" {
+        indent + 2
+    } else {
+        0
+    }
+}
+
+/// Returns the parts of the `/** */` comment that starts at the first of `lines`, as `getLineList` gives them.
+/// The last part holds the line of the closing `*/`. It returns `None` when `lines` do not open a comment.
+/// It drops the markers, a first newline, and the art `" * "` of each line when the first line has it.
+fn block_parts(lines: &[&str]) -> Option<Vec<Part>> {
+    let open = lines.first()?.len() - lines.first()?.trim_start().len();
+    if !lines[0][open..].starts_with("/**") {
+        return None;
+    }
+    // The comment nests, and the closing `*/` has to end the last line, as in `lexer` of the compiler.
+    let mut depth = 1;
+    let mut end = None;
+    'scan: for (index, line) in lines.iter().enumerate() {
+        let bytes = line.as_bytes();
+        let mut at = if index == 0 { open + 3 } else { 0 };
+        while at < bytes.len() {
+            match bytes.get(at..at + 2) {
+                Some(b"/*") => {
+                    depth += 1;
+                    at += 2;
+                }
+                Some(b"*/") => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some((index, at));
+                        break 'scan;
+                    }
+                    at += 2;
+                }
+                _ => at += 1,
+            }
+        }
+    }
+    let (last, close) = end?;
+    if !lines[last][close + 2..].trim().is_empty() {
+        return None;
+    }
+    let mut parts: Vec<Part> = lines[..=last]
+        .iter()
+        .enumerate()
+        .map(|(index, line)| Part {
+            index,
+            start: if index == 0 { open + 3 } else { 0 },
+            end: if index == last { close } else { line.len() },
+        })
+        .collect();
+    // A first newline goes with the marker, and it decides whether the lines carry art.
+    if parts.len() > 1 && parts[0].start == parts[0].end {
+        let first = parts.remove(0);
+        let text = |part: &Part| &lines[part.index][part.start..part.end];
+        if ascii_art(text(&parts[0]), open, true) > 0 {
+            let count = parts.len();
+            for (at, part) in parts.iter_mut().enumerate() {
+                part.start += ascii_art(&lines[part.index][part.start..part.end], open, at + 1 < count);
+            }
+        }
+        parts.insert(0, Part { index: first.index, start: first.end, end: first.end });
+    }
+    Some(parts)
+}
+
+/// Removes the least indent of the non-blank parts from each part.
+/// This is `linesWithoutLeadingWhitespace` in `Sources/SwiftDocC/Model/DocumentationNode.swift`.
+/// It changes nothing when a non-empty line has no indent.
+fn unindent(lines: &[&str], parts: &mut [Part]) {
+    let text = |part: &Part| &lines[part.index][part.start..part.end];
+    if parts.iter().any(|part| text(part).chars().next().is_some_and(|ch| !ch.is_whitespace())) {
+        return;
+    }
+    let least = parts
+        .iter()
+        .filter(|part| !text(part).trim().is_empty())
+        .map(|part| text(part).chars().take_while(|ch| ch.is_whitespace()).count())
+        .min();
+    let Some(least) = least else { return };
+    for part in parts {
+        let line = &lines[part.index][part.start..part.end];
+        let cut: usize = line.chars().take(least).map(char::len_utf8).sum();
+        part.start += cut;
+    }
+}
+
 pub(crate) struct SwiftDoc;
 
 impl DocFormat for SwiftDoc {
@@ -739,6 +850,43 @@ impl DocFormat for SwiftDoc {
 
     fn dedent(&self) -> bool {
         true
+    }
+
+    /// Reads the lines as the compiler hands them to `DocC`: `getLineList` cuts the markers, then DocC unindents.
+    fn source_text(
+        &self,
+        lines: &[String],
+        comments: &BTreeMap<usize, Comment>,
+        block: &[usize],
+    ) -> Option<Vec<Edited>> {
+        if block.iter().any(|number| comments.get(number).is_none_or(|comment| comment.after_code.is_some())) {
+            return None;
+        }
+        let source: Vec<&str> =
+            block.iter().map(|&number| lines.get(number - 1).map(String::as_str)).collect::<Option<_>>()?;
+        let (source, mut parts) = if comments.get(block.first()?)?.marker == "///" {
+            let parts = line_parts(&source)?;
+            (source, parts)
+        } else {
+            // The extractor leaves out a last line that holds only `*/`, and the comment still has it.
+            let rest: Vec<&str> = lines.get(block[0] - 1..)?.iter().map(String::as_str).collect();
+            let mut parts = block_parts(&rest)?;
+            if parts.len() < block.len() {
+                return None;
+            }
+            parts.truncate(block.len());
+            (rest, parts)
+        };
+        unindent(&source, &mut parts);
+        Some(
+            parts
+                .iter()
+                .map(|part| {
+                    let text = &source[part.index][part.start..part.end];
+                    (text.to_string(), places_of(text, part.start))
+                })
+                .collect(),
+        )
     }
 
     fn read(&self, rows: &mut [Row], _tags: &Tags, _style: DocStyle) {
@@ -968,5 +1116,44 @@ mod tests {
     fn a_line_run_ends_at_a_directive() {
         let found = roles(&["Text.", "@Foo", "More."]);
         assert_eq!(found, [None, MARKUP, None]);
+    }
+
+    /// Returns the text of each comment row that `source_text` gives for `src`.
+    fn texts_of(src: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        use crate::comments::extract::comments_of;
+        let comments = comments_of("a.swift", src).ok_or("no comments")?;
+        let lines: Vec<String> = src.lines().map(str::to_string).collect();
+        let numbers: Vec<usize> = comments.keys().copied().collect();
+        let texts = SwiftDoc.source_text(&lines, &comments, &numbers).ok_or("no source text")?;
+        for ((number, (text, columns)), _) in numbers.iter().zip(&texts).zip(0..) {
+            assert_eq!(columns.len(), text.len());
+            for (at, ch) in text.char_indices() {
+                let column = usize::try_from(columns[at].ok_or("no column")?)?;
+                assert!(lines[number - 1][column..].starts_with(ch));
+            }
+        }
+        Ok(texts.into_iter().map(|(text, _)| text).collect())
+    }
+
+    #[test]
+    fn a_line_comment_loses_its_marker_and_the_least_indent() -> TestResult {
+        // `getLineList` drops `///`, and `linesWithoutLeadingWhitespace` the least indent of the non-blank lines.
+        assert_eq!(texts_of("/// a\n///   b\n///\n///  c\nfunc f() {}\n")?, ["a", "  b", "", " c"]);
+        // A line with no indent leaves the others as they are.
+        assert_eq!(texts_of("///a\n/// b\nfunc f() {}\n")?, ["a", " b"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_block_comment_loses_its_markers_and_its_art() -> TestResult {
+        // `getLineList` drops `/**`, the first newline, `*/`, and the art ` * ` of each line when the first has it.
+        let art = "  /**\n   * a\n   *\n   *   b\n   */\n  func f() {}\n";
+        assert_eq!(texts_of(art)?, ["", "a", "", "  b", "   "]);
+        // With no art, the least indent goes.
+        let plain = "/**\n   a\n    b\n*/\nfunc f() {}\n";
+        assert_eq!(texts_of(plain)?, ["", "a", " b"]);
+        // Text on the line of the marker is kept.
+        assert_eq!(texts_of("/** a\n    b */\nfunc f() {}\n")?, ["a", "   b "]);
+        Ok(())
     }
 }

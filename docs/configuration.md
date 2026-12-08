@@ -104,7 +104,8 @@ In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a package
   It is a doc comment if it starts in the first column, ends its last line, and a declaration follows on the next line.
   `CommentGroup.Text` keeps the lines of a `/* */` comment as they are, and Tersely drops the stars that border them.
 
-In Swift markup, Tersely reads the comment as `DocC` reads it: block directives and Doxygen commands first, then Markdown.
+In Swift markup, Tersely reads the comment as `DocC` reads it.
+It cuts the markers as the Swift compiler does, takes the least indent off the lines, and reads block directives and Doxygen commands first, then Markdown.
 It parses the Markdown with `pulldown-cmark` and the extensions of swift-markdown: tables, strikethrough and task lists.
 A fence and an indented block are code where cmark-gfm puts them.
 
