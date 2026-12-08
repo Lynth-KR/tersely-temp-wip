@@ -457,7 +457,7 @@ mod tests {
 
     #[test]
     fn registry_selects_step_one_readers() -> Result<(), Box<dyn std::error::Error>> {
-        assert_eq!(DOC_FORMATS.len(), 15);
+        assert_eq!(DOC_FORMATS.len(), 16);
         let style = DocStyle::default();
         let py = reader_for(Some(Language::Python), DOCSTRING, style, &[], &[]).ok_or("missing python reader")?;
         assert!(py.dedent());
