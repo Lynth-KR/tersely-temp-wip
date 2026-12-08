@@ -24,7 +24,7 @@ pub(crate) enum Tool {
     /// `parseString` in `Sources/Markdown/Parser/CommonMarkConverter.swift` of swift-markdown sets the options.
     Swift,
     /// The tool is Javadoc with Markdown comments (JEP 467).
-    /// `DocCommentParser` of javac separates the block tags, and a Markdown parser reads the rest.
+    /// JEP 467 reads the block tags apart from the body, and a Markdown parser reads the rest.
     JavadocMarkdown,
     /// The tool is dartdoc, which parses with `package:markdown` 7.3.1.
     /// `MarkdownDocument` in `lib/src/markdown_processor.dart` of dartdoc sets the block syntaxes.
@@ -113,7 +113,7 @@ impl Tool {
     }
 
     /// Reports whether the tool separates a block tag, a line that opens with `@`, before the parse.
-    /// `DocCommentParser.blockTags` of javac separates the tags, and the Markdown parser reads each part.
+    /// Javadoc separates the tags, and the Markdown parser reads each part.
     /// `KDocParser` of the Kotlin compiler ends a tag at the next `@` that opens a line.
     /// Dokka parses each tag alone.
     fn splits_block_tags(self) -> bool {
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn javadoc_separates_a_block_tag_before_the_parse() {
-        // `DocCommentParser.blockTags` of javac in `com/sun/tools/javac/parser` separates the tags.
+        // JEP 467 separates the block tags from the body.
         let tool = Tool::JavadocMarkdown;
         // The tag line is no paragraph continuation, so the four columns after it are code only after a blank line.
         assert_eq!(roles(tool, &["Does.", "@param x the x", "        wrapped"]), [None, None, None]);

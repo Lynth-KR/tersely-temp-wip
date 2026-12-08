@@ -12,7 +12,7 @@ use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::inline::{
     Closer, Edit, Line, Scanner, decide_tag, outside_spans, outside_spans_plain, scan_row,
 };
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, ScaladocStyle, javadoc};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, ScaladocStyle, html};
 use crate::comments::extract::{Comment, Language};
 use crate::document::places_of;
 use crate::text::{DocTag, Tags, match_tag};
@@ -53,7 +53,7 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
     if found.name("wiki").is_some() {
         Closer::Plain(&END_WIKI_RE)
     } else if found.name("pre").is_some() {
-        Closer::Plain(&javadoc::END_PRE_RE)
+        Closer::Plain(&html::END_PRE_RE)
     } else {
         Closer::Braces { depth: 1 }
     }
@@ -264,7 +264,7 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags, syntax: Syntax) {
         }
         let lead = lead_of(&row.text, syntax);
         let rest = row.text[lead.start..].to_string();
-        if rest.trim().is_empty() && (lead.start > 0 || javadoc::is_only_html(&row.text)) {
+        if rest.trim().is_empty() && (lead.start > 0 || html::is_only_html(&row.text)) {
             // A tag that the cleaner drops leaves an empty line, which ends the paragraph.
             row.markup();
             if !in_tag && let Some(part) = parts.last_mut() {
@@ -383,7 +383,7 @@ fn read_title(row: &mut Row, from: usize) {
 /// Removes inline tags, HTML markup, wiki links, and `@define` variables from prose.
 fn clean_scaladoc(text: &str, columns: &[Option<u32>], syntax: Syntax) -> Option<Edited> {
     let mut line = Line::new(text, columns);
-    javadoc::clean_javadoc_line(&mut line);
+    html::clean_line(&mut line);
     if syntax == Syntax::Wiki {
         clean_wiki_inline(&mut line);
     }

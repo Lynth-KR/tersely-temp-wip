@@ -8,6 +8,7 @@ pub(crate) mod dart;
 pub(crate) mod docstring;
 pub(crate) mod doxygen;
 pub(crate) mod go;
+pub(crate) mod html;
 pub(crate) mod inline;
 pub(crate) mod javadoc;
 pub(crate) mod jsdoc;

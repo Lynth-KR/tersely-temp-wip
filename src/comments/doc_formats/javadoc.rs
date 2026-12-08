@@ -1,594 +1,921 @@
 // SPDX-License-Identifier: MIT
-//! This module reads Javadoc comments (`/** */`) and Java Markdown comments (`///`, JEP 467).
+//! This module reads the doc comments of Java: the block comments `/** */` and the Markdown comments `///` (JEP 467).
+//!
+//! The grammar `tree-sitter-javadoc` reads the tags of the comment, and the rules of HTML (`html.rs`) read the text
+//! that the grammar leaves.
+//! The reader gives each byte of the comment one of four kinds: prose, code, markup and the syntax of an inline tag.
+//! The kinds of the bytes of a row decide its role, where its prose starts, and the text that goes to Vale.
+//! The documentation of the standard doclet, "Documentation Comment Specification for the Standard Doclet", names the
+//! tags and the escape sequences.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
-use regex::Regex;
+use fancy_regex::Regex as FancyRegex;
+use tree_sitter::{Node, Parser, Tree};
 
-mod parser;
-mod reference;
-
-use crate::comments::doc_formats::cmark::{Tool, body_roles};
-use crate::comments::doc_formats::commonmark::{indent_of, unindent};
-use crate::comments::doc_formats::inline::{
-    Closer, Edit, Line, Scanner, close_brace, decide_tag, in_span, outside_spans, outside_spans_plain, scan_row,
-    skip_spaces,
-};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
+use crate::comments::doc_formats::cmark::{Tool, read_body};
+use crate::comments::doc_formats::commonmark::unindent;
+use crate::comments::doc_formats::html::{self, MarkupKind};
+use crate::comments::doc_formats::inline::{Edit, close_brace, outside_spans};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Row};
 use crate::comments::extract::{Comment, Language};
 use crate::document::places_of;
-use crate::text::{DocTag, Tags, match_tag};
+use crate::text::{Tags, span_ranges};
 
-const TAG_OF_HTML: &str = concat!(
-    r"</?(?:a|abbr|b|big|blockquote|br|caption|center|cite|code|dd|del|dfn|div|dl|dt|em|font|",
-    r"h1|h2|h3|h4|h5|h6|hr|i|img|ins|kbd|li|ol|p|pre|q|s|samp|small|span|strike|strong|sub|",
-    r"sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var)\b[^<>]*>",
-);
+/// The kind of one byte of a doc comment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// No node of the grammar holds the byte: white space, or text that the reader does not know.
+    None,
+    Prose,
+    Code,
+    Markup,
+    /// The syntax of an inline tag (`{@`, its name and `}`), which decides no role.
+    Neutral,
+}
 
-fn prose_tag_words(name: &str) -> Option<usize> {
-    match name {
-        "param" | "throws" | "exception" | "provides" | "uses" => Some(1),
-        "serialField" => Some(2),
-        "return" | "deprecated" | "apiNote" | "implSpec" | "implNote" | "serialData" | "serial" => Some(0),
+/// The nodes of the grammar that are inline tags.
+const INLINE_TAGS: &[&str] = &[
+    "code_tag",
+    "custom_inline_tag",
+    "doc_root_tag",
+    "index_tag",
+    "inherit_doc_tag",
+    "link_tag",
+    "literal_tag",
+    "return_tag",
+    "snippet_tag",
+    "summary_tag",
+    "system_property_tag",
+    "value_tag",
+];
+
+/// The nodes of the grammar that are block tags.
+const BLOCK_TAGS: &[&str] = &[
+    "author_tag",
+    "custom_tag",
+    "deprecated_tag",
+    "hidden_tag",
+    "param_tag",
+    "provides_tag",
+    "return_tag",
+    "see_tag",
+    "serial_data_tag",
+    "serial_field_tag",
+    "serial_tag",
+    "since_tag",
+    "spec_tag",
+    "throws_tag",
+    "uses_tag",
+    "version_tag",
+];
+
+/// Returns the field of a block tag that holds its description.
+/// The other tags of the grammar hold a value, a name or a reference, which is markup.
+fn description_field(kind: &str) -> Option<&'static str> {
+    match kind {
+        "param_tag" | "provides_tag" | "return_tag" | "throws_tag" | "uses_tag" | "custom_tag" => Some("description"),
+        "deprecated_tag" => Some("deprecated_text"),
+        "serial_data_tag" => Some("data_description"),
+        "serial_tag" | "serial_field_tag" => Some("field_description"),
         _ => None,
     }
 }
 
-static OPENER_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"(?i:(?P<pre><pre\b[^>]*>)|\{@(?:code|literal|snippet)(?![A-Za-z]))"));
-
-/// Returns the closing `</pre>` pattern shared with Scaladoc.
-pub(crate) static END_PRE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?i:</pre\s*>)"));
-
-static HTML_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"(?i:{TAG_OF_HTML})")));
-
-static ONLY_HTML_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"\A(?i:(?:{TAG_OF_HTML}\s*)+)\z")));
-
-static INLINE_CODE_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"(?i:<(code|tt)>([^<`]*)</\1>)"));
-
-static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[A-Za-z]+"));
-
-static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    let identifier = r"[A-Za-z_$][\w$]*";
-    let qualified = format!(r"{identifier}(?:\.{identifier})*");
-    let member = format!(r"(?:#{identifier}(?:\((?:[^()\[\]\\]|\\[\[\]])*\))?)");
-    let reference = format!(r"(?:{qualified}/(?:{qualified}{member}?|{member})?|{qualified}{member}?|{member})");
-    let pattern = format!(r"(?<!\\)\[(?P<text>[^\[\]]+)\]\[{reference}\]|(?<!\\)\[(?P<name>{reference})\](?![(\[:])");
-    crate::compile_fancy_regex(&pattern)
-});
-
-/// Reports whether trimmed `text` holds only HTML tags and whitespace.
-pub(crate) fn is_only_html(text: &str) -> bool {
-    ONLY_HTML_RE.is_match(text.trim())
+/// Reports whether the first line of the block tag `name` is markup.
+/// The description of `@apiNote`, `@implSpec` and `@implNote` is a text.
+/// The first line of any other tag that the grammar does not know is the value of the tag.
+fn first_line_is_markup(name: &str) -> bool {
+    !matches!(name, "apiNote" | "implSpec" | "implNote")
 }
 
-fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
-    if found.name("pre").is_some() { Closer::Plain(&END_PRE_RE) } else { Closer::Braces { depth: 1 } }
+thread_local! {
+    static PARSER: RefCell<Option<Parser>> = const { RefCell::new(None) };
 }
 
-/// This is the elements that javadoc shows as a table: a row that opens with one is markup (`docs/configuration.md`).
-const TABLE_ELEMENTS: &[&str] = &["table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th"];
+fn parse(src: &str) -> Option<Tree> {
+    PARSER.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            let mut parser = Parser::new();
+            parser.set_language(&tree_sitter_javadoc::LANGUAGE.into()).ok()?;
+            *slot = Some(parser);
+        }
+        slot.as_mut()?.parse(src, None)
+    })
+}
 
-/// Classifies each row of a `/** */` Javadoc comment as prose, markup, or code.
-///
-/// `parser::parse` reads the comment as javac does (`DocCommentParser.parse`), and the rows take their role from the
-/// characters that the parse marks.
-fn read_javadoc(rows: &mut [Row], tags: &Tags) {
-    let mut joined = String::new();
-    let mut starts = Vec::with_capacity(rows.len());
-    let mut chars = 0usize;
-    for (index, row) in rows.iter().enumerate() {
-        starts.push(chars);
-        joined.push_str(&row.text);
-        chars += row.text.chars().count();
-        if index + 1 < rows.len() {
-            joined.push('\n');
-            chars += 1;
+/// The text that the grammar reads, with the offset of each row in it.
+struct Feed {
+    src: String,
+    /// The byte of `src` where the text of each row starts.
+    offsets: Vec<usize>,
+    /// The bytes of `src` that open an escape sequence: the `@` of `@@` and `@*` at the start of a row, and of `*@/`.
+    escapes: Vec<usize>,
+}
+
+impl Feed {
+    /// Builds the text of a block comment: the opener, the rows, and the closer.
+    fn block(rows: &[Row]) -> Self {
+        let mut feed = Self { src: String::from("/**"), offsets: Vec::new(), escapes: Vec::new() };
+        for row in rows {
+            feed.push(row);
+            feed.src.push('\n');
+        }
+        feed.src.push_str("*/");
+        feed.finish()
+    }
+
+    /// Builds the text of Markdown comment lines: each row after `///`.
+    fn lines(rows: &[Row]) -> Self {
+        let mut feed = Self { src: String::new(), offsets: Vec::new(), escapes: Vec::new() };
+        for row in rows {
+            feed.src.push_str("/// ");
+            feed.push(row);
+            feed.src.push('\n');
+        }
+        feed.finish()
+    }
+
+    /// Appends the text of `row`, and masks what the grammar must not read.
+    /// A star is the margin of a line for the grammar, so each star becomes a plus sign, which has the same length.
+    /// The `@` of an escape sequence at the start of a row starts a tag, so it becomes a plus sign too.
+    fn push(&mut self, row: &Row) {
+        let base = self.src.len();
+        self.offsets.push(base);
+        let text = &row.text;
+        let mut masked = text.replace('*', "+");
+        let lead = text.len() - text.trim_start().len();
+        if text[lead..].starts_with("@@") || text[lead..].starts_with("@*") {
+            masked.replace_range(lead..=lead, "+");
+            self.escapes.push(base + lead);
+        }
+        for (at, _) in text.match_indices("*@/") {
+            self.escapes.push(base + at + 1);
+        }
+        self.src.push_str(&masked);
+    }
+
+    fn finish(mut self) -> Self {
+        self.escapes.sort_unstable();
+        self.escapes.dedup();
+        self
+    }
+}
+
+/// A block tag holds the bytes that it covers and its name.
+struct Block {
+    start: usize,
+    end: usize,
+    name: String,
+    /// Whether the tag has a description, so that the text after it is a text.
+    text: bool,
+    /// Whether the tag is a `@see` of a string or of a link, which holds no text after it.
+    quoted: bool,
+}
+
+/// A heading that opens and closes in one description.
+struct Heading {
+    start: usize,
+    open_end: usize,
+    close_start: usize,
+    end: usize,
+    level: usize,
+}
+
+/// The elements that hold the text of a description.
+#[derive(Clone, Default)]
+struct State {
+    pre: usize,
+    code: usize,
+    table: usize,
+    /// The start tag of a heading that no end tag has closed: the bytes where it starts and ends, and its level.
+    heading: Option<(usize, usize, usize)>,
+}
+
+impl State {
+    /// Returns the kind of the text here: code in `<pre>` and `<code>`, markup in a table, and prose elsewhere.
+    fn text(&self) -> Kind {
+        if self.table > 0 {
+            Kind::Markup
+        } else if self.pre + self.code > 0 {
+            Kind::Code
+        } else {
+            Kind::Prose
         }
     }
-    let (_, parsed) = parser::parse(&joined);
-    for (row, start) in rows.iter_mut().zip(starts) {
-        if row.role.is_some() || row.blank() {
-            continue;
+
+    /// Returns the kind of a text that an inline tag shows as it is.
+    fn code(&self) -> Kind {
+        if self.table > 0 { Kind::Markup } else { Kind::Code }
+    }
+}
+
+/// The kind of each byte of a comment, and the places that the HTML gives.
+struct Analysis {
+    kinds: Vec<Kind>,
+    blocks: Vec<Block>,
+    headings: Vec<Heading>,
+    /// The bytes where a tag of a block element starts: text after it starts a paragraph.
+    marks: Vec<usize>,
+}
+
+impl Analysis {
+    fn of(src: &str, tree: &Tree) -> Self {
+        let mut found =
+            Self { kinds: vec![Kind::None; src.len()], blocks: Vec::new(), headings: Vec::new(), marks: Vec::new() };
+        found.document(tree.root_node(), src);
+        found.marks.sort_unstable();
+        found
+    }
+
+    /// Reads the children of the root of a tree: the main description, the block tags and the text after them.
+    fn document(&mut self, root: Node<'_>, src: &str) {
+        let mut cursor = root.walk();
+        for child in root.children(&mut cursor) {
+            match child.kind() {
+                "description" | "markdown_description" | "ERROR" => {
+                    // The text after a block tag belongs to the tag.
+                    // It is a text if the tag has a description, and a part of the value of the tag otherwise.
+                    // A line that opens with an `@` that names no tag is a text, as a tag with a bad name is.
+                    let stray_tag = src[child.start_byte()..child.end_byte()].trim_start().starts_with('@');
+                    if self.blocks.last().is_some_and(|block| block.quoted) {
+                        // The text after the string of `@see` makes the whole tag a text.
+                        let (from, to) = self.blocks.last().map_or((0, 0), |block| (block.start, block.end));
+                        self.scan(src, from, to, to, &mut State::default());
+                        self.text_list(child, src, child.start_byte(), State::default());
+                    } else if !stray_tag && self.blocks.last().is_some_and(|block| !block.text) {
+                        self.fill(child.start_byte(), child.end_byte(), Kind::Markup);
+                    } else {
+                        self.text_list(child, src, child.start_byte(), State::default());
+                    }
+                }
+                "markdown_fenced_code_block" => self.fill(child.start_byte(), child.end_byte(), Kind::Code),
+                kind if BLOCK_TAGS.contains(&kind) => self.block(child, src),
+                _ => {}
+            }
         }
-        read_row(row, start, &parsed, tags);
-    }
-}
-
-/// This struct holds the marks of the parse for the characters of one row.
-struct RowMarks<'a> {
-    parsed: &'a parser::Parsed,
-    /// This is the index of the first character of the row in the comment.
-    first: usize,
-    /// This is the mark of each character, where a character that no node covers is text.
-    kinds: Vec<parser::Kind>,
-    /// This flag is true for each character of whitespace.
-    blank: Vec<bool>,
-}
-
-impl RowMarks<'_> {
-    /// Reports whether a character that is not whitespace has the kind `kind`.
-    fn has(&self, test: impl Fn(parser::Kind, usize) -> bool) -> bool {
-        self.kinds.iter().enumerate().any(|(at, &kind)| !self.blank[at] && test(kind, self.first + at))
     }
 
-    /// Returns the element that starts the row at the character `front`, unless it lies inside `<pre>`.
-    fn front_element(&self, front: usize) -> Option<&parser::Element> {
-        self.parsed.elements.iter().find(|element| element.start == self.first + front && !element.in_pre)
+    /// Reads `src[from..to]` as a document of its own, at its place.
+    /// A block tag that the grammar read with the tags after it leaves these to the new tree.
+    fn rest(&mut self, src: &str, from: usize, to: usize) {
+        if from < 3 {
+            return;
+        }
+        let mut again = String::with_capacity(to + 3);
+        again.push_str("/**");
+        again.extend(std::iter::repeat_n(' ', from - 3));
+        again.push_str(&src[from..to]);
+        again.push_str("\n*/");
+        if let Some(tree) = parse(&again) {
+            self.document(tree.root_node(), &again);
+        }
     }
 
-    /// Reports whether the row opens with a table element, which the readers do not read as prose.
-    fn is_table(&self, front: usize) -> bool {
-        self.front_element(front).is_some_and(|element| TABLE_ELEMENTS.contains(&element.name.as_str()))
+    fn fill(&mut self, from: usize, to: usize, kind: Kind) {
+        let to = to.min(self.kinds.len());
+        if from < to {
+            self.kinds[from..to].fill(kind);
+        }
     }
 
-    /// Returns the level of the heading that fills the row, from `<h1>` to `<h6>`.
-    fn heading_level(&self, front: usize) -> Option<usize> {
-        let element = self.front_element(front)?;
-        let level = element.name.strip_prefix('h')?.parse::<usize>().ok().filter(|level| (1..=6).contains(level))?;
-        let last = self.blank.iter().rposition(|&space| !space).unwrap_or(front);
-        let closed = self
-            .parsed
-            .elements
-            .iter()
-            .any(|close| close.closing && close.name == element.name && close.end == self.first + last + 1);
-        (!element.closing && closed).then_some(level)
+    /// Takes the white space after the name of an inline tag out of its text.
+    fn trim_start_of(&mut self, node: Node<'_>, field: &str, src: &str) {
+        if let Some(child) = node.child_by_field_name(field) {
+            let from = child.start_byte();
+            let text = &src[from..child.end_byte()];
+            self.fill(from, from + text.len() - text.trim_start().len(), Kind::Neutral);
+        }
     }
 
-    /// Marks the text between `<code>` and `</code>`, and between `<tt>` and `</tt>`, as code.
-    fn mark_code_elements(&mut self, text: &str) {
-        let opens = self
-            .parsed
-            .elements
-            .iter()
-            .filter(|element| !element.closing && matches!(element.name.as_str(), "code" | "tt"));
-        for open in opens {
-            let close = self
-                .parsed
-                .elements
-                .iter()
-                .find(|close| close.closing && close.name == open.name && close.start >= open.end);
-            let Some((from, to)) =
-                close.and_then(|close| open.end.checked_sub(self.first).zip(close.start.checked_sub(self.first)))
-            else {
+    fn fill_field(&mut self, node: Node<'_>, field: &str, kind: Kind) {
+        let mut cursor = node.walk();
+        let ranges: Vec<(usize, usize)> = node
+            .children_by_field_name(field, &mut cursor)
+            .map(|child| (child.start_byte(), child.end_byte()))
+            .collect();
+        for (from, to) in ranges {
+            self.fill(from, to, kind);
+        }
+    }
+
+    fn block(&mut self, node: Node<'_>, src: &str) {
+        let name = node
+            .child_by_field_name("name")
+            .map_or("", |name| src[name.start_byte()..name.end_byte()].trim().trim_start_matches('@'))
+            .to_string();
+        let mut start = node.start_byte();
+        while src[start..].starts_with(char::is_whitespace) {
+            start += src[start..].chars().next().map_or(1, char::len_utf8);
+        }
+        let end = start + src[start..node.end_byte().max(start)].trim_end().len();
+        let kind = node.kind();
+        if is_erroneous(node) {
+            // A tag with a name or a reference that is no name is text, as it stands.
+            // The tag ends where the next line that opens with an `@` starts.
+            let cut = src[start..end]
+                .match_indices('\n')
+                .map(|(at, _)| start + at + 1)
+                .find(|&line| src[line..].trim_start().starts_with('@') && line < end);
+            let stop = cut.unwrap_or(end);
+            self.scan(src, start, stop, stop, &mut State::default());
+            self.blocks.push(Block { start, end: stop, name, text: true, quoted: false });
+            if let Some(line) = cut {
+                self.rest(src, line, end);
+            }
+            return;
+        }
+        if let Some(field) = description_field(kind) {
+            let mut cursor = node.walk();
+            let descriptions: Vec<Node<'_>> = node.children_by_field_name(field, &mut cursor).collect();
+            for description in descriptions {
+                let mut from = description.start_byte();
+                if kind == "serial_field_tag" {
+                    // The grammar reads the type up to a bracket, so the brackets of an array type open the text.
+                    let rest = &src[from..description.end_byte()];
+                    let mut length = rest.len() - rest.trim_start().len();
+                    while rest[length..].starts_with("[]") {
+                        length += 2;
+                    }
+                    self.fill(from, from + length, Kind::Markup);
+                    from += length;
+                }
+                self.text_list(description, src, from, State::default());
+            }
+        }
+        if kind == "custom_tag" && first_line_is_markup(&name) {
+            let line_end = src[start..].find('\n').map_or(src.len(), |at| start + at);
+            self.fill(start, line_end, Kind::Markup);
+        }
+        self.blocks.push(Block {
+            start,
+            end,
+            name,
+            text: description_field(kind).is_some(),
+            quoted: kind == "see_tag"
+                && (node.child_by_field_name("string").is_some() || node.child_by_field_name("url_title").is_some()),
+        });
+    }
+
+    /// Reads a description from byte `from`: the text between the inline tags is HTML, and each inline tag has its own
+    /// rule.
+    fn text_list(&mut self, node: Node<'_>, src: &str, from: usize, mut state: State) {
+        let end = node.end_byte();
+        let spans = inline_spans(node, src);
+        // An HTML tag can hold an inline tag, as in `<a href="{@docRoot}/x">`.
+        // So the HTML reads a text where each inline tag is a run of underscores.
+        let mut masked = String::with_capacity(src.len());
+        let mut copied = 0;
+        for span in &spans {
+            masked.push_str(&src[copied..span.start]);
+            masked.extend(std::iter::repeat_n('_', span.end - span.start));
+            copied = span.end;
+        }
+        masked.push_str(&src[copied..]);
+        let mut at = from;
+        for span in &spans {
+            if span.start < at {
+                continue;
+            }
+            at = self.scan(&masked, at, span.start, end, &mut state);
+            if span.start < at {
+                continue;
+            }
+            match span.node {
+                Some(tag) => self.inline(tag, src, span.start, span.end, &state),
+                None => self.erroneous(src, span.start, span.end, &state),
+            }
+            at = span.end;
+        }
+        self.scan(&masked, at, end, end, &mut state);
+    }
+
+    /// Reads the text of `src[from..gap_end]` as HTML and prose.
+    /// A tag that starts in the text can end after `gap_end`, up to `limit`.
+    /// It returns the byte where the reading stopped.
+    fn scan(&mut self, src: &str, from: usize, gap_end: usize, limit: usize, state: &mut State) -> usize {
+        let text = &src[..limit];
+        let mut at = from;
+        while at < gap_end {
+            let next = text[at..gap_end].find('<').map_or(gap_end, |found| at + found);
+            self.fill(at, next, state.text());
+            if next >= gap_end {
+                return gap_end;
+            }
+            let Some(markup) = html::markup_at(text, next) else {
+                self.fill(next, next + 1, state.text());
+                at = next + 1;
                 continue;
             };
-            if from < to
-                && to <= self.kinds.len()
-                && self.kinds[from..to].iter().all(|&kind| kind == parser::Kind::Prose)
-                && !text.chars().skip(from).take(to - from).any(|ch| ch == '`')
-            {
-                self.kinds[from..to].fill(parser::Kind::Code);
+            self.fill(next, markup.end, Kind::Markup);
+            at = markup.end;
+            if markup.kind == MarkupKind::Comment {
+                continue;
+            }
+            let opening = markup.kind == MarkupKind::Start;
+            let count = |value: &mut usize| {
+                if opening {
+                    *value += 1;
+                } else {
+                    *value = value.saturating_sub(1);
+                }
+            };
+            match markup.name.as_str() {
+                "pre" => count(&mut state.pre),
+                "code" => count(&mut state.code),
+                "table" => count(&mut state.table),
+                _ => {}
+            }
+            if html::is_block(&markup.name) {
+                self.marks.push(next);
+            }
+            if let Some(level) = html::heading_level(&markup.name) {
+                if opening {
+                    state.heading = Some((next, markup.end, level));
+                } else if let Some((start, open_end, open_level)) = state.heading.take()
+                    && open_level == level
+                {
+                    self.headings.push(Heading { start, open_end, close_start: next, end: markup.end, level });
+                }
             }
         }
+        at
     }
 
-    /// Returns the length and the text of the entity or the escape that starts at the character `at` of the row.
-    /// It gives the text that the doclet shows, and only for a character of text.
-    fn shown_at(&self, at: usize) -> Option<(usize, &str)> {
-        let (length, text) = self.parsed.shown[self.first + at].as_ref()?;
-        (self.kinds[at] == parser::Kind::Prose).then_some((*length, text.as_str()))
-    }
-
-    /// Reports whether the character `at` of the row is a later character of an entity or an escape.
-    fn inside_shown(&self, at: usize) -> bool {
-        (1..=at.min(8)).any(|back| self.shown_at(at - back).is_some_and(|(length, _)| back < length))
-    }
-
-    /// Returns what the doclet does with each character, and the texts that it shows for the entities and the escapes.
-    fn acts(&self) -> (Vec<Act>, Vec<String>) {
-        let mut texts = Vec::new();
-        let acts = self
-            .kinds
-            .iter()
-            .enumerate()
-            .map(|(at, kind)| match kind {
-                parser::Kind::Prose | parser::Kind::Unset => match self.shown_at(at) {
-                    Some((_, text)) => {
-                        texts.push(text.to_string());
-                        Act::Show(texts.len() - 1)
-                    }
-                    None if self.inside_shown(at) => Act::Drop,
-                    None => Act::Keep,
-                },
-                parser::Kind::Code if self.parsed.hidden[self.first + at] => Act::Drop,
-                parser::Kind::Code => Act::Code,
-                parser::Kind::Markup | parser::Kind::Head => Act::Drop,
-            })
+    /// Reads the text of a field of an inline tag, which can hold inline tags of its own.
+    fn nested_field(&mut self, node: Node<'_>, field: &str, src: &str, state: &State) {
+        let mut cursor = node.walk();
+        let ranges: Vec<(usize, usize)> = node
+            .children_by_field_name(field, &mut cursor)
+            .map(|child| (child.start_byte(), child.end_byte()))
             .collect();
-        (acts, texts)
-    }
-}
-
-/// Decides one row of a `/** */` comment from the marks of the parse of its characters, which begin at `first`.
-fn read_row(row: &mut Row, first: usize, parsed: &parser::Parsed, tags: &Tags) {
-    let lead = row.indent();
-    let first = first + row.text[..lead].chars().count();
-    row.trim_leading(lead);
-    let kinds = (0..row.text.chars().count())
-        .map(|at| match parsed.kinds[first + at] {
-            parser::Kind::Unset => parser::Kind::Prose,
-            kind => kind,
-        })
-        .collect();
-    let blank: Vec<bool> = row.text.chars().map(parser::is_whitespace).collect();
-    let Some(front) = blank.iter().position(|&space| !space) else {
-        return;
-    };
-    let mut marks = RowMarks { parsed, first, kinds, blank };
-    let tag_row = parsed.tags.iter().any(|tag| tag.at == first + front);
-    if tag_row
-        && let Some(DocTag { sigil: '@', name, .. }) = match_tag(&row.text)
-        && tags.contains(name)
-    {
-        // A tag of the project owns the row, and the classifier reads it.
-        return;
-    }
-    // The text of a table is no prose (`docs/configuration.md`).
-    if marks.is_table(front) {
-        if tag_row {
-            row.tag_markup();
-        } else {
-            row.markup();
+        for (from, to) in ranges {
+            self.nested(src, from, to, state);
         }
-        return;
     }
-    // `<code>` and `<tt>` hold code (`docs/configuration.md`).
-    marks.mark_code_elements(&row.text);
-    let prose = marks.has(|kind, _| kind == parser::Kind::Prose);
-    let code = marks.has(|kind, at| kind == parser::Kind::Code && !parsed.block[at] && !parsed.hidden[at]);
-    if !prose && !code {
-        // Only the code of a block is code, and a line of inline code stays in the paragraph.
-        let block = marks.has(|kind, at| kind == parser::Kind::Code && parsed.block[at]);
-        match (block, tag_row) {
-            (true, true) => row.tag_code(),
-            (true, false) => row.code(),
-            (false, true) => row.tag_markup(),
-            (false, false) => row.markup(),
-        }
-        return;
-    }
-    // The text that opens with the markup of a block starts after it.
-    let cut = marks
-        .kinds
-        .iter()
-        .zip(&marks.blank)
-        .position(|(&kind, &space)| !space && kind != parser::Kind::Head)
-        .unwrap_or(marks.kinds.len());
-    // A heading is a Markdown heading for the rules, as for the headings of Doxygen, Go and Scaladoc (ADR 22).
-    let heading = marks.heading_level(front);
-    edit_row(row, cut, &marks.acts(), heading);
-    if heading.is_some() {
-        row.prose();
-    } else if cut > 0 {
-        let start = row.text.char_indices().nth(cut).map_or(row.text.len(), |(at, _)| at);
-        row.prose_from(start, tag_row);
-    } else {
-        let lead = row.indent();
-        row.trim_leading(lead);
-    }
-}
 
-/// This enum is what the doclet does with a character of a row that has prose.
-#[derive(PartialEq, Clone, Copy)]
-enum Act {
-    Keep,
-    Drop,
-    Code,
-    /// This is the first character of an entity or an escape, which gives the text that the doclet shows.
-    Show(usize),
-}
-
-/// Applies `acts` to the characters of `row` from the character `cut`, and keeps the columns.
-/// The text of a heading gets the `#` of a Markdown heading, and the text before `cut` goes.
-fn edit_row(row: &mut Row, cut: usize, (acts, texts): &(Vec<Act>, Vec<String>), heading: Option<usize>) {
-    let bytes: Vec<usize> = row.text.char_indices().map(|(at, _)| at).chain([row.text.len()]).collect();
-    let mut edit = Edit::new(&row.text, &row.columns);
-    if let Some(level) = heading {
-        edit.put(&format!("{} ", "#".repeat(level)), None);
-        edit.drop(bytes[cut]);
-    } else {
-        edit.keep(bytes[cut]);
-    }
-    let mut at = cut;
-    while at < acts.len() {
-        let mut end = at + 1;
-        while end < acts.len() && acts[end] == acts[at] && !matches!(acts[at], Act::Show(_)) {
-            end += 1;
+    /// Reads `src[from..to]` as a description with the elements of `state` open.
+    /// The grammar reads the text of an inline tag as it is, so this function parses the text again.
+    fn nested(&mut self, src: &str, from: usize, to: usize, state: &State) {
+        let from = from + src[from..to].len() - src[from..to].trim_start().len();
+        if from >= to {
+            return;
         }
-        match acts[at] {
-            Act::Show(index) => {
-                edit.keep(bytes[at]);
-                edit.put(&texts[index], row.columns[bytes[at]]);
-                edit.drop(bytes[end]);
-            }
-            Act::Keep => edit.keep(bytes[end]),
-            Act::Drop => edit.drop(bytes[end]),
-            Act::Code => {
-                edit.keep(bytes[at]);
-                edit.code(bytes[at], bytes[end], bytes[end]);
+        if src[from..to].contains("{@") && from >= 3 {
+            // The text keeps its place: the bytes before it are blank, so the offsets of the new tree are the old ones.
+            let mut again = String::with_capacity(to + 3);
+            again.push_str("/**");
+            again.extend(std::iter::repeat_n(' ', from - 3));
+            again.push_str(&src[from..to]);
+            again.push_str("\n*/");
+            if let Some(tree) = parse(&again) {
+                let root = tree.root_node();
+                let mut cursor = root.walk();
+                let descriptions: Vec<Node<'_>> =
+                    root.children(&mut cursor).filter(|child| child.kind() == "description").collect();
+                for description in descriptions {
+                    self.text_list(description, &again, from, state.clone());
+                }
+                return;
             }
         }
-        at = end;
+        let mut inside = state.clone();
+        self.scan(src, from, to, to, &mut inside);
     }
-    edit.keep(row.text.len());
-    if let Some((text, columns)) = edit.done() {
-        row.text = text;
-        row.columns = columns;
-    }
-}
 
-/// Classifies each row of a `///` Java Markdown comment as prose, markup, or code.
-fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
-    unindent(rows);
-    let roles = body_roles(rows, Tool::JavadocMarkdown);
-    let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
-    for (row, role) in rows.iter_mut().zip(roles) {
-        if row.role.is_some() {
-            continue;
+    /// Reads an inline tag that the grammar cannot read.
+    /// A reference such as `walkFileTree(Path, Set<FileVisitOption>)` has a form that the grammar misses.
+    /// A link still has its reference and its label, and any other tag is markup.
+    fn erroneous(&mut self, src: &str, start: usize, end: usize, state: &State) {
+        self.fill(start, end, Kind::Neutral);
+        let body = &src[start + 2..end - 1];
+        let name_end = body.find(char::is_whitespace).unwrap_or(body.len());
+        if !matches!(&body[..name_end], "link" | "linkplain") {
+            return;
         }
-        if (row.blank() || !scanner.is_open())
-            && let Some(kind) = role
-        {
-            row.role = Some(kind);
-            continue;
-        }
-        if row.blank() {
-            continue;
-        }
-        if scan_row(&mut scanner, row) {
-            continue;
-        }
-        if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)
-            && sigil == '@'
-        {
-            if let TagRow::Head(words) = tag_row(&row.text, name, end, tags) {
-                decide_tag(row, end, words);
+        let reference_start = start + 2 + name_end + (body[name_end..].len() - body[name_end..].trim_start().len());
+        let mut depth = 0usize;
+        let mut reference_end = end - 1;
+        for (at, ch) in src[reference_start..end - 1].char_indices() {
+            match ch {
+                '(' | '<' => depth += 1,
+                ')' | '>' => depth = depth.saturating_sub(1),
+                _ if ch.is_whitespace() && depth == 0 => {
+                    reference_end = reference_start + at;
+                    break;
+                }
+                _ => {}
             }
-        } else if is_only_html(&row.text) {
-            row.markup();
-        } else if indent_of(&row.text) > 0 {
-            row.role = Some(Role::Prose);
         }
+        let label = !src[reference_end..end - 1].trim().is_empty();
+        self.fill(reference_start, reference_end, if label { Kind::Markup } else { state.code() });
+        self.nested(src, reference_end, end - 1, state);
     }
-}
 
-/// This enum says what a row that opens with a Javadoc tag asks of the reader.
-enum TagRow {
-    /// A tag of the project owns the row.
-    Project,
-    /// The row has the head of `decide_tag` with these words, where `None` makes the row markup.
-    Head(Option<usize>),
-}
-
-fn tag_row(text: &str, name: &str, end: usize, tags: &Tags) -> TagRow {
-    if tags.contains(name) {
-        TagRow::Project
-    } else if name == "serial" && matches!(text[end..].trim(), "include" | "exclude") {
-        TagRow::Head(None)
-    } else {
-        TagRow::Head(prose_tag_words(name))
-    }
-}
-
-fn reference_end(text: &str, start: usize, end: usize) -> usize {
-    let mut depth: isize = 0;
-    for (rel, ch) in text[start..end].char_indices() {
-        match ch {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            _ if ch.is_whitespace() && depth <= 0 => return start + rel,
+    /// Gives the kinds of an inline tag that spans `[start, end)`, with its braces.
+    fn inline(&mut self, node: Node<'_>, src: &str, start: usize, end: usize, state: &State) {
+        self.fill(start, end, Kind::Neutral);
+        let text = state.text();
+        let code = state.code();
+        match node.kind() {
+            "code_tag" => self.fill_field(node, "text", code),
+            "literal_tag" => {
+                self.fill_field(node, "text", text);
+                self.trim_start_of(node, "text", src);
+            }
+            "link_tag" => {
+                let labeled = node.child_by_field_name("label").is_some();
+                self.fill_field(node, "reference", if labeled { Kind::Markup } else { code });
+                self.nested_field(node, "label", src, state);
+            }
+            "index_tag" => {
+                self.fill_field(node, "indexword", text);
+                self.nested_field(node, "description", src, state);
+                if let Some(phrase) = node.child_by_field_name("phrase") {
+                    let mut cursor = phrase.walk();
+                    let ranges: Vec<(usize, usize)> = phrase
+                        .children(&mut cursor)
+                        .filter(|child| child.kind() == "quoted_value")
+                        .map(|child| (child.start_byte(), child.end_byte()))
+                        .collect();
+                    for (from, to) in ranges {
+                        self.fill(from, to, text);
+                    }
+                }
+            }
+            "summary_tag" => self.nested_field(node, "text", src, state),
+            "return_tag" => self.nested_field(node, "description", src, state),
+            "custom_inline_tag" => {
+                self.fill_field(node, "description", text);
+                self.trim_start_of(node, "description", src);
+            }
+            "snippet_tag" => {
+                self.fill_field(node, "attributes", Kind::Markup);
+                self.fill_field(node, "body", code);
+            }
+            "value_tag" => {
+                self.fill_field(node, "format", code);
+                self.fill_field(node, "field_reference", code);
+            }
+            "system_property_tag" => self.fill_field(node, "property_name", code),
             _ => {}
         }
     }
-    end
 }
 
-/// Removes inline Javadoc tags and HTML markup from `line`, so that Scaladoc and Java Markdown add their own passes.
-pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
-    line.pass(|text, columns, spans| {
-        if !text.contains("{@") {
-            return None;
-        }
-        let mut edit = Edit::new(text, columns);
-        walk_inline_tags(text, spans, &mut edit, 0, text.len());
-        edit.done()
-    });
-    line.pass(|text, columns, spans| {
-        let found = outside_spans(text, spans, &INLINE_CODE_RE);
-        if found.is_empty() {
-            return None;
-        }
-        let mut edit = Edit::new(text, columns);
-        for caps in found {
-            let (Some(m), Some(inner)) = (caps.get(0), caps.get(2)) else {
-                continue;
-            };
-            edit.keep(m.start());
-            edit.code(inner.start(), inner.end(), m.end());
-        }
-        edit.done()
-    });
-    line.pass(|text, columns, spans| {
-        let found = outside_spans_plain(text, spans, &HTML_RE);
-        if found.is_empty() {
-            return None;
-        }
-        let mut edit = Edit::new(text, columns);
-        for caps in found {
-            let Some(m) = caps.get(0) else {
-                continue;
-            };
-            edit.keep(m.start());
-            edit.drop(m.end());
-        }
-        edit.done()
-    });
+/// Reports whether the grammar found no name where a tag that names an exception or a service needs one.
+/// A reference of `@see` can have a form that the grammar misses and the tag is valid, so `@see` is no such tag.
+fn is_erroneous(node: Node<'_>) -> bool {
+    if !matches!(node.kind(), "throws_tag" | "provides_tag" | "uses_tag" | "param_tag" | "serial_field_tag") {
+        return false;
+    }
+    let mut cursor = node.walk();
+    node.children(&mut cursor)
+        .any(|child| child.kind() == "ERROR" || (child.is_named() && child.start_byte() == child.end_byte()))
 }
 
-/// Removes inline Javadoc tags, HTML markup, and Markdown reference link brackets from prose.
-fn clean_markdown_javadoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
-    let mut line = Line::new(text, columns);
-    clean_javadoc_line(&mut line);
-    line.pass(|text, columns, spans| {
-        let found = outside_spans(text, spans, &LINK_RE);
-        if found.is_empty() {
-            return None;
-        }
-        let mut edit = Edit::new(text, columns);
-        for caps in found {
-            let Some(m) = caps.get(0) else {
-                continue;
-            };
-            edit.keep(m.start());
-            if let Some(name) = caps.name("name")
-                && !name.as_str().is_empty()
-            {
-                edit.code(name.start(), name.end(), m.end());
-            } else if let Some(label) = caps.name("text") {
-                edit.drop(label.start());
-                edit.keep(label.end());
-                edit.drop(m.end());
+/// An inline tag in a description: the bytes that it covers with its braces, and its node.
+/// A tag that the grammar cannot read has no node.
+struct Span<'tree> {
+    start: usize,
+    end: usize,
+    node: Option<Node<'tree>>,
+}
+
+/// Returns the inline tags of a description in order.
+/// The grammar leaves an error node where a tag has a form that it does not read.
+/// A reference with a generic type is such a form, and the tag still ends at its balanced brace.
+fn inline_spans<'tree>(node: Node<'tree>, src: &str) -> Vec<Span<'tree>> {
+    let end = node.end_byte();
+    let mut cursor = node.walk();
+    let children: Vec<Node<'tree>> = node.children(&mut cursor).collect();
+    let mut found: Vec<Span<'tree>> = Vec::new();
+    let mut errors: Vec<(usize, usize)> = children
+        .iter()
+        .filter(|child| child.kind() == "ERROR")
+        .map(|child| (child.start_byte(), child.end_byte()))
+        .collect();
+    if node.kind() == "ERROR" {
+        errors.push((node.start_byte(), end));
+    }
+    for (from, to) in errors {
+        let mut at = from;
+        while at < to
+            && let Some(open) = src[at..to].find("{@").map(|rel| at + rel)
+        {
+            let named = src[open + 2..].starts_with(|ch: char| ch.is_ascii_alphabetic());
+            let mut depth = 1;
+            let close = if named { close_brace(&src[..end], open + 1, &mut depth) } else { None };
+            match close {
+                Some(close) => {
+                    found.push(Span { start: open, end: close + 1, node: None });
+                    at = close + 1;
+                }
+                None => at = open + 2,
             }
         }
-        edit.done()
-    });
-    line.into_edited()
-}
-
-fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, start: usize, end: usize) {
-    let mut at = start;
-    while let Some(rel) = text[at..end].find("{@") {
-        let open_at = at + rel;
-        let Some(name_match) = NAME_RE.find(&text[open_at + 2..]) else {
-            at = open_at + 2;
-            continue;
-        };
-        if in_span(spans, open_at) {
-            at = open_at + 2;
+    }
+    for (index, child) in children.iter().enumerate() {
+        if !INLINE_TAGS.contains(&child.kind()) {
             continue;
         }
-        let name_end = open_at + 2 + name_match.end();
-        let (body_end, until) = match close_brace(text, open_at + 1, &mut 1) {
-            Some(close) if close < end => (close, close + 1),
-            _ => (end, end),
-        };
-        let body = skip_spaces(text, name_end).min(body_end);
-        let kind = name_match.as_str();
-        edit.keep(open_at);
-        match kind {
-            "inheritDoc" | "docRoot" => {
-                edit.drop(until);
+        let mut start = child.start_byte();
+        let mut stop = child.end_byte();
+        if index > 0 && children[index - 1].kind() == "{" && children[index - 1].end_byte() == start {
+            // The token of the brace takes the white space before it, so the brace is its last byte.
+            start = children[index - 1].end_byte() - 1;
+        }
+        if let Some(next) = children.get(index + 1)
+            && next.kind() == "}"
+            && src[stop..next.start_byte()].trim().is_empty()
+        {
+            stop = next.end_byte();
+        }
+        found.push(Span { start, end: stop, node: Some(*child) });
+    }
+    found.sort_by_key(|span| span.start);
+    let mut kept: Vec<Span<'tree>> = Vec::with_capacity(found.len());
+    for span in found {
+        if kept.last().is_none_or(|last| last.end <= span.start) {
+            kept.push(span);
+        }
+    }
+    kept
+}
+
+/// What a row is in the comment.
+/// It tells whether the row lies in a block tag, whether it starts one, and whether the project owns the tag.
+#[derive(Clone, Copy, Default)]
+struct RowInfo {
+    tagged: bool,
+    head: bool,
+    project: bool,
+}
+
+/// Finds which rows lie in a block tag.
+fn row_infos(analysis: &Analysis, feed: &Feed, rows: &[Row], tags: &Tags) -> Vec<RowInfo> {
+    let mut infos = vec![RowInfo::default(); rows.len()];
+    for block in &analysis.blocks {
+        let project = tags.contains(&block.name);
+        for (index, row) in rows.iter().enumerate() {
+            let from = feed.offsets[index];
+            let to = from + row.text.len();
+            if to >= block.start && from <= block.end {
+                let info = &mut infos[index];
+                info.tagged = true;
+                info.project |= project;
+                info.head |= block.start >= from && block.start <= to;
             }
-            "link" | "linkplain" => {
-                let target_end = reference_end(text, body, body_end);
-                let label = skip_spaces(text, target_end).min(body_end);
-                if label < body_end {
-                    edit.drop(label);
-                    walk_inline_tags(text, spans, edit, label, body_end);
-                    edit.drop(until);
-                } else {
-                    edit.code(body, target_end, until);
+        }
+    }
+    infos
+}
+
+/// The first and the last byte of a row of `text` that is no white space.
+fn extent(text: &str) -> Option<(usize, usize)> {
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| (text.len() - text.trim_start().len(), text.trim_end().len()))
+}
+
+/// How a byte of a row goes into the text that Vale reads.
+#[derive(PartialEq)]
+enum Class {
+    Keep,
+    Code,
+    Drop,
+}
+
+impl Analysis {
+    /// Decides the role of `row`, where its prose starts, and the text that Vale reads.
+    fn apply(&self, feed: &Feed, info: RowInfo, row: &mut Row, index: usize) {
+        let Some((first, last)) = extent(&row.text) else {
+            return;
+        };
+        if info.project {
+            return;
+        }
+        let base = feed.offsets[index];
+        let mut prose = false;
+        let mut code = false;
+        let mut leading = None;
+        let mut first_prose = 0;
+        for (at, byte) in row.text.bytes().enumerate() {
+            if byte.is_ascii_whitespace() {
+                continue;
+            }
+            let kind = match self.kinds[base + at] {
+                Kind::None => Kind::Markup,
+                kind => kind,
+            };
+            if kind == Kind::Neutral {
+                continue;
+            }
+            leading.get_or_insert(kind);
+            match kind {
+                Kind::Prose if !prose => {
+                    prose = true;
+                    first_prose = at;
+                }
+                Kind::Code => code = true,
+                _ => {}
+            }
+        }
+        if !prose {
+            match (code, info.tagged) {
+                (true, true) => row.tag_code(),
+                (true, false) => row.code(),
+                (false, true) => row.tag_markup(),
+                (false, false) => row.markup(),
+            }
+            return;
+        }
+        if let Some(heading) = self.headings.iter().find(|heading| {
+            heading.start == base + first && heading.end == base + last && heading.close_start >= heading.open_end
+        }) {
+            self.rewrite_heading(feed, heading, row, base);
+            return;
+        }
+        let start = if leading == Some(Kind::Prose) { 0 } else { first_prose };
+        let mut edit = Edit::new(&row.text, &row.columns);
+        edit.keep(start);
+        self.edit_span(&mut edit, feed, row, base, start, row.text.len());
+        if let Some((text, columns)) = edit.done() {
+            row.text = text;
+            row.columns = columns;
+        }
+        if start == 0 {
+            let lead = row.indent();
+            row.trim_leading(lead);
+        } else if info.head {
+            row.prose_from(start, true);
+        } else if self.marks.iter().any(|&mark| mark >= base && mark < base + start) {
+            row.prose_from(start, info.tagged);
+        } else {
+            row.prose_at(start);
+        }
+    }
+
+    /// Writes the heading that opens and closes on `row` as a Markdown heading, and keeps the columns.
+    fn rewrite_heading(&self, feed: &Feed, heading: &Heading, row: &mut Row, base: usize) {
+        let inner = &row.text[heading.open_end - base..heading.close_start - base];
+        let Some((first, last)) = extent(inner) else {
+            row.markup();
+            return;
+        };
+        let from = heading.open_end - base + first;
+        let to = heading.open_end - base + last;
+        let mut edit = Edit::new(&row.text, &row.columns);
+        edit.put(&format!("{} ", "#".repeat(heading.level)), None);
+        edit.drop(from);
+        self.edit_span(&mut edit, feed, row, base, from, to);
+        edit.drop(row.text.len());
+        if let Some((text, columns)) = edit.done() {
+            row.text = text;
+            row.columns = columns;
+        }
+        row.prose();
+    }
+
+    /// Edits `text[from..to]`.
+    /// Markup goes, and code gets backticks.
+    /// The escape sequences and the character references of the prose become the characters that they name.
+    fn edit_span(&self, edit: &mut Edit<'_>, feed: &Feed, row: &Row, base: usize, from: usize, to: usize) {
+        let (text, columns) = (row.text.as_str(), row.columns.as_slice());
+        let bytes = text.as_bytes();
+        let class_of = |at: usize| match self.kinds[base + at] {
+            Kind::Prose => Class::Keep,
+            Kind::Code => Class::Code,
+            Kind::None if bytes[at].is_ascii_whitespace() => Class::Keep,
+            _ => Class::Drop,
+        };
+        let mut at = from;
+        while at < to {
+            let class = class_of(at);
+            let mut end = at + 1;
+            while end < to && class_of(end) == class {
+                end += 1;
+            }
+            edit.keep(at);
+            match class {
+                Class::Drop => edit.drop(end),
+                Class::Code => edit.code(at, end, end),
+                Class::Keep => {
+                    let mut pos = at;
+                    while pos < end {
+                        if bytes[pos] == b'&'
+                            && let Some((stop, found)) = html::reference_at(text, pos)
+                            && stop <= end
+                        {
+                            edit.keep(pos);
+                            edit.put(found.encode_utf8(&mut [0; 4]), columns[pos]);
+                            edit.drop(stop);
+                            pos = stop;
+                            continue;
+                        }
+                        if feed.escapes.binary_search(&(base + pos)).is_ok() {
+                            edit.keep(pos);
+                            edit.drop(pos + 1);
+                        }
+                        pos += 1;
+                    }
+                    edit.keep(end);
                 }
             }
-            "value" | "systemProperty" => {
-                edit.code(body, body_end, until);
-            }
-            "index" => {
-                let term_end = if text[body..body_end].starts_with('"') {
-                    text[body + 1..body_end].find('"').map_or(body_end, |q| body + 1 + q + 1)
-                } else {
-                    reference_end(text, body, body_end)
-                };
-                edit.drop(body);
-                edit.keep(term_end);
-                edit.drop(until);
-            }
-            _ => {
-                edit.drop(body);
-                walk_inline_tags(text, spans, edit, body, body_end);
-                edit.drop(until);
-            }
+            at = end;
         }
-        at = until;
     }
-    edit.keep(end);
 }
 
-/// Returns the byte range of the text of a comment line, as `JavaTokenizer` cuts it.
-/// `from` is the byte at which the reader of the line starts.
-/// `trimEndOfComment` removes the stars before the closing slash.
-/// Then `trimJavadocComment` removes the indent and all the leading stars.
-fn trim_line(line: &str, from: usize) -> (usize, usize) {
-    let bytes = line.as_bytes();
-    // `trimEndOfComment` skips a run of stars, and the line ends before the run when a slash follows it.
-    let mut end = line.len();
-    let mut start = from;
-    let mut all_blank = true;
-    let mut at = from;
-    while at < bytes.len() {
-        let run = at;
-        while at < bytes.len() && bytes[at] == b'*' {
-            at += 1;
-        }
-        if at > run && bytes.get(at) == Some(&b'/') {
-            end = run;
-            if all_blank {
-                start = run;
-            }
-            break;
-        }
-        match line[at..].chars().next() {
-            Some(ch) => {
-                all_blank = all_blank && parser::is_whitespace(ch);
-                at += ch.len_utf8();
-            }
-            None => break,
+/// Reads the rows of a block comment.
+fn read_javadoc(rows: &mut [Row], tags: &Tags) {
+    let feed = Feed::block(rows);
+    let Some(tree) = parse(&feed.src) else {
+        return;
+    };
+    let analysis = Analysis::of(&feed.src, &tree);
+    let infos = row_infos(&analysis, &feed, rows, tags);
+    for (index, row) in rows.iter_mut().enumerate() {
+        if row.role.is_none() {
+            analysis.apply(&feed, infos[index], row, index);
         }
     }
-    // `trimJavadocComment` skips the indent and the stars, and it keeps the indent when no star follows it.
-    let text = &line[start.min(end)..end];
-    let indent = text.len() - text.trim_start_matches(parser::is_whitespace).len();
-    if indent == text.len() {
-        return (end, end);
-    }
-    let rest = &text[indent..];
-    let skipped = rest.len() - rest.trim_start_matches('*').len();
-    if skipped == 0 { (start.min(end), end) } else { (start.min(end) + indent + skipped, end) }
 }
 
-/// Returns the text and the columns of each row of the block, or `None` where the comment is not a plain `/** */`.
+/// Reads the rows of a Markdown comment.
+/// The parser of Markdown decides the code and the definitions, and the grammar decides the tags and the HTML of the
+/// other rows.
+fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
+    unindent(rows);
+    let feed = Feed::lines(rows);
+    let analysis = parse(&feed.src).map(|tree| Analysis::of(&feed.src, &tree));
+    let infos = analysis.as_ref().map(|analysis| row_infos(analysis, &feed, rows, tags));
+    let places: HashMap<usize, usize> = rows.iter().enumerate().map(|(index, row)| (row.number, index)).collect();
+    read_body(rows, Tool::JavadocMarkdown, |row| {
+        if let (Some(analysis), Some(infos), Some(&index)) = (&analysis, &infos, places.get(&row.number)) {
+            analysis.apply(&feed, infos[index], row, index);
+        }
+    });
+}
+
+static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::compile_fancy_regex(
+        r"\[(?P<text>[^\[\]]+)\]\[[^\[\]]*\]|(?<![\w\]])\[(?P<name>[A-Za-z_$#][^\[\]\s]*)\](?![(\[:])",
+    )
+});
+
+/// Turns the links of Markdown to a program element into inline code: `[Map]`, `[String#chars()]`, `[#size()]`.
+/// The text of `[text][Name]` is prose.
+fn clean_markdown_javadoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
+    let mut edit = Edit::new(text, columns);
+    let spans = span_ranges(text);
+    for caps in outside_spans(text, &spans, &LINK_RE) {
+        let Some(full) = caps.get(0) else {
+            continue;
+        };
+        edit.keep(full.start());
+        if let Some(name) = caps.name("name") {
+            edit.code(name.start(), name.end(), full.end());
+        } else if let Some(link_text) = caps.name("text") {
+            edit.drop(link_text.start());
+            edit.keep(link_text.end());
+            edit.drop(full.end());
+        }
+    }
+    edit.done()
+}
+
+/// Returns the text and the columns of each row of a block comment.
+/// The rows lose the opener, the closer and the white space that ends a line.
+/// They lose the white space and the first run of stars that open a line, and the white space after them.
+/// A comment that follows code on its first line keeps its text of extraction.
 fn source_rows(lines: &[String], comments: &BTreeMap<usize, Comment>, block: &[usize]) -> Option<Vec<Edited>> {
     if block.iter().any(|number| comments.get(number).is_none_or(|comment| comment.after_code.is_some())) {
         return None;
     }
-    let mut rows = Vec::with_capacity(block.len());
-    for (index, &number) in block.iter().enumerate() {
-        let line = lines.get(number - 1)?;
-        let from = if index == 0 {
-            // `scanDocComment` takes `/**`, the stars after it and the whitespace, and an empty comment ends there.
-            let open = line.find("/**")? + 3;
-            let rest = &line[open..];
-            let stars = rest.len() - rest.trim_start_matches('*').len();
-            if rest[stars..].starts_with('/') {
-                return None;
-            }
-            let after = &rest[stars..];
-            open + stars + (after.len() - after.trim_start_matches(parser::is_whitespace).len())
-        } else {
-            0
-        };
-        // A closing `*/` inside a row before the last one means that the block holds more than one comment.
-        if index + 1 < block.len() && line[from..].contains("*/") {
-            return None;
+    let source: Vec<&str> =
+        block.iter().map(|&number| lines.get(number - 1).map(String::as_str)).collect::<Option<_>>()?;
+    let open = source.first()?.find("/**")? + 3;
+    let last = source.len() - 1;
+    let close_from = if last == 0 { open } else { 0 };
+    let close = close_from + source[last][close_from..].find("*/")?;
+    let blank = |ch: char| ch.is_ascii_whitespace();
+    let mut rows = Vec::with_capacity(source.len());
+    for (at, line) in source.iter().enumerate() {
+        let from = if at == 0 { open } else { 0 };
+        let to = if at == last { close } else { line.len() };
+        let mut kept = line[from..to].trim_end_matches(blank);
+        if at == last {
+            kept = kept.trim_end_matches('*').trim_end_matches(blank);
         }
-        let (start, end) = trim_line(line, from);
-        let text = &line[start..end];
-        rows.push((text.to_string(), places_of(text, start)));
+        let after_blanks = kept.trim_start_matches(blank);
+        let after_stars = after_blanks.trim_start_matches('*');
+        let text = after_stars.trim_start_matches(blank);
+        let start = kept.len() - text.len();
+        rows.push((text.to_string(), places_of(text, from + start)));
     }
     Some(rows)
 }
@@ -605,7 +932,6 @@ impl DocFormat for Javadoc {
         &["/**"]
     }
 
-    /// Reads the lines as the tokenizer of javac hands them to `DocCommentParser`.
     fn source_text(
         &self,
         lines: &[String],
@@ -617,11 +943,6 @@ impl DocFormat for Javadoc {
 
     fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_javadoc(rows, tags);
-    }
-
-    fn clean(&self, _text: &str, _columns: &[Option<u32>]) -> Option<Edited> {
-        // `read` has already removed the markup of the inline tags and of the HTML.
-        None
     }
 }
 
@@ -649,538 +970,166 @@ impl DocFormat for JavadocMarkdown {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::comments::doc_formats::testing::applied;
-    use crate::document::places_of;
+    use crate::comments::doc_formats::Role;
+    use crate::comments::doc_formats::testing::{TestResult, applied, prose_of, read, tags_of};
 
-    fn row(number: usize, text: &str, marker: &str) -> Row {
-        let cols = places_of(text, 0);
-        Row::new(number, text.to_string(), cols, marker)
+    /// Reads `lines` as the rows of one block comment, and returns the rows.
+    fn rows_of(lines: &[&str]) -> Vec<Row> {
+        let mut rows: Vec<Row> = lines
+            .iter()
+            .enumerate()
+            .map(|(number, text)| Row::new(number + 1, (*text).to_string(), places_of(text, 0), "/**"))
+            .collect();
+        read_javadoc(&mut rows, &Tags::default());
+        rows
+    }
+
+    /// Returns the role of each row, with `None` for a plain prose row.
+    fn roles(lines: &[&str]) -> Vec<Option<Role>> {
+        rows_of(lines).iter().map(|row| row.role).collect()
+    }
+
+    const PROSE: Option<Role> = Some(Role::Prose);
+    const MARKUP: Option<Role> = Some(Role::Markup);
+    const CODE: Option<Role> = Some(Role::Code);
+
+    #[test]
+    fn the_tags_of_a_value_are_markup_and_the_description_of_the_others_is_prose() {
+        // The specification, section "Block Tags", has a tag start at an `@` that opens a line.
+        // ADR 22 makes a version, a date, a name, a reference or a label markup.
+        let rows = rows_of(&[
+            "Does it.",
+            "@param x the x",
+            "@return the y",
+            "@throws IOException if it fails",
+            "@see Map",
+            "@since 1.5",
+            "@author Ann",
+            "@version 2",
+            "@hidden",
+            "@serial include",
+            "@deprecated use g",
+            "@apiNote a note",
+        ]);
+        let roles: Vec<_> = rows.iter().map(|row| row.role).collect();
+        assert_eq!(roles, [None, PROSE, PROSE, PROSE, MARKUP, MARKUP, MARKUP, MARKUP, MARKUP, MARKUP, PROSE, PROSE]);
+        assert_eq!(&rows[1].text[rows[1].start..], "the x");
+        assert_eq!(&rows[3].text[rows[3].start..], "if it fails");
     }
 
     #[test]
-    fn classifies_javadoc_tags_html_and_code_blocks() {
-        let tags = Tags::default();
-        let mut rows = vec![
-            row(1, "  Does a thing.", "/**"),
-            row(2, "  <p>More text.", "/**"),
-            row(3, "  <table>", "/**"),
-            row(4, "  <tr><td>A</td></tr>", "/**"),
-            row(5, "  <h2>Heading</h2>", "/**"),
-            row(6, "  <pre>{@code", "/**"),
-            row(7, "      int x = 1;", "/**"),
-            row(8, "  }</pre>", "/**"),
-            row(9, "  @param key   The key.", "/**"),
-            row(10, "  @serialField name String The field.", "/**"),
-            row(11, "  @serial include", "/**"),
-            row(12, "  @see Other#read", "/**"),
-        ];
-        read_javadoc(&mut rows, &tags);
+    fn the_first_line_of_an_unknown_tag_is_markup() {
+        // The standard doclet reads `@custom` as a tag that it does not know.
+        assert_eq!(roles(&["@custom first line", "second line"]), [MARKUP, None]);
+    }
 
+    #[test]
+    fn a_description_of_a_tag_with_a_bad_name_is_text() {
+        // javac reads `@param` with no name, and `@throws` with a name that is no name, as text.
+        assert_eq!(roles(&["@param", "@throws {@code Foo} if it fails"]), [None, None]);
+    }
+
+    #[test]
+    fn pre_and_code_are_code_and_a_table_is_markup() {
+        assert_eq!(roles(&["<pre>", "  x = 1; @Override", "</pre>"]), [MARKUP, CODE, MARKUP]);
+        assert_eq!(roles(&["<pre>{@code", "  x", "}</pre>"]), [MARKUP, CODE, MARKUP]);
+        assert_eq!(roles(&["<code>x</code>"]), [CODE]);
+        assert_eq!(roles(&["<table>", "<tr><td>cell</td></tr>", "</table>"]), [MARKUP, MARKUP, MARKUP]);
+        assert_eq!(roles(&["<ul>", "<li>item", "</ul>"]), [MARKUP, PROSE, MARKUP]);
+    }
+
+    #[test]
+    fn a_tag_inside_pre_still_starts_a_block_tag() {
+        // The specification, section "Block Tags", has the `@` at the start of a line start a tag, also in `<pre>`.
+        assert_eq!(roles(&["<pre>", "@return x", "</pre>"]), [MARKUP, PROSE, MARKUP]);
+    }
+
+    #[test]
+    fn inline_tags_are_code_or_prose() {
+        let cases = [
+            ("Reads {@code a < b} twice.", "Reads `a < b` twice."),
+            ("Reads {@literal <b>} twice.", "Reads <b> twice."),
+            ("Reads {@link Map#get(Object)} twice.", "Reads `Map#get(Object)` twice."),
+            ("Reads {@link Map the map} twice.", "Reads the map twice."),
+            ("Reads {@linkplain Map <i>the</i> map} twice.", "Reads the map twice."),
+            ("Reads {@value #MAX} and {@systemProperty a.b}.", "Reads `#MAX` and `a.b`."),
+            ("{@inheritDoc} Reads it.", "Reads it."),
+            ("Reads {@summary the sum} {@index term} twice.", "Reads the sum term twice."),
+            ("Reads {@Code x} twice.", "Reads x twice."),
+        ];
+        for (line, expected) in cases {
+            let rows = rows_of(&[line]);
+            assert_eq!(&rows[0].text[rows[0].start..], expected, "{line}");
+        }
+    }
+
+    #[test]
+    fn the_character_references_and_the_escapes_are_decoded() {
+        let rows = rows_of(&["a &lt; b &amp; c &#92; &#x41; &nbsp;", "@@ at", "@* star", "a *@/ b", "a @@ b"]);
+        let texts: Vec<_> = rows.iter().map(|row| row.text.as_str()).collect();
+        assert_eq!(texts, ["a < b & c \\ A &nbsp;", "@ at", "* star", "a */ b", "a @@ b"]);
+    }
+
+    #[test]
+    fn a_heading_on_one_line_is_a_markdown_heading() {
+        let rows = rows_of(&["<h2>The title</h2>", "<h3>Open", "tail</h3>", "<h2></h2>"]);
+        assert_eq!(rows[0].text, "## The title");
+        assert_eq!(rows[0].role, PROSE);
+        assert_eq!(rows[1].role, PROSE);
+        assert_eq!(rows[1].start, "<h3>".len());
+        assert_eq!(rows[3].role, MARKUP);
+    }
+
+    #[test]
+    fn html_that_spans_lines_and_holds_an_inline_tag_is_markup() {
+        assert_eq!(roles(&["<a", "  href=\"x\">y</a>"]), [MARKUP, PROSE]);
+        assert_eq!(roles(&["<a href=\"{@docRoot}/x\">", "<!-- a", "b -->"]), [MARKUP, MARKUP, MARKUP]);
+    }
+
+    #[test]
+    fn a_leading_tag_keeps_the_columns_of_the_prose() {
+        let rows = rows_of(&["<p>Caf\u{e9} {@code x} ok"]);
+        assert_eq!(rows[0].start, 3);
+        let (text, columns) = rows[0].apply_start();
+        assert_eq!(text, "Caf\u{e9} `x` ok");
+        assert_eq!(columns.len(), text.len());
+        assert_eq!(columns[0], Some(3));
+    }
+
+    #[test]
+    fn the_rows_lose_the_margin_of_the_comment() -> TestResult {
+        let text = "/** First\n  * * second\n\t** third\n   fourth ***/\nint f() {}\n";
+        let tags = Tags::default();
+        let classified = read("A.java", text, &tags)?;
+        let texts: Vec<String> = classified.segments.iter().map(crate::document::Segment::text).collect();
+        // The first run of stars of a line goes, and a star after a space is text.
+        assert_eq!(texts, ["First\n* second\nthird\nfourth"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_tag_of_the_project_keeps_its_rows() -> TestResult {
+        let text = "/**\n * Does it.\n * @contract the thing that\n * holds.\n */\nint f() {}\n";
+        let tags = tags_of(&[], &["contract"]);
+        assert_eq!(prose_of("A.java", text, &tags)?, ["Does it.", "the thing that\nholds."]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_markdown_comment_reads_the_tags_and_the_links() {
+        let mut rows: Vec<Row> = ["Does [Map] and {@code x}.", "", "@param x the [x][Name]", "@see Map"]
+            .iter()
+            .enumerate()
+            .map(|(number, text)| Row::new(number + 1, (*text).to_string(), places_of(text, 0), "///"))
+            .collect();
+        read_markdown_javadoc(&mut rows, &Tags::default());
         assert_eq!(rows[0].role, None);
-        assert_eq!(rows[0].text, "Does a thing.");
-        assert_eq!(rows[1].role, Some(Role::Prose));
-        assert_eq!(&rows[1].text[rows[1].start..], "More text.");
-        assert!(rows[1].begin);
-
-        assert_eq!(rows[2].role, Some(Role::Markup));
-        assert_eq!(rows[3].role, Some(Role::Markup));
-        // A heading is a Markdown heading.
-        assert_eq!(rows[4].role, Some(Role::Prose));
-        assert_eq!(rows[4].text, "## Heading");
-        // `<pre>{@code` and `}</pre>` are tags of markup, and the lines between them are the code.
-        assert_eq!(rows[5].role, Some(Role::Markup));
-        assert_eq!(rows[6].role, Some(Role::Code));
-        assert_eq!(rows[7].role, Some(Role::Markup));
-
-        assert_eq!(rows[8].role, Some(Role::Prose));
-        assert_eq!(&rows[8].text[rows[8].start..], "The key.");
-        assert!(rows[8].tagged);
-
-        assert_eq!(rows[9].role, Some(Role::Prose));
-        assert_eq!(&rows[9].text[rows[9].start..], "The field.");
-
-        assert_eq!(rows[10].role, Some(Role::Markup));
-        assert_eq!(rows[11].role, Some(Role::Markup));
-    }
-
-    #[test]
-    fn cleans_inline_tags_html_and_nested_links_with_unicode() {
-        let tags = Tags::default();
-        let line = "Reads \u{03b1} {@link Map#get(Object, int) the {@code map}} and <code>\u{03b2}</code> <b>here</b>.";
-        let cols = places_of(line, 0);
-        let mut rows = vec![Row::new(1, line.to_string(), cols, "/**")];
-        read_javadoc(&mut rows, &tags);
-
-        let (cleaned, out_cols) = (&rows[0].text, &rows[0].columns);
-        assert_eq!(cleaned, "Reads \u{03b1} the `map` and `\u{03b2}` here.");
-        assert_eq!(out_cols.len(), cleaned.len());
-        assert_eq!(out_cols[0], Some(0));
-        assert_eq!(out_cols[cleaned.find("here").unwrap_or(0)], places_of(line, 0)[line.find("here").unwrap_or(0)]);
-
-        let idx_line = "See {@index \"search term\" desc} and {@docRoot}/x and {@value #MAX}.";
-        let idx_cols = places_of(idx_line, 0);
-        let (idx_cleaned, idx_out_cols) = applied(
-            |text, columns| {
-                let mut line = Line::new(text, columns);
-                clean_javadoc_line(&mut line);
-                line.into_edited()
-            },
-            idx_line,
-            &idx_cols,
-        );
-        assert_eq!(idx_cleaned, "See \"search term\" and /x and `#MAX`.");
-        assert_eq!(idx_out_cols.len(), idx_cleaned.len());
-    }
-
-    #[test]
-    fn reads_and_cleans_markdown_javadoc() {
-        let tags = Tags::default();
-        let mut rows = vec![
-            row(1, "  Reads [Map#get(Object)] and [the list][List].", "///"),
-            row(2, "  <ul>", "///"),
-            row(3, "  ", "///"),
-            row(4, "  [Name]: https://example.org/name", "///"),
-            row(5, "  ", "///"),
-            row(6, "      @param x in code", "///"),
-            row(7, "  @param key The key.", "///"),
-        ];
-        read_markdown_javadoc(&mut rows, &tags);
-
-        assert_eq!(rows[1].role, Some(Role::Markup));
-        assert_eq!(rows[3].role, Some(Role::Markup));
-        assert_eq!(rows[5].role, Some(Role::Code));
-        assert_eq!(rows[6].role, Some(Role::Prose));
-        assert_eq!(&rows[6].text[rows[6].start..], "The key.");
-
-        let (cleaned, out_cols) = applied(clean_markdown_javadoc, &rows[0].text, &rows[0].columns);
-        assert_eq!(cleaned, "Reads `Map#get(Object)` and the list.");
-        assert_eq!(out_cols.len(), cleaned.len());
-
-        let escaped = r"Reads `[Map]`, \[Map\], [String#copyValueOf(char\[\])], and [a](https://example.org).";
-        let esc_cols = places_of(escaped, 0);
-        let (esc_cleaned, esc_out_cols) = applied(clean_markdown_javadoc, escaped, &esc_cols);
-        assert_eq!(
-            esc_cleaned,
-            r"Reads `[Map]`, \[Map\], `String#copyValueOf(char\[\])`, and [a](https://example.org)."
-        );
-        assert_eq!(esc_out_cols.len(), esc_cleaned.len());
-    }
-
-    mod javadoc_tests {
-        use crate::comments::doc_formats::doxygen::fixtures::{TestResult, block, prose_of, tags};
-        use crate::text::Tags;
-
-        fn check(lines: &[&str], expected: &[&str]) -> TestResult {
-            let text = block("/**", lines) + "int f() {}\n";
-            assert_eq!(prose_of("A.java", &text, &Tags::default())?, expected, "{lines:?}");
-            Ok(())
-        }
-
-        #[test]
-        fn the_head_of_each_block_tag_is_not_prose_and_the_description_is() -> TestResult {
-            let heads = [
-                ("@param name ", "The name."),
-                ("@param <T> ", "The type."),
-                ("@return ", "The count of rows."),
-                ("@throws IOException ", "If the read fails."),
-                ("@exception java.io.IOException ", "If the read fails."),
-                ("@deprecated ", "Use the new reader."),
-                ("@apiNote ", "The note."),
-                ("@implSpec ", "The spec."),
-                ("@implNote ", "The note."),
-                ("@serialData ", "The data."),
-                ("@serial ", "The field."),
-                ("@serialField name String ", "The field."),
-                ("@provides java.sql.Driver ", "The driver."),
-                ("@uses java.sql.Driver ", "The driver."),
-            ];
-            for (head, description) in heads {
-                check(&["Does a thing.", "", &format!("{head}{description}")], &["Does a thing.", description])?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn a_block_tag_with_no_description_is_not_prose() -> TestResult {
-            let lines = [
-                "@see Other#read(int)",
-                "@see \"The Book\"",
-                "@see <a href=\"x.html\">The page</a>",
-                "@since 1.5",
-                "@author A Person",
-                "@version 2",
-                "@hidden",
-                "@serial include",
-                "@serial exclude",
-                "@spec https://example.org/spec The spec",
-                "@unknown value",
-            ];
-            for line in lines {
-                check(&["Does a thing.", "", line], &["Does a thing."])?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn the_indent_of_a_tag_text_is_no_code() -> TestResult {
-            check(
-                &["@param key     the key that the map reads,", "           wrapped over", "           three lines."],
-                &["the key that the map reads,\nwrapped over\nthree lines."],
-            )?;
-            check(&["Does a thing.", "", "    An indented paragraph."], &["Does a thing.\n\nAn indented paragraph."])
-        }
-
-        #[test]
-        fn an_inline_tag_is_code_or_a_link_and_each_text_is_prose() -> TestResult {
-            let cases = [
-                ("Reads {@code key} twice.", "Reads `key` twice."),
-                ("Reads {@code Map<String, List<Integer>>} twice.", "Reads `Map<String, List<Integer>>` twice."),
-                ("Reads {@literal <T>} twice.", "Reads <T> twice."),
-                ("Reads {@link Map} twice.", "Reads `Map` twice."),
-                ("Reads {@link Map#get(Object, int)} twice.", "Reads `Map#get(Object, int)` twice."),
-                ("Reads {@link #get() the getter} twice.", "Reads the getter twice."),
-                ("Reads {@linkplain Map the map} twice.", "Reads the map twice."),
-                ("Reads {@linkplain Map} twice.", "Reads `Map` twice."),
-                ("Is {@value #MAX} at most.", "Is `#MAX` at most."),
-                ("{@inheritDoc}", ""),
-                ("Reads {@docRoot}/x twice.", "Reads /x twice."),
-                ("Reads {@index term} twice.", "Reads term twice."),
-                ("Reads {@systemProperty user.home} twice.", "Reads `user.home` twice."),
-                ("{@summary Reads the rows.} More text.", "Reads the rows. More text."),
-                ("Reads {@link Map the {@code map}} twice.", "Reads the `map` twice."),
-                ("Reads <b>two</b> <code>rows</code> <a href=\"x.html\">here</a>.", "Reads two `rows` here."),
-                ("Reads&nbsp;two &lt;rows&gt; &amp; &#92;u &#x41;.", "Reads&nbsp;two <rows> & \\u A."),
-            ];
-            for (line, expected) in cases {
-                let want: &[&str] = if expected.is_empty() { &[] } else { &[expected] };
-                check(&[line], want)?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn code_is_code() -> TestResult {
-            let blocks = [
-                ("<pre>", "int x = 1;", "</pre>"),
-                ("<pre>{@code", "    int x = 1;", "}</pre>"),
-                ("<pre class=\"x\">", "int x = 1;", "</PRE>"),
-                ("{@snippet :", "  foo(bar { });", "}"),
-                ("{@code", "  int x = 1;", "}"),
-                ("{@snippet file=\"X.java\" region=\"r\"}", "", ""),
-            ];
-            for (opener, content, closer) in blocks {
-                check(&["Does a thing.", opener, content, closer, "", "Then more."], &["Does a thing.", "Then more."])?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn the_html_that_holds_no_text_is_markup() -> TestResult {
-            check(
-                &[
-                    "Does a thing.",
-                    "<p>",
-                    "More text.",
-                    "<ul>",
-                    "<li>One.",
-                    "<li>Two.",
-                    "</ul>",
-                    "<h2>Heading</h2>",
-                    "Last.",
-                ],
-                &["Does a thing.", "More text.", "One.", "Two.", "## Heading\nLast."],
-            )?;
-            check(&["Does a thing.", "<p>More text,", "and more."], &["Does a thing.", "More text,\nand more."])
-        }
-
-        #[test]
-        fn a_line_of_a_table_is_markup() -> TestResult {
-            check(
-                &[
-                    "Does a thing.",
-                    "<table>",
-                    "<tr><td>H</td><td>hours</td></tr>",
-                    "<tr>",
-                    "<td>d</td>",
-                    "</tr>",
-                    "</table>",
-                ],
-                &["Does a thing."],
-            )
-        }
-
-        #[test]
-        fn a_tag_of_the_project_applies_in_a_doc_comment() -> TestResult {
-            let text = "/**\n * Does a thing.\n * @contract the thing that the code\n * holds.\n */\nint f() {}\n";
-            let config = tags(&[], &["contract"]);
-            assert_eq!(prose_of("A.java", text, &config)?, ["Does a thing.", "the thing that the code\nholds."]);
-            assert_eq!(prose_of("A.java", text, &Tags::default())?, ["Does a thing.", "holds."]);
-            Ok(())
-        }
-
-        #[test]
-        fn the_other_comments_of_java_have_no_tags() -> TestResult {
-            let tags = Tags::default();
-            assert_eq!(prose_of("A.java", "// @param x the value\nint f() {}\n", &tags)?, ["@param x the value"]);
-            assert_eq!(prose_of("A.java", "/* @return the value */\nint f() {}\n", &tags)?, ["@return the value"]);
-            Ok(())
-        }
-    }
-
-    /// Each test names the javac function that decides the case.
-    /// The reader parses the comment as `DocCommentParser` does.
-    mod javac_tests {
-        use super::*;
-        use crate::comments::doc_formats::doxygen::fixtures::{TestResult, block, prose_of};
-        use crate::text::Tags;
-
-        fn check(lines: &[&str], expected: &[&str]) -> TestResult {
-            let text = block("/**", lines) + "int f() {}\n";
-            assert_eq!(prose_of("A.java", &text, &Tags::default())?, expected, "{lines:?}");
-            Ok(())
-        }
-
-        /// Returns the role of each line and the text of the prose from `start`, after `read_javadoc`.
-        fn roles(lines: &[&str]) -> Vec<(Option<Role>, String)> {
-            let mut rows: Vec<Row> = lines.iter().enumerate().map(|(at, line)| row(at + 1, line, "/**")).collect();
-            read_javadoc(&mut rows, &Tags::default());
-            rows.iter().map(|row| (row.role, row.text[row.start..].to_string())).collect()
-        }
-
-        #[test]
-        fn a_tag_at_the_start_of_a_line_is_a_tag_in_pre() {
-            // `DocCommentParser.blockContent` ends the text at `@` after a newline, and it knows no `<pre>`.
-            // The lines after the tag are the text of the tag, which `</pre>` closes.
-            let found = roles(&["<pre>", "@Override", "void f() {}", "</pre>"]);
-            assert_eq!(found[0].0, Some(Role::Markup));
-            assert_eq!(found[1].0, Some(Role::Markup));
-            assert_eq!(found[2].0, Some(Role::Code));
-            assert_eq!(found[3].0, Some(Role::Markup));
-            // `{@code}` hides an `@` at the start of a line: `inlineText` reads to the closing brace.
-            let found = roles(&["<pre>{@code", "@Override", "void f() {}", "}</pre>"]);
-            assert_eq!(found[2].0, Some(Role::Code));
-        }
-
-        #[test]
-        fn an_html_comment_is_markup_over_any_number_of_lines() -> TestResult {
-            // `DocCommentParser.html` reads `<!--` up to `-->` as a comment node.
-            check(&["Does a thing.", "<!-- a note,", "not for the reader -->", "More."], &["Does a thing.", "More."])?;
-            check(&["Does a thing.", "<!-- <pre> -->", "Still text."], &["Does a thing.", "Still text."])
-        }
-
-        #[test]
-        fn an_inline_tag_runs_over_lines() -> TestResult {
-            // `DocCommentParser.inlineTag` and `inlineContent` read the label up to the closing brace on a later line.
-            check(&["Reads {@link Map#get(Object)", "the getter} twice."], &["Reads \nthe getter twice."])?;
-            // The lines of a `{@code}` that spans lines are code.
-            check(&["Reads {@code", "  key", "} twice."], &["Reads", "twice."])
-        }
-
-        #[test]
-        fn an_html_tag_runs_over_lines() -> TestResult {
-            // `DocCommentParser.htmlAttrs` reads the attributes of a start tag over lines.
-            check(&["See <a href=", "\"x.html\">the page</a> for more."], &["See \nthe page for more."])
-        }
-
-        #[test]
-        fn a_tag_name_is_case_sensitive_and_has_more_than_letters() -> TestResult {
-            // `readTagName` and `createTagParsers` of `DocCommentParser` do not know `Code` and `code_y`.
-            // So their text is text.
-            check(&["Reads {@Code key} and {@code_y two} twice."], &["Reads key and two twice."])
-        }
-
-        #[test]
-        fn an_escape_at_the_start_of_a_line_is_no_tag() -> TestResult {
-            // `blockContent` of `DocCommentParser` reads `@@` and `@*` after a newline as one character of text.
-            check(&["Does a thing.", "@@Escaped at sign here."], &["Does a thing.\n@Escaped at sign here."])
-        }
-
-        #[test]
-        fn an_element_starts_a_block_by_blocktype_of_htmltag() -> TestResult {
-            // `BlockType` of `HtmlTag` makes `section` a block and `br` inline.
-            check(&["Does a thing.", "<section>More text."], &["Does a thing.", "More text."])?;
-            check(&["Does a thing.", "<br>More text."], &["Does a thing.\nMore text."])?;
-            let found = roles(&["<section>More text."]);
-            assert_eq!(found[0], (Some(Role::Prose), "More text.".to_string()));
-            Ok(())
-        }
-
-        #[test]
-        fn an_unknown_element_is_markup() -> TestResult {
-            // `DocCommentParser.html` reads any identifier as an element name.
-            check(&["Reads <nav>the</nav> <foo>rows</foo>."], &["Reads the rows."])
-        }
-
-        #[test]
-        fn the_head_of_a_tag_is_what_its_parser_reads() -> TestResult {
-            // `@throws` reads a reference with `reference`, which skips the spaces inside `<>` and `()`.
-            check(&["Does a thing.", "", "@throws Foo<A, B> If it fails."], &["Does a thing.", "If it fails."])?;
-            check(&["Does a thing.", "", "@see #get(int, String) The getter."], &["Does a thing."])?;
-            // The value of `@see` and `@since` is markup to the end of the tag, by the rule of Tersely (ADR 22).
-            check(&["Does a thing.", "", "@see Other", "  and its second line.", "@since 1.2"], &["Does a thing."])?;
-            // `ReferenceParser.parse` rejects the reference `{@code`.
-            // So the tag is an `ErroneousTree`, whose text is the source text as it is.
-            check(&["Does a thing.", "", "@throws {@code Foo} if bad."], &["Does a thing.", "{@code Foo} if bad."])?;
-            // A keyword is no identifier: `ReferenceParser.parseType`.
-            check(&["Does a thing.", "", "@exception throws a failure."], &["Does a thing.", "throws a failure."])
-        }
-
-        #[test]
-        fn literal_is_text_and_a_snippet_has_code_in_its_body() -> TestResult {
-            // `{@literal}` shows its text as text, and `{@snippet}` reads its attributes up to the colon.
-            check(&["Reads {@literal a < b} twice."], &["Reads a < b twice."])?;
-            check(
-                &["Does a thing.", "{@snippet file=\"X.java\" :", "  foo(bar);", "}", "", "Then more."],
-                &["Does a thing.", "Then more."],
-            )
-        }
-
-        #[test]
-        fn the_doclet_shows_an_entity_and_an_escape_as_one_character() -> TestResult {
-            // `entity()` and the escapes of `blockContent` give one node, and the HTML shows one character for it.
-            check(&["Reads &lt;a&gt; &amp; {@@ and &foo; and &#x3b1;."], &["Reads <a> & {@ and &foo; and \u{3b1}."])?;
-            // An entity in code is code.
-            check(&["Reads {@code &lt;} twice."], &["Reads `&lt;` twice."])
-        }
-
-        #[test]
-        fn the_tokenizer_drops_all_stars_of_the_comment() -> TestResult {
-            // `trimJavadocComment` and `trimEndOfComment` of `JavaTokenizer` drop every leading star and every star
-            // before the closing slash.
-            let text = "/** endianness **/\nint f() {}\n";
-            assert_eq!(prose_of("A.java", text, &Tags::default())?, ["endianness"]);
-            let text = "/**\n *** Utilities for the thing\n *   more text.\n **/\nint f() {}\n";
-            assert_eq!(prose_of("A.java", text, &Tags::default())?, ["Utilities for the thing\nmore text."]);
-            Ok(())
-        }
-
-        #[test]
-        fn a_line_of_inline_code_stays_in_its_paragraph() -> TestResult {
-            // A complete `{@code}` on its own line is a part of the text that surrounds it.
-            check(&["Reads", "{@code Map}", "twice."], &["Reads\n`Map`\ntwice."])
-        }
-    }
-
-    mod java_markdown_tests {
-        use crate::comments::doc_formats::doxygen::fixtures::{TestResult, block, classified_of, prose_of, tags};
-        use crate::text::Tags;
-
-        fn check(lines: &[&str], expected: &[&str]) -> TestResult {
-            let text = block("///", lines) + "int f() {}\n";
-            assert_eq!(prose_of("A.java", &text, &Tags::default())?, expected, "{lines:?}");
-            Ok(())
-        }
-
-        #[test]
-        fn the_head_of_each_block_tag_is_not_prose_and_the_description_is() -> TestResult {
-            let heads = [
-                ("@param name ", "The name."),
-                ("@param <T> ", "The type."),
-                ("@return ", "The count of rows."),
-                ("@throws IOException ", "If the read fails."),
-                ("@exception java.io.IOException ", "If the read fails."),
-                ("@deprecated ", "Use the new reader."),
-                ("@implSpec ", "The spec."),
-                ("@serialField name String ", "The field."),
-            ];
-            for (head, description) in heads {
-                check(&["Does a thing.", "", &format!("{head}{description}")], &["Does a thing.", description])?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn a_block_tag_with_no_description_is_not_prose() -> TestResult {
-            for line in ["@see Other#read(int)", "@since 1.5", "@author A Person", "@hidden", "@serial include"] {
-                check(&["Does a thing.", "", line], &["Does a thing."])?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn the_text_of_a_tag_continues_on_the_next_lines() -> TestResult {
-            check(
-                &["@param key the key that the map reads,", "        wrapped over", "        three lines."],
-                &["the key that the map reads,\n        wrapped over\n        three lines."],
-            )
-        }
-
-        #[test]
-        fn a_link_an_inline_tag_and_html_are_code_or_text() -> TestResult {
-            let cases = [
-                ("Reads [Map] twice.", "Reads `Map` twice."),
-                ("Reads [java.util.List] twice.", "Reads `java.util.List` twice."),
-                ("Reads [String#chars()] twice.", "Reads `String#chars()` twice."),
-                ("Reads [#size()] twice.", "Reads `#size()` twice."),
-                ("Reads [java.base/] twice.", "Reads `java.base/` twice."),
-                ("Reads [String#copyValueOf(char\\[\\])] twice.", "Reads `String#copyValueOf(char\\[\\])` twice."),
-                ("Reads [the list][List] twice.", "Reads the list twice."),
-                ("Reads [the `java.util` package][java.util] twice.", "Reads the `java.util` package twice."),
-                ("Reads [a page](https://example.org) twice.", "Reads [a page](https://example.org) twice."),
-                ("Reads `[Map]` twice.", "Reads `[Map]` twice."),
-                ("Reads {@code key} twice.", "Reads `key` twice."),
-                ("Reads {@link #get() the getter} twice.", "Reads the getter twice."),
-                ("Reads {@link Map} twice.", "Reads `Map` twice."),
-                ("{@inheritDoc}", ""),
-                ("Reads <b>two</b> <code>rows</code> <a href=\"x.html\">here</a>.", "Reads two `rows` here."),
-            ];
-            for (line, expected) in cases {
-                let want: &[&str] = if expected.is_empty() { &[] } else { &[expected] };
-                check(&[line], want)?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn code_is_code() -> TestResult {
-            let blocks: [&[&str]; 6] = [
-                &["```java", "@Override", "int x = 1;", "```"],
-                &["~~~", "int x = 1;", "~~~"],
-                &["    @Override", "    int x = 1;"],
-                &["{@snippet :", "  foo(bar { });", "}"],
-                &["{@code", "  int x = 1;", "}"],
-                &["<pre>", "int x = 1;", "</pre>"],
-            ];
-            for lines in blocks {
-                let mut all = vec!["Does a thing.", ""];
-                all.extend_from_slice(lines);
-                all.extend(["", "Then more."]);
-                check(&all, &["Does a thing.", "Then more."])?;
-            }
-            Ok(())
-        }
-
-        #[test]
-        fn a_tag_is_no_tag_in_code() -> TestResult {
-            check(&["Does a thing.", "", "    @param x in code", "", "More."], &["Does a thing.", "More."])?;
-            check(&["Does a thing.", "", "```", "@return in code", "```", "", "More."], &["Does a thing.", "More."])
-        }
-
-        #[test]
-        fn the_indent_that_all_lines_share_means_nothing() -> TestResult {
-            let text = "///     Does a thing.\n///     More.\nint f() {}\n";
-            assert_eq!(prose_of("A.java", text, &Tags::default())?, ["Does a thing.\nMore."]);
-            Ok(())
-        }
-
-        #[test]
-        fn an_indented_list_is_prose() -> TestResult {
-            let lines = ["Does a thing:", "", " - The first item,", "   continued here.", " - The second item."];
-            let text = block("///", &lines) + "int f() {}\n";
-            assert!(classified_of("A.java", &text, &Tags::default())?.not_prose.is_empty());
-            assert_eq!(
-                prose_of("A.java", &text, &Tags::default())?,
-                ["Does a thing:\n\n - The first item,\n   continued here.\n - The second item."]
-            );
-            Ok(())
-        }
-
-        #[test]
-        fn a_tag_of_the_project_applies_in_a_doc_comment() -> TestResult {
-            let text = "/// Does a thing.\n/// @contract the thing that the code\n/// holds.\nint f() {}\n";
-            let config = tags(&[], &["contract"]);
-            assert_eq!(prose_of("A.java", text, &config)?, ["Does a thing.", "the thing that the code\nholds."]);
-            Ok(())
-        }
+        assert_eq!(rows[2].role, PROSE);
+        assert_eq!(&rows[2].text[rows[2].start..], "the [x][Name]");
+        assert_eq!(rows[3].role, MARKUP);
+        let (cleaned, out) =
+            applied(clean_markdown_javadoc, "Does [Map] and [x][Name].", &places_of("Does [Map] and [x][Name].", 0));
+        assert_eq!(cleaned, "Does `Map` and x.");
+        assert_eq!(out.len(), cleaned.len());
     }
 }

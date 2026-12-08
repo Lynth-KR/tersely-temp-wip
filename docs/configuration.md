@@ -354,23 +354,23 @@ In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.c
   A line that starts with `>>>` or `$ ` is prose.
 - The `<` after `///` or `//!` in the doc comment of the member before it is markup.
 
-In Javadoc, Tersely reads the `/**` comments of `.java` files as the parser of javac reads them (`DocCommentParser`).
+In Javadoc, Tersely reads the `/**` comments of `.java` files.
+The grammar `tree-sitter-javadoc` reads the tags, and the rules of HTML read the text between them.
+The comment loses the white space and the first run of stars at the start of each line, and the stars before the closing slash.
 Javadoc ignores the indent of a line, so no indent marks code.
 A block tag starts at an `@` that opens a line, wherever that line is, also inside `<pre>`.
-`@@` and `@*` at the start of a line are one character of text, `@` and `*`.
-  The five predefined entities and the numeric character references, such as `&lt;` and `&#92;`, are the character that they name.
-  The comment loses the indent and all the stars at the start of a line and before the closing slash, as `JavaTokenizer` removes them.
+`@@` and `@*` at the start of a line are the characters `@` and `*`, and `*@/` is `*/`.
+The five predefined entities and the numeric character references, such as `&lt;` and `&#92;`, are the character that they name.
 An inline tag, an HTML tag and an HTML comment can span several lines.
 
 - A block tag that starts a line is markup.
   The text after `@return`, `@deprecated`, `@apiNote`, `@implSpec`, `@implNote`, `@serialData` and `@serial` is prose.
   The reference or the name after `@param`, `@throws`, `@exception`, `@provides` and `@uses` is markup, and so are the name and the type after `@serialField`.
-  A reference ends at the first whitespace outside `()` and `<>`.
-  They name what the text is about, and the text after them is prose.
+  The text after them is prose.
   The whole of `@see`, `@since`, `@author`, `@version`, `@hidden`, `@spec` and `@serial include` is markup.
   Their value is a version, a name or a reference (ADR 22).
   The first line of any other block tag is markup, and its other lines are prose.
-  A block tag with a reference that javac rejects, such as `@throws {@code Foo}`, is an error in javac, and its text is prose as it is.
+  A tag with no name, or with a name that is no name, such as `@param` alone or `@throws {@code Foo}`, is text.
 - `{@code}` shows its text as it is, so it is code, and so is the body of `{@snippet}`.
   The attributes of `{@snippet}` are markup.
   The target of `{@link}` and `{@linkplain}` names code, so it is code, unless the link has a label.
@@ -379,20 +379,17 @@ An inline tag, an HTML tag and an HTML comment can span several lines.
   `{@literal}` shows its text as text, so it is prose.
   The term of `{@index}` and the text of `{@summary}` and `{@return}` are prose.
   `{@inheritDoc}` and `{@docRoot}` are markup.
-  The name of an inline tag is case sensitive.
-  It has letters, digits, `.`, `-`, `:` and `_`.
-  So `{@Code x}` and `{@code_y x}` are tags that javac does not know, and their text is prose.
+  The name of an inline tag is case sensitive, so `{@Code x}` is a tag that Javadoc does not know, and its text is prose.
 - `<pre>` ... `</pre>` is code.
   An HTML tag, such as `<p>`, `<b>` or `<a href>`, is markup, and so is an HTML comment.
   Any name is an element, so `<section>` and `<T>` are markup.
   A line of HTML with no text, such as `<ul>`, and a line of a table are markup.
   A heading on one line, `<h1>` to `<h6>`, is a Markdown heading for the rules, as in Doxygen, Go and Scaladoc.
   An element of a block, such as `<p>`, `<li>` and `<section>`, starts a new paragraph.
-  `HtmlTag` of javadoc gives each element a `BlockType`.
-  The elements of a block have the type `BLOCK`, `LIST_ITEM` or `TABLE_ITEM`, and `<br>` is not one of them.
+  The elements of a block are the flow elements of the HTML standard that show as blocks, and the parts of a table.
 
 In the `///` comments of `.java` files (JEP 467), Tersely reads CommonMark with the tags of Javadoc.
-The comment loses the indent that all its lines share, as javac removes it.
+The comment loses the indent that all its lines share.
 A line that opens with `@` outside code starts a block tag.
 `pulldown-cmark` parses the text before the first tag, and the text of each tag, each as a part of its own.
 
