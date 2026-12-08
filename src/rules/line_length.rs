@@ -176,7 +176,6 @@ mod tests {
         let classified = Classified::default();
         let view = View::default();
         let ctx = CheckContext {
-            kind: "a.py",
             lines: &lines,
             view: &view,
             options: RuleOptions { line_length: 9, ..RuleOptions::default() },

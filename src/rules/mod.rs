@@ -77,7 +77,6 @@ pub(crate) enum Input<'a> {
 
 /// Immutable per-file input passed to each active `Rule`.
 pub(crate) struct CheckContext<'a> {
-    pub(crate) kind: &'a str,
     pub(crate) lines: &'a [String],
     pub(crate) view: &'a View,
     pub(crate) options: RuleOptions,
@@ -397,7 +396,6 @@ mod tests {
         let directives = HashSet::new();
         let classified = Classified::default();
         let ctx = CheckContext {
-            kind: "a.py",
             lines: &lines,
             view: &view,
             options: RuleOptions::default(),

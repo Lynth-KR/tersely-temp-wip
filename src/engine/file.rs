@@ -65,7 +65,6 @@ pub(crate) fn source_findings(
     }
 
     let ctx = CheckContext {
-        kind,
         lines: &source.lines,
         view,
         options: config.rule_options(),
@@ -88,7 +87,6 @@ pub(crate) fn source_findings(
 /// Computes all findings for a Markdown file, settles directives, and sorts unique results.
 pub(crate) fn markdown_findings(
     path: &str,
-    kind: &str,
     lines: &[String],
     view: &mut View,
     alerts: &[Finding],
@@ -104,7 +102,6 @@ pub(crate) fn markdown_findings(
     let hard_breaks = markdown::hard_break_lines(lines);
 
     let ctx = CheckContext {
-        kind,
         lines: &measured,
         view,
         options: config.rule_options(),

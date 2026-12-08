@@ -111,7 +111,6 @@ pub(crate) fn check_commit_message(
     let view = views.get(file_key).cloned().unwrap_or_default();
     let empty_breaks = HashSet::new();
     let ctx = CheckContext {
-        kind: file_key,
         lines: &lines,
         view: &view,
         options: settings.rule_options(),

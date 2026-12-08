@@ -34,7 +34,7 @@ struct Candidate {
 
 enum ParsedFile {
     Code { path: String, kind: String, source: Source, needs_vale: bool, prose_bytes: usize },
-    Markdown { path: String, kind: String, lines: Vec<String>, segment: Option<Segment>, prose_bytes: usize },
+    Markdown { path: String, lines: Vec<String>, segment: Option<Segment>, prose_bytes: usize },
 }
 
 impl ParsedFile {
@@ -93,13 +93,7 @@ fn parse_in_memory(path: &str, kind: &str, is_markdown: bool, text: &str, settin
         } else {
             (None, 0)
         };
-        return Some(ParsedFile::Markdown {
-            path: path.to_string(),
-            kind: kind.to_string(),
-            lines,
-            segment,
-            prose_bytes,
-        });
+        return Some(ParsedFile::Markdown { path: path.to_string(), lines, segment, prose_bytes });
     }
     let comments = comments_of(kind, text)?;
     let source = classify_source(kind, text, settings, comments);
@@ -148,7 +142,7 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
                 .map(|f| (path.clone(), with_severity(f, &settings.severity)))
                 .collect()
         }
-        ParsedFile::Markdown { path, kind, lines, segment, .. } => {
+        ParsedFile::Markdown { path, lines, segment, .. } => {
             if let Some(seg) = segment
                 && let Some(Some(doc)) = docs_for_file.into_iter().next()
             {
@@ -156,7 +150,7 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
                 file_alerts.extend(alert_findings(&seg, &doc, &settings.terms));
                 view.sort_units();
             }
-            markdown_findings(&path, &kind, &lines, &mut view, &file_alerts, settings)
+            markdown_findings(&path, &lines, &mut view, &file_alerts, settings)
                 .into_iter()
                 .map(|f| (path.clone(), with_severity(f, &settings.severity)))
                 .collect()

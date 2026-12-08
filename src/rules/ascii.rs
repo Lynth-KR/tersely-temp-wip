@@ -135,7 +135,6 @@ mod tests {
         let directives = HashSet::new();
         let classified = Classified::default();
         let ctx = CheckContext {
-            kind: "a.py",
             lines: &lines,
             view: &view,
             options: RuleOptions::default(),

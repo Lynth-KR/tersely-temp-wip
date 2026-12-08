@@ -5,11 +5,9 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::paths::fnmatchcase;
 use crate::rules::{CheckContext, Input, Rule};
-
-const CPP_GLOBS: &[&str] = &["*.hpp", "*.cpp", "*.cc", "*.cxx", "*.hh", "*.hxx"];
 
 /// Reports standalone `/* ... */` comment blocks on lines of their own in C++ files.
 pub(crate) struct CppLineComment;
@@ -59,7 +57,7 @@ impl Rule for CppLineComment {
         let Input::Code(cc) = &ctx.input else {
             return;
         };
-        if !CPP_GLOBS.iter().any(|pat| fnmatchcase(ctx.kind, pat)) {
+        if cc.language != Some(Language::Cpp) {
             return;
         }
         let message = "a /* */ comment on lines of its own in C++: use // comments";
