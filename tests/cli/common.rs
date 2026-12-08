@@ -16,6 +16,43 @@ pub(crate) const COMMENT_FILE: &str =
 pub(crate) const MARKDOWN_FILE: &str =
     "Do not leave out a step.\n\nThe file is read by the loader.\n\nThis is robust.\n";
 
+/// One rule of prose as its TOML file states it.
+pub(crate) struct RuleFile {
+    pub(crate) name: String,
+    pub(crate) level: String,
+    pub(crate) positive: Vec<String>,
+    pub(crate) negative: Vec<String>,
+}
+
+/// Reads the TOML files of the rules of prose, in the order of their names.
+pub(crate) fn rule_files() -> TestResult<Vec<RuleFile>> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(repo_root().join("src/prose/rules/files"))? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|extension| extension == "toml") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    let strings = |value: &toml::Value, key: &str| -> TestResult<Vec<String>> {
+        let list = value["examples"][key].as_array().ok_or("examples without a list")?;
+        Ok(list.iter().filter_map(|item| item.as_str().map(str::to_string)).collect())
+    };
+    let mut found = Vec::new();
+    for path in paths {
+        let value: toml::Value = toml::from_str(&fs::read_to_string(&path)?)?;
+        let name = path.file_stem().and_then(|stem| stem.to_str()).ok_or("a file without a name")?.to_string();
+        let level = value["level"].as_str().ok_or("a rule without a level")?.to_string();
+        found.push(RuleFile {
+            name,
+            level,
+            positive: strings(&value, "positive")?,
+            negative: strings(&value, "negative")?,
+        });
+    }
+    Ok(found)
+}
+
 pub(crate) struct CliRun {
     pub(crate) code: i32,
     pub(crate) stdout: String,

@@ -12,9 +12,23 @@ use crate::config::{Config, RuleFilter};
 use crate::diagnostic::Finding;
 use crate::document::View;
 use crate::markdown;
+use crate::prose::{Format, markdown::Markdown, rst::Rst};
 use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules};
 use crate::suppress::{directive_lines, settle, suppressions};
 use crate::text::sorted_unique;
+
+static MARKDOWN_FILE: Markdown = Markdown::file();
+
+/// Returns the format of the document at `path`, which is a Markdown file or a reStructuredText file, or `None`.
+pub(crate) fn document_format(path: &str) -> Option<&'static dyn Format> {
+    if markdown::is_markdown(path) {
+        Some(&MARKDOWN_FILE)
+    } else if markdown::is_rst(path) {
+        Some(&Rst)
+    } else {
+        None
+    }
+}
 
 /// This struct holds the extracted and classified comments of one source file.
 pub(crate) struct Source {
@@ -113,4 +127,17 @@ pub(crate) fn markdown_findings(
 
     let settled = settle(found, &directive_list, problems, |rule| filter.enabled(rule), config.use_directives);
     sorted_unique(settled)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::document_format;
+
+    #[test]
+    fn the_format_of_a_path_follows_its_extension() {
+        assert!(document_format("a.md").is_some());
+        assert!(document_format("a.markdown").is_some());
+        assert!(document_format("a.rst").is_some());
+        assert!(document_format("a.rs").is_none());
+    }
 }

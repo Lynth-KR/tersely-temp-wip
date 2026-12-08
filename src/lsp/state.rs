@@ -14,7 +14,6 @@ use crate::discovery::key_of;
 use crate::engine::check_text;
 use crate::error::Result;
 use crate::paths::resolve_path;
-use crate::vale::ValePool;
 
 use super::convert::{CodeActionTarget, code_actions_for_range, finding_to_diagnostic, hover_for_position};
 use super::position::{LineIndex, PositionEncoding, uri_to_path};
@@ -43,14 +42,13 @@ struct OpenDocument {
     fixed: Option<String>,
 }
 
-/// `ServerState` holds workspace configuration, open documents, baseline suppressions, and cached Vale sessions.
+/// `ServerState` holds workspace configuration, open documents, baseline suppressions, and open documents.
 pub(super) struct ServerState {
     root: PathBuf,
     options: ConfigArgs,
     encoding: PositionEncoding,
     resolver: Resolver,
     baseline_table: baseline::Table,
-    vale: ValePool,
     documents: HashMap<Uri, OpenDocument>,
 }
 
@@ -74,15 +72,7 @@ impl ServerState {
         let (resolver, cfg_warn) = build_resolver(&root, &options);
         let (baseline_table, base_warn) = load_baseline(&root);
         let warnings = [cfg_warn, base_warn].into_iter().flatten().collect();
-        let state = Self {
-            root,
-            options,
-            encoding,
-            resolver,
-            baseline_table,
-            vale: ValePool::new(),
-            documents: HashMap::new(),
-        };
+        let state = Self { root, options, encoding, resolver, baseline_table, documents: HashMap::new() };
         (state, warnings)
     }
 
@@ -103,7 +93,7 @@ impl ServerState {
             return Ok(Vec::new());
         };
         let settings = self.resolver.for_path(&key)?;
-        let mut findings = check_text(&key, text, &settings, &mut self.vale)?;
+        let mut findings = check_text(&key, text, &settings)?;
         baseline::apply_file(&mut findings, self.baseline_table.get(&key));
         let floor = settings.min_severity;
         findings.retain(|f| f.severity >= floor);
@@ -137,11 +127,10 @@ impl ServerState {
         matches!(path.file_name().and_then(|s| s.to_str()), Some(CONFIG_FILE | PYPROJECT_FILE | baseline::DEFAULT_FILE))
     }
 
-    /// Clears cached configuration, baseline, and Vale sessions, then re-checks all open files.
+    /// Clears cached configuration and baseline, then re-checks all open files.
     pub(super) fn reload_workspace(&mut self) -> ReloadOutcome {
         let (resolver, cfg_warn) = build_resolver(&self.root, &self.options);
         self.resolver = resolver;
-        self.vale.clear();
         let (table, base_warn) = load_baseline(&self.root);
         self.baseline_table = table;
 
@@ -178,7 +167,7 @@ impl ServerState {
             findings: &doc.findings,
             settings: &settings,
         };
-        code_actions_for_range(&target, &mut doc.fixed, params, self.encoding, &mut self.vale)
+        code_actions_for_range(&target, &mut doc.fixed, params, self.encoding)
     }
 
     /// Returns rule documentation hover info for the stored snapshot referenced by `params`.

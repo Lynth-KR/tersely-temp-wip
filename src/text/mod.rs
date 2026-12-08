@@ -58,14 +58,6 @@ pub(crate) static UNIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_reg
 
 static WORDS_ALPHA_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[A-Za-z]{2,}"));
 
-/// Returns the UTF-8 byte offset of character `char_idx` in `text`, or the length of `text` past its last character.
-pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
-    if char_idx == 0 {
-        return 0;
-    }
-    text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
-}
-
 pub(crate) fn sorted_unique<T: Ord>(mut items: Vec<T>) -> Vec<T> {
     items.sort_unstable();
     items.dedup();
@@ -160,14 +152,6 @@ mod tests {
         assert_eq!(char_column("a\u{e9}\u{20ac}b", 6), 4);
         assert_eq!(char_column("a\u{e9}\u{20ac}b", 7), 5);
         assert_eq!(char_column("a\u{e9}\u{20ac}b", 9), 7);
-    }
-
-    #[test]
-    fn byte_of_char_counts_characters_and_stops_at_the_end() {
-        assert_eq!(byte_of_char("aé b", 0), 0);
-        assert_eq!(byte_of_char("aé b", 2), 3);
-        assert_eq!(byte_of_char("aé b", 4), 5);
-        assert_eq!(byte_of_char("aé b", 9), 5);
     }
 
     #[test]

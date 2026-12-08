@@ -28,9 +28,13 @@ pub(crate) use definition::Definition;
 use definition::Kind;
 use engine::Rule;
 use terms::TermsRule;
+pub(crate) use terms::alias_map;
 
 /// The name of the rule that the `[terms]` of the configuration define.
-pub(crate) const TERMS: &str = "Terms";
+pub(crate) use crate::assets::TERMS;
+
+/// The description of the rule `Terms`, which has no file.
+pub(crate) const TERMS_DESCRIPTION: &str = "A name that the project replaces with its own term.";
 
 /// One finding of a rule in the text of a unit.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -166,17 +170,16 @@ fn sentence_windows(text: &str, sentences: &[Span]) -> Vec<Span> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use definition::{Raw, Reads};
+    use crate::document::markdown_segment;
+    use crate::prose::markdown::Markdown;
+    use crate::prose::read_segments;
+    use definition::Raw;
     use engine::build;
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 
     fn plain() -> Result<Rules> {
         Rules::new(&BTreeMap::new())
-    }
-
-    fn scope_of(rule: &Rule) -> Scope {
-        if rule.reads == Reads::Heading { Scope::Heading(2) } else { Scope::Paragraph }
     }
 
     fn whole(text: &str) -> Vec<Span> {
@@ -194,38 +197,17 @@ mod tests {
         Rule::compile("Test", "Test", &raw, true)
     }
 
-    /// Returns the text that a rule reads in the Markdown line `example`, and the scope of its block.
+    /// Returns the scope, the text and the sentences that a rule reads in the Markdown line `example`.
     ///
-    /// The examples are lines of Markdown, and a rule reads the text of a block.
+    /// The examples are lines of Markdown, and a rule reads the text of a block, which the Markdown format and the
+    /// reader of sentences give.
     /// In that text each byte of inline code and of an autolink is a `*`.
-    /// This is the reading of the lines of the examples that the formats of `src/prose/` give.
-    fn read_example(example: &str) -> (Scope, String) {
-        let level = example.bytes().take_while(|&byte| byte == b'#').count();
-        let (scope, line) = match example.get(level..).and_then(|rest| rest.strip_prefix(' ')) {
-            Some(heading) if (1..=6).contains(&level) => (Scope::Heading(u8::try_from(level).unwrap_or(6)), heading),
-            _ => (Scope::Paragraph, example),
-        };
-        let mut text = String::new();
-        let mut in_code = false;
-        for word in line.split_inclusive(' ') {
-            let mut rest = word;
-            if !in_code && (rest.starts_with("https://") || rest.starts_with("http://")) {
-                text.push_str(&"*".repeat(rest.trim_end().len()));
-                text.push_str(&rest[rest.trim_end().len()..]);
-                continue;
-            }
-            while let Some(tick) = rest.find('`') {
-                let (before, after) = rest.split_at(tick);
-                text.push_str(&if in_code { "*".repeat(before.len() + 1) } else { before.to_string() });
-                if !in_code {
-                    text.push('*');
-                }
-                in_code = !in_code;
-                rest = &after[1..];
-            }
-            text.push_str(&if in_code { "*".repeat(rest.len()) } else { rest.to_string() });
+    fn read_example(example: &str) -> (Scope, String, Vec<Span>) {
+        let view = read_segments(&Markdown::file(), &[markdown_segment([example])]);
+        match view.units.into_iter().next() {
+            Some(unit) => (unit.scope, unit.text, unit.sentences),
+            None => (Scope::Paragraph, example.to_string(), Vec::new()),
         }
-        (scope, text)
     }
 
     /// Returns the lines of the Markdown files of the documentation of the repository.
@@ -293,11 +275,11 @@ mod tests {
             assert!(!definition.examples.positive.is_empty(), "{} has no positive example", definition.name);
             assert!(!definition.examples.negative.is_empty(), "{} has no negative example", definition.name);
             for example in &definition.examples.positive {
-                let (_, text) = read_example(example);
+                let (_, text, _) = read_example(example);
                 assert!(!rule.find(&text).is_empty(), "{} reads nothing in {example:?}", definition.name);
             }
             for example in &definition.examples.negative {
-                let (_, text) = read_example(example);
+                let (_, text, _) = read_example(example);
                 assert_eq!(rule.find(&text), [], "{} reads {example:?}", definition.name);
             }
         }
@@ -310,9 +292,13 @@ mod tests {
         let compiled = builtin()?;
         for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
             for example in &definition.examples.positive {
-                let (scope, text) = read_example(example);
-                assert_eq!(scope_of(rule) == Scope::Paragraph, rule.reads == Reads::Default);
-                let found = rules.check(&text, scope, &whole(&text));
+                let (scope, text, sentences) = read_example(example);
+                assert!(
+                    rule.reads.reads(scope),
+                    "{} does not read the scope {scope:?} of {example:?}",
+                    definition.name
+                );
+                let found = rules.check(&text, scope, &sentences);
                 assert!(
                     found.iter().any(|m| m.rule == definition.reports_as),
                     "{} misses {example:?}",
@@ -444,7 +430,7 @@ mod tests {
             }
             let joined = build(&format!("(?:{})", definition.raw.tokens.join("|")), definition.raw.ignore_case, false)?;
             for example in definition.examples.positive.iter().chain(&definition.examples.negative) {
-                let (_, text) = read_example(example);
+                let (_, text, _) = read_example(example);
                 let want: Vec<(usize, usize)> = joined
                     .find_iter(&text)
                     .map(|found| found.map(|m| (m.start(), m.end())))

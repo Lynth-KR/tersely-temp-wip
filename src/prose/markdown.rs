@@ -21,12 +21,12 @@ pub(crate) struct Markdown {
 
 impl Markdown {
     /// Returns the format of a Markdown file.
-    pub(crate) fn file() -> Self {
+    pub(crate) const fn file() -> Self {
         Self { front_matter: true }
     }
 
     /// Returns the format of a comment, which has no front matter.
-    pub(crate) fn comment() -> Self {
+    pub(crate) const fn comment() -> Self {
         Self { front_matter: false }
     }
 

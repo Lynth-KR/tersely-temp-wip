@@ -14,7 +14,6 @@ use crate::diagnostic::{Finding, Severity};
 use crate::error::Result;
 use crate::fix::{self, Edit};
 use crate::rules::{default_severity, rule_text};
-use crate::vale::ValePool;
 
 use super::position::{LineIndex, PositionEncoding, range_contains, ranges_overlap};
 
@@ -141,7 +140,6 @@ pub(super) fn code_actions_for_range(
     fixed: &mut Option<String>,
     params: &CodeActionParams,
     encoding: PositionEncoding,
-    vale: &mut ValePool,
 ) -> Result<Vec<CodeActionOrCommand>> {
     let only = params.context.only.as_deref();
     let mut actions = Vec::new();
@@ -155,7 +153,7 @@ pub(super) fn code_actions_for_range(
 
         let layout_items: Vec<Finding> = overlapping.iter().copied().filter(|f| f.is_layout()).cloned().collect();
         if !layout_items.is_empty() {
-            let edits = fix::edits_of(target.key, target.text, &layout_items, target.settings, false, vale)?;
+            let edits = fix::edits_of(target.key, target.text, &layout_items, target.settings, false);
             if !edits.is_empty() {
                 actions.push(quick_fix("Fix layout with Tersely".to_string(), true, target, &edits, encoding));
             }
@@ -175,7 +173,7 @@ pub(super) fn code_actions_for_range(
     if wants_kind(only, &fix_all_kind) {
         let fixed = match fixed {
             Some(text) => text,
-            None => fixed.insert(fix::fix_text(target.key, target.text, target.settings, false, vale)?.1),
+            None => fixed.insert(fix::fix_text(target.key, target.text, target.settings, false)?.1),
         };
         if fixed != target.text {
             let full_edit = TextEdit::new(target.index.full_document_range(target.text, encoding), fixed.clone());

@@ -3,13 +3,15 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::LazyLock;
 
-use crate::assets::{TERMS, VALE_RULE_FILES, VALE_RULES, is_vale_rule, vale_alias, vale_cases, vale_default_severity};
+use crate::assets::TERMS;
 use crate::comments::classify::Classified;
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::document::View;
+use crate::prose::rules::{Definition, TERMS_DESCRIPTION, definitions};
 use crate::text::char_column;
 
 mod aligned;
@@ -189,9 +191,34 @@ pub(crate) fn find_rule(id: &str) -> Option<&'static dyn Rule> {
     BUILTIN_RULES.iter().copied().find(|rule| rule.id() == id)
 }
 
+/// The rules of the files of prose and `Terms`, each with its description.
+/// A rule that reports under the name of another rule, such as `PassiveGet`, is not in the map.
+static PROSE_RULES: LazyLock<BTreeMap<&'static str, String>> = LazyLock::new(|| {
+    let mut map: BTreeMap<&'static str, String> = definitions()
+        .unwrap_or_default()
+        .iter()
+        .filter(|definition| definition.name == definition.reports_as)
+        .map(|definition| (definition.name, definition.description.clone()))
+        .collect();
+    map.insert(TERMS, TERMS_DESCRIPTION.to_string());
+    map
+});
+
+/// Reports whether `rule` names a rule of prose or `Terms`.
+fn is_prose_rule(rule: &str) -> bool {
+    PROSE_RULES.contains_key(rule)
+}
+
+/// Returns the definitions of the files of the rule `rule`: its own, and the files of the rules that report as it.
+fn definitions_of(rule: &str) -> Vec<&'static Definition> {
+    let mut found: Vec<&Definition> = definitions().unwrap_or_default().iter().filter(|d| d.name == rule).collect();
+    found.extend(definitions().unwrap_or_default().iter().filter(|d| d.name != rule && d.reports_as == rule));
+    found
+}
+
 /// Reports whether configuration or directives can suppress `rule`.
 pub(crate) fn is_suppressible(rule: &str) -> bool {
-    find_rule(rule).map_or_else(|| is_vale_rule(rule), Rule::suppressible)
+    find_rule(rule).map_or_else(|| is_prose_rule(rule), Rule::suppressible)
 }
 
 /// Reports whether `--fix` handles `rule` as a safe layout rule.
@@ -199,9 +226,14 @@ pub(crate) fn is_layout_rule(rule: &str) -> bool {
     find_rule(rule).is_some_and(|entry| entry.fix_kind() == FixKind::Layout)
 }
 
-/// Returns the default severity of any built-in or Vale rule.
+/// Returns the default severity of any built-in rule or rule of prose.
 pub(crate) fn default_severity(rule: &str) -> Option<Severity> {
-    find_rule(rule).map(Rule::default_severity).or_else(|| vale_default_severity(rule))
+    find_rule(rule).map(Rule::default_severity).or_else(|| {
+        if rule == TERMS {
+            return Some(Severity::Warning);
+        }
+        definitions().ok()?.iter().find(|definition| definition.name == rule).map(|definition| definition.severity)
+    })
 }
 
 /// Creates a finding of `rule` at its default severity, for tests that name the rule by its ID.
@@ -212,22 +244,22 @@ pub(crate) fn test_finding(line: usize, rule: &'static str, message: &'static st
     Finding { fix, ..Finding::new(line, rule, message, severity, column) }
 }
 
-/// Returns the short description of any built-in or Vale rule.
+/// Returns the short description of any built-in rule or rule of prose.
 pub(crate) fn rule_description(rule: &str) -> &str {
     if let Some(entry) = find_rule(rule) {
         return entry.description();
     }
-    VALE_RULES.get(rule).map_or(rule, String::as_str)
+    PROSE_RULES.get(rule).map_or(rule, String::as_str)
 }
 
-/// Returns every built-in and Vale rule identifier mapped to its short description.
+/// Returns every built-in rule and rule of prose identifier mapped to its short description.
 pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
     let mut known: BTreeMap<String, &'static str> = BTreeMap::new();
     for rule in BUILTIN_RULES {
         known.insert(rule.id().to_string(), rule.description());
     }
-    for (id, desc) in &*VALE_RULES {
-        known.insert(id.clone(), desc.as_str());
+    for (id, desc) in &*PROSE_RULES {
+        known.insert((*id).to_string(), desc.as_str());
     }
     known
 }
@@ -235,7 +267,7 @@ pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
 /// Formats the explanation, examples, and remedy of `rule` at `shown` severity.
 pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> String {
     let builtin = find_rule(rule);
-    let kind = if builtin.is_some() { "structural" } else { "Vale" };
+    let kind = if builtin.is_some() { "structural" } else { "pattern" };
     let note = if shown == default { String::new() } else { format!(", default {}", default.as_str()) };
     let mut lines = vec![format!("{rule} ({kind}, {}{note})", shown.as_str()), rule_description(rule).to_string()];
     if is_layout_rule(rule) {
@@ -250,35 +282,20 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
         return format!("{}\n", lines.join("\n"));
     }
 
-    let mut files = vec![rule];
-    for &(filename, _) in VALE_RULE_FILES {
-        let stem = filename.strip_suffix(".yml").unwrap_or(filename);
-        if vale_alias(stem) == Some(rule) {
-            files.push(stem);
-        }
+    let files = definitions_of(rule);
+    for definition in &files {
+        lines.extend(definition.notes.iter().cloned());
     }
-    for &name in &files {
-        let target = format!("{name}.yml");
-        if let Some(&(_, content)) = VALE_RULE_FILES.iter().find(|&&(file, _)| file == target) {
-            for line in content.lines() {
-                if let Some(note_line) = line.strip_prefix("# ")
-                    && !note_line.starts_with("SPDX-")
-                {
-                    lines.push(note_line.to_string());
-                }
-            }
-        }
-    }
-    let cases = vale_cases();
-    let examples = |key: &str| -> Vec<&str> {
+    let examples = |positive: bool| -> Vec<&str> {
         files
             .iter()
-            .flat_map(|&name| {
-                cases.get(name).and_then(|entry| entry.get(key)).into_iter().flatten().map(String::as_str)
+            .flat_map(|definition| {
+                let examples = if positive { &definition.examples.positive } else { &definition.examples.negative };
+                examples.iter().map(String::as_str)
             })
             .collect()
     };
-    push_examples(&mut lines, examples("positive"), examples("negative"));
+    push_examples(&mut lines, examples(true), examples(false));
     format!("{}\n", lines.join("\n"))
 }
 
@@ -334,19 +351,19 @@ pub(crate) fn run_rules(ctx: &CheckContext<'_>, enabled: &[&'static dyn Rule]) -
     found
 }
 
-/// Reports whether checking a file needs Vale prose parsing.
-pub(crate) fn needs_vale<F>(is_enabled: F, is_markdown: bool, use_directives: bool) -> bool
+/// Reports whether checking a file needs its prose read.
+pub(crate) fn needs_prose<F>(is_enabled: F, is_markdown: bool, use_directives: bool) -> bool
 where
     F: Fn(&str) -> bool,
 {
-    let any_vale = VALE_RULES.keys().any(|rule| is_enabled(rule));
+    let any_pattern = PROSE_RULES.keys().any(|rule| is_enabled(rule));
     let any_prose = active_rules(&is_enabled, is_markdown).into_iter().any(|rule| match rule.prose_need() {
         ProseNeed::Never => false,
         ProseNeed::Always => true,
         ProseNeed::MarkdownOnly => is_markdown,
     });
-    // `directive_comments` reads the directives of a Markdown file from `view.html`, which only Vale fills.
-    use_directives || any_vale || any_prose
+    // `directive_comments` reads the directives of a Markdown file from `view.html`, which the reading of the prose fills.
+    use_directives || any_pattern || any_prose
 }
 
 #[cfg(test)]
@@ -356,12 +373,12 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
-    fn registry_has_unique_ids_docs_and_no_vale_collisions() {
+    fn registry_has_unique_ids_docs_and_no_collisions_with_the_rules_of_prose() {
         assert_eq!(BUILTIN_RULES.len(), 17);
         let mut seen = HashSet::new();
         for rule in BUILTIN_RULES {
             assert!(seen.insert(rule.id()), "duplicate rule id {}", rule.id());
-            assert!(!is_vale_rule(rule.id()), "built-in rule collides with Vale: {}", rule.id());
+            assert!(!is_prose_rule(rule.id()), "built-in rule collides with a rule of prose: {}", rule.id());
             assert_ne!(rule.description(), "");
             let doc = rule.doc();
             assert_ne!(doc.name, "", "{}", rule.id());
@@ -380,11 +397,11 @@ mod tests {
     }
 
     #[test]
-    fn needs_vale_skips_vale_when_only_line_length_or_banner_selected_on_code() {
-        assert!(!needs_vale(|id| matches!(id, "LineLength" | "Banner"), false, false));
-        assert!(needs_vale(|id| id == "LineLength", true, false));
-        assert!(needs_vale(|id| id == "Modals", false, false));
-        assert!(needs_vale(|_| false, false, true));
+    fn needs_prose_skips_the_prose_when_only_line_length_or_banner_selected_on_code() {
+        assert!(!needs_prose(|id| matches!(id, "LineLength" | "Banner"), false, false));
+        assert!(needs_prose(|id| id == "LineLength", true, false));
+        assert!(needs_prose(|id| id == "Modals", false, false));
+        assert!(needs_prose(|_| false, false, true));
     }
 
     #[test]
@@ -457,7 +474,7 @@ mod tests {
     }
 
     #[test]
-    fn rule_text_covers_structural_layout_terms_and_vale_rules() {
+    fn rule_text_covers_structural_layout_terms_and_pattern_rules() {
         let modals = rule_text("Modals", Severity::Warning, Severity::Error);
         assert!(modals.starts_with("Modals (structural, warning, default error)\n"));
         assert!(modals.contains("Not this:\n    # The index should never be negative here.\n"));

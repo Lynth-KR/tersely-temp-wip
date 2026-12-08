@@ -161,8 +161,7 @@ fn code_name_handles_backticks_links_paths_generics_go_opening_labels_and_token_
         [
             ("a.cpp".to_string(), "std::optional".to_string()),
             ("a.cpp".to_string(), "sumExpr".to_string()),
-            ("a.cpp".to_string(), "std::map".to_string()),
-            ("a.cpp".to_string(), "std::vector".to_string()),
+            ("a.cpp".to_string(), "std::map<int, std::vector>".to_string()),
         ]
     );
 

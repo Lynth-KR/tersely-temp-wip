@@ -7,13 +7,12 @@ use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::document::Unit;
 use crate::engine::Reuse;
-use crate::error::Result;
 use crate::markdown::{HARD_BREAK_RE, directive_comments, inline_directive_lines, lead_free, segment_of_file};
+use crate::prose::markdown::Markdown;
+use crate::prose::read_segments;
 use crate::rules::ONE_SENTENCE_PER_LINE;
 use crate::suppress::suppressions;
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
-
-use crate::vale::ValePool;
 
 use super::reflow::{BLOCK_START_RE, Block, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
@@ -137,20 +136,19 @@ fn sentence_splits(lines: &[&str], units: &[Unit], rows: &HashSet<usize>) -> Vec
     found
 }
 
-/// Computes Markdown reflow and sentence-split edits using a shared Vale pool.
+/// Computes Markdown reflow and sentence-split edits
 /// It takes the view of the check from `reuse`, or reads it again.
 pub(super) fn markdown_edits<'a>(
     ctx: &ReflowContext<'_>,
     found: impl IntoIterator<Item = &'a Finding>,
     reuse: Option<Reuse>,
-    vale: &mut ValePool,
-) -> Result<Vec<Edit>> {
+) -> Vec<Edit> {
     let mut view = if let Some(Reuse::Markdown { view }) = reuse {
         view
     } else {
         let seg =
             segment_of_file(ctx.lines, ctx.config.block_patterns(), ctx.config.token_patterns(), ctx.config.tags());
-        vale.read_view(&[seg], &ctx.config.terms)?
+        read_segments(&Markdown::file(), &[seg])
     };
     let mut reflowed = HashSet::new();
     let kept = inline_directive_lines(&view);
@@ -195,5 +193,5 @@ pub(super) fn markdown_edits<'a>(
             text: format!("{}{marks}", ctx.newline),
         });
     }
-    Ok(edits)
+    edits
 }

@@ -6,8 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::common::{
-    TestResult, ceiling_dir, git_init, parse_findings, parse_json, path_str, repo_root, run_cli, run_cli_outside_git,
-    write_file, write_files,
+    TestResult, ceiling_dir, git_init, parse_findings, parse_json, path_str, repo_root, rule_files, run_cli,
+    run_cli_outside_git, write_file, write_files,
 };
 
 const EXPECTED_BUILTIN_RULES: &[&str] = &[
@@ -31,18 +31,11 @@ const EXPECTED_BUILTIN_RULES: &[&str] = &[
     "UnusedSuppression",
 ];
 
-fn vale_rule_stems(root: &Path) -> TestResult<BTreeSet<String>> {
-    let mut out = BTreeSet::new();
-    for entry in fs::read_dir(root.join("vale/Tersely"))? {
-        let path = entry?.path();
-        if path.extension().and_then(|e| e.to_str()) == Some("yml")
-            && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
-        {
-            let name = if stem == "PassiveGet" { "PassiveVoice" } else { stem };
-            out.insert(name.to_string());
-        }
-    }
-    Ok(out)
+fn prose_rule_names() -> TestResult<BTreeSet<String>> {
+    let names = rule_files()?
+        .into_iter()
+        .map(|file| if file.name == "PassiveGet" { "PassiveVoice".to_string() } else { file.name });
+    Ok(names.collect())
 }
 
 fn check_msg_run(text: &str, config: Option<&str>, args: &[&str]) -> TestResult<crate::common::CliRun> {
@@ -65,7 +58,7 @@ fn rules_lists_all_rules_severities_and_supports_details_and_errors() -> TestRes
     assert_eq!((proc.code, proc.stderr.as_str()), (0, ""));
 
     let mut expected_ids: BTreeSet<String> = EXPECTED_BUILTIN_RULES.iter().map(|s| (*s).to_string()).collect();
-    expected_ids.extend(vale_rule_stems(&repo_root())?);
+    expected_ids.extend(prose_rule_names()?);
     let expected_sorted: Vec<String> = expected_ids.into_iter().collect();
 
     let mut listed_ids = Vec::new();

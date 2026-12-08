@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
-//! This module orchestrates single-file classification, rule evaluation, and streaming Vale batching.
+//! This module orchestrates single-file classification, rule evaluation, and streaming prose checks.
 
 mod file;
 mod pipeline;
 
 pub(crate) use file::classify_source;
 #[cfg(test)]
+pub(crate) use file::document_format;
+#[cfg(test)]
 pub(crate) use file::{markdown_findings, source_findings};
 #[cfg(test)]
-pub(crate) use pipeline::run_with_pool;
+pub(crate) use pipeline::run_with_texts;
 pub(crate) use pipeline::{Reuse, Stdin, check_text, check_text_for_fix, run, run_for_fix};
 
 #[cfg(test)]
@@ -17,11 +19,11 @@ mod tests {
 
     use crate::config::{Config, Resolver};
     use crate::rules::BUILTIN_RULES;
-    use crate::vale::ValePool;
 
-    use super::{Stdin, check_text, classify_source, run, run_with_pool};
+    use super::{Stdin, check_text, classify_source, run, run_with_texts};
     use crate::comments::extract::comments_of;
     use crate::document::Place;
+    use crate::prose::{comment_format, read_segments};
 
     #[test]
     fn builtin_rule_docs_trigger_on_bad_and_pass_on_good() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,7 +42,7 @@ mod tests {
             pairs.push((rule.id(), bad_key, good_key));
         }
         let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(Config::default()));
-        let found = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut ValePool::new())?;
+        let found = run_with_texts(dir.path(), &paths, &mut resolver, &texts)?;
         for (id, bad_key, good_key) in pairs {
             assert!(
                 found.iter().any(|f| f.path.as_ref() == bad_key && f.finding.rule == id),
@@ -55,7 +57,7 @@ mod tests {
     }
 
     #[test]
-    fn comments_and_markdown_share_a_vale_batch() -> Result<(), Box<dyn std::error::Error>> {
+    fn a_comment_and_a_markdown_file_get_the_same_finding() -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
         let texts = BTreeMap::from([
             ("a.py".to_string(), "# Do not leave out a step.\n".to_string()),
@@ -63,11 +65,9 @@ mod tests {
         ]);
         let paths: Vec<String> = texts.keys().cloned().collect();
         let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(Config::default()));
-        let mut vale = ValePool::new();
-        let found = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut vale)?;
+        let found = run_with_texts(dir.path(), &paths, &mut resolver, &texts)?;
         let phrasal: Vec<&str> = found.iter().filter(|f| f.finding.rule == "PhrasalVerbs").map(|f| &*f.path).collect();
         assert_eq!(phrasal, ["a.py", "b.md"]);
-        assert_eq!(vale.calls, 1);
         Ok(())
     }
 
@@ -77,10 +77,10 @@ mod tests {
         let config = Config::default();
         let comments = comments_of("a.py", text).ok_or("expected Python comments")?;
         let source = classify_source("a.py", text, &config, comments);
-        let (view, _) = ValePool::new().read_file(&source.classified.segments, &source.lines, &config.terms)?;
+        let view = read_segments(comment_format(), &source.classified.segments);
         let units: Vec<(&str, Option<Place>)> =
             view.units.iter().map(|unit| (unit.text.as_str(), unit.place(0))).collect();
-        let masked = format!("The {}text block.", "*".repeat(19));
+        let masked = format!("The {}text block.", "*".repeat(20));
         assert_eq!(units, [(masked.as_str(), Some(Place::on(1, 2)))]);
         Ok(())
     }
@@ -89,16 +89,15 @@ mod tests {
     fn check_text_matches_run_for_code_markdown_excluded_and_unsupported() -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
         let cfg = Config { exclude: vec!["skip.py".to_string()], ..Config::default() };
-        let mut vale = ValePool::new();
 
         let py_text = "# This should hold one item; and more.\n";
         let md_text = "Note that the parser works. Second sentence.\n";
-        let py_direct = check_text("a.py", py_text, &cfg, &mut vale)?;
-        let md_direct = check_text("b.md", md_text, &cfg, &mut vale)?;
+        let py_direct = check_text("a.py", py_text, &cfg)?;
+        let md_direct = check_text("b.md", md_text, &cfg)?;
         assert_ne!(py_direct, Vec::new());
         assert_ne!(md_direct, Vec::new());
-        assert_eq!(check_text("skip.py", py_text, &cfg, &mut vale)?, Vec::new());
-        assert_eq!(check_text("data.bin", "binary\n", &cfg, &mut vale)?, Vec::new());
+        assert_eq!(check_text("skip.py", py_text, &cfg)?, Vec::new());
+        assert_eq!(check_text("data.bin", "binary\n", &cfg)?, Vec::new());
 
         let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
         let stdin = Stdin { path: "a.py".to_string(), text: py_text.to_string() };
@@ -114,6 +113,48 @@ mod tests {
             .map(|f| f.finding)
             .collect();
         assert_eq!(md_direct, run_md);
+        Ok(())
+    }
+
+    fn rules_of(
+        text: &str,
+        path: &str,
+        config: &Config,
+    ) -> Result<Vec<(usize, &'static str)>, Box<dyn std::error::Error>> {
+        Ok(check_text(path, text, config)?.iter().map(|f| (f.line, f.rule)).collect())
+    }
+
+    #[test]
+    fn a_restructuredtext_file_gets_the_rules_of_prose_as_a_markdown_file_does()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let rst = "Title\n=====\n\nNote that ``code`` works.\n\n::\n\n   Note that literal text is code.\n";
+        let got = rules_of(rst, "a.rst", &Config::default())?;
+        assert!(got.contains(&(4, "Ceremony")), "{got:?}");
+        assert!(!got.iter().any(|(line, _)| *line == 8), "{got:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_restructuredtext_comment_with_a_directive_works_as_an_html_comment_of_markdown()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let rst = "Intro.\n\n.. tersely: ignore-next-line[Ceremony] the next line quotes a guide\nNote that it works.\n\nNote that it ends.\n";
+        let found = rules_of(rst, "a.rst", &Config::default())?;
+        assert!(!found.contains(&(4, "Ceremony")), "{found:?}");
+        assert!(found.contains(&(6, "Ceremony")), "{found:?}");
+        assert!(!found.contains(&(3, "UnusedSuppression")), "{found:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_restructuredtext_file_strips_the_project_labels_as_a_markdown_file_does()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let config = || Config { paragraph_tags: vec!["Cause:".to_string()], ..Config::default() };
+        let tagged = rules_of("Cause: Note that it works.\n", "a.rst", &config())?;
+        let plain = rules_of("Note that it works.\n", "a.rst", &Config::default())?;
+        assert_eq!(tagged.iter().map(|f| f.1).collect::<Vec<_>>(), plain.iter().map(|f| f.1).collect::<Vec<_>>());
+        let found = check_text("a.rst", "Cause: Note that it works.\n", &config())?;
+        let ceremony = found.iter().find(|f| f.rule == "Ceremony").ok_or("no Ceremony finding")?;
+        assert_eq!(ceremony.column, 8);
         Ok(())
     }
 }

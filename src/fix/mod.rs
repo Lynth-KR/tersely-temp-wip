@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! This module computes and applies safe layout edits and unsafe term replacements using reusable Vale sessions.
+//! This module computes and applies safe layout edits and unsafe term replacements .
 
 mod comments;
 mod markdown;
@@ -18,9 +18,8 @@ use crate::diagnostic::{Finding, PathFinding};
 use crate::diff::DiffAlgorithm;
 use crate::engine::{Reuse, Stdin, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
-use crate::markdown::is_markdown;
+use crate::markdown::{is_markdown, is_rst};
 use crate::text::{lines_with_starts, sorted_unique};
-use crate::vale::ValePool;
 
 use comments::comment_edits;
 use markdown::markdown_edits;
@@ -67,9 +66,8 @@ pub(crate) fn edits_of<'a>(
     found: impl IntoIterator<Item = &'a Finding> + Clone,
     config: &Config,
     unsafe_fixes: bool,
-    vale: &mut ValePool,
-) -> Result<Vec<Edit>> {
-    edits_from(path, text, found, config, unsafe_fixes, vale, None)
+) -> Vec<Edit> {
+    edits_from(path, text, found, config, unsafe_fixes, None)
 }
 
 /// Computes the edits of `edits_of`, with what the check read from `text` if `reuse` holds it.
@@ -79,12 +77,15 @@ fn edits_from<'a>(
     found: impl IntoIterator<Item = &'a Finding> + Clone,
     config: &Config,
     unsafe_fixes: bool,
-    vale: &mut ValePool,
     reuse: Option<Reuse>,
-) -> Result<Vec<Edit>> {
+) -> Vec<Edit> {
+    // Tersely reflows and compares the structure of Markdown only, so `--fix` leaves a reStructuredText file as it is.
+    if is_rst(&config.kind(path)) {
+        return Vec::new();
+    }
     let layout: HashSet<usize> = found.clone().into_iter().filter(|f| f.is_layout()).map(|f| f.line).collect();
     if layout.is_empty() && !unsafe_fixes {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let (line_refs, starts) = lines_with_starts(text);
@@ -95,15 +96,15 @@ fn edits_from<'a>(
         let ctx =
             ReflowContext { path, kind: &kind, lines: &line_refs, starts: &starts, newline, layout: &layout, config };
         if is_markdown(&kind) {
-            edits.extend(markdown_edits(&ctx, found.clone(), reuse, vale)?);
+            edits.extend(markdown_edits(&ctx, found.clone(), reuse));
         } else {
-            edits.extend(comment_edits(&ctx, text, reuse, vale)?);
+            edits.extend(comment_edits(&ctx, text, reuse));
         }
     }
     if unsafe_fixes {
         edits.extend(term_edits(text, &line_refs, &starts, found, config).into_iter().flatten());
     }
-    Ok(edits)
+    edits
 }
 
 /// Computes the replacement of each finding in `found` that a `[terms]` alias covers, in the order of `found`.
@@ -138,19 +139,18 @@ pub(crate) fn fix_all(
     stdin: Option<&Stdin>,
     unsafe_fixes: bool,
 ) -> Result<FixOutcome> {
-    fix_all_with_pool(root, paths, resolver, Stdin::buffers(stdin), unsafe_fixes, &mut ValePool::new())
+    fix_all_with_texts(root, paths, resolver, Stdin::buffers(stdin), unsafe_fixes)
 }
 
-fn fix_all_with_pool(
+fn fix_all_with_texts(
     root: &Path,
     paths: &[String],
     resolver: &mut Resolver,
     mut current: BTreeMap<String, String>,
     unsafe_fixes: bool,
-    vale: &mut ValePool,
 ) -> Result<FixOutcome> {
     let mut old: BTreeMap<String, String> = BTreeMap::new();
-    let mut checked = run_for_fix(root, paths, resolver, &current, vale, true)?;
+    let mut checked = run_for_fix(root, paths, resolver, &current, true)?;
     let mut found = std::mem::take(&mut checked.found);
     // The first round fixes every file with findings, and then only the files that the last round changed.
     let mut todo: Option<Vec<String>> = None;
@@ -177,9 +177,8 @@ fn fix_all_with_pool(
                 group.iter().map(|f| &f.finding),
                 &settings,
                 unsafe_fixes,
-                vale,
                 checked.reuse.remove(path),
-            )?;
+            );
             let new = apply(&text, edits);
             if new != text {
                 old.entry(path.to_string()).or_insert(text);
@@ -190,7 +189,7 @@ fn fix_all_with_pool(
         if changed_paths.is_empty() {
             break;
         }
-        let rechecked = run_for_fix(root, &changed_paths, resolver, &current, vale, true)?;
+        let rechecked = run_for_fix(root, &changed_paths, resolver, &current, true)?;
         found.retain(|f| changed_paths.binary_search_by(|p| p.as_str().cmp(&f.path)).is_err());
         found.extend(rechecked.found);
         checked.reuse.extend(rechecked.reuse);
@@ -214,18 +213,17 @@ pub(crate) fn fix_text(
     text: &str,
     settings: &Config,
     unsafe_fixes: bool,
-    vale: &mut ValePool,
 ) -> Result<(Vec<Finding>, String)> {
     let mut current = text.to_string();
-    let (mut found, mut reuse) = check_text_for_fix(path, &current, settings, true, vale)?;
+    let (mut found, mut reuse) = check_text_for_fix(path, &current, settings, true)?;
     for _ in 0..FIX_ROUNDS {
-        let edits = edits_from(path, &current, &found, settings, unsafe_fixes, vale, reuse)?;
+        let edits = edits_from(path, &current, &found, settings, unsafe_fixes, reuse);
         let next = apply(&current, edits);
         if next == current {
             break;
         }
         current = next;
-        (found, reuse) = check_text_for_fix(path, &current, settings, true, vale)?;
+        (found, reuse) = check_text_for_fix(path, &current, settings, true)?;
     }
     Ok((found, current))
 }
@@ -254,8 +252,9 @@ mod tests {
     use super::*;
     use crate::comments::extract::comments_of;
     use crate::diagnostic::Severity;
-    use crate::engine::{classify_source, markdown_findings, run_with_pool, source_findings};
+    use crate::engine::{classify_source, document_format, markdown_findings, run_with_texts, source_findings};
     use crate::markdown::segment_of_file;
+    use crate::prose::{Rules, comment_format, findings, read_segments};
     use std::error::Error;
 
     #[test]
@@ -281,10 +280,10 @@ mod tests {
         let cfg = Config::default();
         let comments = comments_of("a.cpp", text).ok_or("expected C++ comments")?;
         let source = classify_source("a.cpp", text, &cfg, comments);
-        let mut vale = ValePool::new();
-        let (view, alerts) = vale.read_file(&source.classified.segments, &source.lines, &cfg.terms)?;
+        let view = read_segments(comment_format(), &source.classified.segments);
+        let alerts = findings(&view, &source.lines, &Rules::new(&cfg.terms)?);
         let found = source_findings(&cfg.rule_filter("a.cpp"), &source, &view, &cfg, alerts);
-        let edits = edits_of("a.cpp", text, &found, &cfg, false, &mut vale)?;
+        let edits = edits_of("a.cpp", text, &found, &cfg, false);
         let after = apply(text, edits);
         assert_eq!(after, "int x;\r\n// Café holds one entry.\r\n// It works.\r\n");
         Ok(())
@@ -297,29 +296,31 @@ mod tests {
         terms.insert("check".to_string(), vec!["audit".to_string()]);
         let cfg = Config { terms, ..Config::default() };
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let mut vale = ValePool::new();
+        let rules = Rules::new(&cfg.terms)?;
         let segment = segment_of_file(&lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
-        let (mut view, alerts) = vale.read_file(&[segment], &lines, &cfg.terms)?;
+        let mut view = read_segments(document_format("a.md").ok_or("no format")?, &[segment]);
+        let alerts = findings(&view, &lines, &rules);
         let found = markdown_findings(&cfg.rule_filter("a.md"), &lines, &mut view, alerts, &cfg);
-        let edits = edits_of("a.md", text, &found, &cfg, true, &mut vale)?;
+        let edits = edits_of("a.md", text, &found, &cfg, true);
         let after = apply(text, edits);
         assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
 
         let second_lines: Vec<String> = after.lines().map(str::to_string).collect();
         let second_segment = segment_of_file(&second_lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
-        let (mut second_view, second_alerts) = vale.read_file(&[second_segment], &second_lines, &cfg.terms)?;
+        let mut second_view = read_segments(document_format("a.md").ok_or("no format")?, &[second_segment]);
+        let second_alerts = findings(&second_view, &second_lines, &rules);
         let second_found =
             markdown_findings(&cfg.rule_filter("a.md"), &second_lines, &mut second_view, second_alerts, &cfg);
-        let second_edits = edits_of("a.md", &after, &second_found, &cfg, true, &mut vale)?;
+        let second_edits = edits_of("a.md", &after, &second_found, &cfg, true);
         let second_after = apply(&after, second_edits);
         assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");
 
         let mut term_finding = Finding::new(1, "Terms", "replace", Severity::Warning, 10);
         term_finding.length = 5;
         term_finding.replacement = Some("check".to_string());
-        let safe_only = edits_of("a.md", text, &[term_finding.clone()], &cfg, false, &mut vale)?;
+        let safe_only = edits_of("a.md", text, &[term_finding.clone()], &cfg, false);
         assert_eq!(safe_only, Vec::new());
-        let unsafe_ed = edits_of("a.md", text, &[term_finding], &cfg, true, &mut vale)?;
+        let unsafe_ed = edits_of("a.md", text, &[term_finding], &cfg, true);
         assert_eq!(apply(text, unsafe_ed), "> - Café check. **Parse** it.\r\n");
         Ok(())
     }
@@ -337,20 +338,19 @@ mod tests {
             ("c.md".to_string(), "Run the check.\n".to_string()),
         ]);
         let paths: Vec<String> = texts.keys().cloned().collect();
-        let outcome = fix_all_with_pool(dir.path(), &paths, &mut resolver, texts.clone(), true, &mut ValePool::new())?;
+        let outcome = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts.clone(), true)?;
         assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
 
         let mut after = texts.clone();
         after.insert("a.md".to_string(), outcome.changed["a.md"].after.clone());
-        let all = run_with_pool(dir.path(), &paths, &mut resolver, &after, &mut ValePool::new())?;
+        let all = run_with_texts(dir.path(), &paths, &mut resolver, &after)?;
         assert_eq!(outcome.findings, all);
         assert!(outcome.findings.iter().any(|f| &*f.path == "b.md" && f.finding.rule == "PhrasalVerbs"));
         Ok(())
     }
 
     #[test]
-    fn term_edits_of_gives_for_each_finding_the_edit_that_edits_of_gives_for_it_alone()
-    -> std::result::Result<(), Box<dyn Error>> {
+    fn term_edits_of_gives_for_each_finding_the_edit_that_edits_of_gives_for_it_alone() {
         let text = "Run an audit.\nThen the review.\nAn audit again.\n";
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
         let cfg = Config { terms, ..Config::default() };
@@ -366,16 +366,14 @@ mod tests {
         let each = term_edits_of(text, &refs, &cfg);
         assert_eq!(each.iter().map(Option::is_some).collect::<Vec<_>>(), [true, false, true]);
 
-        let mut vale = ValePool::new();
         for (finding, edit) in found.iter().zip(each) {
-            let alone = edits_of("a.md", text, std::slice::from_ref(finding), &cfg, true, &mut vale)?;
+            let alone = edits_of("a.md", text, std::slice::from_ref(finding), &cfg, true);
             assert_eq!(alone, edit.into_iter().collect::<Vec<_>>());
         }
-        Ok(())
     }
 
     #[test]
-    fn fix_all_reads_a_file_through_vale_only_once_for_each_check() -> std::result::Result<(), Box<dyn Error>> {
+    fn fix_all_gives_the_same_outcome_when_it_runs_again() -> std::result::Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
         let cfg = Config { terms, line_length: 80, ..Config::default() };
@@ -387,17 +385,13 @@ mod tests {
             ("u.py".to_string(), format!("{trailing}\n")),
         ]);
         let paths: Vec<String> = texts.keys().cloned().collect();
-        let before = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut ValePool::new())?;
+        let before = run_with_texts(dir.path(), &paths, &mut resolver, &texts)?;
         assert!(before.iter().any(|f| &*f.path == "u.py" && f.finding.rule == "LineLength"));
-        let outcome = fix_all_with_pool(dir.path(), &paths, &mut resolver, texts.clone(), true, &mut ValePool::new())?;
+        let outcome = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts.clone(), true)?;
         assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
 
-        let mut counted = ValePool::new();
-        let again = fix_all_with_pool(dir.path(), &paths, &mut resolver, texts.clone(), true, &mut counted)?;
+        let again = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts.clone(), true)?;
         assert_eq!(again.findings, outcome.findings);
-        // The check, and the check of `a.md` after each of the two rounds that change it.
-        // No fix reads a file again.
-        assert_eq!(counted.calls, 3);
         Ok(())
     }
 
@@ -476,5 +470,20 @@ mod tests {
             one_diff("a\n", "a\nb"),
             "--- a/f.txt\n+++ b/f.txt\n@@ -1 +1,2 @@\n a\n+b\n\\ No newline at end of file\n"
         );
+    }
+
+    #[test]
+    fn fix_leaves_a_restructuredtext_file_as_it_is() -> std::result::Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
+        let cfg = Config { terms, line_length: 30, ..Config::default() };
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
+        let rst = "Run audit. Check the output of the audit, which is long enough to break the line.\n";
+        let texts = BTreeMap::from([("a.rst".to_string(), rst.to_string()), ("a.md".to_string(), rst.to_string())]);
+        let paths: Vec<String> = texts.keys().cloned().collect();
+        let outcome = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts, true)?;
+        assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
+        assert!(outcome.findings.iter().any(|f| &*f.path == "a.rst" && f.finding.rule == "Terms"));
+        Ok(())
     }
 }

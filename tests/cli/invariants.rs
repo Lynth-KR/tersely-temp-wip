@@ -6,8 +6,8 @@ use std::fs;
 use std::path::Path;
 
 use crate::common::{
-    TestResult, ceiling_dir, git_init, parse_findings, parse_json, repo_root, run_check, run_check_outside_git,
-    write_file, write_files,
+    TestResult, ceiling_dir, git_init, parse_findings, parse_json, repo_root, rule_files, run_check,
+    run_check_outside_git, write_file, write_files,
 };
 
 const BAIT: &str = "colour; it should set up row_count";
@@ -120,21 +120,22 @@ fn table_and_heading_get_no_sentence_rules() -> TestResult {
 
 fn invariant_sentences(root: &Path) -> TestResult<Vec<String>> {
     let mut texts = Vec::new();
-    for name in ["vale/cases.json", "tests/word_cases.json"] {
-        let raw = fs::read_to_string(root.join(name))?;
-        let val: serde_json::Value = serde_json::from_str(&raw)?;
-        let obj = val.as_object().ok_or("expected JSON object")?;
-        for group in obj.values() {
-            for kind in ["positive", "negative"] {
-                let arr = group[kind].as_array().ok_or("expected case array")?;
-                for item in arr {
-                    let s = item.as_str().ok_or("expected string")?;
-                    if !s.contains('\n') {
-                        texts.push(s.to_string());
-                    }
+    let raw = fs::read_to_string(root.join("tests/word_cases.json"))?;
+    let val: serde_json::Value = serde_json::from_str(&raw)?;
+    let obj = val.as_object().ok_or("expected JSON object")?;
+    for group in obj.values() {
+        for kind in ["positive", "negative"] {
+            let arr = group[kind].as_array().ok_or("expected case array")?;
+            for item in arr {
+                let s = item.as_str().ok_or("expected string")?;
+                if !s.contains('\n') {
+                    texts.push(s.to_string());
                 }
             }
         }
+    }
+    for file in rule_files()? {
+        texts.extend(file.positive.into_iter().chain(file.negative).filter(|example| !example.contains('\n')));
     }
     for extra in [
         "the count",
@@ -160,7 +161,7 @@ fn a_line_ends_at_a_line_feed_so_a_lone_carriage_return_keeps_the_line_numbers()
 }
 
 #[test]
-fn a_lone_carriage_return_keeps_the_line_numbers_of_markdown_and_of_vale_findings() -> TestResult {
+fn a_lone_carriage_return_keeps_the_line_numbers_of_markdown_and_of_prose_findings() -> TestResult {
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
     write_file(tmp.path(), "a.md", "First\rsecond.\n\nIt runs fast and/or slow.\n")?;
@@ -220,29 +221,18 @@ fn same_prose_gets_same_findings_across_comment_formats_and_markdown() -> TestRe
     Ok(())
 }
 
-fn check_cases_json(cases_rel: &str, verify_rule_files: bool) -> TestResult {
-    let root = repo_root();
-    let raw = fs::read_to_string(root.join(cases_rel))?;
+fn check_cases_json(cases_rel: &str) -> TestResult {
+    let raw = fs::read_to_string(repo_root().join(cases_rel))?;
     let parsed: BTreeMap<String, BTreeMap<String, Vec<String>>> = serde_json::from_str(&raw)?;
+    check_cases(&parsed)
+}
 
-    if verify_rule_files {
-        let case_keys: BTreeSet<String> = parsed.keys().cloned().collect();
-        let mut yml_keys = BTreeSet::new();
-        for entry in fs::read_dir(root.join("vale/Tersely"))? {
-            let p = entry?.path();
-            if p.extension().and_then(|e| e.to_str()) == Some("yml")
-                && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
-            {
-                yml_keys.insert(stem.to_string());
-            }
-        }
-        assert_eq!(case_keys, yml_keys, "mismatch between {cases_rel} keys and vale/Tersely/*.yml");
-    }
-
+/// Checks that each positive case gets a finding of its rule, and each negative case none.
+fn check_cases(parsed: &BTreeMap<String, BTreeMap<String, Vec<String>>>) -> TestResult {
     let tmp = tempfile::tempdir()?;
     let mut meta: Vec<(String, String, bool, usize, String)> = Vec::new();
     let mut file_id = 0usize;
-    for (rule, groups) in &parsed {
+    for (rule, groups) in parsed {
         let active_rule = if rule == "PassiveGet" { "PassiveVoice" } else { rule.as_str() };
         for kind in ["positive", "negative"] {
             let want_hit = kind == "positive";
@@ -278,13 +268,20 @@ fn check_cases_json(cases_rel: &str, verify_rule_files: bool) -> TestResult {
 }
 
 #[test]
-fn all_vale_rule_cases_match_positive_and_negative_expectations() -> TestResult {
-    check_cases_json("vale/cases.json", true)
+fn all_rule_files_examples_match_positive_and_negative_expectations() -> TestResult {
+    let mut parsed = BTreeMap::new();
+    for file in rule_files()? {
+        parsed.insert(
+            file.name,
+            BTreeMap::from([("positive".to_string(), file.positive), ("negative".to_string(), file.negative)]),
+        );
+    }
+    check_cases(&parsed)
 }
 
 #[test]
 fn all_word_rule_cases_match_positive_and_negative_expectations() -> TestResult {
-    check_cases_json("tests/word_cases.json", false)
+    check_cases_json("tests/word_cases.json")
 }
 
 #[test]

@@ -27,16 +27,6 @@ impl Severity {
             Severity::Error => "error",
         }
     }
-
-    /// Parses a lowercase severity name.
-    pub(crate) fn parse(value: &str) -> Option<Self> {
-        match value {
-            "suggestion" => Some(Severity::Suggestion),
-            "warning" => Some(Severity::Warning),
-            "error" => Some(Severity::Error),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

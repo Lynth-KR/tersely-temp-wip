@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Runs end-to-end tests for Vale findings, the Vale setup, and the documents and manifests of the repository.
+//! Runs end-to-end tests for the findings of the rules of prose, and for the documents and manifests of the repository.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use regex::Regex;
 
 use crate::common::{
-    PHRASAL, TestResult, git_init, parse_findings, parse_json, path_str, repo_root, run_check, run_cli, run_cli_full,
-    write_file, write_files,
+    PHRASAL, TestResult, git_init, parse_findings, parse_json, path_str, repo_root, rule_files, run_check, run_cli,
+    run_cli_full, write_file, write_files,
 };
 
-/// The built-in rules, which no rule file of Vale defines.
+/// The built-in rules, which no TOML file of the rules of prose defines.
 const BUILTIN_RULES: &[&str] = &[
     "Aligned",
     "Ascii",
@@ -103,22 +103,9 @@ fn places(stdout: &str) -> TestResult<Vec<(usize, usize)>> {
     Ok(parse_findings(stdout)?.into_iter().map(|found| (found.line, found.column)).collect())
 }
 
-fn vale_rule_files(root: &Path) -> TestResult<BTreeSet<String>> {
-    let mut stems = BTreeSet::new();
-    for entry in fs::read_dir(root.join("vale/Tersely"))? {
-        let path = entry?.path();
-        if path.extension().and_then(|ext| ext.to_str()) == Some("yml")
-            && let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
-        {
-            stems.insert(stem.to_string());
-        }
-    }
-    Ok(stems)
-}
-
-/// Returns the Vale rules: the rule files less the aliases, and `Terms`.
-fn vale_rule_ids(root: &Path) -> TestResult<BTreeSet<String>> {
-    let mut rules = vale_rule_files(root)?;
+/// Returns the rules of prose: the rule files less the aliases, and `Terms`.
+fn prose_rule_ids() -> TestResult<BTreeSet<String>> {
+    let mut rules: BTreeSet<String> = rule_files()?.into_iter().map(|file| file.name).collect();
     rules.remove("PassiveGet");
     rules.insert("Terms".to_string());
     Ok(rules)
@@ -224,7 +211,7 @@ fn each_character_keeps_its_source_place() -> TestResult {
 }
 
 #[test]
-fn vale_reads_each_block_alone_so_no_pattern_matches_across_blocks() -> TestResult {
+fn a_rule_reads_each_block_alone_so_no_pattern_matches_across_blocks() -> TestResult {
     // Read as one text, `hand` and `over` join across the blank line, as a phrasal verb.
     let (_tmp, proc) = lint(&[("a.md", "## Take the entity at hand\n\nA loop over the rows reads it.\n")], &["a.md"])?;
     assert!(!proc.stdout.contains("PhrasalVerbs"), "{}", proc.stdout);
@@ -254,7 +241,7 @@ fn the_column_of_an_alert_is_the_column_of_the_match_in_the_source() -> TestResu
 }
 
 #[test]
-fn a_vale_finding_has_the_rule_id_the_path_and_the_line_of_the_source() -> TestResult {
+fn a_finding_of_prose_has_the_rule_id_the_path_and_the_line_of_the_source() -> TestResult {
     let (_tmp, proc) = lint(&[("a.py", "x = 1\ny = 2\nz = 3  # Do not leave out a step.\n")], &[])?;
     assert_eq!(proc.code, 1, "{}", proc.stderr);
     assert_eq!(proc.stdout.lines().collect::<Vec<_>>(), [format!("a.py:3:17: error: [PhrasalVerbs] {PHRASAL}")]);
@@ -296,7 +283,7 @@ fn backticks_code_and_license_lines_are_not_checked() -> TestResult {
 }
 
 #[test]
-fn vale_reads_the_text_in_double_quotes_as_prose() -> TestResult {
+fn the_text_in_double_quotes_is_prose() -> TestResult {
     let (_tmp, proc) = lint(&[("a.py", "x = 1\n# Do not \"leave out\" a step.\n")], &[])?;
     let rules: Vec<String> = parse_findings(&proc.stdout)?.into_iter().map(|item| item.rule).collect();
     assert_eq!(rules, ["PhrasalVerbs"], "{}", proc.stdout);
@@ -304,8 +291,8 @@ fn vale_reads_the_text_in_double_quotes_as_prose() -> TestResult {
 }
 
 #[test]
-fn a_block_ignore_skips_a_license_header_for_the_structural_checks_and_for_vale() -> TestResult {
-    // The semicolon is a structural finding, and `leave out` is a Vale finding.
+fn a_block_ignore_skips_a_license_header_for_the_structural_checks_and_for_the_rules_of_prose() -> TestResult {
+    // The semicolon is a structural finding, and `leave out` is a finding of prose.
     let head = "# Permission; you may leave out this notice.\n# The authors; and so on.\nx = 1\n";
     let (_tmp, proc) = lint(&[("a.py", head)], &[])?;
     assert_eq!(proc.code, 1, "{}", proc.stderr);
@@ -332,15 +319,14 @@ fn a_license_header_has_findings_without_config_and_none_with_the_block_ignore()
 }
 
 #[test]
-fn the_vale_rules_are_known_to_directives_and_the_configuration() -> TestResult {
-    let root = repo_root();
-    let vale_rules: Vec<String> = vale_rule_ids(&root)?.into_iter().collect();
-    assert!(vale_rules.len() > 10, "{vale_rules:?}");
-    assert_eq!(rejected_directives(&vale_rules)?, BTreeSet::new());
+fn the_rules_of_prose_are_known_to_directives_and_the_configuration() -> TestResult {
+    let prose_rules: Vec<String> = prose_rule_ids()?.into_iter().collect();
+    assert!(prose_rules.len() > 10, "{prose_rules:?}");
+    assert_eq!(rejected_directives(&prose_rules)?, BTreeSet::new());
     let unknown = ["NoSuchRule".to_string()];
     assert_eq!(rejected_directives(&unknown)?, BTreeSet::from(["NoSuchRule".to_string()]));
 
-    let severities: Vec<String> = vale_rules.iter().map(|rule| format!("{rule} = \"warning\"")).collect();
+    let severities: Vec<String> = prose_rules.iter().map(|rule| format!("{rule} = \"warning\"")).collect();
     let (_tmp, proc) = lint(&[(".tersely.toml", &format!("severity = {{{}}}\n", severities.join(", ")))], &[])?;
     assert_ne!(proc.code, 2, "{}", proc.stderr);
     let (_tmp, proc) = lint(&[(".tersely.toml", "severity = {NoSuchRule = \"warning\"}\n")], &[])?;
@@ -377,85 +363,22 @@ fn check_leaves_out_the_files_that_exclude_names() -> TestResult {
     Ok(())
 }
 
-/// Finds the cache folder of the Vale rules that a run with `XDG_CACHE_HOME` set to `cache` unpacked.
-/// Returns the one `StylesPath` that Tersely unpacked under `cache`.
-fn unpacked_styles(cache: &Path) -> TestResult<PathBuf> {
-    let mut found = Vec::new();
-    for version in fs::read_dir(cache.join("tersely/vale"))? {
-        for stamp in fs::read_dir(version?.path().join("styles"))? {
-            found.push(stamp?.path());
-        }
-    }
-    assert_eq!(found.len(), 1, "{found:?}");
-    Ok(found.remove(0))
-}
-
 #[test]
-fn install_rules_keeps_its_copy_and_leaves_the_copy_of_another_version() -> TestResult {
-    let root = repo_root();
-    let tmp = tempfile::tempdir()?;
-    git_init(tmp.path())?;
-    write_file(tmp.path(), "a.md", "Text.\n")?;
-    let cache = tmp.path().join("cache");
-    let env = [("XDG_CACHE_HOME", path_str(&cache)?)];
-    let run = || run_cli_full(tmp.path(), &["check", "a.md"], None, &env);
-    assert_eq!(run()?.code, 0);
-
-    let styles = unpacked_styles(&cache)?;
-    let rules = styles.join("Tersely");
-    let source = fs::read_to_string(root.join("vale/Tersely/Ceremony.yml"))?;
-    assert_eq!(fs::read_to_string(rules.join("Ceremony.yml"))?, source);
-
-    let marker = rules.join("kept");
-    fs::write(&marker, "")?;
-    assert_eq!(run()?.code, 0);
-    assert!(marker.is_file());
-
-    // Another version of Tersely keeps its rules beside these, and neither run touches the other copy.
-    let other = styles.with_file_name("0000000000000000").join("Tersely");
-    fs::create_dir_all(&other)?;
-    fs::write(other.join("Ceremony.yml"), "other\n")?;
-    assert_eq!(run()?.code, 0);
-    assert_eq!(fs::read_to_string(rules.join("Ceremony.yml"))?, source);
-    assert!(marker.is_file());
-    assert_eq!(fs::read_to_string(other.join("Ceremony.yml"))?, "other\n");
-    Ok(())
-}
-
-#[test]
-fn the_vale_cache_never_lands_in_the_checked_folder() -> TestResult {
-    let tmp = tempfile::tempdir()?;
-    git_init(tmp.path())?;
-    write_file(tmp.path(), "a.md", "Text.\n")?;
-    let output = std::process::Command::new(crate::common::rust_bin())
-        .args(["check", "a.md"])
-        .current_dir(tmp.path())
-        .env_remove("HOME")
-        .env_remove("XDG_CACHE_HOME")
-        .env_remove("USERPROFILE")
-        .env_remove("LOCALAPPDATA")
-        .output()?;
-    assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(!tmp.path().join(".cache").exists());
-    Ok(())
-}
-
-#[test]
-fn the_vale_rules_are_the_rule_files_less_the_aliases_and_no_rule_has_two_implementations() -> TestResult {
-    // The listing holds each built-in rule once, and each Vale rule once under its own name.
+fn the_rules_of_prose_are_the_rule_files_less_the_aliases_and_no_rule_has_two_implementations() -> TestResult {
+    // The listing holds each built-in rule once, and each rule of prose once under its own name.
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
     let listed = listed_rules(tmp.path())?;
     let unique: BTreeSet<&String> = listed.iter().collect();
     assert_eq!(unique.len(), listed.len(), "{listed:?}");
-    let vale = vale_rule_ids(&repo_root())?;
+    let prose = prose_rule_ids()?;
     assert!(!listed.contains(&"PassiveGet".to_string()));
-    for rule in &vale {
+    for rule in &prose {
         assert!(listed.contains(rule), "{rule}");
         let detail = run_cli(tmp.path(), &["rules", rule])?;
-        assert!(detail.stdout.starts_with(&format!("{rule} (Vale, ")), "{rule}: {}", detail.stdout);
+        assert!(detail.stdout.starts_with(&format!("{rule} (pattern, ")), "{rule}: {}", detail.stdout);
     }
-    let builtin: Vec<&String> = listed.iter().filter(|rule| !vale.contains(*rule)).collect();
+    let builtin: Vec<&String> = listed.iter().filter(|rule| !prose.contains(*rule)).collect();
     for rule in builtin {
         let detail = run_cli(tmp.path(), &["rules", rule])?;
         assert!(detail.stdout.starts_with(&format!("{rule} (structural, ")), "{rule}: {}", detail.stdout);
@@ -464,7 +387,7 @@ fn the_vale_rules_are_the_rule_files_less_the_aliases_and_no_rule_has_two_implem
 }
 
 #[test]
-fn directives_and_the_configuration_take_the_names_of_the_vale_rules() -> TestResult {
+fn directives_and_the_configuration_take_the_names_of_the_rules_of_prose() -> TestResult {
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
     let listed = listed_rules(tmp.path())?;
@@ -489,19 +412,10 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
     assert_eq!((proc.code, proc.stderr.as_str()), (0, ""));
     let listed: Vec<String> =
         proc.stdout.lines().filter_map(|line| line.split(':').next()).map(str::to_string).collect();
-    // The listing holds each built-in rule and each Vale rule once, in sorted order.
-    // A Vale rule is a rule file of `vale/Tersely`, less an alias such as `PassiveGet`, plus `Terms`.
+    // The listing holds each built-in rule and each rule of prose once, in sorted order.
+    // A rule of prose is a rule file, less an alias such as `PassiveGet`, plus `Terms`.
     let mut expected: Vec<String> = BUILTIN_RULES.iter().map(|rule| (*rule).to_string()).collect();
-    for entry in fs::read_dir(repo_root().join("vale/Tersely"))? {
-        let path = entry?.path();
-        if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
-            && path.extension().is_some_and(|ext| ext == "yml")
-            && stem != "PassiveGet"
-        {
-            expected.push(stem.to_string());
-        }
-    }
-    expected.push("Terms".to_string());
+    expected.extend(prose_rule_ids()?);
     expected.sort();
     assert_eq!(listed, expected);
     let ids: Vec<&str> = listed.iter().map(String::as_str).collect();
@@ -513,12 +427,12 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
         }),
     )?;
     assert_eq!(detail.code, 0, "{}", detail.stderr);
-    let header = Regex::new(r"(?m)^(\w+) \((?:structural|Vale), (\w+)\)$")?;
+    let header = Regex::new(r"(?m)^(\w+) \((?:structural|pattern), (\w+)\)$")?;
     let defaults: BTreeMap<String, String> =
         header.captures_iter(&detail.stdout).map(|caps| (caps[1].to_string(), caps[2].to_string())).collect();
     assert_eq!(defaults.len(), listed.len(), "{}", detail.stdout);
 
-    let level = Regex::new(r"(?m)^level:\s*(\w+)")?;
+    let levels: BTreeMap<String, String> = rule_files()?.into_iter().map(|file| (file.name, file.level)).collect();
     for line in proc.stdout.lines() {
         let mut parts = line.splitn(3, ": ");
         let (rule, severity, description) = (
@@ -528,10 +442,8 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
         );
         assert_eq!(Some(severity), defaults.get(rule).map(String::as_str), "{line}");
         assert!(!description.trim().is_empty(), "{line}");
-        // A Vale rule takes its default severity from the `level` of its file.
-        let file = repo_root().join(format!("vale/Tersely/{rule}.yml"));
-        if let Ok(text) = fs::read_to_string(file) {
-            let level = level.captures(&text).map_or("suggestion", |caps| caps.get(1).map_or("", |m| m.as_str()));
+        // A rule of prose takes its default severity from the `level` of its file.
+        if let Some(level) = levels.get(rule) {
             assert_eq!(severity, level, "{line}");
         }
     }

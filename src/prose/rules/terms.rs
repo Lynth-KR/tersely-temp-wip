@@ -11,6 +11,18 @@ use crate::error::Result;
 
 use super::engine::build;
 
+/// Maps the lowercase form of each other name in `terms` to its term.
+/// When two terms list the same name, the first term in the order of the map wins.
+pub(crate) fn alias_map(terms: &BTreeMap<String, Vec<String>>) -> HashMap<String, String> {
+    let mut aliases = HashMap::new();
+    for (term, others) in terms {
+        for other in others {
+            aliases.entry(other.to_lowercase()).or_insert_with(|| term.clone());
+        }
+    }
+    aliases
+}
+
 /// The rule `Terms`, compiled for one `[terms]` table.
 pub(super) struct TermsRule {
     regex: Regex,

@@ -12,7 +12,6 @@ pub enum Error {
     Config(String),
     Baseline(String),
     Git(String),
-    Vale(String),
     PathNotFound(String),
     Usage(String),
     Template(String),
@@ -48,11 +47,6 @@ impl Error {
         Self::Git(message.into())
     }
 
-    /// Builds a Vale FFI, staging, or protocol error.
-    pub(crate) fn vale(message: impl Into<String>) -> Self {
-        Self::Vale(message.into())
-    }
-
     /// Builds a missing explicit target path error.
     pub(crate) fn path_not_found(path: impl Into<String>) -> Self {
         Self::PathNotFound(path.into())
@@ -82,7 +76,6 @@ impl fmt::Display for Error {
             Self::Config(msg)
             | Self::Baseline(msg)
             | Self::Git(msg)
-            | Self::Vale(msg)
             | Self::Usage(msg)
             | Self::Template(msg)
             | Self::Lsp(msg) => write!(f, "{msg}"),
@@ -118,7 +111,6 @@ mod tests {
             (Error::config("bad cfg"), "bad cfg"),
             (Error::baseline("bad json"), "bad json"),
             (Error::git("git failed"), "git failed"),
-            (Error::vale("vale failed"), "vale failed"),
             (Error::usage("bad flag"), "bad flag"),
             (Error::template("missing template"), "missing template"),
             (Error::lsp("closed"), "closed"),

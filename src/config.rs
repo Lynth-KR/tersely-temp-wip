@@ -19,9 +19,9 @@ use crate::error::{Error, Result};
 use crate::git::git_root;
 use crate::ignores::{IgnorePattern, compile_ignore_patterns};
 use crate::paths::{clean_path, kind_path, matches, resolve_path};
+use crate::prose::rules::alias_map;
 use crate::rules::{RuleOptions, is_suppressible};
 use crate::text::Tags;
-use crate::vale::alias_map;
 
 /// `CONFIG_FILE` is the name of the Tersely configuration file of a folder.
 pub(crate) const CONFIG_FILE: &str = ".tersely.toml";
