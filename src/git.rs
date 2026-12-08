@@ -9,8 +9,8 @@ use std::process::{Command, Stdio};
 
 use crate::error::{Error, Result};
 
-/// Runs `git` with `args` in `root` and returns UTF-8 standard output.
-pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
+/// Runs `git` with `args` in `root` and returns the bytes of standard output.
+fn git_bytes(root: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let output = Command::new("git")
         .args(args)
         .current_dir(root)
@@ -20,7 +20,20 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::git(format!("git {} failed: {}", args.join(" "), stderr.trim())));
     }
-    String::from_utf8(output.stdout).map_err(|err| Error::git(format!("git output is not UTF-8: {err}")))
+    Ok(output.stdout)
+}
+
+/// Runs `git` with `args` in `root` and returns UTF-8 standard output.
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
+    String::from_utf8(git_bytes(root, args)?).map_err(|err| Error::git(format!("git output is not UTF-8: {err}")))
+}
+
+/// Splits NUL-terminated `bytes` of Git output into paths, replacing bytes that are not UTF-8.
+fn nul_paths(bytes: &[u8]) -> impl Iterator<Item = String> {
+    bytes
+        .split(|&byte| byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(|path| String::from_utf8_lossy(path).into_owned())
 }
 
 /// Reports whether the repository at `root` contains a `HEAD` commit.
@@ -37,24 +50,12 @@ pub(crate) fn git_root(folder: &Path) -> Option<PathBuf> {
 
 /// Lists tracked and untracked non-ignored files under `subpaths` via `git ls-files`.
 pub(crate) fn git_files(root: &Path, subpaths: &[&str]) -> Result<Vec<String>> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(root).args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+    let mut args = vec!["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
     if !subpaths.is_empty() {
-        cmd.arg("--");
-        cmd.args(subpaths);
+        args.push("--");
+        args.extend(subpaths);
     }
-    let output = cmd.output().map_err(|err| Error::git(format!("git ls-files failed: {err}")))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(Error::git(format!("git ls-files failed: {stderr}")));
-    }
-    let items = output
-        .stdout
-        .split(|&b| b == 0)
-        .filter(|slice| !slice.is_empty())
-        .map(|slice| String::from_utf8_lossy(slice).into_owned())
-        .collect();
-    Ok(items)
+    Ok(nul_paths(&git_bytes(root, &args)?).collect())
 }
 
 const ADDS_FILE: &str = "the change adds the file";
@@ -108,25 +109,25 @@ impl HeadChange {
 pub(crate) fn head_changes(root: &Path, paths: &[String]) -> Result<HeadChanges> {
     let mut diff_args = vec!["diff", "HEAD", "--no-renames", "--name-status", "-z", "--"];
     diff_args.extend(paths.iter().map(String::as_str));
-    let diff_out = git(root, &diff_args)?;
-    let fields: Vec<&str> = diff_out.split('\0').collect();
+    let diff_out = git_bytes(root, &diff_args)?;
+    let fields: Vec<String> = nul_paths(&diff_out).collect();
     let tracked = fields
         .as_chunks::<2>()
         .0
         .iter()
-        .map(|&[status, path]| {
-            let status = match status {
+        .map(|[status, path]| {
+            let status = match status.as_str() {
                 "A" => Status::Added,
                 "D" => Status::Deleted,
                 _ => Status::Modified,
             };
-            (path.to_string(), status)
+            (path.clone(), status)
         })
         .collect();
 
     let mut ls_args = vec!["ls-files", "--others", "--exclude-standard", "-z", "--"];
     ls_args.extend(paths.iter().map(String::as_str));
-    let untracked = git(root, &ls_args)?.split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect();
+    let untracked = nul_paths(&git_bytes(root, &ls_args)?).collect();
     Ok(HeadChanges { tracked, untracked })
 }
 
@@ -154,4 +155,29 @@ pub(crate) fn interpret_trailers(lines: &[String]) -> HashSet<String> {
     }
     let text = String::from_utf8_lossy(&output.stdout);
     text.split('\n').filter(|line| !line.trim().is_empty()).map(|line| line.trim_end().to_string()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::ffi::OsStrExt;
+
+    #[test]
+    fn head_changes_lists_a_file_whose_name_is_not_utf8() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        git(root, &["init", "-q"])?;
+        git(root, &["config", "user.name", "t"])?;
+        git(root, &["config", "user.email", "t@t"])?;
+        let name = std::ffi::OsStr::from_bytes(b"a\xff.py");
+        fs::write(root.join(name), "x = 1\n")?;
+        git(root, &["add", "."])?;
+        git(root, &["commit", "-qm", "base"])?;
+        fs::write(root.join(name), "x = 2\n")?;
+        let changes = head_changes(root, &[])?;
+        assert_eq!(changes.tracked.len(), 1);
+        assert_eq!(git_files(root, &[])?.len(), 1);
+        Ok(())
+    }
 }
