@@ -12,7 +12,7 @@ use crate::comments::doc_formats::inline::{
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{DocTag, Tags, match_tag};
+use crate::text::{DocTag, Tags, match_tag, span_ranges};
 
 const INLINE_COMMANDS: &[&str] = &["a", "b", "c", "cite", "e", "em", "emoji", "link", "endlink", "n", "p", "ref"];
 
@@ -173,7 +173,8 @@ pub(crate) fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> (String, V
         return (text.to_string(), columns.to_vec());
     }
     let mut edit = Edit::new(text, columns);
-    for caps in outside_spans(text, clean_re()) {
+    let spans = span_ranges(text);
+    for caps in outside_spans(text, &spans, clean_re()) {
         let Some(m) = caps.get(0) else {
             continue;
         };
@@ -208,8 +209,8 @@ impl DocFormat for Doxygen {
         read_doxygen(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean_doxygen(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = clean_doxygen(text, columns);
     }
 }
 

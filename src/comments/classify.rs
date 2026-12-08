@@ -372,7 +372,7 @@ fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> 
     let mut text = row.text[start_byte..].to_string();
     let mut columns = row.columns[start_char.min(row.columns.len())..].to_vec();
     if !matches!(row.role, Some(Role::Markup | Role::Code)) {
-        (text, columns) = ctx.format.clean(&text, &columns);
+        ctx.format.clean(&mut text, &mut columns);
     }
 
     let mut reason;

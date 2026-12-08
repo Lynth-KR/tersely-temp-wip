@@ -86,8 +86,8 @@ impl DocFormat for DartDoc {
         read_dart(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean_dart(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = clean_dart(text, columns);
     }
 }
 

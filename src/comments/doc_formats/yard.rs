@@ -410,8 +410,8 @@ impl DocFormat for Yard {
         read_yard(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean_yard(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = clean_yard(text, columns);
     }
 }
 

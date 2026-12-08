@@ -9,7 +9,7 @@ use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{Edit, head_end, outside_spans};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{DocTag, Tags, match_tag};
+use crate::text::{DocTag, Tags, match_tag, span_ranges};
 
 fn prose_tag_words(name: &str) -> Option<usize> {
     match name {
@@ -60,7 +60,8 @@ pub(crate) fn read_kdoc(rows: &mut [Row], tags: &Tags) {
 /// Converts KDoc bracket links outside backtick spans into prose text or inline code.
 pub(crate) fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut edit = Edit::new(text, columns);
-    for caps in outside_spans(text, link_re()) {
+    let spans = span_ranges(text);
+    for caps in outside_spans(text, &spans, link_re()) {
         let Some(full) = caps.get(0) else {
             continue;
         };
@@ -92,8 +93,8 @@ impl DocFormat for KDoc {
         read_kdoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean_kdoc(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = clean_kdoc(text, columns);
     }
 }
 

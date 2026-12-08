@@ -523,8 +523,8 @@ impl DocFormat for LuaCats {
         read_luacats(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        super::ldoc::clean_ldoc(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = super::ldoc::clean_ldoc(text, columns);
     }
 }
 

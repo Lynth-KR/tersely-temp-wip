@@ -178,11 +178,6 @@ pub(crate) fn char_to_byte_idx(text: &str, char_idx: usize) -> usize {
     text.char_indices().nth(char_idx).map_or(text.len(), |(byte_idx, _)| byte_idx)
 }
 
-/// Returns owned copies of `text` and `columns` without edits.
-pub(crate) fn keep(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    (text.to_string(), columns.to_vec())
-}
-
 /// Contract implemented by every doc comment format in `DOC_FORMATS`.
 pub(crate) trait DocFormat: Sync {
     /// Returns the source languages handled by this format.
@@ -214,10 +209,8 @@ pub(crate) trait DocFormat: Sync {
     /// Classifies each row of one doc comment block using `tags` and `style`.
     fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle);
 
-    /// Removes inline markup from prose and keeps source column mappings aligned.
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        keep(text, columns)
-    }
+    /// Removes inline markup from the prose in `text` and keeps `columns` aligned with it.
+    fn clean(&self, _text: &mut String, _columns: &mut Vec<Option<usize>>) {}
 }
 
 /// Ordered registry of all built-in doc comment format readers.

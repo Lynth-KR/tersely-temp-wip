@@ -8,11 +8,12 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Scanner, apply_spans, close_brace, decide_tag, outside_spans, outside_spans_plain, skip_spaces,
+    Closer, Edit, Line, Scanner, apply_spans, close_brace, decide_tag, in_span, outside_spans, outside_spans_plain,
+    skip_spaces,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{DocTag, Tags, match_tag, span_ranges};
+use crate::text::{DocTag, Tags, match_tag};
 
 const TAG_OF_HTML: &str = concat!(
     r"</?(?:a|abbr|b|big|blockquote|br|caption|center|cite|code|dd|del|dfn|div|dl|dt|em|font|",
@@ -213,54 +214,81 @@ fn reference_end(text: &str, start: usize, end: usize) -> usize {
 
 /// Removes inline Javadoc tags and HTML markup from prose while preserving source columns.
 pub(crate) fn clean_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let (text, columns) = inline_tags(text, columns);
-    let mut edit = Edit::new(&text, &columns);
-    for caps in outside_spans(&text, inline_code_re()) {
-        let (Some(m), Some(inner)) = (caps.get(0), caps.get(2)) else {
-            continue;
-        };
-        edit.keep(m.start());
-        edit.code(inner.start(), inner.end(), m.end());
-    }
-    let (text, columns) = edit.done();
-    let mut edit = Edit::new(&text, &columns);
-    for caps in outside_spans_plain(&text, html_re()) {
-        let Some(m) = caps.get(0) else {
-            continue;
-        };
-        edit.keep(m.start());
-        edit.drop(m.end());
-    }
-    edit.done()
+    let mut line = Line::new(text, columns);
+    clean_javadoc_line(&mut line);
+    line.into_owned()
+}
+
+/// Runs the passes of `clean_javadoc` on `line`, so that Scaladoc and Java Markdown add their own passes.
+pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
+    line.pass(|text, columns, spans| {
+        if !text.contains("{@") {
+            return None;
+        }
+        let mut edit = Edit::new(text, columns);
+        walk_inline_tags(text, spans, &mut edit, 0, text.len());
+        Some(edit.done())
+    });
+    line.pass(|text, columns, spans| {
+        let found = outside_spans(text, spans, inline_code_re());
+        if found.is_empty() {
+            return None;
+        }
+        let mut edit = Edit::new(text, columns);
+        for caps in found {
+            let (Some(m), Some(inner)) = (caps.get(0), caps.get(2)) else {
+                continue;
+            };
+            edit.keep(m.start());
+            edit.code(inner.start(), inner.end(), m.end());
+        }
+        Some(edit.done())
+    });
+    line.pass(|text, columns, spans| {
+        let found = outside_spans_plain(text, spans, html_re());
+        if found.is_empty() {
+            return None;
+        }
+        let mut edit = Edit::new(text, columns);
+        for caps in found {
+            let Some(m) = caps.get(0) else {
+                continue;
+            };
+            edit.keep(m.start());
+            edit.drop(m.end());
+        }
+        Some(edit.done())
+    });
 }
 
 /// Removes inline Javadoc tags, HTML markup, and Markdown reference link brackets from prose.
 pub(crate) fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let (text, columns) = clean_javadoc(text, columns);
-    let mut edit = Edit::new(&text, &columns);
-    for caps in outside_spans(&text, link_re()) {
-        let Some(m) = caps.get(0) else {
-            continue;
-        };
-        edit.keep(m.start());
-        if let Some(name) = caps.name("name")
-            && !name.as_str().is_empty()
-        {
-            edit.code(name.start(), name.end(), m.end());
-        } else if let Some(label) = caps.name("text") {
-            edit.drop(label.start());
-            edit.keep(label.end());
-            edit.drop(m.end());
+    let mut line = Line::new(text, columns);
+    clean_javadoc_line(&mut line);
+    line.pass(|text, columns, spans| {
+        let found = outside_spans(text, spans, link_re());
+        if found.is_empty() {
+            return None;
         }
-    }
-    edit.done()
-}
-
-fn inline_tags(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let spans = span_ranges(text);
-    let mut edit = Edit::new(text, columns);
-    walk_inline_tags(text, &spans, &mut edit, 0, text.len());
-    edit.done()
+        let mut edit = Edit::new(text, columns);
+        for caps in found {
+            let Some(m) = caps.get(0) else {
+                continue;
+            };
+            edit.keep(m.start());
+            if let Some(name) = caps.name("name")
+                && !name.as_str().is_empty()
+            {
+                edit.code(name.start(), name.end(), m.end());
+            } else if let Some(label) = caps.name("text") {
+                edit.drop(label.start());
+                edit.keep(label.end());
+                edit.drop(m.end());
+            }
+        }
+        Some(edit.done())
+    });
+    line.into_owned()
 }
 
 fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, start: usize, end: usize) {
@@ -271,7 +299,7 @@ fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, s
             at = open_at + 2;
             continue;
         };
-        if spans.iter().any(|&(a, b)| a <= open_at && open_at < b) {
+        if in_span(spans, open_at) {
             at = open_at + 2;
             continue;
         }
@@ -338,8 +366,8 @@ impl DocFormat for Javadoc {
         read_javadoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean_javadoc(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = clean_javadoc(text, columns);
     }
 }
 
@@ -359,8 +387,8 @@ impl DocFormat for JavadocMarkdown {
         read_markdown_javadoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean_markdown_javadoc(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = clean_markdown_javadoc(text, columns);
     }
 }
 

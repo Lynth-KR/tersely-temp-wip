@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Scanner, apply_spans, decide_tag, outside_spans, outside_spans_plain,
+    Closer, Edit, Line, Scanner, apply_spans, decide_tag, outside_spans, outside_spans_plain,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, javadoc};
 use crate::comments::extract::Language;
@@ -126,36 +126,50 @@ fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) 
 
 /// Removes inline tags, HTML markup, wiki links, and `@define` variables from prose.
 pub(crate) fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let (text, columns) = javadoc::clean_javadoc(text, columns);
-    let mut edit = Edit::new(&text, &columns);
-    for caps in outside_spans_plain(&text, link_re()) {
-        let Some(m) = caps.get(0) else {
-            continue;
-        };
-        edit.keep(m.start());
-        if let Some(label) = caps.name("text")
-            && !label.as_str().is_empty()
-        {
-            edit.drop(label.start());
-            edit.keep(label.end());
-            edit.drop(m.end());
-        } else if let Some(name) = caps.name("name") {
-            edit.code(name.start(), name.end(), m.end());
+    let mut line = Line::new(text, columns);
+    javadoc::clean_javadoc_line(&mut line);
+    line.pass(|text, columns, spans| {
+        let found = outside_spans_plain(text, spans, link_re());
+        if found.is_empty() {
+            return None;
         }
-    }
-    let (text, columns) = edit.done();
-    let mut edit = Edit::new(&text, &columns);
-    for caps in outside_spans(&text, variable_re()) {
-        let Some(m) = caps.get(0) else {
-            continue;
-        };
-        let Some(var) = caps.name("braced").or_else(|| caps.name("bare")) else {
-            continue;
-        };
-        edit.keep(m.start());
-        edit.code(var.start(), var.end(), m.end());
-    }
-    edit.done()
+        let mut edit = Edit::new(text, columns);
+        for caps in found {
+            let Some(m) = caps.get(0) else {
+                continue;
+            };
+            edit.keep(m.start());
+            if let Some(label) = caps.name("text")
+                && !label.as_str().is_empty()
+            {
+                edit.drop(label.start());
+                edit.keep(label.end());
+                edit.drop(m.end());
+            } else if let Some(name) = caps.name("name") {
+                edit.code(name.start(), name.end(), m.end());
+            }
+        }
+        Some(edit.done())
+    });
+    line.pass(|text, columns, spans| {
+        let found = outside_spans(text, spans, variable_re());
+        if found.is_empty() {
+            return None;
+        }
+        let mut edit = Edit::new(text, columns);
+        for caps in found {
+            let Some(m) = caps.get(0) else {
+                continue;
+            };
+            let Some(var) = caps.name("braced").or_else(|| caps.name("bare")) else {
+                continue;
+            };
+            edit.keep(m.start());
+            edit.code(var.start(), var.end(), m.end());
+        }
+        Some(edit.done())
+    });
+    line.into_owned()
 }
 
 /// Format reader for Scala Scaladoc comments.
@@ -174,8 +188,8 @@ impl DocFormat for Scaladoc {
         read_scaladoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean_scaladoc(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = clean_scaladoc(text, columns);
     }
 }
 

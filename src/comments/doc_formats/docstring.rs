@@ -705,8 +705,8 @@ impl DocFormat for Docstring {
         read_docstring(rows, style.docstring, |text| tag_of(text, tags).is_some());
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        drop_roles(text, columns)
+    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
+        (*text, *columns) = drop_roles(text, columns);
     }
 }
 

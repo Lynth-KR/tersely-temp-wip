@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Shared inline code scanning and source-column-preserving line edits.
 
+use std::borrow::Cow;
+
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 use regex::{Captures as PlainCaptures, Regex as PlainRegex};
 
@@ -126,29 +128,60 @@ pub(crate) fn in_span(spans: &[(usize, usize)], at: usize) -> bool {
     spans.iter().any(|&(start, end)| start <= at && at < end)
 }
 
-/// Returns `FancyRegex` captures whose match starts outside backtick code spans.
-pub(crate) fn outside_spans<'t>(text: &'t str, pattern: &FancyRegex) -> Vec<FancyCaptures<'t, str>> {
-    let spans = span_ranges(text);
+/// Returns `FancyRegex` captures whose match starts outside the backtick `spans`.
+pub(crate) fn outside_spans<'t>(
+    text: &'t str,
+    spans: &[(usize, usize)],
+    pattern: &FancyRegex,
+) -> Vec<FancyCaptures<'t, str>> {
     pattern
         .captures_iter(text)
         .filter_map(Result::ok)
-        .filter(|caps| {
-            let start = caps.get(0).map_or(0, |m| m.start());
-            !spans.iter().any(|&(a, b)| a <= start && start < b)
-        })
+        .filter(|caps| !in_span(spans, caps.get(0).map_or(0, |m| m.start())))
         .collect()
 }
 
-/// Returns plain `Regex` captures whose match starts outside backtick code spans.
-pub(crate) fn outside_spans_plain<'t>(text: &'t str, pattern: &PlainRegex) -> Vec<PlainCaptures<'t>> {
-    let spans = span_ranges(text);
-    pattern
-        .captures_iter(text)
-        .filter(|caps| {
-            let start = caps.get(0).map_or(0, |m| m.start());
-            !spans.iter().any(|&(a, b)| a <= start && start < b)
-        })
-        .collect()
+/// Returns plain `Regex` captures whose match starts outside the backtick `spans`.
+pub(crate) fn outside_spans_plain<'t>(
+    text: &'t str,
+    spans: &[(usize, usize)],
+    pattern: &PlainRegex,
+) -> Vec<PlainCaptures<'t>> {
+    pattern.captures_iter(text).filter(|caps| !in_span(spans, caps.get(0).map_or(0, |m| m.start()))).collect()
+}
+
+/// A line that passes of cleaning edit one after another.
+/// The line stays borrowed until a pass changes it, and its backtick spans stay until then too.
+pub(crate) struct Line<'a> {
+    text: Cow<'a, str>,
+    columns: Cow<'a, [Option<usize>]>,
+    spans: Option<Vec<(usize, usize)>>,
+}
+
+impl<'a> Line<'a> {
+    /// Starts a cleaning of `text` and its character-indexed `columns`.
+    pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
+        Self { text: Cow::Borrowed(text), columns: Cow::Borrowed(columns), spans: None }
+    }
+
+    /// Runs `pass` on the line with the byte ranges of its backtick spans.
+    /// A pass returns the edited line, or `None` when it changes nothing.
+    pub(crate) fn pass<F>(&mut self, pass: F)
+    where
+        F: FnOnce(&str, &[Option<usize>], &[(usize, usize)]) -> Option<(String, Vec<Option<usize>>)>,
+    {
+        let spans = self.spans.get_or_insert_with(|| span_ranges(&self.text));
+        if let Some((text, columns)) = pass(&self.text, &self.columns, spans) {
+            self.text = Cow::Owned(text);
+            self.columns = Cow::Owned(columns);
+            self.spans = None;
+        }
+    }
+
+    /// Returns the line and its columns as owned values.
+    pub(crate) fn into_owned(self) -> (String, Vec<Option<usize>>) {
+        (self.text.into_owned(), self.columns.into_owned())
+    }
 }
 
 /// Returns the UTF-8 byte index after whitespace starting at `at`.
