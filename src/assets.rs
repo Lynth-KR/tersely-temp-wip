@@ -2,7 +2,7 @@
 //! Embedded Vale rules, positive/negative rule cases, and AI template assets.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -51,39 +51,29 @@ pub(crate) fn vale_alias(rule: &str) -> Option<&'static str> {
 }
 
 /// Returns the map of active Vale rule IDs to their short descriptions.
-pub(crate) fn vale_rules() -> &'static BTreeMap<String, String> {
-    static CACHE: OnceLock<BTreeMap<String, String>> = OnceLock::new();
-    CACHE.get_or_init(|| {
-        let mut map = BTreeMap::new();
-        for (filename, _) in VALE_RULE_FILES {
-            let stem = filename.strip_suffix(".yml").unwrap_or(filename);
-            if vale_alias(stem).is_none() {
-                let desc =
-                    VALE_DESCRIPTIONS.iter().find(|(k, _)| *k == stem).map_or("A Vale rule of Tersely.", |(_, d)| *d);
-                map.insert(stem.to_string(), desc.to_string());
-            }
+pub(crate) static VALE_RULES: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| {
+    let mut map = BTreeMap::new();
+    for (filename, _) in VALE_RULE_FILES {
+        let stem = filename.strip_suffix(".yml").unwrap_or(filename);
+        if vale_alias(stem).is_none() {
+            let desc =
+                VALE_DESCRIPTIONS.iter().find(|(k, _)| *k == stem).map_or("A Vale rule of Tersely.", |(_, d)| *d);
+            map.insert(stem.to_string(), desc.to_string());
         }
-        map.insert(
-            TERMS.to_string(),
-            VALE_DESCRIPTIONS
-                .iter()
-                .find(|(k, _)| *k == TERMS)
-                .map_or("A Vale rule of Tersely.", |(_, d)| *d)
-                .to_string(),
-        );
-        map
-    })
-}
+    }
+    map.insert(
+        TERMS.to_string(),
+        VALE_DESCRIPTIONS.iter().find(|(k, _)| *k == TERMS).map_or("A Vale rule of Tersely.", |(_, d)| *d).to_string(),
+    );
+    map
+});
 
 /// Reports whether `rule` names a Vale rule or `Terms`.
 pub(crate) fn is_vale_rule(rule: &str) -> bool {
-    vale_rules().contains_key(rule)
+    VALE_RULES.contains_key(rule)
 }
 
-fn level_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"(?m)^level:\s*(\w+)"))
-}
+static LEVEL_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?m)^level:\s*(\w+)"));
 
 /// Returns the default severity configured in the YAML definition of a Vale rule.
 pub(crate) fn vale_default_severity(rule: &str) -> Option<Severity> {
@@ -92,7 +82,7 @@ pub(crate) fn vale_default_severity(rule: &str) -> Option<Severity> {
     }
     let filename = format!("{rule}.yml");
     let (_, content) = VALE_RULE_FILES.iter().find(|(name, _)| *name == filename)?;
-    if let Some(caps) = level_re().captures(content)
+    if let Some(caps) = LEVEL_RE.captures(content)
         && let Some(sev) = Severity::parse(&caps[1])
     {
         return Some(sev);
@@ -112,7 +102,7 @@ mod tests {
 
     #[test]
     fn vale_cases_and_ai_files_load_embedded_assets() {
-        assert_eq!(vale_rules().len(), VALE_DESCRIPTIONS.len());
+        assert_eq!(VALE_RULES.len(), VALE_DESCRIPTIONS.len());
         assert_eq!(vale_default_severity("Terms"), Some(Severity::Warning));
         assert!(vale_default_severity("UnknownRule").is_none());
 
@@ -141,7 +131,7 @@ mod tests {
             assert!(!aliased.contains(target), "the alias {stem} names the alias {target}");
         }
         expected.insert(TERMS.to_string());
-        let rules: BTreeSet<String> = vale_rules().keys().cloned().collect();
+        let rules: BTreeSet<String> = VALE_RULES.keys().cloned().collect();
         assert_eq!(rules, expected);
 
         let described: BTreeSet<String> = VALE_DESCRIPTIONS.iter().map(|(name, _)| (*name).to_string()).collect();

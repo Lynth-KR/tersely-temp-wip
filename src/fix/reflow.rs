@@ -2,14 +2,14 @@
 //! Provides core line wrapping, reflow, and character-index helpers for auto-fixes.
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::comments::doc_formats::char_to_byte_idx;
 use crate::document::Unit;
 use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop};
-use crate::text::unit_re;
+use crate::text::UNIT_RE;
 
 /// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
 pub(super) struct Shape {
@@ -33,22 +33,13 @@ pub(super) struct Block<'a> {
     pub(super) raw: &'a [&'a str],
 }
 
-pub(super) fn list_item_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"))
-}
+pub(super) static LIST_ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"));
 
-pub(super) fn block_start_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(r"\A(?:[-+*](?:[ \t]|\z)|>|#{1,6}(?:[ \t]|\z)|\d{1,9}[.)](?:[ \t]|\z)|[=|<]|`{3}|~{3})")
-    })
-}
+pub(super) static BLOCK_START_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(r"\A(?:[-+*](?:[ \t]|\z)|>|#{1,6}(?:[ \t]|\z)|\d{1,9}[.)](?:[ \t]|\z)|[=|<]|`{3}|~{3})")
+});
 
-pub(super) fn hard_break_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"(?: {2,}|\\)\z"))
-}
+pub(super) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
 
 /// Returns each unit that a reflow can rewrite as a block of lines, with its line numbers.
 ///
@@ -71,7 +62,7 @@ pub(super) fn single_owner_runs(units: &[Unit]) -> Vec<(&Unit, Vec<usize>)> {
 }
 
 fn unit_tokens(text: &str) -> Vec<&str> {
-    unit_re().find_iter(text).map(|m| m.as_str()).collect()
+    UNIT_RE.find_iter(text).map(|m| m.as_str()).collect()
 }
 
 fn wrap(text: &str, starts: &[usize], first: &str, rest: &str, width: usize) -> Vec<String> {
@@ -136,7 +127,7 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
         offsets.push(offset);
     }
     let joined = trimmed_parts.join(" ");
-    let first_word = unit_re().find(&joined).filter(|m| m.start() == 0)?;
+    let first_word = UNIT_RE.find(&joined).filter(|m| m.start() == 0)?;
     let first_word_chars = first_word.as_str().chars().count();
     if unit.first_column(numbers[0]).saturating_sub(1) > columns[0] + first_word_chars {
         return None;

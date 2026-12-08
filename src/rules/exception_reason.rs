@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `ExceptionReason` rule requiring reasons on linter suppression attributes.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -16,10 +16,7 @@ use crate::text::{
 /// Requires a prose reason on third-party linter directives and Rust `allow`/`expect` attributes.
 pub(crate) struct ExceptionReason;
 
-fn rust_allow_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"#!?\[(allow|expect)\("))
-}
+static RUST_ALLOW_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"#!?\[(allow|expect)\("));
 
 fn has_reason(comments: &CommentContext<'_>, number: usize, own: &str) -> bool {
     if has_words(own) {
@@ -82,7 +79,7 @@ impl Rule for ExceptionReason {
                     out.push(self.finding(number, column, message));
                 }
             }
-            if rust && let Some(allow) = rust_allow_re().find(line) {
+            if rust && let Some(allow) = RUST_ALLOW_RE.find(line) {
                 let end = ctx.lines.len().min(idx + 6);
                 let joined = ctx.lines[idx..end].join("\n");
                 let attr_block = joined.split_once(']').map_or(joined.as_str(), |(before, _)| before);

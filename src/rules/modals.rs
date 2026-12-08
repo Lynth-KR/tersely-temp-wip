@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `Modals` rule forbidding weak or ambiguous modal verbs.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -12,10 +12,8 @@ use crate::rules::{CheckContext, Rule};
 /// Rejects modal verbs other than `can`, `will`, or `must`.
 pub(crate) struct Modals;
 
-fn modal_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\b(?:[Ss]hould|[Ww]ould|may|[Mm]ight|[Cc]ould|[Ss]hall)\b"))
-}
+static MODAL_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\b(?:[Ss]hould|[Ww]ould|may|[Mm]ight|[Cc]ould|[Ss]hall)\b"));
 
 fn modal_fix(word: &str) -> Option<&'static str> {
     Some(match word {
@@ -66,7 +64,7 @@ impl Rule for Modals {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         for unit in &ctx.view.units {
-            for m in modal_re().find_iter(&unit.text) {
+            for m in MODAL_RE.find_iter(&unit.text) {
                 let word = m.as_str();
                 let Some(fix) = modal_fix(&word.to_ascii_lowercase()) else {
                     continue;

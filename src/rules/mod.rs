@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::assets::{TERMS, VALE_RULE_FILES, is_vale_rule, vale_alias, vale_cases, vale_default_severity, vale_rules};
+use crate::assets::{TERMS, VALE_RULE_FILES, VALE_RULES, is_vale_rule, vale_alias, vale_cases, vale_default_severity};
 use crate::comments::classify::Classified;
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
@@ -198,7 +198,7 @@ pub(crate) fn rule_description(rule: &str) -> &str {
     if let Some(entry) = find_rule(rule) {
         return entry.description();
     }
-    vale_rules().get(rule).map_or(rule, String::as_str)
+    VALE_RULES.get(rule).map_or(rule, String::as_str)
 }
 
 /// Returns every built-in and Vale rule identifier mapped to its short description.
@@ -207,7 +207,7 @@ pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
     for rule in BUILTIN_RULES {
         known.insert(rule.id().to_string(), rule.description());
     }
-    for (id, desc) in vale_rules() {
+    for (id, desc) in &*VALE_RULES {
         known.insert(id.clone(), desc.as_str());
     }
     known
@@ -330,7 +330,7 @@ pub(crate) fn needs_vale<F>(is_enabled: F, is_markdown: bool, use_directives: bo
 where
     F: Fn(&str) -> bool,
 {
-    let any_vale = vale_rules().keys().any(|rule| is_enabled(rule));
+    let any_vale = VALE_RULES.keys().any(|rule| is_enabled(rule));
     let any_prose = active_rules(&is_enabled, is_markdown).into_iter().any(|rule| match rule.prose_need() {
         ProseNeed::Never => false,
         ProseNeed::Always => true,

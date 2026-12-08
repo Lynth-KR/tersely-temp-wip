@@ -2,7 +2,7 @@
 //! Reader for Go doc comments (`//` and `/* */` blocks before declarations).
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -14,48 +14,29 @@ use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
-fn declaration_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:package|func|type|var|const)\b"))
-}
+static DECLARATION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:package|func|type|var|const)\b"));
 
-fn list_item_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:[-*+\u{2022}]|\d+[.)])[ \t]+\S"))
-}
+static LIST_ITEM_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\s*(?:[-*+\u{2022}]|\d+[.)])[ \t]+\S"));
 
-fn doc_link_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_fancy_regex(
-            r"(?<![\w\])])\[\*?(?:[\w-]+/)*(?=[^\]]*[A-Z.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[])",
-        )
-    })
-}
+static DOC_LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::compile_fancy_regex(
+        r"(?<![\w\])])\[\*?(?:[\w-]+/)*(?=[^\]]*[A-Z.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[])",
+    )
+});
 
-fn link_definition_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\[[^\]]*\]:[ \t]+[A-Za-z][A-Za-z0-9+.-]*://"))
-}
+static LINK_DEFINITION_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\[[^\]]*\]:[ \t]+[A-Za-z][A-Za-z0-9+.-]*://"));
 
-fn go_output_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:Unordered output|Output):"))
-}
+static GO_OUTPUT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:Unordered output|Output):"));
 
-fn word_char_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\w\z"))
-}
+static WORD_CHAR_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\w\z"));
 
-fn first_word_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:(?:A|An|The)\s+)?(\w+)"))
-}
+static FIRST_WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:(?:A|An|The)\s+)?(\w+)"));
 
 /// Marks expected output lines in Go example tests as code.
 pub(crate) fn mark_example_output(comments: &mut BTreeMap<usize, Comment>) {
-    let re = go_output_re();
+    let re = &*GO_OUTPUT_RE;
     let mut inside = false;
     let mut prev_number: Option<usize> = None;
     for (&number, comment) in comments.iter_mut() {
@@ -70,7 +51,7 @@ pub(crate) fn mark_example_output(comments: &mut BTreeMap<usize, Comment>) {
 
 /// Reports whether `line` holds `word` as a whole word, with no word character on either side.
 fn has_word(line: &str, word: &str) -> bool {
-    let is_word = |ch: char| word_char_re().is_match(ch.encode_utf8(&mut [0; 4]));
+    let is_word = |ch: char| WORD_CHAR_RE.is_match(ch.encode_utf8(&mut [0; 4]));
     line.match_indices(word).any(|(at, _)| {
         !line[..at].chars().next_back().is_some_and(is_word)
             && !line[at + word.len()..].chars().next().is_some_and(is_word)
@@ -80,7 +61,7 @@ fn has_word(line: &str, word: &str) -> bool {
 /// Collects `(line, column)` locations where a Go doc comment opens with the name of the declared identifier.
 pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>) -> HashSet<(usize, usize)> {
     let mut found = HashSet::new();
-    let fw_re = first_word_re();
+    let fw_re = &*FIRST_WORD_RE;
     for block in blocks(lines, comments, None, None) {
         let (Some(&first_num), Some(&last)) = (block.first(), block.last()) else {
             continue;
@@ -135,7 +116,7 @@ fn declares(lines: &[String], block: &[usize]) -> bool {
     let Some(end) = last_line(lines, block) else {
         return false;
     };
-    lines.get(end + 1).is_some_and(|line| declaration_re().is_match(line))
+    lines.get(end + 1).is_some_and(|line| DECLARATION_RE.is_match(line))
 }
 
 fn indented(text: &str) -> bool {
@@ -143,12 +124,12 @@ fn indented(text: &str) -> bool {
 }
 
 fn is_list(text: &str) -> bool {
-    list_item_re().is_match(text)
+    LIST_ITEM_RE.is_match(text)
 }
 
 /// Wraps each Go doc link in backticks while keeping source column mappings aligned.
 fn clean_go(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    backtick_ends(text, columns, doc_link_re().find_iter(text).flatten().map(|m| (m.start(), m.end())))
+    backtick_ends(text, columns, DOC_LINK_RE.find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
 /// Counts the leading whitespace characters that every non-blank row shares, character by character.
@@ -211,7 +192,7 @@ fn read_go(rows: &mut [Row]) {
         while index < rows.len() && !rows[index].blank() && !indented(&rows[index].text) {
             index += 1;
         }
-        if rows[start..index].iter().all(|row| link_definition_re().is_match(&row.text)) {
+        if rows[start..index].iter().all(|row| LINK_DEFINITION_RE.is_match(&row.text)) {
             for row in &mut rows[start..index] {
                 row.role = Some(Role::Markup);
             }

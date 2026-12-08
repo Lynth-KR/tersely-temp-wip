@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for Dart doc comments (`///` and `/** */`).
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -12,31 +12,20 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
-fn directive_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r" *(?:\{@[A-Za-z][\w-]*(?:\s[^}]*)?\}|@nodoc\b) *"))
-}
+static DIRECTIVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r" *(?:\{@[A-Za-z][\w-]*(?:\s[^}]*)?\}|@nodoc\b) *"));
 
-fn reference_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_fancy_regex(r"(?<![\w\])])\[(?:(?:new|const) )?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[:])")
-    })
-}
+static REFERENCE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::compile_fancy_regex(r"(?<![\w\])])\[(?:(?:new|const) )?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[:])")
+});
 
-fn body_start_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\{@(?:tool|inject-html)\b"))
-}
+static BODY_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@(?:tool|inject-html)\b"));
 
-fn body_end_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\{@end-(?:tool|inject-html)\}"))
-}
+static BODY_END_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@end-(?:tool|inject-html)\}"));
 
 /// Wraps each Dart code reference in backticks while keeping source column mappings aligned.
 fn clean_dart(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    backtick_ends(text, columns, reference_re().find_iter(text).flatten().map(|m| (m.start(), m.end())))
+    backtick_ends(text, columns, REFERENCE_RE.find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
 /// Marks CommonMark code blocks, dartdoc directives, and `{@tool}` or `{@inject-html}` bodies.
@@ -44,16 +33,16 @@ fn read_dart(rows: &mut [Row], tags: &Tags) {
     let mut in_body = false;
     let mut visit = |row: &mut Row| {
         if in_body {
-            in_body = !body_end_re().is_match(&row.text);
+            in_body = !BODY_END_RE.is_match(&row.text);
             row.role = Some(Role::Code);
             return;
         }
-        let found: Vec<(usize, usize)> = directive_re().find_iter(&row.text).map(|m| (m.start(), m.end())).collect();
+        let found: Vec<(usize, usize)> = DIRECTIVE_RE.find_iter(&row.text).map(|m| (m.start(), m.end())).collect();
         if found.is_empty() {
             return;
         }
-        in_body = body_start_re().is_match(&row.text) && !body_end_re().is_match(&row.text);
-        if directive_re().replace_all(&row.text, "").trim().is_empty() {
+        in_body = BODY_START_RE.is_match(&row.text) && !BODY_END_RE.is_match(&row.text);
+        if DIRECTIVE_RE.replace_all(&row.text, "").trim().is_empty() {
             row.role = Some(Role::Markup);
         } else {
             let mut edit = Edit::new(&row.text, &row.columns);

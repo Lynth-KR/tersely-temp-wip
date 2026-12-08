@@ -10,11 +10,11 @@ use crate::document::{Unit, View};
 use crate::error::Result;
 use crate::markdown::{directive_comments, inline_directive_lines, lead_free, segment_of_file};
 use crate::suppress::suppressions;
-use crate::text::{continuation_lead_re, line_lead_re};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
 
 use crate::vale::ValePool;
 
-use super::reflow::{Block, Reflow, Shape, block_start_re, hard_break_re, reflow_unit, single_owner_runs};
+use super::reflow::{BLOCK_START_RE, Block, HARD_BREAK_RE, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
 
 fn width_of(config: &Config) -> usize {
@@ -42,10 +42,10 @@ fn suppressed_lines(view: &View, lines: &[String], config: &Config, rule: &str) 
 
 fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &HashSet<usize>) -> Vec<Reflow> {
     let mut found = Vec::new();
-    let hard_re = hard_break_re();
-    let lead_re = line_lead_re();
-    let cont_re = continuation_lead_re();
-    let block_re = block_start_re();
+    let hard_re = &*HARD_BREAK_RE;
+    let lead_re = &*LINE_LEAD_RE;
+    let cont_re = &*CONTINUATION_LEAD_RE;
+    let block_re = &*BLOCK_START_RE;
 
     for (unit, numbers) in single_owner_runs(units) {
         if unit.tagged {
@@ -118,8 +118,8 @@ struct Split {
 
 fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> Vec<Split> {
     let mut found = Vec::new();
-    let lead_re = line_lead_re();
-    let block_re = block_start_re();
+    let lead_re = &*LINE_LEAD_RE;
+    let block_re = &*BLOCK_START_RE;
     for unit in units {
         if !unit.holds_sentences() {
             continue;

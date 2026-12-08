@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for LuaCATS annotations (EmmyLua and LuaLS) in Lua.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -51,44 +51,25 @@ fn is_no_head(name: &str) -> bool {
     matches!(name, "async" | "deprecated" | "nodiscard" | "package" | "private" | "protected" | "public")
 }
 
-fn name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(
-            r"\A[A-Za-z_\u{0080}-\u{d7ff}\u{e000}-\u{10ffff}][\w.*\-\u{0080}-\u{d7ff}\u{e000}-\u{10ffff}]*",
-        )
-    })
-}
+static NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r"\A[A-Za-z_\u{0080}-\u{d7ff}\u{e000}-\u{10ffff}][\w.*\-\u{0080}-\u{d7ff}\u{e000}-\u{10ffff}]*",
+    )
+});
 
-fn integer_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"\A-?[0-9]+(?!\.)"))
-}
+static INTEGER_RE: LazyLock<FancyRegex> = LazyLock::new(|| crate::compile_fancy_regex(r"\A-?[0-9]+(?!\.)"));
 
-fn attribute_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\([\w\s,]*\)"))
-}
+static ATTRIBUTE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\([\w\s,]*\)"));
 
-fn visibility_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:public|protected|private|package)\s+"))
-}
+static VISIBILITY_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A(?:public|protected|private|package)\s+"));
 
-fn annotation_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*@([A-Za-z_]\w*)"))
-}
+static ANNOTATION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*@([A-Za-z_]\w*)"));
 
-fn value_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*\|"))
-}
+static VALUE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\|"));
 
-fn annotation_line_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"---(?!-)\s*@([A-Za-z_]\w*)"))
-}
+static ANNOTATION_LINE_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"---(?!-)\s*@([A-Za-z_]\w*)"));
 
 fn space(text: &str, mut offset: usize) -> usize {
     while let Some(&b) = text.as_bytes().get(offset) {
@@ -167,12 +148,12 @@ fn suffixes(text: &str, mut offset: usize) -> usize {
 }
 
 fn function(text: &str, mut offset: usize) -> Option<usize> {
-    let mut found = name_re().find(&text[offset..]);
+    let mut found = NAME_RE.find(&text[offset..]);
     if let Some(m) = found
         && m.as_str() == "async"
     {
         offset = space(text, offset + m.end());
-        found = name_re().find(&text[offset..]);
+        found = NAME_RE.find(&text[offset..]);
     }
     let m = found?;
     if m.as_str() != "fun" {
@@ -194,7 +175,7 @@ fn function(text: &str, mut offset: usize) -> Option<usize> {
     let paren = text[after_colon..].starts_with('(');
     let mut after = space(text, after_colon + usize::from(paren));
     loop {
-        if let Some(label) = name_re().find(&text[after..]) {
+        if let Some(label) = NAME_RE.find(&text[after..]) {
             let label_end = after + label.end();
             if text[label_end..].starts_with(':') {
                 after = space(text, label_end + 1);
@@ -230,10 +211,10 @@ fn unit(text: &str, offset: usize) -> Option<usize> {
     if matches!(ch, '(' | '{' | '[') {
         return Some(suffixes(text, balanced(text, offset)));
     }
-    if let Some(found) = integer_re().find(&text[offset..]).ok().flatten() {
+    if let Some(found) = INTEGER_RE.find(&text[offset..]).ok().flatten() {
         return Some(offset + found.end());
     }
-    if let Some(found) = name_re().find(&text[offset..]) {
+    if let Some(found) = NAME_RE.find(&text[offset..]) {
         return Some(suffixes(text, offset + found.end()));
     }
     if text[offset..].starts_with("...") {
@@ -261,7 +242,7 @@ fn type_end(text: &str, mut offset: usize) -> Option<usize> {
 }
 
 fn name_end(text: &str, offset: usize) -> Option<usize> {
-    if let Some(found) = name_re().find(&text[offset..]) {
+    if let Some(found) = NAME_RE.find(&text[offset..]) {
         return Some(offset + found.end());
     }
     text[offset..].starts_with("...").then_some(offset + 3)
@@ -301,7 +282,7 @@ fn optional(text: &str, offset: usize) -> usize {
 }
 
 fn class_or_alias_head_end(tag: &str, text: &str, mut start: usize) -> usize {
-    if let Some(found) = attribute_re().find(&text[start..]) {
+    if let Some(found) = ATTRIBUTE_RE.find(&text[start..]) {
         start = space(text, start + found.end());
     }
     let Some(mut end) = name_end(text, start) else {
@@ -325,7 +306,7 @@ fn class_or_alias_head_end(tag: &str, text: &str, mut start: usize) -> usize {
         after = space(text, end);
         if text[after..].starts_with('{') || text[after..].starts_with('[') {
             end = balanced(text, after);
-        } else if let Some(found) = name_re().find(&text[after..]) {
+        } else if let Some(found) = NAME_RE.find(&text[after..]) {
             end = suffixes(text, after + found.end());
         } else {
             return end;
@@ -339,9 +320,9 @@ fn class_or_alias_head_end(tag: &str, text: &str, mut start: usize) -> usize {
 }
 
 fn field_head_end(text: &str, mut start: usize) -> usize {
-    if let Some(word) = visibility_re().find(&text[start..]) {
+    if let Some(word) = VISIBILITY_RE.find(&text[start..]) {
         let word_end = start + word.end();
-        let only_name_on_line = name_re().find(&text[word_end..]).is_some_and(|name| {
+        let only_name_on_line = NAME_RE.find(&text[word_end..]).is_some_and(|name| {
             let after_name = space(text, word_end + name.end());
             text[after_name..].split('\n').next().unwrap_or("").trim().is_empty()
         });
@@ -422,7 +403,7 @@ fn match_annotation(row: &Row) -> Option<(String, usize)> {
     if row.marker != "---" {
         return None;
     }
-    let caps = annotation_re().captures(&row.text)?;
+    let caps = ANNOTATION_RE.captures(&row.text)?;
     let name = caps.get(1)?.as_str().to_string();
     let end = caps.get(0)?.end();
     Some((name, end))
@@ -464,7 +445,7 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
         }
         if after_type
             && rows[index].marker == "---"
-            && let Some(value) = value_re().find(&rows[index].text)
+            && let Some(value) = VALUE_RE.find(&rows[index].text)
         {
             let after_val = space(&rows[index].text, value.end());
             let end = unit(&rows[index].text, after_val);
@@ -489,7 +470,7 @@ pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
         number
             .checked_sub(1)
             .and_then(|idx| lines.get(idx))
-            .and_then(|line| annotation_line_re().captures(line).ok().flatten())
+            .and_then(|line| ANNOTATION_LINE_RE.captures(line).ok().flatten())
             .and_then(|caps| caps.get(1))
             .is_some_and(|m| is_known_annotation(m.as_str()))
     })

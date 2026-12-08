@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for Scaladoc comments (`/** */`).
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 use regex::Regex;
@@ -22,38 +22,26 @@ fn prose_tag_words(name: &str) -> Option<usize> {
     }
 }
 
-fn opener_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_fancy_regex(r"(?i:(?P<wiki>\{\{\{)|(?P<pre><pre\b[^>]*>)|\{@(?:code|literal)(?![A-Za-z]))")
-    })
-}
+static OPENER_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::compile_fancy_regex(r"(?i:(?P<wiki>\{\{\{)|(?P<pre><pre\b[^>]*>)|\{@(?:code|literal)(?![A-Za-z]))")
+});
 
-fn end_wiki_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\}\}\}"))
-}
+static END_WIKI_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\}\}\}"));
 
-fn title_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"\A\s*(={1,6})\s*(?P<text>[^\s=].*?)\s*\1\s*\z"))
-}
+static TITLE_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"\A\s*(={1,6})\s*(?P<text>[^\s=].*?)\s*\1\s*\z"));
 
-fn link_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\[\[(?P<name>[^\s\[\]]+)(?:\s+(?P<text>[^\[\]]*?))?\s*\]\]"))
-}
+static LINK_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\[\[(?P<name>[^\s\[\]]+)(?:\s+(?P<text>[^\[\]]*?))?\s*\]\]"));
 
-fn variable_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"(?<!\\)\$(?:\{(?P<braced>[A-Za-z_]\w*)\}|(?P<bare>[A-Za-z_]\w*))"))
-}
+static VARIABLE_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"(?<!\\)\$(?:\{(?P<braced>[A-Za-z_]\w*)\}|(?P<bare>[A-Za-z_]\w*))"));
 
 fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
     if found.name("wiki").is_some() {
-        Closer::Plain(end_wiki_re())
+        Closer::Plain(&END_WIKI_RE)
     } else if found.name("pre").is_some() {
-        Closer::Plain(javadoc::end_pre_re())
+        Closer::Plain(&javadoc::END_PRE_RE)
     } else {
         Closer::Braces { depth: 1 }
     }
@@ -65,7 +53,7 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
         unindent(rest);
     }
     let mut markdown = MarkdownCode::new(Some(tags), false, 4, Some(0));
-    let mut scanner = Scanner::new(opener_re(), |found| Some(closer_of(found)));
+    let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
     for row in rows.iter_mut() {
         if row.role.is_some() {
             continue;
@@ -90,7 +78,7 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
         {
             let name = name.to_string();
             read_tag(row, &name, end, tags);
-        } else if let Some(title) = title_re().captures(row.text.as_str()).ok().flatten()
+        } else if let Some(title) = TITLE_RE.captures(row.text.as_str()).ok().flatten()
             && let (Some(eq), Some(text_match)) = (title.get(1), title.name("text"))
         {
             read_title(row, eq.as_str().len(), text_match.start(), text_match.end());
@@ -129,7 +117,7 @@ fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<
     let mut line = Line::new(text, columns);
     javadoc::clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {
-        let found = outside_spans_plain(text, spans, link_re());
+        let found = outside_spans_plain(text, spans, &LINK_RE);
         if found.is_empty() {
             return None;
         }
@@ -152,7 +140,7 @@ fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<
         Some(edit.done())
     });
     line.pass(|text, columns, spans| {
-        let found = outside_spans(text, spans, variable_re());
+        let found = outside_spans(text, spans, &VARIABLE_RE);
         if found.is_empty() {
             return None;
         }

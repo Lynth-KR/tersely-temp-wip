@@ -2,7 +2,7 @@
 //! Defines supported programming languages, Tree-sitter grammar caches, and fallback lexer specs.
 
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use tree_sitter::{Language as TsLanguage, Query};
 
@@ -166,12 +166,12 @@ pub(super) struct TsEntry {
 pub(super) fn ts_entry_of(lang: Language) -> &'static TsEntry {
     macro_rules! cached_lang {
         ($init:expr) => {{
-            static ENTRY: OnceLock<TsEntry> = OnceLock::new();
-            ENTRY.get_or_init(|| {
+            static ENTRY: LazyLock<TsEntry> = LazyLock::new(|| {
                 let language: TsLanguage = $init;
                 let query = build_comment_query(&language);
                 TsEntry { language, query }
-            })
+            });
+            &*ENTRY
         }};
     }
     match lang {

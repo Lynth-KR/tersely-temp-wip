@@ -2,7 +2,7 @@
 //! Strips Git metadata from commit messages and checks remaining prose against commit rules.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -19,10 +19,8 @@ const SCISSORS_LINE: &str = "# ------------------------ >8 ---------------------
 const DEFAULT_TRAILER_KEYS: &[&str] =
     &["change-id", "fixes", "closes", "resolves", "refs", "see-also", "cc", "bug", "link", "issue", "ticket"];
 
-fn type_prefix_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[A-Za-z][A-Za-z0-9_-]{1,15}(?:\([^)]+\))?!?:\s*"))
-}
+static TYPE_PREFIX_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A[A-Za-z][A-Za-z0-9_-]{1,15}(?:\([^)]+\))?!?:\s*"));
 
 /// Reports whether `key` names a trailer that Git conventions or the lowercase keys of `extra` know.
 fn is_known_trailer_key(key: &str, extra: &HashSet<String>) -> bool {
@@ -81,7 +79,7 @@ pub(crate) fn message_lines(raw: &str, extra_trailers: &HashSet<String>) -> (Vec
     lines = strip_trailers(lines, extra_trailers);
     let subject = lines.iter().position(|line| !line.trim().is_empty()).unwrap_or(0);
     let prefix_chars = if !lines.is_empty()
-        && let Some(matched) = type_prefix_re().find(&lines[subject])
+        && let Some(matched) = TYPE_PREFIX_RE.find(&lines[subject])
     {
         let chars = matched.as_str().chars().count();
         lines[subject] = lines[subject][matched.end()..].to_string();

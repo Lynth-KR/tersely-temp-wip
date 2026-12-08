@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -46,15 +46,9 @@ pub(crate) struct PerTree {
     pub(crate) new_text: String,
 }
 
-fn word_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)?"))
-}
+static WORD_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)?"));
 
-fn sentence_end_regex() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"(?<=[.!?])\s+"))
-}
+static SENTENCE_END_REGEX: LazyLock<FancyRegex> = LazyLock::new(|| crate::compile_fancy_regex(r"(?<=[.!?])\s+"));
 
 /// Returns each comment block of `old` that `new` alters, using `kind` and `config`.
 pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) -> Vec<ChangedBlock> {
@@ -154,7 +148,7 @@ pub(crate) fn collect(base: &str, worktrees: &[(char, PathBuf)]) -> Result<(Vec<
 
 /// Returns each word in `new` absent from `old`, ignoring case and keeping first spellings.
 pub(crate) fn new_words(old: &[String], new: &[String]) -> Vec<String> {
-    let re = word_regex();
+    let re = &*WORD_REGEX;
     let mut known: HashSet<String> = HashSet::new();
     for line in old {
         for m in re.find_iter(line) {
@@ -181,7 +175,7 @@ pub(crate) fn sentences(text: &str) -> Vec<String> {
     if collapsed.is_empty() {
         return Vec::new();
     }
-    let re = sentence_end_regex();
+    let re = &*SENTENCE_END_REGEX;
     let mut out = Vec::new();
     let mut last = 0usize;
     for m in re.find_iter(&collapsed).flatten() {

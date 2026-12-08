@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `Fragment` rule catching short leading or pre-colon phrases.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -15,23 +15,17 @@ const OPENING_MARKS: &[char] = &['[', '"', '\'', '*', '_', '<'];
 /// Suggests expanding short parenthetical, conjunction-led, or pre-colon fragments.
 pub(crate) struct Fragment;
 
-fn conjunction_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:And|Or|But|Nor|Yet)\b"))
-}
+static CONJUNCTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:And|Or|But|Nor|Yet)\b"));
 
-fn colon_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r":\s+"))
-}
+static COLON_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r":\s+"));
 
 fn fragments(text: &str, limit: usize) -> Vec<&'static str> {
     let mut found = Vec::new();
     let opener = text.trim_start_matches(OPENING_MARKS);
-    if (opener.starts_with('(') || conjunction_re().is_match(opener)) && sentence_words(text) <= limit {
+    if (opener.starts_with('(') || CONJUNCTION_RE.is_match(opener)) && sentence_words(text) <= limit {
         found.push("a short sentence opens with a parenthesis or a conjunction: join it to the sentence before it");
     }
-    if let Some(colon) = colon_re().find(text)
+    if let Some(colon) = COLON_RE.find(text)
         && sentence_words(&text[..colon.start()]) <= limit
     {
         found.push(

@@ -8,14 +8,14 @@ use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::Unit;
 use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop, sentence_spans, sentence_units};
 use crate::rules::{CheckContext, Rule};
-use crate::text::unit_re;
+use crate::text::UNIT_RE;
 
 /// Reports sentences that wrap early onto the next line even though the next word fits.
 pub(crate) struct LineBreak;
 
 fn next_word(unit: &Unit, line: usize) -> &str {
     let raw = unit.raw.get(&line).map_or("", |(s, _)| s.as_str());
-    unit_re().find(raw).map_or("", |m| m.as_str())
+    UNIT_RE.find(raw).map_or("", |m| m.as_str())
 }
 
 fn joined_text(unit: &Unit, line: usize, lines: &[String]) -> String {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for LDoc comments in Lua.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -26,20 +26,11 @@ fn is_text(name: &str) -> bool {
     matches!(name, "return" | "raise" | "description" | "summary" | "fixme" | "todo" | "warning")
 }
 
-fn name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*[\w.:]+"))
-}
+static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*[\w.:]+"));
 
-fn word_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*\S+"))
-}
+static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\S+"));
 
-fn reference_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"@\{([^{}|\s]+)(?:\|([^{}]*))?\}"))
-}
+static REFERENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"@\{([^{}|\s]+)(?:\|([^{}]*))?\}"));
 
 fn head_offset(name: &str, text: &str) -> Option<usize> {
     if is_text(name) {
@@ -48,13 +39,13 @@ fn head_offset(name: &str, text: &str) -> Option<usize> {
     }
     let mut offset = 0usize;
     if is_typed_named(name) || is_typed(name) {
-        let Some(found) = word_re().find(text) else {
+        let Some(found) = WORD_RE.find(text) else {
             return Some(0);
         };
         offset = found.end();
     }
     if is_named(name) || is_typed_named(name) {
-        let Some(found) = name_re().find(&text[offset..]) else {
+        let Some(found) = NAME_RE.find(&text[offset..]) else {
             return Some(offset);
         };
         offset += found.end();
@@ -108,7 +99,7 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
 /// Rewrites LDoc `@{name}` and `@{name|text}` cross references into Markdown spans or plain text.
 pub(crate) fn clean_ldoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut edit = Edit::new(text, columns);
-    for caps in reference_re().captures_iter(text) {
+    for caps in REFERENCE_RE.captures_iter(text) {
         let Some(m) = caps.get(0) else {
             continue;
         };

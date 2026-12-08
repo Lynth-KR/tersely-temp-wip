@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for YARD doc comments in Ruby.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -39,56 +39,31 @@ fn is_old_directive(name: &str) -> bool {
     matches!(name, "attribute" | "endgroup" | "group" | "macro" | "method" | "scope" | "visibility")
 }
 
-fn meta_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"\A@(!)?((?:\w\.?)+)(?=\s|\z)"))
-}
+static META_RE: LazyLock<FancyRegex> = LazyLock::new(|| crate::compile_fancy_regex(r"\A@(!)?((?:\w\.?)+)(?=\s|\z)"));
 
-fn link_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"\{(?!\})([^\s{}]+)(?:\s+([^{}]*?\S))?\}"))
-}
+static LINK_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"\{(?!\})([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
 
-fn code_plus_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"))
-}
+static CODE_PLUS_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"));
 
-fn span_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"`[^`]*`?"))
-}
+static SPAN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"`[^`]*`?"));
 
-fn method_name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(r"\A(?:[a-zA-Z_]\w*[!?=]?|\[\]=?|\*\*|[-+~]@?|[/%&|^`]|<[<=]?>?|>[>=]?|===?|=~|![~=]?)")
-    })
-}
+static METHOD_NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(r"\A(?:[a-zA-Z_]\w*[!?=]?|\[\]=?|\*\*|[-+~]@?|[/%&|^`]|<[<=]?>?|>[>=]?|===?|=~|![~=]?)")
+});
 
-fn single_quoted_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"'.+?'"))
-}
+static SINGLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"'.+?'"));
 
-fn double_quoted_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r#"".+?""#))
-}
+static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"".+?""#));
 
-fn definition_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(
-            r"\A\s*(?:(?:private|protected|public|module_function)\s+)?(?:(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|[A-Z]\w*\s*(?:\|\|)?=[^=~])",
-        )
-    })
-}
+static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r"\A\s*(?:(?:private|protected|public|module_function)\s+)?(?:(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|[A-Z]\w*\s*(?:\|\|)?=[^=~])",
+    )
+});
 
-fn directive_line_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*#+ ?@!(?:\w\.?)+(?:\s|\z)"))
-}
+static DIRECTIVE_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*#+ ?@!(?:\w\.?)+(?:\s|\z)"));
 
 fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)> {
     let mut end = 0usize;
@@ -102,11 +77,8 @@ fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)>
 
     while let Some(ch) = text[index..].chars().next() {
         if ch == '"' || ch == '\'' {
-            let quoted = if ch == '"' {
-                double_quoted_re().find(&text[index..])
-            } else {
-                single_quoted_re().find(&text[index..])
-            };
+            let quoted =
+                if ch == '"' { DOUBLE_QUOTED_RE.find(&text[index..]) } else { SINGLE_QUOTED_RE.find(&text[index..]) };
             if let Some(m) = quoted {
                 has_item = true;
                 index += m.as_str().len();
@@ -115,7 +87,7 @@ fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)>
         }
         if level > 0
             && ch == '#'
-            && let Some(method) = method_name_re().find(&text[index + 1..])
+            && let Some(method) = METHOD_NAME_RE.find(&text[index + 1..])
         {
             has_item = true;
             index += method.end() + 1;
@@ -245,7 +217,7 @@ fn match_meta(row: &Row, base: usize) -> Option<MetaMatch> {
         return None;
     }
     let byte_base = char_to_byte_idx(&row.text, base);
-    let caps = meta_re().captures(&row.text[byte_base..]).ok()??;
+    let caps = META_RE.captures(&row.text[byte_base..]).ok()??;
     let m = caps.get(0)?;
     let name = caps.get(2)?.as_str().to_string();
     Some(MetaMatch { has_bang: caps.get(1).is_some(), name, end: byte_base + m.end() })
@@ -322,10 +294,10 @@ fn read_yard(rows: &mut [Row], tags: &Tags) {
 
 /// Rewrites YARD `{Name}`, `{Name text}`, and `+code+` inline spans into Markdown spans.
 fn clean_yard(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let spans: Vec<(usize, usize)> = span_re().find_iter(text).map(|m| (m.start(), m.end())).collect();
+    let spans: Vec<(usize, usize)> = SPAN_RE.find_iter(text).map(|m| (m.start(), m.end())).collect();
     // Each edit is a byte range and whether it drops the range or turns its first byte into a backtick.
     let mut edits: Vec<(usize, usize, bool)> = Vec::new();
-    for caps in link_re().captures_iter(text).flatten() {
+    for caps in LINK_RE.captures_iter(text).flatten() {
         let Some(m) = caps.get(0) else {
             continue;
         };
@@ -340,7 +312,7 @@ fn clean_yard(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usiz
             edits.push((m.end() - 1, m.end(), false));
         }
     }
-    for m in code_plus_re().find_iter(text).flatten() {
+    for m in CODE_PLUS_RE.find_iter(text).flatten() {
         if !in_span(&spans, m.start()) {
             edits.push((m.start(), m.start() + 1, false));
             edits.push((m.end() - 1, m.end(), false));
@@ -370,7 +342,7 @@ pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
         return false;
     }
     if block.iter().any(|&number| {
-        number.checked_sub(1).and_then(|idx| lines.get(idx)).is_some_and(|line| directive_line_re().is_match(line))
+        number.checked_sub(1).and_then(|idx| lines.get(idx)).is_some_and(|line| DIRECTIVE_LINE_RE.is_match(line))
     }) {
         return true;
     }
@@ -383,7 +355,7 @@ pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
     {
         below += 1;
     }
-    lines.get(below).is_some_and(|line| definition_re().is_match(line))
+    lines.get(below).is_some_and(|line| DEFINITION_RE.is_match(line))
 }
 
 /// Format reader for Ruby YARD doc comments.

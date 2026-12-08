@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for Python docstrings in `google`, `numpy`, and `sphinx` styles.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -15,25 +15,16 @@ use crate::text::{Tags, tag_of};
 
 const DOCTEST: &str = ">>>";
 
-fn role_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r":(?:[A-Za-z0-9]+[-_+:.])*[A-Za-z0-9]+:(?=`)"))
-}
+static ROLE_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r":(?:[A-Za-z0-9]+[-_+:.])*[A-Za-z0-9]+:(?=`)"));
 
-fn directive_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\.\. +([A-Za-z0-9]+(?:[-_+:.][A-Za-z0-9]+)*) ?::(?: +|\z)"))
-}
+static DIRECTIVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\.\. +([A-Za-z0-9]+(?:[-_+:.][A-Za-z0-9]+)*) ?::(?: +|\z)"));
 
-fn footnote_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\.\. +\[[^\]]+\](?: +|\z)"))
-}
+static FOOTNOTE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\. +\[[^\]]+\](?: +|\z)"));
 
-fn field_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"\A:(?![: ])(?:[^:\\]|\\.|:(?![ `]|\z))*(?<! ):(?: +|\z)"))
-}
+static FIELD_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"\A:(?![: ])(?:[^:\\]|\\.|:(?![ `]|\z))*(?<! ):(?: +|\z)"));
 
 /// Reports whether `text` is one punctuation character repeated at least three times, then whitespace.
 fn is_adornment(text: &str) -> bool {
@@ -44,19 +35,13 @@ fn is_adornment(text: &str) -> bool {
     first.is_ascii_punctuation() && chars.clone().count() >= 2 && chars.all(|ch| ch == first)
 }
 
-fn version_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\S+\s*"))
-}
+static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\S+\s*"));
 
-fn xref_or_code_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_fancy_regex(
-            r"(?:(?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:`.+?`)|(?:``.+?``)|(?::meta .+:.*)|(?:`.+?\s*(?<!\x00)<.*?>`))",
-        )
-    })
-}
+static XREF_OR_CODE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::compile_fancy_regex(
+        r"(?:(?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:`.+?`)|(?:``.+?``)|(?::meta .+:.*)|(?:`.+?\s*(?<!\x00)<.*?>`))",
+    )
+});
 
 /// Returns the byte index of the first `:` in `text` that has no `:` next to it.
 fn single_colon(text: &str) -> Option<usize> {
@@ -65,29 +50,17 @@ fn single_colon(text: &str) -> Option<usize> {
         .find(|&at| bytes[at] == b':' && (at == 0 || bytes[at - 1] != b':') && bytes.get(at + 1) != Some(&b':'))
 }
 
-fn google_section_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:\s|\w)+:\s*\z"))
-}
+static GOOGLE_SECTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:\s|\w)+:\s*\z"));
 
-fn numpy_underline_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r#"\A[=\-`:'"~^_*+#<>]{2,}\s*\z"#))
-}
+static NUMPY_UNDERLINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A[=\-`:'"~^_*+#<>]{2,}\s*\z"#));
 
-fn see_also_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        let func = r"(?::(?:py:)?\w+:`(?:~\w+\.)?[a-zA-Z0-9_\.-]+`|[a-zA-Z0-9_\.-]+)";
-        let pattern = format!(r"\A\s*{func}(?:[,]\s+{func})*[,\.]?(?:\s*:(?:\s+(?P<desc>\S+.*))?)?\s*\z");
-        crate::compile_regex(&pattern)
-    })
-}
+static SEE_ALSO_RE: LazyLock<Regex> = LazyLock::new(|| {
+    let func = r"(?::(?:py:)?\w+:`(?:~\w+\.)?[a-zA-Z0-9_\.-]+`|[a-zA-Z0-9_\.-]+)";
+    let pattern = format!(r"\A\s*{func}(?:[,]\s+{func})*[,\.]?(?:\s*:(?:\s+(?P<desc>\S+.*))?)?\s*\z");
+    crate::compile_regex(&pattern)
+});
 
-fn list_marker_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:[-*+]|\d+[.)]|#\.)\s"))
-}
+static LIST_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:[-*+]|\d+[.)]|#\.)\s"));
 
 fn is_code_directive(name: &str) -> bool {
     matches!(
@@ -190,7 +163,7 @@ fn is_section(name: &str) -> bool {
 /// Removes `reStructuredText` role prefixes before backtick spans while keeping `columns`.
 fn drop_roles(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut edit = Edit::new(text, columns);
-    for m in role_re().find_iter(text).flatten() {
+    for m in ROLE_RE.find_iter(text).flatten() {
         edit.keep(m.start());
         edit.drop(m.end());
     }
@@ -269,12 +242,12 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
     let indent = rows[index].indent();
     let end = block_end(rows, index + 1, indent);
     let byte_indent = char_to_byte_idx(&rows[index].text, indent);
-    let dir_match = directive_re().captures(&rows[index].text[byte_indent..]).and_then(|caps| {
+    let dir_match = DIRECTIVE_RE.captures(&rows[index].text[byte_indent..]).and_then(|caps| {
         let full = caps.get(0)?;
         let name = caps.get(1)?;
         Some((byte_indent + full.end(), name.as_str().to_lowercase()))
     });
-    let foot_end = footnote_re().find(&rows[index].text[byte_indent..]).map(|m| byte_indent + m.end());
+    let foot_end = FOOTNOTE_RE.find(&rows[index].text[byte_indent..]).map(|m| byte_indent + m.end());
 
     let Some((dir_end, name)) = dir_match else {
         let trimmed_len = rows[index].text.trim_end().len();
@@ -297,7 +270,7 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
     let mut start = dir_end;
     if is_version_directive(&name) {
         let argument = &rows[index].text[dir_end..trimmed_len];
-        start += version_re().find(argument).map_or(argument.len(), |m| m.end());
+        start += VERSION_RE.find(argument).map_or(argument.len(), |m| m.end());
     } else if !is_admonition(&name) {
         start = rows[index].text.len();
     }
@@ -310,7 +283,7 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
     let mut options = index + 1;
     while options < end && !rows[options].blank() {
         let opt_indent = char_to_byte_idx(&rows[options].text, rows[options].indent());
-        if !field_re().is_match(&rows[options].text[opt_indent..]).unwrap_or(false) {
+        if !FIELD_RE.is_match(&rows[options].text[opt_indent..]).unwrap_or(false) {
             break;
         }
         rows[options].decide(Role::Markup, 0, false, false);
@@ -414,7 +387,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
             following = mark_explicit(rows, index);
         } else if fields && block_start {
             let byte_indent = char_to_byte_idx(&rows[index].text, rows[index].indent());
-            if let Some(m) = field_re().find(&rows[index].text[byte_indent..]).ok().flatten() {
+            if let Some(m) = FIELD_RE.find(&rows[index].text[byte_indent..]).ok().flatten() {
                 following = mark_field(rows, index, byte_indent + m.start(), byte_indent + m.end());
             }
         }
@@ -427,7 +400,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
 
 fn colon_of(text: &str) -> Option<usize> {
     let mut last = 0usize;
-    for m in xref_or_code_re().find_iter(text).flatten() {
+    for m in XREF_OR_CODE_RE.find_iter(text).flatten() {
         let part = &text[last..m.start()];
         if let Some(found) = single_colon(part) {
             return Some(last + found);
@@ -452,7 +425,7 @@ fn next_content(rows: &[Row], index: usize) -> Option<usize> {
 fn google_sections(rows: &[Row]) -> Vec<Section> {
     let mut headers = Vec::new();
     for (index, row) in rows.iter().enumerate() {
-        if row.role == Some(Role::Code) || !google_section_re().is_match(&row.text) {
+        if row.role == Some(Role::Code) || !GOOGLE_SECTION_RE.is_match(&row.text) {
             continue;
         }
         let name = row.text.trim().trim_end_matches(':').to_lowercase();
@@ -485,7 +458,7 @@ fn numpy_sections(rows: &[Row]) -> Vec<Section> {
     let mut headers = Vec::new();
     for index in 0..rows.len().saturating_sub(1) {
         let row = &rows[index];
-        if row.role != Some(Role::Code) && numpy_underline_re().is_match(rows[index + 1].text.trim()) {
+        if row.role != Some(Role::Code) && NUMPY_UNDERLINE_RE.is_match(rows[index + 1].text.trim()) {
             let name = row.text.trim().to_lowercase();
             if is_section(&name) {
                 headers.push((name, index));
@@ -598,7 +571,7 @@ fn numpy_see_also(rows: &mut [Row], section: &Section) {
             }
             continue;
         }
-        match see_also_re().captures(&row.text) {
+        match SEE_ALSO_RE.captures(&row.text) {
             None => waiting = false,
             Some(caps) => {
                 if let Some(desc) = caps.name("desc").filter(|m| !m.as_str().is_empty()) {
@@ -652,7 +625,7 @@ where
                 && !row.blank()
                 && !below.blank()
                 && below.indent() > row.indent()
-                && !list_marker_re().is_match(row.text.trim_start())
+                && !LIST_MARKER_RE.is_match(row.text.trim_start())
                 && !is_tag(&row.text)
                 && block_start
         };

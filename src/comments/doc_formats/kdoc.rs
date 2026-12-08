@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for KDoc comments in Kotlin (`/** */`).
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 
@@ -19,12 +19,9 @@ fn prose_tag_words(name: &str) -> Option<usize> {
     }
 }
 
-fn link_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_fancy_regex(r"\[(?P<text>[^\[\]]+)\]\[[^\[\]]*\]|\[(?P<name>[A-Za-z_][\w.]*)\](?![(\[:])")
-    })
-}
+static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::compile_fancy_regex(r"\[(?P<text>[^\[\]]+)\]\[[^\[\]]*\]|\[(?P<name>[A-Za-z_][\w.]*)\](?![(\[:])")
+});
 
 /// Marks Markdown code blocks and KDoc block tags across `rows`.
 fn read_kdoc(rows: &mut [Row], tags: &Tags) {
@@ -61,7 +58,7 @@ fn read_kdoc(rows: &mut [Row], tags: &Tags) {
 fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut edit = Edit::new(text, columns);
     let spans = span_ranges(text);
-    for caps in outside_spans(text, &spans, link_re()) {
+    for caps in outside_spans(text, &spans, &LINK_RE) {
         let Some(full) = caps.get(0) else {
             continue;
         };

@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashSet;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -36,16 +36,12 @@ pub(crate) fn lines_with_starts(text: &str) -> (Vec<&str>, Vec<usize>) {
 }
 
 /// Matches what leads the first line of a Markdown block: indentation, quote marks and a list marker.
-pub(crate) fn line_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?"))
-}
+pub(crate) static LINE_LEAD_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?"));
 
 /// Matches what leads each later line of a Markdown block: indentation and quote marks.
-pub(crate) fn continuation_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*[ \t]*"))
-}
+pub(crate) static CONTINUATION_LEAD_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*[ \t]*"));
 
 /// How a project tag treats the text after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,35 +118,21 @@ pub(crate) struct DocTag<'a> {
     pub(crate) end: usize,
 }
 
-fn license_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"SPDX-License-Identifier:|SPDX-FileCopyrightText:|REUSE-Ignore(Start|End)"))
-}
+static LICENSE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"SPDX-License-Identifier:|SPDX-FileCopyrightText:|REUSE-Ignore(Start|End)"));
 
-fn span_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"`[^`]*`"))
-}
+static SPAN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"`[^`]*`"));
 
-fn code_like_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(
-            r"[{}]\s*\z|\)\s*;\s*\z|\A\s*(?:fn|pub fn|def|let mut|#include|from \S+ import)\s|\A\s*import \w+\z",
-        )
-    })
-}
+static CODE_LIKE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r"[{}]\s*\z|\)\s*;\s*\z|\A\s*(?:fn|pub fn|def|let mut|#include|from \S+ import)\s|\A\s*import \w+\z",
+    )
+});
 
-fn list_item_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"))
-}
+static LIST_ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"));
 
 /// Matches whitespace-delimited words or unsplit backtick code spans.
-pub(crate) fn unit_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"(?:[^\s`]|`[^`]*`?)+"))
-}
+pub(crate) static UNIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?:[^\s`]|`[^`]*`?)+"));
 
 /// A third-party linter directive.
 /// The group `tail` of the `rubocop` directive is the text that ends it, and the directive does not own it.
@@ -168,41 +150,24 @@ const DIRECTIVE_PAT: &str = concat!(
     r"|\bnoinspection\s+\w+|\bdeno-lint-ignore(?:-file)?(?:\s+[\w-]+)*|\bbiome-ignore\s+\S+",
 );
 
-fn directive_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(DIRECTIVE_PAT))
-}
+static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(DIRECTIVE_PAT));
 
-fn directive_start_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(&format!(r"\A(?:{DIRECTIVE_PAT})")))
-}
+static DIRECTIVE_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A(?:{DIRECTIVE_PAT})")));
 
-fn tag_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*([@\\])([A-Za-z][\w-]*)(\[[^\]]*\])?(?:\s|\z)"))
-}
+static TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\s*([@\\])([A-Za-z][\w-]*)(\[[^\]]*\])?(?:\s|\z)"));
 
-fn annotation_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(r"\A((?:TODO|FIXME|XXX|HACK|OPTIMIZE|REVIEW|NOTE|BUG)(?:\([^)]*\))?:)(?:\s|\z)")
-    })
-}
+static ANNOTATION_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(r"\A((?:TODO|FIXME|XXX|HACK|OPTIMIZE|REVIEW|NOTE|BUG)(?:\([^)]*\))?:)(?:\s|\z)")
+});
 
-fn tool_marker_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(
-            r"\A\s*(?:NOLINTEND\b|clang-format on\b|fmt:\s*on\b|eslint-enable\b|prettier-ignore-end\b|--8<--|#?(?:end)?region\b|pragma: no cover\b|[a-z0-9]+:[a-z0-9]|\+build\b|eslint-env\b|jscs:|:nodoc:|:yields:|@flow\b|-\*-.*-\*-|vim?:\s|cspell:|spell-checker:|line\s+\S+:\d+\s*\z|(?:export|extern)\s+\w+\s*\z|(?:globals?|exported|jshint|jslint)\s+[\w:, ]+\z|(?:falls?\s?through|fallthrough)\.?\s*\z)",
-        )
-    })
-}
+static TOOL_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r"\A\s*(?:NOLINTEND\b|clang-format on\b|fmt:\s*on\b|eslint-enable\b|prettier-ignore-end\b|--8<--|#?(?:end)?region\b|pragma: no cover\b|[a-z0-9]+:[a-z0-9]|\+build\b|eslint-env\b|jscs:|:nodoc:|:yields:|@flow\b|-\*-.*-\*-|vim?:\s|cspell:|spell-checker:|line\s+\S+:\d+\s*\z|(?:export|extern)\s+\w+\s*\z|(?:globals?|exported|jshint|jslint)\s+[\w:, ]+\z|(?:falls?\s?through|fallthrough)\.?\s*\z)",
+    )
+});
 
-fn words_alpha_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"[A-Za-z]{2,}"))
-}
+static WORDS_ALPHA_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[A-Za-z]{2,}"));
 
 /// Returns the UTF-8 byte offset of character `char_idx` in `text`, or the length of `text` past its last character.
 pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
@@ -214,48 +179,48 @@ pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
 
 /// Returns UTF-8 byte `(start, end)` ranges of inline backtick spans in `text`.
 pub(crate) fn span_ranges(text: &str) -> Vec<(usize, usize)> {
-    span_re().find_iter(text).map(|m| (m.start(), m.end())).collect()
+    SPAN_RE.find_iter(text).map(|m| (m.start(), m.end())).collect()
 }
 
 /// Replaces inline backtick spans in `text` with spaces of matching character length.
 pub(crate) fn blank_spans(text: &str) -> String {
-    span_re().replace_all(text, |caps: &regex::Captures<'_>| " ".repeat(caps[0].chars().count())).into_owned()
+    SPAN_RE.replace_all(text, |caps: &regex::Captures<'_>| " ".repeat(caps[0].chars().count())).into_owned()
 }
 
 /// Replaces inline backtick spans in `text` with ` CODE ` placeholders.
 pub(crate) fn replace_spans_with_code(text: &str) -> Cow<'_, str> {
-    span_re().replace_all(text, " CODE ")
+    SPAN_RE.replace_all(text, " CODE ")
 }
 
 /// Reports whether `text` contains a REUSE license or copyright marker.
 pub(crate) fn is_license(text: &str) -> bool {
-    license_re().is_match(text)
+    LICENSE_RE.is_match(text)
 }
 
 /// Reports whether `text` matches a commented-out code line outside backtick spans.
 pub(crate) fn is_code_like(text: &str) -> bool {
     let clean = replace_spans_with_code(text);
-    code_like_re().is_match(&clean)
+    CODE_LIKE_RE.is_match(&clean)
 }
 
 /// Reports whether `text` opens with a bullet or numbered list marker.
 pub(crate) fn is_list_item(text: &str) -> bool {
-    list_item_re().is_match(text)
+    LIST_ITEM_RE.is_match(text)
 }
 
 /// Reports whether `text` starts with a tool marker such as `cspell:` or `eslint-enable`.
 pub(crate) fn is_tool_marker(text: &str) -> bool {
-    tool_marker_re().is_match(text)
+    TOOL_MARKER_RE.is_match(text)
 }
 
 /// Reports whether `text` starts with a third-party linter directive.
 pub(crate) fn directive_match_start(text: &str) -> bool {
-    directive_start_re().is_match(text)
+    DIRECTIVE_START_RE.is_match(text)
 }
 
 /// Returns UTF-8 byte ranges of all third-party linter directives in `text`.
 pub(crate) fn directive_find_ranges(text: &str) -> Vec<(usize, usize)> {
-    directive_re()
+    DIRECTIVE_RE
         .captures_iter(text)
         .filter_map(|caps| {
             let whole = caps.get(0)?;
@@ -267,7 +232,7 @@ pub(crate) fn directive_find_ranges(text: &str) -> Vec<(usize, usize)> {
 
 /// Returns the UTF-8 byte range of the first third-party linter directive in `text`.
 pub(crate) fn directive_find_first(text: &str) -> Option<(usize, usize)> {
-    let caps = directive_re().captures(text)?;
+    let caps = DIRECTIVE_RE.captures(text)?;
     let whole = caps.get(0)?;
     let tail = caps.name("tail").map_or(0, |tail| tail.len());
     Some((whole.start(), whole.end() - tail))
@@ -287,7 +252,7 @@ pub(crate) fn directive_strip_all(text: &str) -> String {
 
 /// Matches a doc tag such as `@param` or `\brief` at the start of `text`.
 pub(crate) fn match_tag(text: &str) -> Option<DocTag<'_>> {
-    let caps = tag_re().captures(text)?;
+    let caps = TAG_RE.captures(text)?;
     let sigil = caps.get(1)?.as_str().chars().next()?;
     let name = caps.get(2)?.as_str();
     let end = caps.get(3).or_else(|| caps.get(2))?.end();
@@ -313,7 +278,7 @@ pub(crate) fn tag_of<'a>(text: &'a str, tags: &Tags) -> Option<(TagKind, &'a str
         return Some(found);
     }
     let stripped = text.trim_start();
-    if let Some(caps) = annotation_re().captures(stripped)
+    if let Some(caps) = ANNOTATION_RE.captures(stripped)
         && let Some(found) = caps.get(1)
     {
         return Some((TagKind::Paragraph, stripped[found.end()..].trim_start()));
@@ -324,7 +289,7 @@ pub(crate) fn tag_of<'a>(text: &'a str, tags: &Tags) -> Option<(TagKind, &'a str
 
 /// Reports whether `text` holds at least three alphabetic words of two or more letters.
 pub(crate) fn has_words(text: &str) -> bool {
-    words_alpha_re().find_iter(text).count() >= 3
+    WORDS_ALPHA_RE.find_iter(text).count() >= 3
 }
 
 #[cfg(test)]

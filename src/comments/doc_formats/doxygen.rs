@@ -2,7 +2,7 @@
 //! Reader for Doxygen comments in C and C++ (`///`, `//!`, `/** */`, and `/*! */`).
 
 use std::collections::HashSet;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 
@@ -51,10 +51,7 @@ const BLOCKS: &[(&str, &str)] = &[
     ("startuml", "enduml"),
 ];
 
-fn line_commands() -> &'static HashSet<&'static str> {
-    static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
-    SET.get_or_init(|| LINE_WORDS.split_whitespace().collect())
-}
+static LINE_COMMANDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| LINE_WORDS.split_whitespace().collect());
 
 fn prose_command_words(name: &str) -> Option<usize> {
     match name {
@@ -66,16 +63,13 @@ fn prose_command_words(name: &str) -> Option<usize> {
     }
 }
 
-fn opener_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        let blocks = BLOCKS.iter().map(|(name, _)| *name).collect::<Vec<_>>().join("|");
-        let pattern = format!(
-            r"(?<![@\\])[@\\](?:(?P<block>{blocks})(?![A-Za-z])(?:\{{[^}}\n]*\}})?|f(?P<formula>[$(\[]|\{{[^}}\n]+\}}\{{?))"
-        );
-        crate::compile_fancy_regex(&pattern)
-    })
-}
+static OPENER_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    let blocks = BLOCKS.iter().map(|(name, _)| *name).collect::<Vec<_>>().join("|");
+    let pattern = format!(
+        r"(?<![@\\])[@\\](?:(?P<block>{blocks})(?![A-Za-z])(?:\{{[^}}\n]*\}})?|f(?P<formula>[$(\[]|\{{[^}}\n]+\}}\{{?))"
+    );
+    crate::compile_fancy_regex(&pattern)
+});
 
 fn is_trailing_doc(text: &str) -> Option<usize> {
     if text.starts_with('<')
@@ -87,21 +81,18 @@ fn is_trailing_doc(text: &str) -> Option<usize> {
     }
 }
 
-fn clean_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        let pattern = [
-            r"(?P<code>[@\\](?:c|p|a)\s+(?=\S))",
-            r"(?P<link>[@\\](?:ref|link)\s+(?=\S))",
-            r"(?P<end>\s*[@\\]endlink(?![A-Za-z]))",
-            r"(?P<drop>[@\\](?:(?:b|e|em|n)(?![A-Za-z])[ \t]*|(?:emoji|cite)\s+\S+))",
-            r#"(?P<escape>[@\\]([@\\&$#<>%"|.]|::|---?))"#,
-            r"(?P<language>[@\\]~[A-Za-z-]*)",
-        ]
-        .join("|");
-        crate::compile_fancy_regex(&pattern)
-    })
-}
+static CLEAN_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    let pattern = [
+        r"(?P<code>[@\\](?:c|p|a)\s+(?=\S))",
+        r"(?P<link>[@\\](?:ref|link)\s+(?=\S))",
+        r"(?P<end>\s*[@\\]endlink(?![A-Za-z]))",
+        r"(?P<drop>[@\\](?:(?:b|e|em|n)(?![A-Za-z])[ \t]*|(?:emoji|cite)\s+\S+))",
+        r#"(?P<escape>[@\\]([@\\&$#<>%"|.]|::|---?))"#,
+        r"(?P<language>[@\\]~[A-Za-z-]*)",
+    ]
+    .join("|");
+    crate::compile_fancy_regex(&pattern)
+});
 
 fn closer_of(found: &FancyCaptures<'_, str>) -> Option<Closer> {
     if let Some(block) = found.name("block") {
@@ -120,7 +111,7 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Option<Closer> {
 
 /// Classifies each row of a Doxygen comment block as prose, markup, or code.
 fn read_doxygen(rows: &mut [Row], tags: &Tags) {
-    let mut scanner = Scanner::new(opener_re(), closer_of);
+    let mut scanner = Scanner::new(&OPENER_RE, closer_of);
     let mut markdown = MarkdownCode::plain();
     for (index, row) in rows.iter_mut().enumerate() {
         if row.role.is_some() {
@@ -162,7 +153,7 @@ fn read_command(row: &mut Row, tags: &Tags) {
     if let Some(words) = prose_command_words(name) {
         let start = head_end(&row.text, end, words);
         row.decide(Role::Prose, start, true, true);
-    } else if line_commands().contains(name) || sigil == '@' {
+    } else if LINE_COMMANDS.contains(name) || sigil == '@' {
         row.decide(Role::Markup, 0, false, true);
     }
 }
@@ -174,7 +165,7 @@ fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<u
     }
     let mut edit = Edit::new(text, columns);
     let spans = span_ranges(text);
-    for caps in outside_spans(text, &spans, clean_re()) {
+    for caps in outside_spans(text, &spans, &CLEAN_RE) {
         let Some(m) = caps.get(0) else {
             continue;
         };
@@ -291,7 +282,7 @@ mod tests {
     fn each_block_command_closes_on_its_own_end_command() {
         for &(name, end) in BLOCKS {
             for sigil in ['@', '\\'] {
-                let mut scanner = Scanner::new(opener_re(), closer_of);
+                let mut scanner = Scanner::new(&OPENER_RE, closer_of);
                 scanner.split(&format!("{sigil}{name}"));
                 assert!(scanner.is_open(), "{name} opens");
                 scanner.split(&format!("body {sigil}{end}x {sigil}other"));
@@ -306,7 +297,7 @@ mod tests {
     fn each_formula_mark_closes_on_its_own_mark() {
         for (open, close) in [("$", "$"), ("(", ")"), ("[", "]"), ("{x}{", "}")] {
             for sigil in ['@', '\\'] {
-                let mut scanner = Scanner::new(opener_re(), closer_of);
+                let mut scanner = Scanner::new(&OPENER_RE, closer_of);
                 scanner.split(&format!("{sigil}f{open} x"));
                 assert!(scanner.is_open(), "{open} opens");
                 scanner.split(&format!("y {sigil}f{close}z"));

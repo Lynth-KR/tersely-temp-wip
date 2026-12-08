@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `Ascii` rule rejecting non-ASCII prose characters outside backticks.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -13,10 +13,7 @@ use crate::rules::{CheckContext, Rule};
 /// Reports non-ASCII characters in prose unless written via ASCII HTML entity references.
 pub(crate) struct Ascii;
 
-fn non_ascii_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"[^\x00-\x7f]+"))
-}
+static NON_ASCII_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[^\x00-\x7f]+"));
 
 fn written_in_ascii(unit: &Unit, char_index: usize) -> bool {
     let Some(place) = unit.places.get(char_index).copied().flatten() else {
@@ -69,7 +66,7 @@ impl Rule for Ascii {
             if unit.text.is_ascii() {
                 continue;
             }
-            for m in non_ascii_re().find_iter(&unit.text) {
+            for m in NON_ASCII_RE.find_iter(&unit.text) {
                 let char_idx = unit.char_of_byte(m.start());
                 if !written_in_ascii(unit, char_idx) {
                     push_unit_finding(out, unit, char_idx, self, message.to_string());

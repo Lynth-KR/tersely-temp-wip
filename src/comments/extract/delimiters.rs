@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Strips comment delimiters, indentation, and decorative star runs from raw comment tokens.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -9,10 +9,7 @@ use crate::text::byte_of_char;
 
 use super::{BANNER_RUN, is_banner};
 
-fn lua_long_bracket_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A--\[(=*)\["))
-}
+static LUA_LONG_BRACKET_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A--\[(=*)\["));
 
 pub(super) fn doc_block_marker(raw: &str) -> Option<&'static str> {
     if raw.starts_with("/*!") {
@@ -168,7 +165,7 @@ pub(super) fn strip_comment_delimiters(raw: &str) -> (String, Vec<String>) {
     if raw.starts_with('#') {
         return line_comment_parts(raw, "#");
     }
-    if let Some(caps) = lua_long_bracket_regex().captures(raw) {
+    if let Some(caps) = LUA_LONG_BRACKET_REGEX.captures(raw) {
         let full = caps.get(0).map_or(0, |m| m.end());
         let eq = caps.get(1).map_or("", |m| m.as_str());
         let suffix = format!("]{eq}]");

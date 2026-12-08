@@ -1,27 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Code blocks and link definitions in Markdown doc comments.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::comments::doc_formats::{Role, Row};
 use crate::text::{Tags, label_of, match_tag};
 
-fn fence_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A( *)(`{3,}|~{3,})(.*)\z"))
-}
+static FENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A( *)(`{3,}|~{3,})(.*)\z"));
 
-fn item_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|\z)"))
-}
+static ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|\z)"));
 
-fn definition_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A {0,3}\[[^\]]+\]:\s*\S"))
-}
+static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}\[[^\]]+\]:\s*\S"));
 
 /// Removes the leading whitespace indent shared by all non-blank rows.
 pub(crate) fn unindent(rows: &mut [Row]) {
@@ -91,7 +82,7 @@ impl<'a> MarkdownCode<'a> {
         let text = &row.text;
         let trimmed = text.trim_end();
         if let Some((fence_ch, fence_len)) = self.fence {
-            if let Some(close) = fence_re().captures(trimmed)
+            if let Some(close) = FENCE_RE.captures(trimmed)
                 && let (Some(run), Some(info)) = (close.get(2), close.get(3))
                 && run.as_str().starts_with(fence_ch)
                 && run.as_str().len() >= fence_len
@@ -107,7 +98,7 @@ impl<'a> MarkdownCode<'a> {
         }
         let size = indent_of(text);
         let margin = *self.margin.get_or_insert(size);
-        if let Some(opening) = fence_re().captures(trimmed)
+        if let Some(opening) = FENCE_RE.captures(trimmed)
             && let (Some(run), Some(info)) = (opening.get(2), opening.get(3))
             && let Some(ch) = run.as_str().chars().next()
             && (size < 4 || self.in_list)
@@ -126,11 +117,11 @@ impl<'a> MarkdownCode<'a> {
             self.block = BlockState::Indented;
             return Some(Role::Code);
         }
-        if self.definitions && self.block == BlockState::Open && definition_re().is_match(text) {
+        if self.definitions && self.block == BlockState::Open && DEFINITION_RE.is_match(text) {
             self.block = BlockState::Open;
             return Some(Role::Markup);
         }
-        if item_re().is_match(text) {
+        if ITEM_RE.is_match(text) {
             self.in_list = true;
         } else if self.block == BlockState::Open && size < margin.saturating_add(2) {
             self.in_list = false;

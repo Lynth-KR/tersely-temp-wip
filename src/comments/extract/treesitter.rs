@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 use tree_sitter::{Language as TsLanguage, Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
@@ -16,20 +16,11 @@ use super::{Comment, DOCSTRING};
 
 const RUST_OUTER_DOC: &[&str] = &["line_outer_doc_comment", "block_outer_doc_comment"];
 
-fn docstring_quotes_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r#"[rRbBuU]?(?:"""|''')"#))
-}
+static DOCSTRING_QUOTES_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"[rRbBuU]?(?:"""|''')"#));
 
-fn metadata_start_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A# /// [a-zA-Z0-9-]+\z"))
-}
+static METADATA_START_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A# /// [a-zA-Z0-9-]+\z"));
 
-fn metadata_line_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A#(?: .*)?\z"))
-}
+static METADATA_LINE_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A#(?: .*)?\z"));
 
 struct TsThreadState {
     parser: Parser,
@@ -109,8 +100,8 @@ fn comment_nodes<'t>(root: Node<'t>, query: Option<&Query>, src: &[u8]) -> Vec<N
 }
 
 fn mark_script_metadata(lines: &[&str], found: &mut BTreeMap<usize, Comment>) {
-    let start_re = metadata_start_regex();
-    let line_re = metadata_line_regex();
+    let start_re = &*METADATA_START_REGEX;
+    let line_re = &*METADATA_LINE_REGEX;
     let mut start: Option<usize> = None;
     for (index, &line) in lines.iter().enumerate() {
         if let Some(begin) = start {
@@ -284,7 +275,7 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
         );
     }
     mark_script_metadata(&lines, &mut found);
-    let quote_re = docstring_quotes_regex();
+    let quote_re = &*DOCSTRING_QUOTES_REGEX;
     for (_, str_node) in python_docstring_statements(root, src) {
         let start_row = str_node.start_position().row;
         let end_row = str_node.end_position().row;

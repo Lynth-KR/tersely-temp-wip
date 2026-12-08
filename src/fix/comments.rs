@@ -2,7 +2,7 @@
 //! Computes reflow edits for comment blocks and Python docstrings.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -11,24 +11,21 @@ use crate::comments::extract::{Comment, comments_of};
 use crate::document::Unit;
 use crate::engine::classify_source;
 use crate::error::Result;
-use crate::rules::helpers::{is_block_marker, line_marker_re};
+use crate::rules::helpers::{LINE_MARKER_RE, is_block_marker};
 use crate::text::{blank_spans, directive_find_ranges};
 
 use crate::vale::ValePool;
 
-use super::reflow::{Block, Reflow, Shape, list_item_re, reflow_unit, single_owner_runs};
+use super::reflow::{Block, LIST_ITEM_RE, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
 
-fn docstring_open_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r#"\A(\s*)[rRbBuU]?("""|''')"#))
-}
+static DOCSTRING_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A(\s*)[rRbBuU]?("""|''')"#));
 
 fn line_comment_shape(raw: &[&str], marker: &str) -> Option<Shape> {
     let pos = raw[0].find(marker)?;
     let lead = format!("{}{} ", &raw[0][..pos], marker);
     let after_lead = raw[0].strip_prefix(&lead)?;
-    let mark = list_item_re().find(after_lead).map_or("", |m| m.as_str());
+    let mark = LIST_ITEM_RE.find(after_lead).map_or("", |m| m.as_str());
     let rest = format!("{lead}{}", " ".repeat(mark.chars().count()));
     let mut body = vec![after_lead[mark.len()..].to_string()];
     for line in &raw[1..] {
@@ -49,7 +46,7 @@ fn line_comment_shape(raw: &[&str], marker: &str) -> Option<Shape> {
 }
 
 fn docstring_shape(raw: &[&str]) -> Option<Shape> {
-    let opening = docstring_open_re().captures(raw[0]);
+    let opening = DOCSTRING_OPEN_RE.captures(raw[0]);
     let indent_bytes = raw[0].len() - raw[0].trim_start().len();
     let indent = &raw[0][..indent_bytes];
     let first = match opening.as_ref().and_then(|caps| caps.get(0)) {
@@ -155,7 +152,7 @@ fn comment_reflow_runs(
         let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1].as_str()).collect();
         let shape = if unit.tagged || is_block_marker(&first.marker) {
             placed_shape(&raw, unit, &numbers, &first.marker)
-        } else if line_marker_re().is_match(&first.marker) {
+        } else if LINE_MARKER_RE.is_match(&first.marker) {
             line_comment_shape(&raw, &first.marker)
         } else if first.marker == "\"\"\"" {
             docstring_shape(&raw)

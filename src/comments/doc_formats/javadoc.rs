@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for Javadoc comments (`/** */`) and Java Markdown comments (`///`, JEP 467).
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 use regex::Regex;
@@ -30,96 +30,70 @@ fn prose_tag_words(name: &str) -> Option<usize> {
     }
 }
 
-fn opener_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"(?i:(?P<pre><pre\b[^>]*>)|\{@(?:code|literal|snippet)(?![A-Za-z]))"))
-}
+static OPENER_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"(?i:(?P<pre><pre\b[^>]*>)|\{@(?:code|literal|snippet)(?![A-Za-z]))"));
 
 /// Returns the closing `</pre>` pattern shared with Scaladoc.
-pub(crate) fn end_pre_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"(?i:</pre\s*>)"))
-}
+pub(crate) static END_PRE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?i:</pre\s*>)"));
 
-fn html_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(&format!(r"(?i:{TAG_OF_HTML})")))
-}
+static HTML_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"(?i:{TAG_OF_HTML})")));
 
-fn block_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(
-            r"\A(?i:(?:</?(?:p|li|ul|ol|dl|dt|dd|table|tbody|thead|tfoot|tr|td|th|caption|div|blockquote|hr|br|h[1-6])\b[^<>]*>\s*)+)",
-        )
-    })
-}
+static BLOCK_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r"\A(?i:(?:</?(?:p|li|ul|ol|dl|dt|dd|table|tbody|thead|tfoot|tr|td|th|caption|div|blockquote|hr|br|h[1-6])\b[^<>]*>\s*)+)",
+    )
+});
 
-fn table_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?i:</?(?:table|caption|thead|tbody|tfoot|tr|td|th)\b)"))
-}
+static TABLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A(?i:</?(?:table|caption|thead|tbody|tfoot|tr|td|th)\b)"));
 
-fn heading_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"\A(?i:<h([1-6])\b[^<>]*>.*</h\1>\s*)\z"))
-}
+static HEADING_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"\A(?i:<h([1-6])\b[^<>]*>.*</h\1>\s*)\z"));
 
-fn only_html_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(&format!(r"\A(?i:(?:{TAG_OF_HTML}\s*)+)\z")))
-}
+static ONLY_HTML_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(&format!(r"\A(?i:(?:{TAG_OF_HTML}\s*)+)\z")));
 
-fn inline_code_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"(?i:<(code|tt)>([^<`]*)</\1>)"))
-}
+static INLINE_CODE_RE: LazyLock<FancyRegex> =
+    LazyLock::new(|| crate::compile_fancy_regex(r"(?i:<(code|tt)>([^<`]*)</\1>)"));
 
-fn name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[A-Za-z]+"))
-}
+static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[A-Za-z]+"));
 
-fn link_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| {
-        let identifier = r"[A-Za-z_$][\w$]*";
-        let qualified = format!(r"{identifier}(?:\.{identifier})*");
-        let member = format!(r"(?:#{identifier}(?:\((?:[^()\[\]\\]|\\[\[\]])*\))?)");
-        let reference = format!(r"(?:{qualified}/(?:{qualified}{member}?|{member})?|{qualified}{member}?|{member})");
-        let pattern =
-            format!(r"(?<!\\)\[(?P<text>[^\[\]]+)\]\[{reference}\]|(?<!\\)\[(?P<name>{reference})\](?![(\[:])");
-        crate::compile_fancy_regex(&pattern)
-    })
-}
+static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    let identifier = r"[A-Za-z_$][\w$]*";
+    let qualified = format!(r"{identifier}(?:\.{identifier})*");
+    let member = format!(r"(?:#{identifier}(?:\((?:[^()\[\]\\]|\\[\[\]])*\))?)");
+    let reference = format!(r"(?:{qualified}/(?:{qualified}{member}?|{member})?|{qualified}{member}?|{member})");
+    let pattern = format!(r"(?<!\\)\[(?P<text>[^\[\]]+)\]\[{reference}\]|(?<!\\)\[(?P<name>{reference})\](?![(\[:])");
+    crate::compile_fancy_regex(&pattern)
+});
 
 /// Reports whether `text` opens with an HTML table tag.
 pub(crate) fn is_table_start(text: &str) -> bool {
-    table_re().is_match(text)
+    TABLE_RE.is_match(text)
 }
 
 /// Reports whether `text` matches a single-line HTML heading element.
 pub(crate) fn is_heading_start(text: &str) -> bool {
-    heading_re().is_match(text).unwrap_or(false)
+    HEADING_RE.is_match(text).unwrap_or(false)
 }
 
 /// Reports whether trimmed `text` holds only HTML tags and whitespace.
 pub(crate) fn is_only_html(text: &str) -> bool {
-    only_html_re().is_match(text.trim())
+    ONLY_HTML_RE.is_match(text.trim())
 }
 
 /// Returns the byte offset after leading block HTML tags when `text` starts with one.
 pub(crate) fn block_match_end(text: &str) -> Option<usize> {
-    block_re().find(text).map(|m| m.end())
+    BLOCK_RE.find(text).map(|m| m.end())
 }
 
 fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
-    if found.name("pre").is_some() { Closer::Plain(end_pre_re()) } else { Closer::Braces { depth: 1 } }
+    if found.name("pre").is_some() { Closer::Plain(&END_PRE_RE) } else { Closer::Braces { depth: 1 } }
 }
 
 /// Classifies each row of a `/** */` Javadoc comment as prose, markup, or code.
 fn read_javadoc(rows: &mut [Row], tags: &Tags) {
-    let mut scanner = Scanner::new(opener_re(), |found| Some(closer_of(found)));
+    let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
     for row in rows.iter_mut() {
         if row.role.is_some() || row.blank() {
             continue;
@@ -153,7 +127,7 @@ fn read_javadoc(rows: &mut [Row], tags: &Tags) {
 fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
     unindent(rows);
     let mut markdown = MarkdownCode::new(Some(tags), true, 4, Some(0));
-    let mut scanner = Scanner::new(opener_re(), |found| Some(closer_of(found)));
+    let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
     for row in rows.iter_mut() {
         if row.role.is_some() {
             continue;
@@ -230,7 +204,7 @@ pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
         Some(edit.done())
     });
     line.pass(|text, columns, spans| {
-        let found = outside_spans(text, spans, inline_code_re());
+        let found = outside_spans(text, spans, &INLINE_CODE_RE);
         if found.is_empty() {
             return None;
         }
@@ -245,7 +219,7 @@ pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
         Some(edit.done())
     });
     line.pass(|text, columns, spans| {
-        let found = outside_spans_plain(text, spans, html_re());
+        let found = outside_spans_plain(text, spans, &HTML_RE);
         if found.is_empty() {
             return None;
         }
@@ -266,7 +240,7 @@ fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec
     let mut line = Line::new(text, columns);
     clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {
-        let found = outside_spans(text, spans, link_re());
+        let found = outside_spans(text, spans, &LINK_RE);
         if found.is_empty() {
             return None;
         }
@@ -295,7 +269,7 @@ fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, s
     let mut at = start;
     while let Some(rel) = text[at..end].find("{@") {
         let open_at = at + rel;
-        let Some(name_match) = name_re().find(&text[open_at + 2..]) else {
+        let Some(name_match) = NAME_RE.find(&text[open_at + 2..]) else {
             at = open_at + 2;
             continue;
         };

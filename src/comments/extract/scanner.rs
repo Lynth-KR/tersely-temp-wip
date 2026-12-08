@@ -2,7 +2,7 @@
 //! Fallback character-by-character comment scanner for formats without a Tree-sitter grammar.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -10,10 +10,7 @@ use super::Comment;
 use super::delimiters::{doc_block_marker, split_line_comment};
 use super::languages::Syntax;
 
-fn char_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A'(?:\\[^']*|[^'\\])'"))
-}
+static CHAR_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A'(?:\\[^']*|[^'\\])'"));
 
 /// Scans comments from `text` using the fallback `syntax` rules.
 pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
@@ -21,7 +18,7 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
     let mut block: Option<(&str, &str)> = None;
     let mut block_marker = String::new();
     let mut quote: Option<char> = None;
-    let char_re = char_regex();
+    let char_re = &*CHAR_REGEX;
 
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;

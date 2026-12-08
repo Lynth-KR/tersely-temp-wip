@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for C# XML documentation comments (`///` and `/** */`).
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -14,30 +14,16 @@ const NAMING: &[&str] = &["cref", "langword", "name", "href"];
 
 const TAG: &str = r#"<(/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>"#;
 
-fn tag_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(TAG))
-}
+static TAG_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(TAG));
 
-fn tag_start_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(&format!(r"\A{TAG}")))
-}
+static TAG_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A{TAG}")));
 
-fn attribute_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r#"([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#))
-}
+static ATTRIBUTE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r#"([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#));
 
-fn code_open_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"<code(?:\s[^>]*)?>"))
-}
+static CODE_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"<code(?:\s[^>]*)?>"));
 
-fn code_close_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"</code\s*>"))
-}
+static CODE_CLOSE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"</code\s*>"));
 
 fn is_description(name: &str) -> bool {
     matches!(
@@ -67,7 +53,7 @@ fn is_name_tag(name: &str) -> bool {
 
 fn attribute(attributes: &str, base: usize) -> Option<(usize, usize)> {
     let mut best: Option<(usize, (usize, usize))> = None;
-    for caps in attribute_re().captures_iter(attributes) {
+    for caps in ATTRIBUTE_RE.captures_iter(attributes) {
         let (Some(name), Some(value)) = (caps.get(1), caps.get(2).or_else(|| caps.get(3))) else {
             continue;
         };
@@ -83,7 +69,7 @@ fn attribute(attributes: &str, base: usize) -> Option<(usize, usize)> {
 
 fn inline(row: &Row) -> (String, Vec<Option<usize>>) {
     let mut edit = Edit::new(&row.text, &row.columns);
-    for caps in tag_re().captures_iter(&row.text) {
+    for caps in TAG_RE.captures_iter(&row.text) {
         let (Some(full), Some(name_match), Some(attr_match)) = (caps.get(0), caps.get(2), caps.get(3)) else {
             continue;
         };
@@ -116,11 +102,11 @@ fn read_csharp(rows: &mut [Row]) {
         }
         if in_code {
             row.role = Some(Role::Code);
-            in_code = !code_close_re().is_match(&row.text);
+            in_code = !CODE_CLOSE_RE.is_match(&row.text);
             continue;
         }
-        if let Some(opening) = code_open_re().find(&row.text)
-            && !code_close_re().is_match(&row.text[opening.end()..])
+        if let Some(opening) = CODE_OPEN_RE.find(&row.text)
+            && !CODE_CLOSE_RE.is_match(&row.text[opening.end()..])
         {
             in_code = true;
             let rest_blank = row.text[opening.end()..].trim().is_empty();
@@ -131,7 +117,7 @@ fn read_csharp(rows: &mut [Row]) {
             }
             continue;
         }
-        let name = tag_start_re()
+        let name = TAG_START_RE
             .captures(row.text.trim_start())
             .and_then(|caps| {
                 let is_open = caps.get(1).is_none_or(|m| m.as_str().is_empty());

@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -15,10 +15,8 @@ use crate::paths::resolve_path;
 const OLD_SKILL: &str = "tersely";
 const OLD_AGENT: &str = "comment-reviewer";
 
-fn include_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"(?m)^\{\{include:((?:[\w-]+/)?[\w-]+)\}\}\n"))
-}
+static INCLUDE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"(?m)^\{\{include:((?:[\w-]+/)?[\w-]+)\}\}\n"));
 
 fn lookup_ai_file(key: &str) -> Option<&'static str> {
     AI_FILES.iter().find(|&&(path, _)| path == key).map(|&(_, content)| content)
@@ -31,7 +29,7 @@ pub(crate) fn expand_includes(template: &str) -> Result<String> {
 
 /// Replaces each include line of `template` with the text that `lookup` returns for its `shared/` or folder key.
 fn expand_includes_from<'a>(template: &str, lookup: impl Fn(&str) -> Option<&'a str>) -> Result<String> {
-    let re = include_re();
+    let re = &*INCLUDE_RE;
     let mut current = template.to_string();
     for _ in 0..10 {
         let mut missing: Option<String> = None;

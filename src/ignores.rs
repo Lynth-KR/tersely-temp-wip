@@ -2,7 +2,7 @@
 //! Compiles `block-ignores` and `token-ignores` patterns and masks matched spans in prose.
 
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, LazyLock, RwLock};
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -27,14 +27,12 @@ impl IgnorePattern {
     }
 }
 
-fn ignore_cache() -> &'static RwLock<HashMap<String, Option<Arc<IgnorePattern>>>> {
-    static CACHE: OnceLock<RwLock<HashMap<String, Option<Arc<IgnorePattern>>>>> = OnceLock::new();
-    CACHE.get_or_init(|| RwLock::new(HashMap::new()))
-}
+static IGNORE_CACHE: LazyLock<RwLock<HashMap<String, Option<Arc<IgnorePattern>>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// Returns the cached compiled `pattern`, or `None` when it is not a valid expression.
 fn compiled(pattern: &str) -> Option<Arc<IgnorePattern>> {
-    let cache = ignore_cache();
+    let cache = &*IGNORE_CACHE;
     if let Ok(guard) = cache.read()
         && let Some(entry) = guard.get(pattern)
     {

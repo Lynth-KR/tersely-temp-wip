@@ -2,7 +2,7 @@
 //! Prose segments, units, and byte-to-source-column mapping from parsed prose blocks.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
@@ -476,8 +476,8 @@ pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = 
 }
 
 pub(crate) fn sentence_words(text: &str) -> usize {
-    static WORD_RE: OnceLock<Regex> = OnceLock::new();
-    let re = WORD_RE.get_or_init(|| crate::compile_regex(r"[\p{L}\p{N}_*]"));
+    static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[\p{L}\p{N}_*]"));
+    let re = &*WORD_RE;
     text.split_whitespace()
         .filter(|word| {
             if word.is_ascii() {

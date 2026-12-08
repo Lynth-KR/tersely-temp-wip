@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 use std::ops::RangeInclusive;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -48,17 +48,11 @@ impl fmt::Display for DirectiveKind {
     }
 }
 
-fn directive_start_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*tersely:"))
-}
+static DIRECTIVE_START_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*tersely:"));
 
-fn directive_form_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(r"\A\s*tersely:\s*(?P<kind>[A-Za-z-]+)\s*(?:\[(?P<rules>[^\]]*)\])?\s*(?P<reason>.*)")
-    })
-}
+static DIRECTIVE_FORM_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(r"\A\s*tersely:\s*(?P<kind>[A-Za-z-]+)\s*(?:\[(?P<rules>[^\]]*)\])?\s*(?P<reason>.*)")
+});
 
 /// Valid suppression directive with the line numbers it covers, or the whole file when `covers` is `None`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,7 +65,7 @@ pub(crate) struct Directive {
 
 /// Returns the sorted line numbers of comments that start with a `tersely:` directive.
 pub(crate) fn directive_lines(comments: &BTreeMap<usize, Comment>) -> Vec<usize> {
-    let re = directive_start_regex();
+    let re = &*DIRECTIVE_START_REGEX;
     comments
         .iter()
         .filter(|(_, comment)| !comment.code && comment.marker != DOCSTRING && re.is_match(&comment.text))
@@ -85,7 +79,7 @@ pub(crate) fn directive_error(text: &str) -> Option<String> {
         let names: Vec<&str> = DirectiveKind::ALL.iter().map(|kind| kind.name()).collect();
         format!("an unknown Tersely directive: use {}", names.join(", "))
     };
-    let Some(form) = directive_form_regex().captures(text) else {
+    let Some(form) = DIRECTIVE_FORM_REGEX.captures(text) else {
         return Some(unknown());
     };
     let Some(kind) = DirectiveKind::parse(form.name("kind").map_or("", |m| m.as_str())) else {
@@ -135,7 +129,7 @@ pub(crate) fn suppressions(comments: &BTreeMap<usize, Comment>, lines: &[usize])
             problems.push(Suppression.finding(number, 1, error));
             continue;
         }
-        let Some(form) = directive_form_regex().captures(text) else {
+        let Some(form) = DIRECTIVE_FORM_REGEX.captures(text) else {
             continue;
         };
         let Some(kind) = DirectiveKind::parse(form.name("kind").map_or("", |m| m.as_str())) else {

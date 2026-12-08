@@ -2,7 +2,7 @@
 //! This module classifies comment lines into prose segments and non-prose reasons.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -37,20 +37,12 @@ pub(crate) struct Classified {
     pub(crate) not_prose: BTreeMap<usize, NotProseReason>,
 }
 
-fn closing_code_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:\}[\s;,)]*|#\s*(?:endif|else)\b.*)\z"))
-}
+static CLOSING_CODE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\s*(?:\}[\s;,)]*|#\s*(?:endif|else)\b.*)\z"));
 
-fn pinned_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\b[0-9a-f]{40}\s*\z"))
-}
+static PINNED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\b[0-9a-f]{40}\s*\z"));
 
-fn version_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\Av?\d+(?:\.\d+)*\S*\z"))
-}
+static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\Av?\d+(?:\.\d+)*\S*\z"));
 
 fn code_after_close(lines: &[String], number: usize, column: usize) -> bool {
     let Some(first) = lines.get(number.saturating_sub(1)) else {
@@ -94,10 +86,10 @@ fn tool_label(lines: &[String], number: usize, comment: &Reading<'_>) -> bool {
     };
     let col_byte = byte_of_char(line, comment.column);
     let code = &line[..col_byte];
-    if is_tool_marker(comment.text) || closing_code_re().is_match(code) {
+    if is_tool_marker(comment.text) || CLOSING_CODE_RE.is_match(code) {
         return true;
     }
-    if pinned_re().is_match(code.trim_end()) && version_re().is_match(comment.text.trim()) {
+    if PINNED_RE.is_match(code.trim_end()) && VERSION_RE.is_match(comment.text.trim()) {
         return true;
     }
     comment.marker.starts_with("/*") && code_after_close(lines, number, comment.column)

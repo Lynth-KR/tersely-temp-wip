@@ -2,7 +2,7 @@
 //! Findings for Markdown files under the prose rules of `tersely`.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
@@ -10,27 +10,16 @@ use crate::comments::extract::Comment;
 use crate::diagnostic::{Finding, Severity};
 use crate::document::{Piece, Segment, Unit, View, byte_spans_to_char, markdown_segment};
 use crate::ignores::{blank, compile_ignore_patterns, mask};
-use crate::text::{TagKind, Tags, continuation_lead_re, label_of, line_lead_re};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
-fn directive_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*<!--\s*(tersely:.*?)\s*-->\s*\z"))
-}
+static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*<!--\s*(tersely:.*?)\s*-->\s*\z"));
 
-fn vale_comment_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"(<!--\s*)(vale)\b"))
-}
+static VALE_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(<!--\s*)(vale)\b"));
 
-fn hard_break_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"(?: {2,}|\\)\z"))
-}
+static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
 
-fn trailing_directive_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"))
-}
+static TRAILING_DIRECTIVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"));
 
 /// Reports whether `path` matches a Markdown extension.
 pub(crate) fn is_markdown(path: &str) -> bool {
@@ -40,7 +29,7 @@ pub(crate) fn is_markdown(path: &str) -> bool {
 /// Extracts `tersely:` directive comments from Markdown HTML blocks and inline HTML.
 pub(crate) fn directive_comments(view: &View) -> BTreeMap<usize, Comment> {
     let mut found = BTreeMap::new();
-    let re = directive_re();
+    let re = &*DIRECTIVE_RE;
     for (&number, text) in &view.html {
         if let Some(caps) = re.captures(text.trim_end_matches('\n')) {
             found.insert(number, Comment::directive(&caps[1]));
@@ -58,7 +47,7 @@ pub(crate) fn directive_comments(view: &View) -> BTreeMap<usize, Comment> {
 
 /// Returns line numbers carrying an inline `tersely:` directive after prose text.
 pub(crate) fn inline_directive_lines(view: &View) -> HashSet<usize> {
-    let re = directive_re();
+    let re = &*DIRECTIVE_RE;
     view.inline_html
         .iter()
         .filter(|(_, pieces)| pieces.iter().any(|text| re.is_match(text)))
@@ -69,7 +58,7 @@ pub(crate) fn inline_directive_lines(view: &View) -> HashSet<usize> {
 /// Reports standalone Vale comments such as `<!-- vale off -->` as `Suppression` errors.
 pub(crate) fn vale_comments(view: &View, lines: &[String]) -> Vec<Finding> {
     let message = "Tersely does not read a comment of Vale: write a tersely: directive with a reason";
-    let re = vale_comment_re();
+    let re = &*VALE_COMMENT_RE;
     view.html
         .keys()
         .filter_map(|&number| {
@@ -83,7 +72,7 @@ pub(crate) fn vale_comments(view: &View, lines: &[String]) -> Vec<Finding> {
 
 /// Blanks `<!-- vale ... -->` markers, `block-ignores`, and masks `token-ignores` while keeping line numbers intact.
 pub(crate) fn blanked(text: &str, block_ignores: &[String], token_ignores: &[String]) -> String {
-    let text = vale_comment_re()
+    let text = VALE_COMMENT_RE
         .replace_all(text, |caps: &regex::Captures<'_>| format!("{}{}", &caps[1], " ".repeat(caps[2].chars().count())))
         .into_owned();
 
@@ -153,7 +142,7 @@ pub(crate) fn lead_free(units: &mut [Unit], lines: &[String]) {
         let mut unit_raw = BTreeMap::new();
         for &number in &numbers {
             let line = &lines[number - 1];
-            let re = if number == numbers[0] { line_lead_re() } else { continuation_lead_re() };
+            let re = if number == numbers[0] { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
             let end_byte = re.find(line).map_or(0, |m| m.end());
             let end_chars = line[..end_byte].chars().count();
             unit_raw.insert(number, (line[end_byte..].to_string(), end_chars));
@@ -165,7 +154,7 @@ pub(crate) fn lead_free(units: &mut [Unit], lines: &[String]) {
 /// Removes inline `tersely:` directives from line ends so line width ignores trailing directives.
 pub(crate) fn strip_inline_directives(view: &View, lines: &[String]) -> Vec<String> {
     let kept = inline_directive_lines(view);
-    let trailing_re = trailing_directive_re();
+    let trailing_re = &*TRAILING_DIRECTIVE_RE;
     lines
         .iter()
         .enumerate()
@@ -178,7 +167,7 @@ pub(crate) fn strip_inline_directives(view: &View, lines: &[String]) -> Vec<Stri
 
 /// Returns 1-based line numbers ending with a Markdown hard line break.
 pub(crate) fn hard_break_lines(lines: &[String]) -> HashSet<usize> {
-    let hard_re = hard_break_re();
+    let hard_re = &*HARD_BREAK_RE;
     lines.iter().enumerate().filter_map(|(idx, line)| hard_re.is_match(line).then_some(idx + 1)).collect()
 }
 

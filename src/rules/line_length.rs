@@ -5,9 +5,9 @@ use crate::comments::classify::NotProseReason;
 use crate::comments::doc_formats::char_to_byte_idx;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::byte_chars;
-use crate::rules::helpers::{line_marker_re, sentence_units};
+use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Input, Rule};
-use crate::text::{MARKERS, continuation_lead_re, line_lead_re, unit_re};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, MARKERS, UNIT_RE};
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
@@ -27,7 +27,7 @@ struct Crossing<'a> {
 /// Finds the first word of `rest` that ends past `width` when `rest` starts at the character `start_chars`.
 fn crossing_word(rest: &str, start_chars: usize, width: usize) -> Option<Crossing<'_>> {
     let bc = byte_chars(rest);
-    let words: Vec<Word<'_>> = unit_re().find_iter(rest).map(|m| Word { end: bc[m.end()], text: m.as_str() }).collect();
+    let words: Vec<Word<'_>> = UNIT_RE.find_iter(rest).map(|m| Word { end: bc[m.end()], text: m.as_str() }).collect();
     let index = words.iter().position(|word| start_chars + word.end > width)?;
     Some(Crossing { words, index })
 }
@@ -40,7 +40,7 @@ fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) 
             if line_chars <= width {
                 continue;
             }
-            let lead_re = if number == numbers[0] { line_lead_re() } else { continuation_lead_re() };
+            let lead_re = if number == numbers[0] { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
             let start_byte = lead_re.find(line).map_or(0, |m| m.end());
             let start_chars = line[..start_byte].chars().count();
             let rest_str = &line[start_byte..];
@@ -87,7 +87,7 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
             continue;
         };
         let first_word = words[0].text;
-        let has_marker = MARKERS.contains(&first_word) || line_marker_re().is_match(first_word);
+        let has_marker = MARKERS.contains(&first_word) || LINE_MARKER_RE.is_match(first_word);
         let first = usize::from(has_marker);
         if index <= first {
             continue;

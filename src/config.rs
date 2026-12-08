@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use clap::Args;
 use fancy_regex::Regex as FancyRegex;
@@ -397,25 +397,15 @@ fn parse_min_usize(val: &toml::Value, min: i64) -> Option<usize> {
     usize::try_from(num).ok()
 }
 
-fn tag_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:[@\\]?[A-Za-z][A-Za-z0-9_-]*|[A-Za-z][A-Za-z0-9_-]*:)\z"))
-}
+static TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A(?:[@\\]?[A-Za-z][A-Za-z0-9_-]*|[A-Za-z][A-Za-z0-9_-]*:)\z"));
 
-fn ext_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\w+\z"))
-}
+static EXT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\w+\z"));
 
-fn version_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?(?:\.dev(\d+))?\z"))
-}
+static VERSION_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?(?:\.dev(\d+))?\z"));
 
-fn spec_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*(==|!=|>=|<=|>|<)\s*(\S+?)\s*\z"))
-}
+static SPEC_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(==|!=|>=|<=|>|<)\s*(\S+?)\s*\z"));
 
 fn parse_list_fields(
     data: &toml::map::Map<String, toml::Value>,
@@ -444,7 +434,7 @@ fn parse_list_fields(
         }
     }
 
-    let re = tag_re();
+    let re = &*TAG_RE;
     for (key, list) in [("line-tags", &cfg.line_tags), ("paragraph-tags", &cfg.paragraph_tags)] {
         for tag in list {
             if !re.is_match(tag) {
@@ -567,7 +557,7 @@ fn parse_styles_and_version(
             ))
         };
         let tbl = val.as_table().ok_or_else(err_msg)?;
-        let re = ext_re();
+        let re = &*EXT_RE;
         for (k, v_val) in tbl {
             let v = v_val.as_str().ok_or_else(err_msg)?;
             if !re.is_match(k) || !re.is_match(v) {
@@ -694,7 +684,7 @@ struct VersionKey {
 }
 
 fn version_key(text: &str) -> Result<VersionKey> {
-    let caps = version_re()
+    let caps = VERSION_RE
         .captures(text)
         .ok_or_else(|| Error::config(format!("\"{text}\" is not a version, such as 0.0.4")))?;
     let mut release = [0u64; 4];
@@ -715,7 +705,7 @@ fn version_key(text: &str) -> Result<VersionKey> {
 }
 
 pub(crate) fn version_meets(version: &str, specifier: &str) -> Result<bool> {
-    let re = spec_re();
+    let re = &*SPEC_RE;
     let have = version_key(version)?;
     for clause in specifier.split(',') {
         let caps = re

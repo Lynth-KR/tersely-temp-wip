@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for Swift markup doc comments (`///` and `/** */`).
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -15,18 +15,12 @@ attention|author|authors|bug|complexity|copyright|date|experiment|important|inva
 mutatingvariant|nonmutatingvariant|note|postcondition|precondition|recommended|recommendedover|remark|\
 requires|return|returns|see|seealso|since|throws|tip|todo|version|warning";
 
-fn callout_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        let pattern = format!(r"(?i)\A\s*[-*+]\s+(?:(parameters)|parameter\s+\S+|(?:{KINDS}))\s*:\s*");
-        crate::compile_regex(&pattern)
-    })
-}
+static CALLOUT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    let pattern = format!(r"(?i)\A\s*[-*+]\s+(?:(parameters)|parameter\s+\S+|(?:{KINDS}))\s*:\s*");
+    crate::compile_regex(&pattern)
+});
 
-fn nested_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\s*[-*+]\s+\S+\s*:\s*"))
-}
+static NESTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*[-*+]\s+\S+\s*:\s*"));
 
 fn decide_head(row: &mut Row, end: usize) {
     if row.text[end..].trim().is_empty() {
@@ -44,12 +38,12 @@ fn read_swift(rows: &mut [Row], tags: &Tags) {
         if let Some(param_indent) = parameters
             && indent > param_indent
         {
-            if let Some(nested) = nested_re().find(&row.text) {
+            if let Some(nested) = NESTED_RE.find(&row.text) {
                 decide_head(row, nested.end());
             }
             return;
         }
-        let found = callout_re().captures(&row.text);
+        let found = CALLOUT_RE.captures(&row.text);
         parameters = found.as_ref().and_then(|caps| caps.get(1)).map(|_| indent);
         if let Some(caps) = found
             && let Some(full) = caps.get(0)

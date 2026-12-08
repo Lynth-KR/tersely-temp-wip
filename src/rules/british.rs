@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `British` rule asking for American English spellings outside identifiers.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -12,19 +12,13 @@ use crate::rules::{CheckContext, Rule};
 /// Reports British English spellings in prose outside identifier tokens.
 pub(crate) struct British;
 
-fn british_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(
-            r"(?i)\b(\w*(colour|flavour|behaviour|favour|honour|labour|neighbour|harbour)\w*|centres?|fibres?|metres?|litres?|licences?|analys(e|ed|es|ing)|catalogues?|greys?|artefacts?|model(led|ling)|label(led|ling)|travel(led|ling)|cancel(led|ling)|programmes?|(initiali|normali|seriali|deseriali|optimi|organi|recogni|reali|minimi|maximi|utili|summari|customi|prioriti|visuali|synchroni|categori|emphasi|standardi|tokeni|parameteri)s(e|ed|es|ing|ation|ations|er|ers))\b",
-        )
-    })
-}
+static BRITISH_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r"(?i)\b(\w*(colour|flavour|behaviour|favour|honour|labour|neighbour|harbour)\w*|centres?|fibres?|metres?|litres?|licences?|analys(e|ed|es|ing)|catalogues?|greys?|artefacts?|model(led|ling)|label(led|ling)|travel(led|ling)|cancel(led|ling)|programmes?|(initiali|normali|seriali|deseriali|optimi|organi|recogni|reali|minimi|maximi|utili|summari|customi|prioriti|visuali|synchroni|categori|emphasi|standardi|tokeni|parameteri)s(e|ed|es|ing|ation|ations|er|ers))\b",
+    )
+});
 
-fn identifier_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A\w*(?:_|[a-z][A-Z])\w*\z"))
-}
+static IDENTIFIER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\w*(?:_|[a-z][A-Z])\w*\z"));
 
 impl Rule for British {
     fn id(&self) -> &'static str {
@@ -58,9 +52,9 @@ impl Rule for British {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         for unit in &ctx.view.units {
-            for m in british_re().find_iter(&unit.text) {
+            for m in BRITISH_RE.find_iter(&unit.text) {
                 let word = m.as_str();
-                if !identifier_re().is_match(word) {
+                if !IDENTIFIER_RE.is_match(word) {
                     let char_idx = unit.char_of_byte(m.start());
                     push_unit_finding(
                         out,
