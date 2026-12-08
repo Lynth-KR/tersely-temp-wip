@@ -70,7 +70,8 @@ pub(crate) struct RuleDoc {
 }
 
 /// Single diagnostic reported by a built-in rule or Vale rule.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// The order of the fields is the order of the findings, so sorting and tie-breaks stay deterministic.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Finding {
     pub(crate) line: usize,
     pub(crate) rule: String,
@@ -91,26 +92,6 @@ impl Finding {
         column: usize,
     ) -> Self {
         Self { line, rule: rule.into(), message: message.into(), severity, column, length: 0, replacement: None }
-    }
-}
-
-impl Ord for Finding {
-    // Keep a fixed field order so sorting and tie-breaks stay deterministic.
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.line
-            .cmp(&other.line)
-            .then_with(|| self.rule.cmp(&other.rule))
-            .then_with(|| self.message.cmp(&other.message))
-            .then_with(|| self.severity.cmp(&other.severity))
-            .then_with(|| self.column.cmp(&other.column))
-            .then_with(|| self.length.cmp(&other.length))
-            .then_with(|| self.replacement.cmp(&other.replacement))
-    }
-}
-
-impl PartialOrd for Finding {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
     }
 }
 

@@ -56,7 +56,7 @@ pub(crate) fn source_findings(
     let language = source.language;
     let mut directive_keys: Vec<usize> = source.directives.iter().copied().collect();
     directive_keys.sort_unstable();
-    let (directive_list, problems) = suppressions(&source.comments, &directive_keys);
+    let (directive_list, problems) = suppressions(&source.comments, directive_keys);
 
     let mut found = alerts;
     if language == Some(Language::Go) {
@@ -92,8 +92,8 @@ pub(crate) fn markdown_findings(
     config: &Config,
 ) -> Vec<Finding> {
     let directives = markdown::directive_comments(view);
-    let directive_keys: Vec<usize> = directives.keys().copied().collect();
-    let (directive_list, mut problems) = suppressions(&directives, &directive_keys);
+    let directive_keys = directives.keys().copied();
+    let (directive_list, mut problems) = suppressions(&directives, directive_keys);
     problems.extend(markdown::vale_comments(view, lines));
 
     let measured = markdown::strip_inline_directives(view, lines);

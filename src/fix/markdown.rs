@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use crate::config::Config;
 use crate::diagnostic::Finding;
-use crate::document::{Place, Unit, View};
+use crate::document::{Place, Unit};
 use crate::error::Result;
 use crate::markdown::{HARD_BREAK_RE, directive_comments, inline_directive_lines, lead_free, segment_of_file};
 use crate::suppress::suppressions;
@@ -20,26 +20,7 @@ fn width_of(config: &Config) -> usize {
     config.markdown_line_length.unwrap_or(usize::MAX)
 }
 
-fn suppressed_lines(view: &View, lines: &[String], config: &Config, rule: &str) -> HashSet<usize> {
-    if !config.use_directives {
-        return HashSet::new();
-    }
-    let comments = directive_comments(view);
-    let keys: Vec<usize> = comments.keys().copied().collect();
-    let (directives, _) = suppressions(&comments, &keys);
-    let mut found = HashSet::new();
-    for directive in directives {
-        if directive.rules.contains(rule) {
-            match directive.covers {
-                None => found.extend(1..=lines.len()),
-                Some(lines_set) => found.extend(lines_set),
-            }
-        }
-    }
-    found
-}
-
-fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &HashSet<usize>) -> Vec<Reflow> {
+fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: impl Fn(usize) -> bool) -> Vec<Reflow> {
     let mut found = Vec::new();
     let hard_re = &*HARD_BREAK_RE;
     let lead_re = &*LINE_LEAD_RE;
@@ -88,7 +69,7 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &
             let prefix_end = line.floor_char_boundary(rest_len);
             body.push(line[prefix_end..].to_string());
         }
-        let split = !numbers.iter().any(|n| joined_only.contains(n));
+        let split = !numbers.iter().any(|&n| joined_only(n));
         let shape = Shape { head, rest, body, suffix: String::new() };
         if let Some(new) = reflow_unit(&Block { unit, numbers: &numbers, raw: &raw }, shape, width, split) {
             let opens_block = new[1..].iter().any(|line| {
@@ -165,18 +146,21 @@ pub(super) fn markdown_edits(ctx: &ReflowContext<'_>, found: &[Finding], vale: &
     let filter = ctx.config.rule_filter(ctx.path);
     if filter.enabled("LineBreak") {
         lead_free(&mut view.units, ctx.lines);
-        let mut unbroken = suppressed_lines(&view, ctx.lines, ctx.config, "LineBreak");
-        unbroken.extend(&kept);
-        let joined_only = if filter.enabled("OneSentencePerLine") {
-            suppressed_lines(&view, ctx.lines, ctx.config, "OneSentencePerLine")
+        let directives = if ctx.config.use_directives {
+            let comments = directive_comments(&view);
+            suppressions(&comments, comments.keys().copied()).0
         } else {
-            (1..=ctx.lines.len()).collect()
+            Vec::new()
         };
+        let suppressed = |rule: &str, line: usize| directives.iter().any(|d| d.applies(rule, line));
+        let unbroken = |line: usize| kept.contains(&line) || suppressed("LineBreak", line);
+        let one_sentence = filter.enabled("OneSentencePerLine");
+        let joined_only = |line: usize| !one_sentence || suppressed("OneSentencePerLine", line);
         for Reflow { first, last, lines: new } in
-            md_reflow_runs(ctx.lines, &view.units, width_of(ctx.config), &joined_only)
+            md_reflow_runs(ctx.lines, &view.units, width_of(ctx.config), joined_only)
         {
             let hits_layout = (first..=last).any(|n| ctx.layout.contains(&n));
-            let hits_unbroken = (first..=last).any(|n| unbroken.contains(&n));
+            let hits_unbroken = (first..=last).any(unbroken);
             if hits_layout && !hits_unbroken && first >= 1 && last <= ctx.lines.len() {
                 let end = ctx.starts[last - 1] + ctx.lines[last - 1].len();
                 edits.push(Edit { start: ctx.starts[first - 1], end, text: new.join(ctx.newline) });
