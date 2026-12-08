@@ -1,0 +1,54 @@
+FROM docker.io/library/ubuntu:24.04
+ARG SWIFT_SNAPSHOT=swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a
+# All repos below carry this tag, which is the commit the ports followed
+# (swift-markdown ea1d88b). swift-docc eef84f8 is a later main commit, so it is pinned by hash.
+ARG SWIFT_TAG=swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a
+ARG DOCC_COMMIT=eef84f8bd298285565738151b30b1b45b9b0ae1c
+ARG NIO_TAG=2.99.0
+ARG CRYPTO_TAG=4.5.2
+ARG ARGPARSER_TAG=1.8.2
+ARG ASN1_TAG=1.6.0
+ARG ATOMICS_TAG=1.3.0
+ARG COLLECTIONS_TAG=1.3.0
+ARG SYSTEM_TAG=1.6.3
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      binutils ca-certificates curl git gnupg2 less libc6-dev libcurl4-openssl-dev libedit2 libgcc-13-dev \
+      libpython3-dev libsqlite3-0 libstdc++-13-dev libxml2-dev libncurses-dev libz3-dev pkg-config tzdata \
+      unzip zlib1g-dev xz-utils python3 \
+    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; mkdir /opt/swift; \
+    curl -fsSL https://download.swift.org/development/ubuntu2404/${SWIFT_SNAPSHOT}/${SWIFT_SNAPSHOT}-ubuntu24.04.tar.gz \
+      | tar -xz -C /opt/swift --strip-components=1; \
+    ls /opt/swift/usr/bin | head -3
+ENV PATH=/usr/local/bin:/opt/swift/usr/bin:$PATH
+RUN swift --version
+RUN set -eux; mkdir /opt/src; cd /opt/src; \
+    clone() { git clone -q --depth 1 --branch "$2" "https://github.com/$1.git" "$3"; echo "$3 $(git -C $3 rev-parse HEAD)" >> /opt/src/PINS.txt; }; \
+    clone swiftlang/swift-cmark ${SWIFT_TAG} cmark; \
+    clone swiftlang/swift-markdown ${SWIFT_TAG} swift-markdown; \
+    clone swiftlang/swift-lmdb ${SWIFT_TAG} swift-lmdb; \
+    clone swiftlang/swift-docc-symbolkit ${SWIFT_TAG} swift-docc-symbolkit; \
+    git clone -q https://github.com/swiftlang/swift-docc.git swift-docc; git -C swift-docc checkout -q ${DOCC_COMMIT}; echo "swift-docc $(git -C swift-docc rev-parse HEAD)" >> PINS.txt; \
+    clone apple/swift-nio ${NIO_TAG} swift-nio; \
+    clone apple/swift-crypto ${CRYPTO_TAG} swift-crypto; \
+    clone apple/swift-argument-parser ${ARGPARSER_TAG} swift-argument-parser; \
+    clone apple/swift-asn1 ${ASN1_TAG} swift-asn1; \
+    clone apple/swift-atomics ${ATOMICS_TAG} swift-atomics; \
+    clone apple/swift-collections ${COLLECTIONS_TAG} swift-collections; \
+    clone apple/swift-system ${SYSTEM_TAG} swift-system; \
+    cat PINS.txt
+COPY mdparse /opt/src/mdparse
+ENV SWIFTCI_USE_LOCAL_DEPS=1
+# SwiftPM needs the name Package.swift, and the repository keeps the manifest under another name.
+RUN set -eux; cd /opt/src/mdparse; cp Package.manifest Package.swift; swift build -c release 2>&1 | tail -20; \
+    install -m755 .build/release/mdparse /usr/local/bin/mdparse; rm -rf .build
+# docc from source: if this step fails, the toolchain's docc in /opt/swift/usr/bin stays in use.
+RUN set -eux; cd /opt/src/swift-docc; \
+    if swift build -c release --product docc 2>&1 | tail -30; then \
+      if [ -x .build/release/docc ]; then install -m755 .build/release/docc /usr/local/bin/docc; echo "DOCC_SOURCE=built from swift-docc $(git rev-parse HEAD)" > /opt/docc-source.txt; \
+      else echo "DOCC_SOURCE=toolchain (source build failed)" > /opt/docc-source.txt; fi; \
+    fi; \
+    swift package show-dependencies >> /opt/src/PINS.txt 2>&1 || true; \
+    rm -rf .build; cat /opt/docc-source.txt
+COPY smoke.sh /usr/local/bin/smoke.sh
+WORKDIR /work

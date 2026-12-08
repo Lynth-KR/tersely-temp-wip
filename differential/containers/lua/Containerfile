@@ -1,0 +1,28 @@
+FROM docker.io/library/ubuntu:24.04
+ARG LDOC_COMMIT=e1dff24e1c519c96bbf95647c9aeac2dfb3b9ae0
+ARG LLS_COMMIT=a58fc7b01e1746c46275c71b0e61bfed40a6296d
+ARG PENLIGHT_ROCK=1.15.0-1
+ARG MARKDOWN_ROCK=0.34-1
+ARG LUNAMARK_ROCK=0.6.0-1
+ARG LPEG_ROCK=1.1.0-2
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl git less build-essential ninja-build \
+      lua5.4 liblua5.4-dev luarocks unzip \
+    && rm -rf /var/lib/apt/lists/* && lua5.4 -v && luarocks --version | head -1
+RUN set -eux; ln -sf /usr/bin/lua5.4 /usr/local/bin/lua; \
+    luarocks --lua-version 5.4 config --scope system variables.LUA_INCDIR /usr/include/lua5.4; \
+    luarocks --lua-version 5.4 install penlight ${PENLIGHT_ROCK}; \
+    luarocks --lua-version 5.4 install markdown ${MARKDOWN_ROCK}; \
+    luarocks --lua-version 5.4 install lpeg ${LPEG_ROCK}; \
+    luarocks --lua-version 5.4 install lunamark ${LUNAMARK_ROCK}
+RUN set -eux; git clone -q https://github.com/lunarmodules/ldoc.git /opt/ldoc-src; cd /opt/ldoc-src; \
+    git checkout -q ${LDOC_COMMIT}; luarocks --lua-version 5.4 make ldoc-dev-1.rockspec; \
+    rm -rf .git; command -v ldoc; luarocks --lua-version 5.4 list --porcelain | tee /opt/rocks.txt
+RUN set -eux; git clone -q https://github.com/LuaLS/lua-language-server /opt/lls; cd /opt/lls; \
+    git checkout -q ${LLS_COMMIT}; git submodule update --init --recursive -q; \
+    (cd 3rd/luamake && ./compile/build.sh); \
+    3rd/luamake/luamake rebuild; \
+    ls bin; find . -name .git -prune -exec rm -rf {} +; \
+    printf '#!/bin/sh\nexec /opt/lls/bin/lua-language-server "$@"\n' > /usr/local/bin/lua-language-server; chmod +x /usr/local/bin/lua-language-server
+COPY smoke.sh /usr/local/bin/smoke.sh
+WORKDIR /work

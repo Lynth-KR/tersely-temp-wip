@@ -1,0 +1,11 @@
+FROM docker.io/library/ubuntu:24.04
+ARG DOXYGEN_VERSION=1.18.0
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl libxml2-utils python3 less \
+    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; mkdir /opt/doxygen-src; cd /opt/doxygen-src; \
+    curl -fsSL -o d.tgz https://github.com/doxygen/doxygen/releases/download/Release_$(echo ${DOXYGEN_VERSION} | tr . _)/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz; \
+    tar xzf d.tgz; install -m755 doxygen-${DOXYGEN_VERSION}/bin/doxygen /usr/local/bin/doxygen; \
+    cd /; rm -rf /opt/doxygen-src; doxygen --version
+COPY smoke.sh /usr/local/bin/smoke.sh
+WORKDIR /work

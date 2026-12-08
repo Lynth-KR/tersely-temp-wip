@@ -1,0 +1,26 @@
+FROM docker.io/library/ubuntu:24.04
+ARG JDK_PACKAGE=openjdk-21-jdk-headless
+ARG CS_VERSION=2.1.24
+ARG SCALA3_VERSION=3.11.0-RC1-bin-20261208-7cb8343-NIGHTLY
+ARG SCALA2_VERSION=2.13.18
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl less ${JDK_PACKAGE} \
+    && rm -rf /var/lib/apt/lists/*
+ENV COURSIER_CACHE=/opt/coursier-cache
+RUN set -eux; curl -fsSL -o /usr/local/bin/cs https://github.com/coursier/coursier/releases/download/v${CS_VERSION}/coursier; chmod +x /usr/local/bin/cs; cs --version
+# Scala 3 nightlies live on the scala-lang nightlies repo, not Maven Central.
+# Plain `java -cp` wrappers: coursier bootstraps hide the jars from scaladoc's classpath scan.
+ARG NIGHTLIES=https://repo.scala-lang.org/artifactory/maven-nightlies
+RUN set -eux; \
+    cs fetch --classpath -r ${NIGHTLIES} org.scala-lang:scaladoc_3:${SCALA3_VERSION} > /opt/scaladoc3-cp.txt; \
+    cs fetch --classpath -r ${NIGHTLIES} org.scala-lang:scala3-compiler_3:${SCALA3_VERSION} > /opt/scalac3-cp.txt; \
+    cs fetch --classpath -r ${NIGHTLIES} org.scala-lang:scala3-library_3:${SCALA3_VERSION} > /opt/scala3-cp.txt; \
+    cs fetch --classpath org.scala-lang:scala-compiler:${SCALA2_VERSION} org.scala-lang:scala-library:${SCALA2_VERSION} org.scala-lang:scala-reflect:${SCALA2_VERSION} > /opt/scaladoc2-cp.txt; \
+    cs fetch --classpath org.scala-lang:scala-library:${SCALA2_VERSION} > /opt/scala2-cp.txt; \
+    mk() { printf '#!/bin/sh\nexec java -cp "$(cat /opt/%s)" %s "$@"\n' "$2" "$3" > /usr/local/bin/$1; chmod +x /usr/local/bin/$1; }; \
+    mk scaladoc3 scaladoc3-cp.txt dotty.tools.scaladoc.Main; \
+    mk scalac3 scalac3-cp.txt dotty.tools.dotc.Main; \
+    mk scaladoc2 scaladoc2-cp.txt scala.tools.nsc.ScalaDoc; \
+    chmod -R a+rX /opt/coursier-cache /opt/*.txt
+COPY smoke.sh /usr/local/bin/smoke.sh
+WORKDIR /work

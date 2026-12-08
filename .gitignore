@@ -1,3 +1,4 @@
 /target/
 /build/
 .venv/
+__pycache__/

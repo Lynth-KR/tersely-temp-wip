@@ -41,3 +41,9 @@ paragraph-tags = ["SAFETY:"]
 
 [tool.tersely.terms]
 finding = ["diagnostic", "diagnostics"]
+
+[tool.ruff]
+# Ruff checks only the harnesses of `differential/`, with its default rules.
+include = ["differential/**/*.py"]
+target-version = "py313"
+line-length = 120
