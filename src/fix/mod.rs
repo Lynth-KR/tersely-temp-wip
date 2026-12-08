@@ -189,7 +189,6 @@ mod tests {
     use crate::diagnostic::Severity;
     use crate::engine::{classify_source, markdown_findings, source_findings};
     use crate::markdown::segment_of_file;
-    use crate::rules::make_finding;
     use crate::vale::{prepare_vale_styles, read_prose};
     use std::error::Error;
 
@@ -220,7 +219,7 @@ mod tests {
         let mut segs = BTreeMap::new();
         segs.insert("a.cpp".to_string(), source.classified.segments.clone());
         let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
-        let found = source_findings("a.cpp", &source, &views["a.cpp"], &cfg, &alerts["a.cpp"]);
+        let found = source_findings("a.cpp", "a.cpp", &source, &views["a.cpp"], &cfg, &alerts["a.cpp"]);
         let mut vale = ValePool::new();
         let edits = edits_of("a.cpp", text, &found, &cfg, false, &mut vale)?;
         let after = apply(text, edits);
@@ -243,7 +242,7 @@ mod tests {
         );
         let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
         let mut view = views["a.md"].clone();
-        let found = markdown_findings("a.md", &lines, &mut view, &alerts["a.md"], &cfg);
+        let found = markdown_findings("a.md", "a.md", &lines, &mut view, &alerts["a.md"], &cfg);
         let mut vale = ValePool::new();
         let edits = edits_of("a.md", text, &found, &cfg, true, &mut vale)?;
         let after = apply(text, edits);
@@ -258,12 +257,13 @@ mod tests {
         );
         let (second_views, second_alerts) = read_prose(&styles, &second_segs, &cfg.terms)?;
         let mut second_view = second_views["a.md"].clone();
-        let second_found = markdown_findings("a.md", &second_lines, &mut second_view, &second_alerts["a.md"], &cfg);
+        let second_found =
+            markdown_findings("a.md", "a.md", &second_lines, &mut second_view, &second_alerts["a.md"], &cfg);
         let second_edits = edits_of("a.md", &after, &second_found, &cfg, true, &mut vale)?;
         let second_after = apply(&after, second_edits);
         assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");
 
-        let mut term_finding = make_finding(1, "Terms", "replace", Some(Severity::Warning), 10);
+        let mut term_finding = Finding::new(1, "Terms", "replace", Severity::Warning, 10);
         term_finding.length = 5;
         term_finding.replacement = Some("check".to_string());
         let safe_only = edits_of("a.md", text, &[term_finding.clone()], &cfg, false, &mut vale)?;

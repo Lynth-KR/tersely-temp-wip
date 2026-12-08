@@ -33,8 +33,8 @@ struct Candidate {
 }
 
 enum ParsedFile {
-    Code { path: String, source: Source, needs_vale: bool, prose_bytes: usize },
-    Markdown { path: String, lines: Vec<String>, segment: Option<Segment>, prose_bytes: usize },
+    Code { path: String, kind: String, source: Source, needs_vale: bool, prose_bytes: usize },
+    Markdown { path: String, kind: String, lines: Vec<String>, segment: Option<Segment>, prose_bytes: usize },
 }
 
 impl ParsedFile {
@@ -93,13 +93,19 @@ fn parse_in_memory(path: &str, kind: &str, is_markdown: bool, text: &str, settin
         } else {
             (None, 0)
         };
-        return Some(ParsedFile::Markdown { path: path.to_string(), lines, segment, prose_bytes });
+        return Some(ParsedFile::Markdown {
+            path: path.to_string(),
+            kind: kind.to_string(),
+            lines,
+            segment,
+            prose_bytes,
+        });
     }
     let comments = comments_of(kind, text)?;
     let source = classify_source(kind, text, settings, comments);
     let needs = file_needs_vale(settings, path, false);
     let prose_bytes = if needs { source.classified.segments.iter().map(segment_prose_bytes).sum() } else { 0 };
-    Some(ParsedFile::Code { path: path.to_string(), source, needs_vale: needs, prose_bytes })
+    Some(ParsedFile::Code { path: path.to_string(), kind: kind.to_string(), source, needs_vale: needs, prose_bytes })
 }
 
 fn parse_candidate(
@@ -127,7 +133,7 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
     let mut view = View::default();
     let mut file_alerts = Vec::new();
     match file {
-        ParsedFile::Code { path, source, needs_vale: needs, .. } => {
+        ParsedFile::Code { path, kind, source, needs_vale: needs, .. } => {
             if needs {
                 for (seg, doc_opt) in source.classified.segments.iter().zip(docs_for_file) {
                     if let Some(doc) = doc_opt {
@@ -137,12 +143,12 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
                 }
                 view.sort_units();
             }
-            source_findings(&path, &source, &view, settings, &file_alerts)
+            source_findings(&path, &kind, &source, &view, settings, &file_alerts)
                 .into_iter()
                 .map(|f| (path.clone(), with_severity(f, &settings.severity)))
                 .collect()
         }
-        ParsedFile::Markdown { path, lines, segment, .. } => {
+        ParsedFile::Markdown { path, kind, lines, segment, .. } => {
             if let Some(seg) = segment
                 && let Some(Some(doc)) = docs_for_file.into_iter().next()
             {
@@ -150,7 +156,7 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
                 file_alerts.extend(alert_findings(&seg, &doc, &settings.terms));
                 view.sort_units();
             }
-            markdown_findings(&path, &lines, &mut view, &file_alerts, settings)
+            markdown_findings(&path, &kind, &lines, &mut view, &file_alerts, settings)
                 .into_iter()
                 .map(|f| (path.clone(), with_severity(f, &settings.severity)))
                 .collect()

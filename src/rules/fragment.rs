@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::document::sentence_words;
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, Rule};
 
 const OPENING_MARKS: &[char] = &['[', '"', '\'', '*', '_', '<'];
 
@@ -80,7 +80,7 @@ impl Rule for Fragment {
                 let (line, column) = unit.place(start);
                 let text = unit.slice_chars(start, end);
                 for message in fragments(text, limit) {
-                    out.push(make_finding(line, self.id(), message, None, column));
+                    out.push(self.finding(line, column, message));
                 }
             }
         }

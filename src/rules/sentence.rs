@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::ends_with_stop;
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, Rule};
 
 /// Reports prose units missing terminal punctuation and inconsistently punctuated lists.
 pub(crate) struct Sentence;
@@ -68,18 +68,16 @@ impl Rule for Sentence {
                     && let Some(&last) = ctx.view.units[idx].line_numbers().last()
                 {
                     let unit = &ctx.view.units[idx];
-                    out.push(make_finding(
+                    out.push(self.finding(
                         last,
-                        self.id(),
-                        "the items of this list end in two ways: end every item with a period, or none",
-                        None,
                         unit.first_column(last),
+                        "the items of this list end in two ways: end every item with a period, or none",
                     ));
                 }
             }
         }
 
-        let suffix = if ctx.is_markdown {
+        let suffix = if ctx.is_markdown() {
             ""
         } else {
             ", mark code as code (a fence, or `::` in a docstring), or delete a comment that only repeats the code"
@@ -93,7 +91,7 @@ impl Rule for Sentence {
                 && let Some(&last) = ctx.view.units[idx].line_numbers().last()
             {
                 let unit = &ctx.view.units[idx];
-                out.push(make_finding(last, self.id(), message.clone(), None, unit.first_column(last)));
+                out.push(self.finding(last, unit.first_column(last), message.clone()));
             }
         }
     }

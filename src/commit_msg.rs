@@ -11,7 +11,7 @@ use crate::diagnostic::{Finding, with_severity};
 use crate::document::{markdown_segment, splitlines};
 use crate::error::Result;
 use crate::git::interpret_trailers;
-use crate::rules::{CheckContext, commit_msg_rules, run_rules};
+use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules};
 use crate::vale::{prepare_vale_styles, read_prose};
 
 const SCISSORS_LINE: &str = "# ------------------------ >8 ------------------------";
@@ -115,9 +115,7 @@ pub(crate) fn check_commit_message(
         lines: &lines,
         view: &view,
         options: settings.rule_options(),
-        is_markdown: true,
-        hard_breaks: &empty_breaks,
-        comments: None,
+        input: Input::Markdown { hard_breaks: &empty_breaks },
     };
     let msg_rules = commit_msg_rules();
     let own = run_rules(&ctx, &msg_rules);

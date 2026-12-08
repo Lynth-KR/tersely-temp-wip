@@ -68,7 +68,7 @@ impl Rule for British {
                         out,
                         unit,
                         char_idx,
-                        self.id(),
+                        self,
                         format!("the British spelling \"{word}\": use the American spelling"),
                     );
                 }

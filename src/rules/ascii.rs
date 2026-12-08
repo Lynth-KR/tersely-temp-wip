@@ -73,7 +73,7 @@ impl Rule for Ascii {
             for m in non_ascii_re().find_iter(&unit.text) {
                 let char_idx = bc[m.start()];
                 if !written_in_ascii(unit, char_idx) {
-                    push_unit_finding(out, unit, char_idx, self.id(), message.to_string());
+                    push_unit_finding(out, unit, char_idx, self, message.to_string());
                 }
             }
         }
@@ -82,12 +82,13 @@ impl Rule for Ascii {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::{BTreeMap, HashSet};
     use std::sync::Arc;
 
     use super::*;
+    use crate::comments::classify::Classified;
     use crate::document::{Unit, View};
-    use crate::rules::{RuleOptions, active_rules, run_rules};
+    use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
 
     #[test]
     fn written_in_ascii_accepts_html_character_reference() {
@@ -130,15 +131,20 @@ mod tests {
         Arc::make_mut(&mut unit.raw).insert(1, (text.to_string(), 2));
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec![format!("# {text}")];
-        let hard = HashSet::new();
+        let comments = BTreeMap::new();
+        let directives = HashSet::new();
+        let classified = Classified::default();
         let ctx = CheckContext {
             kind: "a.py",
             lines: &lines,
             view: &view,
             options: RuleOptions::default(),
-            is_markdown: false,
-            hard_breaks: &hard,
-            comments: None,
+            input: Input::Code(CommentContext {
+                comments: &comments,
+                directives: &directives,
+                classified: &classified,
+                language: None,
+            }),
         };
         let enabled = active_rules(|id| matches!(id, "Modals" | "Semicolon" | "Ascii"), false);
         let mut found = run_rules(&ctx, &enabled);

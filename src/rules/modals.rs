@@ -72,7 +72,7 @@ impl Rule for Modals {
                 let word = m.as_str();
                 let fix = modal_fix(&word.to_lowercase());
                 let char_idx = char_index_at(m.start(), map.as_deref());
-                push_unit_finding(out, unit, char_idx, self.id(), format!("the modal verb \"{word}\": {fix}"));
+                push_unit_finding(out, unit, char_idx, self, format!("the modal verb \"{word}\": {fix}"));
             }
         }
     }

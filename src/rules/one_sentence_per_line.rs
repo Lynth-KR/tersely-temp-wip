@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, Rule};
 
 /// Reports lines that contain more than one sentence.
 pub(crate) struct OneSentencePerLine;
@@ -52,7 +52,7 @@ impl Rule for OneSentencePerLine {
                 let (_, end) = win[0];
                 let (start, _) = win[1];
                 if end.0 == start.0 && reported.insert(start.0) {
-                    out.push(make_finding(start.0, self.id(), message, None, start.1));
+                    out.push(self.finding(start.0, start.1, message));
                 }
             }
         }

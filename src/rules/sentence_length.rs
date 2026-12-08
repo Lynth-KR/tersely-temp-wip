@@ -3,7 +3,7 @@
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::document::sentence_words;
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, Rule};
 
 const MAX_WORDS: usize = 25;
 
@@ -54,7 +54,7 @@ impl Rule for SentenceLength {
                     let message = format!(
                         "a sentence of {words} words, more than {MAX_WORDS}: split it into full sentences, each with a verb, or cut the words that add nothing"
                     );
-                    out.push(make_finding(line, self.id(), message, None, column));
+                    out.push(self.finding(line, column, message));
                 }
             }
         }

@@ -333,12 +333,12 @@ pub(crate) fn render(found: &[(String, Finding)], form: OutputFormat) -> String 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::make_finding;
+    use crate::rules::test_finding;
 
     #[test]
     fn json_output_handles_empty_and_non_ascii_without_escaping() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(render(&[], OutputFormat::Json), "[]\n");
-        let found = vec![("a.md".to_string(), make_finding(1, "Ascii", "café", Some(Severity::Error), 3))];
+        let found = vec![("a.md".to_string(), Finding::new(1, "Ascii", "café", Severity::Error, 3))];
         let rendered = render(&found, OutputFormat::Json);
         assert!(rendered.ends_with('\n'));
         assert!(rendered.contains("café"));
@@ -354,13 +354,13 @@ mod tests {
 
     #[test]
     fn grouped_output_deduplicates_identical_file_messages_into_notes() {
-        let stop = make_finding(2, "Sentence", "no stop", None, 1);
+        let stop = test_finding(2, "Sentence", "no stop", 1);
         let mut third = stop.clone();
         third.line = 14;
         third.column = 9;
         let found = vec![
             ("a.py".to_string(), stop.clone()),
-            ("a.py".to_string(), make_finding(2, "Modals", "would", None, 6)),
+            ("a.py".to_string(), test_finding(2, "Modals", "would", 6)),
             ("a.py".to_string(), third),
             ("b.py".to_string(), stop),
         ];
@@ -374,9 +374,9 @@ mod tests {
     #[test]
     fn grouped_notes_keep_rule_severity_and_message_distinct() {
         let found = vec![
-            ("a.py".to_string(), make_finding(1, "CodeName", "x", Some(Severity::Suggestion), 1)),
-            ("a.py".to_string(), make_finding(2, "CodeName", "y", Some(Severity::Suggestion), 1)),
-            ("a.py".to_string(), make_finding(3, "CodeName", "x", Some(Severity::Warning), 1)),
+            ("a.py".to_string(), Finding::new(1, "CodeName", "x", Severity::Suggestion, 1)),
+            ("a.py".to_string(), Finding::new(2, "CodeName", "y", Severity::Suggestion, 1)),
+            ("a.py".to_string(), Finding::new(3, "CodeName", "x", Severity::Warning, 1)),
         ];
         assert!(!render(&found, OutputFormat::Grouped).contains("[1]"));
     }
@@ -384,9 +384,9 @@ mod tests {
     #[test]
     fn github_and_sarif_and_statistics_match_contract() -> Result<(), Box<dyn std::error::Error>> {
         let found = vec![
-            ("a:b,c.py".to_string(), make_finding(1, "Semicolon", "line1\n100%", None, 4)),
-            ("a:b,c.py".to_string(), make_finding(2, "Semicolon", "line1\n100%", None, 4)),
-            ("b.md".to_string(), make_finding(3, "Fragment", "short", Some(Severity::Suggestion), 2)),
+            ("a:b,c.py".to_string(), test_finding(1, "Semicolon", "line1\n100%", 4)),
+            ("a:b,c.py".to_string(), test_finding(2, "Semicolon", "line1\n100%", 4)),
+            ("b.md".to_string(), Finding::new(3, "Fragment", "short", Severity::Suggestion, 2)),
         ];
         let gh = render(&found[2..3], OutputFormat::Github);
         assert_eq!(gh, "::notice file=b.md,line=3,col=2,title=tersely Fragment::short\n");

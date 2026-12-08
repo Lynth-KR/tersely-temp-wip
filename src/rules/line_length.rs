@@ -8,7 +8,7 @@ use regex::Regex;
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::byte_chars;
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, Input, Rule};
 use crate::text::{MARKERS, unit_re};
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
@@ -55,23 +55,21 @@ fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) 
             if start_chars + word_chars > width {
                 continue;
             }
-            out.push(make_finding(
+            out.push(LineLength.finding(
                 number,
-                "LineLength",
-                format!("a line of {line_chars} columns, more than {width}: break it"),
-                None,
                 1,
+                format!("a line of {line_chars} columns, more than {width}: break it"),
             ));
         }
     }
 }
 
 fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-    let Some(cc) = &ctx.comments else {
+    let Input::Code(cc) = &ctx.input else {
         return;
     };
     let width = ctx.options.line_length;
-    for (&number, comment) in cc.seen {
+    for (number, comment) in cc.seen_iter() {
         if cc.classified.not_prose.get(&number) == Some(&NotProseReason::Code) || comment.code {
             continue;
         }
@@ -103,13 +101,7 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         if start_chars + marker_chars + 1 + crossing_chars > width {
             continue;
         }
-        out.push(make_finding(
-            number,
-            "LineLength",
-            format!("a line of {line_chars} columns, more than {width}: break it"),
-            None,
-            1,
-        ));
+        out.push(LineLength.finding(number, 1, format!("a line of {line_chars} columns, more than {width}: break it")));
     }
 }
 
@@ -144,7 +136,7 @@ impl Rule for LineLength {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        if ctx.is_markdown {
+        if ctx.is_markdown() {
             if let Some(width) = ctx.options.markdown_line_length {
                 check_markdown(ctx, out, width);
             }
@@ -180,20 +172,17 @@ mod tests {
                 column: 0,
             },
         );
-        let seen = comments.clone();
+        let directives = HashSet::new();
         let classified = Classified::default();
         let view = View::default();
-        let hard = HashSet::new();
         let ctx = CheckContext {
             kind: "a.py",
             lines: &lines,
             view: &view,
             options: RuleOptions { line_length: 9, ..RuleOptions::default() },
-            is_markdown: false,
-            hard_breaks: &hard,
-            comments: Some(CommentContext {
+            input: Input::Code(CommentContext {
                 comments: &comments,
-                seen: &seen,
+                directives: &directives,
                 classified: &classified,
                 language: Some(Language::Python),
             }),

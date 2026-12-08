@@ -10,7 +10,7 @@ use regex::Regex;
 
 use crate::comments::extract::{Comment, DOCSTRING};
 use crate::diagnostic::Finding;
-use crate::rules::{is_suppressible, make_finding};
+use crate::rules::{Rule, Suppression, UnusedSuppression, is_suppressible};
 use crate::text::has_words;
 
 /// The word after `tersely:`.
@@ -132,7 +132,7 @@ pub(crate) fn suppressions(comments: &BTreeMap<usize, Comment>, lines: &[usize])
         };
         let text = &comment.text;
         if let Some(error) = directive_error(text) {
-            problems.push(make_finding(number, "Suppression", error, None, 1));
+            problems.push(Suppression.finding(number, 1, error));
             continue;
         }
         let Some(form) = directive_form_regex().captures(text) else {
@@ -153,13 +153,7 @@ pub(crate) fn suppressions(comments: &BTreeMap<usize, Comment>, lines: &[usize])
             }
             DirectiveKind::On => {
                 if open_offs.is_empty() {
-                    problems.push(make_finding(
-                        number,
-                        "Suppression",
-                        "tersely: on has no tersely: off before it",
-                        None,
-                        1,
-                    ));
+                    problems.push(Suppression.finding(number, 1, "tersely: on has no tersely: off before it"));
                 }
                 for (start, off_rules) in open_offs.drain(..) {
                     found.push(Directive {
@@ -175,13 +169,7 @@ pub(crate) fn suppressions(comments: &BTreeMap<usize, Comment>, lines: &[usize])
         found.push(Directive { line, kind, rules, covers });
     }
     for (start, _) in open_offs {
-        problems.push(make_finding(
-            start,
-            "Suppression",
-            "tersely: off has no tersely: on before the end of the file",
-            None,
-            1,
-        ));
+        problems.push(Suppression.finding(start, 1, "tersely: off has no tersely: on before the end of the file"));
     }
     (found, problems)
 }
@@ -223,7 +211,7 @@ pub(crate) fn settle<F: Fn(&str) -> bool>(
             } else {
                 format!("tersely: {} names {rule}, which the configuration disables: remove it", directive.kind)
             };
-            kept.push(make_finding(directive.line, "UnusedSuppression", message, None, 1));
+            kept.push(UnusedSuppression.finding(directive.line, 1, message));
         }
     }
     kept.retain(|f| enabled(&f.rule));
@@ -234,6 +222,7 @@ pub(crate) fn settle<F: Fn(&str) -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::test_finding;
 
     fn comment(text: &str, marker: &str) -> Comment {
         Comment { text: text.to_string(), marker: marker.to_string(), code: false, after_code: false, column: 0 }
@@ -265,9 +254,9 @@ mod tests {
         assert_eq!(problems[0].rule, "Suppression");
 
         let found = vec![
-            make_finding(2, "Modals", "modal", None, 1),
-            make_finding(4, "Modals", "modal", None, 1),
-            make_finding(7, "Modals", "modal", None, 1),
+            test_finding(2, "Modals", "modal", 1),
+            test_finding(4, "Modals", "modal", 1),
+            test_finding(7, "Modals", "modal", 1),
         ];
         let settled = settle(found, &directives, problems, |_| true, true);
         assert!(settled.iter().any(|f| f.line == 7 && f.rule == "Modals"));
@@ -309,7 +298,7 @@ mod tests {
         assert_eq!(problems.len(), 1);
         assert!(problems[0].message.contains("no tersely: on"));
 
-        let found = vec![make_finding(2, "Modals", "modal", None, 1)];
+        let found = vec![test_finding(2, "Modals", "modal", 1)];
         let disabled = settle(found.clone(), &directives, problems.clone(), |r| r != "Semicolon", true);
         assert!(disabled.iter().any(|f| f.rule == "UnusedSuppression" && f.message.contains("configuration disables")));
         assert!(disabled.iter().any(|f| f.rule == "Suppression"));

@@ -44,7 +44,7 @@ impl Rule for Semicolon {
             let map = if unit.text.is_ascii() { None } else { Some(byte_chars(&unit.text)) };
             for (byte_idx, _) in unit.text.match_indices(';') {
                 let char_idx = char_index_at(byte_idx, map.as_deref());
-                push_unit_finding(out, unit, char_idx, self.id(), "a semicolon: write two full sentences".to_string());
+                push_unit_finding(out, unit, char_idx, self, "a semicolon: write two full sentences".to_string());
             }
         }
     }

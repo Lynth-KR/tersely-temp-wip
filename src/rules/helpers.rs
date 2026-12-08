@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::diagnostic::Finding;
 use crate::document::Unit;
-use crate::rules::make_finding;
+use crate::rules::Rule;
 
 fn sentence_stop_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -40,9 +40,15 @@ pub(crate) fn char_index_at(byte_index: usize, map: Option<&[usize]>) -> usize {
 }
 
 /// Emits a finding at the source place of `char_idx` within `unit`.
-pub(crate) fn push_unit_finding(out: &mut Vec<Finding>, unit: &Unit, char_idx: usize, rule: &str, message: String) {
+pub(crate) fn push_unit_finding(
+    out: &mut Vec<Finding>,
+    unit: &Unit,
+    char_idx: usize,
+    rule: &impl Rule,
+    message: String,
+) {
     let (line, column) = unit.place(char_idx);
     if line > 0 {
-        out.push(make_finding(line, rule, message, None, column));
+        out.push(rule.finding(line, column, message));
     }
 }

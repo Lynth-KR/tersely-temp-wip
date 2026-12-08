@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `ExceptionReason` rule requiring reasons on linter suppression attributes.
 
-use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, CommentContext, Input, Rule};
 use crate::text::{
     DOC_MARKERS, blank_spans, directive_find_first, directive_find_ranges, directive_strip_all, has_words, is_license,
     replace_spans_with_code,
@@ -23,11 +21,11 @@ fn rust_allow_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r"#!?\[(allow|expect)\("))
 }
 
-fn has_reason(comments: &BTreeMap<usize, Comment>, number: usize, own: &str) -> bool {
+fn has_reason(comments: &CommentContext<'_>, number: usize, own: &str) -> bool {
     if has_words(own) {
         return true;
     }
-    let Some(above) = number.checked_sub(1).and_then(|prev| comments.get(&prev)) else {
+    let Some(above) = number.checked_sub(1).and_then(|prev| comments.seen(prev)) else {
         return false;
     };
     !above.text.trim().is_empty()
@@ -64,24 +62,24 @@ impl Rule for ExceptionReason {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let Some(cc) = &ctx.comments else {
+        let Input::Code(cc) = &ctx.input else {
             return;
         };
         let rust = cc.language == Some(Language::Rust);
         for (idx, line) in ctx.lines.iter().enumerate() {
             let number = idx + 1;
-            let comment = cc.seen.get(&number);
+            let comment = cc.seen(number);
             if let Some(comment) = comment {
                 let clean_text = replace_spans_with_code(&comment.text);
                 if let Some((start, end)) = directive_find_first(&clean_text)
-                    && !has_reason(cc.seen, number, &directive_strip_all(&clean_text))
+                    && !has_reason(cc, number, &directive_strip_all(&clean_text))
                 {
                     let matched = &clean_text[start..end];
                     let column = line.find(matched).map_or(1, |byte_pos| line[..byte_pos].chars().count() + 1);
                     let message = format!(
                         "the linter exception \"{matched}\" has no reason: write why the code needs it, ask for the reason if the code does not show it, or delete the exception if the check passes without it"
                     );
-                    out.push(make_finding(number, self.id(), message, None, column));
+                    out.push(self.finding(number, column, message));
                 }
             }
             if rust && let Some(allow) = rust_allow_re().find(line) {
@@ -89,14 +87,12 @@ impl Rule for ExceptionReason {
                 let joined = ctx.lines[idx..end].join("\n");
                 let attr_block = joined.split_once(']').map_or(joined.as_str(), |(before, _)| before);
                 let own = comment.map_or("", |c| c.text.as_str());
-                if !attr_block.contains("reason") && !has_reason(cc.seen, number, own) {
+                if !attr_block.contains("reason") && !has_reason(cc, number, own) {
                     let column = line[..allow.start()].chars().count() + 1;
-                    out.push(make_finding(
+                    out.push(self.finding(
                         number,
-                        self.id(),
-                        "a Rust allow or expect attribute has no reason: give it in `reason` or in a comment, or ask for it if the code does not show it",
-                        None,
                         column,
+                        "a Rust allow or expect attribute has no reason: give it in `reason` or in a comment, or ask for it if the code does not show it",
                     ));
                 }
             }

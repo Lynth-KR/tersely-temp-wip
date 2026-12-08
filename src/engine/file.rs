@@ -11,7 +11,7 @@ use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::document::{View, splitlines};
 use crate::markdown;
-use crate::rules::{CheckContext, CommentContext, active_rules, run_rules};
+use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules};
 use crate::suppress::{directive_lines, settle, suppressions};
 
 /// Extracted and classified comments for one source file.
@@ -47,22 +47,16 @@ pub(crate) fn classify_source(
 /// Runs built-in comment rules on `source`, merges `alerts`, and settles directives.
 pub(crate) fn source_findings(
     path: &str,
+    kind: &str,
     source: &Source,
     view: &View,
     config: &Config,
     alerts: &[Finding],
 ) -> Vec<Finding> {
-    let kind = config.kind(path);
-    let language = language_of(&kind);
+    let language = language_of(kind);
     let mut directive_keys: Vec<usize> = source.directives.iter().copied().collect();
     directive_keys.sort_unstable();
     let (directive_list, problems) = suppressions(&source.comments, &directive_keys);
-    let seen: BTreeMap<usize, Comment> = source
-        .comments
-        .iter()
-        .filter(|(num, _)| !source.directives.contains(num))
-        .map(|(&num, c)| (num, c.clone()))
-        .collect();
 
     let mut found = alerts.to_vec();
     if language == Some(Language::Go) {
@@ -70,17 +64,14 @@ pub(crate) fn source_findings(
         found.retain(|f| !(f.rule == "CodeName" && names.contains(&(f.line, f.column))));
     }
 
-    let empty_breaks = HashSet::new();
     let ctx = CheckContext {
-        kind: &kind,
+        kind,
         lines: &source.lines,
         view,
         options: config.rule_options(),
-        is_markdown: false,
-        hard_breaks: &empty_breaks,
-        comments: Some(CommentContext {
+        input: Input::Code(CommentContext {
             comments: &source.comments,
-            seen: &seen,
+            directives: &source.directives,
             classified: &source.classified,
             language,
         }),
@@ -97,6 +88,7 @@ pub(crate) fn source_findings(
 /// Computes all findings for a Markdown file, settles directives, and sorts unique results.
 pub(crate) fn markdown_findings(
     path: &str,
+    kind: &str,
     lines: &[String],
     view: &mut View,
     alerts: &[Finding],
@@ -111,15 +103,12 @@ pub(crate) fn markdown_findings(
     markdown::lead_free(&mut view.units, &measured);
     let hard_breaks = markdown::hard_break_lines(lines);
 
-    let kind = config.kind(path);
     let ctx = CheckContext {
-        kind: &kind,
+        kind,
         lines: &measured,
         view,
         options: config.rule_options(),
-        is_markdown: true,
-        hard_breaks: &hard_breaks,
-        comments: None,
+        input: Input::Markdown { hard_breaks: &hard_breaks },
     };
     let enabled = active_rules(|rule| config.rule_enabled(path, rule), true);
     let mut found: Vec<Finding> = alerts.to_vec();

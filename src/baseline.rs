@@ -227,7 +227,7 @@ pub(crate) fn apply(found: &[(String, Finding)], table: &Table, checked: &HashSe
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::make_finding;
+    use crate::rules::test_finding;
 
     #[test]
     fn load_and_save_roundtrip_and_reject_invalid_json() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -256,10 +256,10 @@ mod tests {
     #[test]
     fn record_prune_and_apply_match_baseline_semantics() {
         let found = vec![
-            ("a.py".to_string(), make_finding(1, "Modals", "m1", None, 1)),
-            ("a.py".to_string(), make_finding(2, "Modals", "m2", None, 1)),
-            ("a.py".to_string(), make_finding(3, "Fragment", "f1", None, 1)),
-            ("b.py".to_string(), make_finding(1, "Semicolon", "s1", None, 1)),
+            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
+            ("a.py".to_string(), test_finding(2, "Modals", "m2", 1)),
+            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
+            ("b.py".to_string(), test_finding(1, "Semicolon", "s1", 1)),
         ];
         let checked = HashSet::from(["a.py".to_string()]);
         let empty = Table::new();
@@ -273,8 +273,8 @@ mod tests {
         assert_eq!(stale, Vec::new());
 
         let one_less = vec![
-            ("a.py".to_string(), make_finding(1, "Modals", "m1", None, 1)),
-            ("a.py".to_string(), make_finding(3, "Fragment", "f1", None, 1)),
+            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
+            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
         ];
         let (kept2, stale2) = apply(&one_less, &recorded, &checked);
         assert_eq!(kept2.len(), 1);
@@ -295,9 +295,9 @@ mod tests {
         let checked = HashSet::from(["a.py".to_string()]);
         let empty_rules = HashSet::new();
         let initial = vec![
-            ("a.py".to_string(), make_finding(1, "Modals", "m1", None, 1)),
-            ("a.py".to_string(), make_finding(2, "Modals", "m2", None, 1)),
-            ("a.py".to_string(), make_finding(3, "Fragment", "f1", None, 1)),
+            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
+            ("a.py".to_string(), test_finding(2, "Modals", "m2", 1)),
+            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
         ];
 
         let readonly =
@@ -317,8 +317,8 @@ mod tests {
         assert!(location.is_file());
 
         let reduced = vec![
-            ("a.py".to_string(), make_finding(1, "Modals", "m1", None, 1)),
-            ("a.py".to_string(), make_finding(3, "Fragment", "f1", None, 1)),
+            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
+            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
         ];
         let unpruned = sync(reduced.clone(), &checked, &readonly, |_| false)?;
         assert_eq!(unpruned.unpruned, vec![("a.py".to_string(), "Modals".to_string(), 2, 1)]);

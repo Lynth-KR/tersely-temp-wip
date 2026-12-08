@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::paths::fnmatchcase;
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, Input, Rule};
 
 const CPP_GLOBS: &[&str] = &["*.hpp", "*.cpp", "*.cc", "*.cxx", "*.hh", "*.hxx"];
 
@@ -56,7 +56,7 @@ impl Rule for CppLineComment {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let Some(cc) = &ctx.comments else {
+        let Input::Code(cc) = &ctx.input else {
             return;
         };
         if !CPP_GLOBS.iter().any(|pat| fnmatchcase(ctx.kind, pat)) {
@@ -69,7 +69,7 @@ impl Rule for CppLineComment {
                 && matches!(comment.marker.as_str(), "/*" | "/**" | "/*!")
                 && block_alone(line)
             {
-                out.push(make_finding(number, self.id(), message, None, 1));
+                out.push(self.finding(number, 1, message));
             }
         }
     }

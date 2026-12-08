@@ -29,6 +29,9 @@ mod sentence_length;
 mod suppression;
 mod unused_suppression;
 
+pub(crate) use suppression::Suppression;
+pub(crate) use unused_suppression::UnusedSuppression;
+
 /// Per-rule numeric limits decoupled from full `Config`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RuleOptions {
@@ -46,9 +49,30 @@ impl Default for RuleOptions {
 /// Comment-specific state shared across rules for a code file.
 pub(crate) struct CommentContext<'a> {
     pub(crate) comments: &'a BTreeMap<usize, Comment>,
-    pub(crate) seen: &'a BTreeMap<usize, Comment>,
+    /// The lines of the comments that are directives, which `seen` and `seen_iter` skip.
+    pub(crate) directives: &'a HashSet<usize>,
     pub(crate) classified: &'a Classified,
     pub(crate) language: Option<Language>,
+}
+
+impl<'a> CommentContext<'a> {
+    /// Returns the comment on `number`, unless it is a directive.
+    pub(crate) fn seen(&self, number: usize) -> Option<&'a Comment> {
+        if self.directives.contains(&number) { None } else { self.comments.get(&number) }
+    }
+
+    /// Returns each comment that is not a directive, by its line.
+    pub(crate) fn seen_iter(&self) -> impl Iterator<Item = (usize, &'a Comment)> + use<'_, 'a> {
+        self.comments.iter().filter(|(number, _)| !self.directives.contains(number)).map(|(&number, c)| (number, c))
+    }
+}
+
+/// What a file is, with the state that only its kind has.
+pub(crate) enum Input<'a> {
+    /// A Markdown file, with the lines that end in a hard break.
+    Markdown { hard_breaks: &'a HashSet<usize> },
+    /// A file of code, with its comments.
+    Code(CommentContext<'a>),
 }
 
 /// Immutable per-file input passed to each active `Rule`.
@@ -57,9 +81,19 @@ pub(crate) struct CheckContext<'a> {
     pub(crate) lines: &'a [String],
     pub(crate) view: &'a View,
     pub(crate) options: RuleOptions,
-    pub(crate) is_markdown: bool,
-    pub(crate) hard_breaks: &'a HashSet<usize>,
-    pub(crate) comments: Option<CommentContext<'a>>,
+    pub(crate) input: Input<'a>,
+}
+
+impl CheckContext<'_> {
+    /// Reports whether the file is Markdown.
+    pub(crate) fn is_markdown(&self) -> bool {
+        matches!(self.input, Input::Markdown { .. })
+    }
+
+    /// Reports whether `number` ends in a hard break of a Markdown file.
+    pub(crate) fn has_hard_break(&self, number: usize) -> bool {
+        matches!(&self.input, Input::Markdown { hard_breaks } if hard_breaks.contains(&number))
+    }
 }
 
 /// Contract implemented by every built-in rule in `BUILTIN_RULES`.
@@ -101,6 +135,14 @@ pub(crate) trait Rule: Sync {
 
     /// Collects diagnostics for `ctx` into `out`.
     fn check(&self, _ctx: &CheckContext<'_>, _out: &mut Vec<Finding>) {}
+
+    /// Creates a finding of this rule at its default severity.
+    fn finding(&self, line: usize, column: usize, message: impl Into<String>) -> Finding
+    where
+        Self: Sized,
+    {
+        Finding::new(line, self.id(), message, self.default_severity(), column)
+    }
 }
 
 /// Single authoritative registry of all built-in rules in canonical display order.
@@ -120,8 +162,8 @@ pub(crate) static BUILTIN_RULES: &[&dyn Rule] = &[
     &aligned::Aligned,
     &cpp_line_comment::CppLineComment,
     &exception_reason::ExceptionReason,
-    &suppression::Suppression,
-    &unused_suppression::UnusedSuppression,
+    &Suppression,
+    &UnusedSuppression,
 ];
 
 /// Finds the built-in rule matching `id`, if any.
@@ -149,18 +191,11 @@ pub(crate) fn default_severity(rule: &str) -> Option<Severity> {
     find_rule(rule).map(Rule::default_severity).or_else(|| vale_default_severity(rule))
 }
 
-/// Creates a finding using `default_severity(rule)` unless the caller passes `severity`.
-pub(crate) fn make_finding(
-    line: usize,
-    rule: &str,
-    message: impl Into<String>,
-    severity: Option<Severity>,
-    column: usize,
-) -> Finding {
-    let default = default_severity(rule);
-    debug_assert!(default.is_some(), "{rule} is not a rule ID");
-    let resolved = severity.or(default).unwrap_or(Severity::Error);
-    Finding::new(line, rule, message, resolved, column)
+/// Creates a finding of `rule` at its default severity, for tests that name the rule by its ID.
+#[cfg(test)]
+pub(crate) fn test_finding(line: usize, rule: &str, message: &str, column: usize) -> Finding {
+    let severity = default_severity(rule).unwrap_or(Severity::Error);
+    Finding::new(line, rule, message, severity, column)
 }
 
 /// Returns the short description of any built-in or Vale rule.
@@ -358,15 +393,20 @@ mod tests {
         Arc::make_mut(&mut unit.raw).insert(1, ("This should fail; yes.".to_string(), 2));
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec!["# This should fail; yes.".to_string()];
-        let hard = HashSet::new();
+        let comments = BTreeMap::new();
+        let directives = HashSet::new();
+        let classified = Classified::default();
         let ctx = CheckContext {
             kind: "a.py",
             lines: &lines,
             view: &view,
             options: RuleOptions::default(),
-            is_markdown: false,
-            hard_breaks: &hard,
-            comments: None,
+            input: Input::Code(CommentContext {
+                comments: &comments,
+                directives: &directives,
+                classified: &classified,
+                language: None,
+            }),
         };
         let enabled = active_rules(|id| id == "Modals", false);
         assert_eq!(enabled.len(), 1);
@@ -391,11 +431,5 @@ mod tests {
         let passive = rule_text("PassiveVoice", Severity::Warning, Severity::Warning);
         assert!(passive.contains("The test gets run twice."));
         assert!(passive.contains("The glyph is drawn by FreeType."));
-    }
-
-    #[test]
-    #[should_panic(expected = "NoSuchRule is not a rule ID")]
-    fn a_finding_needs_a_known_rule_id() {
-        let _ = make_finding(1, "NoSuchRule", "message", None, 1);
     }
 }

@@ -9,7 +9,7 @@ use regex::Regex;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::Unit;
 use crate::rules::helpers::ends_with_stop;
-use crate::rules::{CheckContext, Rule, make_finding};
+use crate::rules::{CheckContext, Rule};
 use crate::text::unit_re;
 
 /// Reports sentences that wrap early onto the next line even though the next word fits.
@@ -86,7 +86,7 @@ impl Rule for LineBreak {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let width = if ctx.is_markdown {
+        let width = if ctx.is_markdown() {
             ctx.options.markdown_line_length.unwrap_or(usize::MAX)
         } else {
             ctx.options.line_length
@@ -100,10 +100,8 @@ impl Rule for LineBreak {
             if let Some(tag_line) = unit.tag_line {
                 let tag_end = ctx.lines[tag_line - 1].trim_end().chars().count();
                 let word_len = next_word(unit, numbers[0]).chars().count();
-                if tag_end.saturating_add(1).saturating_add(word_len) <= width
-                    && !(ctx.is_markdown && ctx.hard_breaks.contains(&tag_line))
-                {
-                    out.push(make_finding(tag_line, self.id(), message, None, tag_end + 1));
+                if tag_end.saturating_add(1).saturating_add(word_len) <= width && !ctx.has_hard_break(tag_line) {
+                    out.push(self.finding(tag_line, tag_end + 1, message));
                 }
             }
             let spans: Vec<((usize, usize), (usize, usize))> =
@@ -127,13 +125,13 @@ impl Rule for LineBreak {
                 if boundaries.contains(&number) {
                     continue;
                 }
-                if ctx.is_markdown && ctx.hard_breaks.contains(&number) {
+                if ctx.has_hard_break(number) {
                     continue;
                 }
                 let cur_len = ctx.lines[number - 1].trim_end().chars().count();
                 let join_len = joined_text(unit, following, ctx.lines).chars().count();
                 if cur_len.saturating_add(1).saturating_add(join_len) <= width {
-                    out.push(make_finding(number, self.id(), message, None, unit.first_column(number)));
+                    out.push(self.finding(number, unit.first_column(number), message));
                 }
             }
         }
