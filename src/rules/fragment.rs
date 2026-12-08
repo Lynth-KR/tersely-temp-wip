@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `Fragment` rule catching short leading or pre-colon phrases.
+//! This module implements the `Fragment` rule, which catches short leading or pre-colon phrases.
 
 use std::sync::LazyLock;
 
@@ -12,7 +12,7 @@ use crate::rules::{CheckContext, Rule};
 
 const OPENING_MARKS: &[char] = &['[', '"', '\'', '*', '_', '<'];
 
-/// Suggests expanding short parenthetical, conjunction-led, or pre-colon fragments.
+/// This rule suggests expanding short parenthetical, conjunction-led, or pre-colon fragments.
 pub(crate) struct Fragment;
 
 static CONJUNCTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:And|Or|But|Nor|Yet)\b"));

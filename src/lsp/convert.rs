@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Converts internal findings and fixes into LSP diagnostics, hovers, and code actions.
+//! This module converts internal findings and fixes into LSP `Diagnostic` values, hovers, and code actions.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,7 +21,8 @@ use super::position::{LineIndex, PositionEncoding, range_contains, ranges_overla
 pub(super) const SOURCE_NAME: &str = "tersely";
 pub(super) const FIX_ALL_KIND: &str = "source.fixAll.tersely";
 
-/// Document snapshot and resolved settings used to compute LSP code actions.
+/// `CodeActionTarget` holds the document snapshot and the resolved settings that the computation of LSP code actions
+/// uses.
 pub(super) struct CodeActionTarget<'a> {
     pub(super) uri: &'a Uri,
     pub(super) key: &'a str,
@@ -31,7 +32,6 @@ pub(super) struct CodeActionTarget<'a> {
     pub(super) settings: &'a Config,
 }
 
-/// Maps internal finding severity to the corresponding LSP diagnostic level.
 pub(super) fn severity_to_lsp(severity: Severity) -> DiagnosticSeverity {
     match severity {
         Severity::Error => DiagnosticSeverity::ERROR,
@@ -40,7 +40,6 @@ pub(super) fn severity_to_lsp(severity: Severity) -> DiagnosticSeverity {
     }
 }
 
-/// Converts a single Tersely `finding` on `text` into an LSP `Diagnostic`.
 pub(super) fn finding_to_diagnostic(
     text: &str,
     index: &LineIndex,
@@ -58,7 +57,7 @@ pub(super) fn finding_to_diagnostic(
     )
 }
 
-/// Builds rule documentation hover text for diagnostics covering `pos`.
+/// Builds rule documentation hover text for findings covering `pos`.
 pub(super) fn hover_for_position(
     text: &str,
     index: &LineIndex,
@@ -104,6 +103,8 @@ fn wants_kind(only: Option<&[CodeActionKind]>, target: &CodeActionKind) -> bool 
     filter.iter().any(|wanted| {
         let wanted_str = wanted.as_str();
         target_str == wanted_str
+            // LSP kinds nest at a dot.
+            // So a client that asks for `source.fixAll` or `source` gets `source.fixAll.tersely`.
             || (target_str.starts_with(wanted_str) && target_str.as_bytes().get(wanted_str.len()) == Some(&b'.'))
     })
 }
@@ -130,7 +131,8 @@ fn single_file_edit(uri: &Uri, edits: Vec<TextEdit>) -> WorkspaceEdit {
     WorkspaceEdit { changes: Some(HashMap::from([(uri.clone(), edits)])), ..WorkspaceEdit::default() }
 }
 
-/// Computes quick-fix and safe fix-all LSP code actions overlapping the requested range.
+/// Computes the quick-fix LSP code actions of the findings that overlap the requested range.
+/// It also computes the safe fix-all action, which edits the whole document.
 ///
 /// `fixed` holds the text after the safe fixes.
 /// The first request that wants it fills it, and it stays valid until the document changes.

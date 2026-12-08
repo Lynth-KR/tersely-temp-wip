@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Manages cached Vale style rules and temporary per-project `.vale.ini` staging.
+//! This module caches the Vale style rules and stages the `.vale.ini` of each project in a temporary place.
 
 use std::collections::BTreeMap;
 use std::env;

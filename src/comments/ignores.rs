@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Applies configured `block-ignores` and `token-ignores` masks to extracted code comments.
+//! This module applies configured `block-ignores` and `token-ignores` masks to extracted code comments.
 
 use std::collections::BTreeMap;
 
@@ -16,6 +16,7 @@ pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<u32>> {
     if let Some(rel) = line[begin..].find(text) {
         return places_of(text, begin + rel);
     }
+    // The delimiters can split the text of a line, as in `/* one / * two */`, so the search goes word by word.
     let mut columns = vec![None; text.len()];
     let mut pos = begin;
     let mut word_start: Option<usize> = None;

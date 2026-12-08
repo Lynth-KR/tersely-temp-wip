@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for rustdoc comments (`///`, `//!`, `/** */`, and `/*! */`).
+//! This module reads rustdoc comments (`///`, `//!`, `/** */`, and `/*! */`).
 
 use crate::comments::doc_formats::commonmark::{read_commonmark, unindent};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Row};
@@ -12,7 +12,6 @@ fn read_rust(rows: &mut [Row], tags: &Tags) {
     read_commonmark(rows, tags, |_| {});
 }
 
-/// Format reader for Rust doc comments.
 pub(crate) struct RustDoc;
 
 impl DocFormat for RustDoc {

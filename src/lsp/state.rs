@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Manages open LSP buffers, configuration caching, suppression tables, and Vale pooling.
+//! The state of the LSP server manages the open buffers and the configuration cache.
+//! It also manages the suppression tables and the Vale pool.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,30 +19,31 @@ use crate::vale::ValePool;
 use super::convert::{CodeActionTarget, code_actions_for_range, finding_to_diagnostic, hover_for_position};
 use super::position::{LineIndex, PositionEncoding, uri_to_path};
 
-/// The diagnostics of one check of an open document, and the warning if the check failed.
+/// `Checked` holds the `Diagnostic` values of one check of an open document, and the warning if the check failed.
 pub(super) struct Checked {
     pub(super) version: i32,
     pub(super) diagnostics: Vec<Diagnostic>,
     pub(super) warning: Option<String>,
 }
 
-/// Recomputed open-document diagnostics and warnings produced by reloading workspace settings.
+/// `ReloadOutcome` holds what reloading the workspace settings produces: the recomputed `Diagnostic` values of the open
+/// documents, and the warnings.
 pub(super) struct ReloadOutcome {
     pub(super) updates: Vec<(Uri, Checked)>,
     pub(super) warnings: Vec<String>,
 }
 
-/// One version of an open document with the results that depend on it alone.
+/// `OpenDocument` holds one version of an open document with the results that depend on it alone.
 struct OpenDocument {
     text: String,
     version: i32,
     index: LineIndex,
     findings: Vec<Finding>,
-    /// The text after the safe fixes, filled by the first request that needs it.
+    /// The first request that needs the text after the safe fixes fills this field.
     fixed: Option<String>,
 }
 
-/// Holds workspace configuration, open documents, baseline suppressions, and cached Vale sessions.
+/// `ServerState` holds workspace configuration, open documents, baseline suppressions, and cached Vale sessions.
 pub(super) struct ServerState {
     root: PathBuf,
     options: ConfigArgs,
@@ -84,7 +86,7 @@ impl ServerState {
         (state, warnings)
     }
 
-    /// Runs checks on an open buffer, stores its snapshot, and returns LSP diagnostics.
+    /// Runs checks on an open buffer, stores its snapshot, and returns LSP `Diagnostic` values.
     pub(super) fn check_and_store(&mut self, uri: Uri, text: String, version: i32) -> Checked {
         let (findings, warning) = match self.check(&uri, &text) {
             Ok(findings) => (findings, None),
@@ -108,7 +110,6 @@ impl ServerState {
         Ok(findings)
     }
 
-    /// Re-runs checks on an already open document identified by `uri`.
     pub(super) fn recheck_open(&mut self, uri: &Uri) -> Option<Checked> {
         let doc = self.documents.remove(uri)?;
         Some(self.check_and_store(uri.clone(), doc.text, doc.version))
@@ -119,7 +120,6 @@ impl ServerState {
         self.documents.get(uri).map(|doc| doc.version)
     }
 
-    /// Removes `uri` from tracked open buffers.
     pub(super) fn close_document(&mut self, uri: &Uri) {
         self.documents.remove(uri);
     }
@@ -148,6 +148,7 @@ impl ServerState {
         let mut warnings: Vec<String> = [cfg_warn, base_warn].into_iter().flatten().collect();
 
         let mut open: Vec<(Uri, OpenDocument)> = self.documents.drain().collect();
+        // The updates and the warnings of a reload keep one order, whatever the order of the `HashMap`.
         open.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
 
         let mut updates = Vec::with_capacity(open.len());

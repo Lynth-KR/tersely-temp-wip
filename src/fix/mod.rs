@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Computes and applies safe layout edits and unsafe term replacements using reusable Vale sessions.
+//! This module computes and applies safe layout edits and unsafe term replacements using reusable Vale sessions.
 
 mod comments;
 mod markdown;
@@ -26,9 +26,10 @@ use comments::comment_edits;
 use markdown::markdown_edits;
 use terms::term_edits;
 
+// The cap stops two fixes that undo each other from looping forever.
 const FIX_ROUNDS: usize = 10;
 
-/// Replacement of UTF-8 bytes in `start..end` of source text with `text`.
+/// An `Edit` replaces the UTF-8 bytes in `start..end` of source text with `text`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Edit {
     pub(crate) start: usize,
@@ -36,14 +37,14 @@ pub(crate) struct Edit {
     pub(crate) text: String,
 }
 
-/// The text of a file before and after the fixes.
+/// A `Changed` holds the text of a file before and after the fixes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Changed {
     pub(crate) before: String,
     pub(crate) after: String,
 }
 
-/// Result of applying multi-round automated fixes across checked files.
+/// A `FixOutcome` is the result of applying multi-round automated fixes across checked files.
 pub(crate) struct FixOutcome {
     pub(crate) findings: Vec<PathFinding>,
     pub(crate) changed: BTreeMap<String, Changed>,
@@ -107,7 +108,7 @@ fn edits_from<'a>(
 
 /// Computes the replacement of each finding in `found` that a `[terms]` alias covers, in the order of `found`.
 /// The entry of a finding that has no replacement to make is `None`.
-/// It reads the lines of `text` once, so a request for many findings costs no more than a request for one.
+/// It splits the lines of `text` once for all of `found`, and not once for each finding.
 pub(crate) fn term_edits_of(text: &str, found: &[&Finding], config: &Config) -> Vec<Option<Edit>> {
     let (lines, starts) = lines_with_starts(text);
     term_edits(text, &lines, &starts, found.iter().copied(), config)
@@ -140,7 +141,6 @@ pub(crate) fn fix_all(
     fix_all_with_pool(root, paths, resolver, Stdin::buffers(stdin), unsafe_fixes, &mut ValePool::new())
 }
 
-/// Does the work of `fix_all` with `vale`.
 fn fix_all_with_pool(
     root: &Path,
     paths: &[String],

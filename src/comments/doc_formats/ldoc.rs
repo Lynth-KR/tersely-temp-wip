@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for LDoc comments in Lua.
+//! This module reads LDoc comments in Lua.
 
 use std::sync::LazyLock;
 
@@ -10,16 +10,16 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Row
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
-/// The kind of an LDoc tag name, which sets where its head ends.
+/// The kind of an LDoc tag name sets where its head ends.
 #[derive(Clone, Copy)]
 enum Shape {
-    /// The text follows at once: `return`, `todo` and the like.
+    /// This variant represents a tag whose text follows at once, such as `return` and `todo`.
     Text,
-    /// A name follows: `param`, `field` and the like.
+    /// This variant represents a tag whose name follows, as for `param`, `field` and the like.
     Named,
     /// A type and a name follow: `tparam` and `tfield`.
     TypedNamed,
-    /// A type follows: `treturn`.
+    /// This variant represents a tag whose type follows, as for `treturn`.
     Typed,
 }
 
@@ -62,13 +62,14 @@ fn head_offset(shape: Shape, text: &str) -> usize {
     offset + rest.len() - rest.trim_start_matches([' ', '\t']).len()
 }
 
-/// What an LDoc tag row asks of the reader.
+/// This enum holds what an LDoc tag row asks of the reader.
 #[derive(Clone, Copy)]
 enum Tag {
-    /// A tag of the project, which the reader leaves alone.
+    /// This variant represents a tag of the project, which the reader leaves alone.
     Project,
     Usage,
-    /// A tag with the head of this shape, or a tag that LDoc does not know when the shape is `None`.
+    /// This variant represents a tag with the head of this shape.
+    /// The shape is `None` for a tag that LDoc does not know.
     Head(Option<Shape>),
 }
 
@@ -158,7 +159,6 @@ pub(crate) fn joins(first: &str, marker: &str) -> bool {
     marker == "--" && first.starts_with("---")
 }
 
-/// Format reader for Lua LDoc comments.
 pub(crate) struct LDoc;
 
 impl DocFormat for LDoc {

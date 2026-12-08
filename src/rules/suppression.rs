@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Defines metadata and documentation for the `Suppression` meta rule.
+//! This module defines the metadata and the documentation for the `Suppression` meta rule.
 
 use crate::diagnostic::{ProseNeed, RuleDoc, RuleScope};
 use crate::rules::Rule;
 
-/// Reports invalid `tersely:` directives.
+/// This rule reports invalid `tersely:` directives.
 /// Directives never suppress this rule.
 pub(crate) struct Suppression;
 

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `Semicolon` rule asking for two full sentences instead of a semicolon.
+//! This module implements the `Semicolon` rule, which asks for two full sentences instead of a semicolon.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
-/// Reports semicolons in prose units.
+/// This rule reports semicolons in prose units.
 pub(crate) struct Semicolon;
 
 impl Rule for Semicolon {

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-//! Command-line handler that drives the `check` subcommand.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -26,11 +25,10 @@ use crate::structure;
 
 const STDIN: &str = "-";
 
-/// Command-line options for `tersely check`.
 #[derive(Args, Clone, Debug)]
 #[expect(clippy::struct_excessive_bools, reason = "CLI flag struct maps directly to command-line switches")]
 pub struct CheckArgs {
-    /// Files or folders to check, or - for standard input.
+    /// Check these files and folders, or standard input for the path -.
     #[arg(value_name = "PATHS")]
     pub paths: Vec<String>,
     /// Skip files matching GLOB.
@@ -69,7 +67,7 @@ pub struct CheckArgs {
     /// Lower each count of the suppressions file to remaining errors.
     #[arg(long)]
     pub prune_suppressions: bool,
-    /// Path to the suppressions file.
+    /// Use the suppressions file at PATH.
     #[arg(long, value_name = "PATH")]
     pub suppressions_location: Option<PathBuf>,
     /// Do not stop when the suppressions file records more errors than remain.
@@ -134,6 +132,7 @@ fn overrides_of(args: &CheckArgs) -> Result<CliOverrides> {
 
 fn map_shown_paths(root: &Path, cwd: &Path, found: &mut [PathFinding]) {
     let cwd_resolved = resolve_path(cwd);
+    // The findings of one file share one shown path, which `relative_posix` computes once.
     let mut cache: HashMap<Arc<str>, Arc<str>> = HashMap::new();
     for entry in found.iter_mut() {
         if let Some(cached) = cache.get(&*entry.path) {
@@ -151,7 +150,7 @@ pub(crate) fn report_findings(found: &[PathFinding], output: &OutputOptions, con
     report_findings_to(found, output, config, Stream::Stdout)
 }
 
-/// The standard stream that the findings go to when there is no output file.
+/// This enum is the standard stream that the findings go to when there is no output file.
 /// Standard output carries the fixed text of a file from standard input.
 /// The findings go to standard error then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,7 +159,7 @@ enum Stream {
     Stderr,
 }
 
-/// Where the rendered findings go, and what an error of writing there says.
+/// This enum tells where the rendered findings go, and what an error of writing there says.
 enum Sink<'a> {
     File(&'a Path),
     Stderr,
@@ -309,7 +308,7 @@ fn print_settings(
     Ok(ExitStatus::Clean)
 }
 
-/// The files to check and the text that standard input gave for one of them.
+/// This struct holds the files to check and the text that standard input gave for one of them.
 struct Inputs {
     paths: Vec<String>,
     stdin: Option<Stdin>,
@@ -437,13 +436,13 @@ fn report_final_findings(
             );
         }
         eprintln!("error: run `tersely check --prune-suppressions` to update the suppressions file");
+        // A failure to write the findings does not replace the status `Failed` with the error of the write.
         let _ = report_findings_to(found, out_opts, config, stream);
         return Ok(ExitStatus::Failed);
     }
     report_findings_to(found, out_opts, config, stream)
 }
 
-/// Executes `tersely check` and returns its exit status, or the error that stopped it.
 pub fn run_cli(args: &CheckArgs) -> CommandResult {
     if args.comments_only {
         return head_comparison(args, "--comments-only", changes::code_changes);

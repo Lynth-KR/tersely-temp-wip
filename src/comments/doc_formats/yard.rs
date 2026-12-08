@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for YARD doc comments in Ruby.
+//! This module reads YARD doc comments in Ruby.
 
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -16,24 +16,24 @@ use crate::text::Tags;
 const TYPES_OPEN: &str = "[({<";
 const TYPES_CLOSE: &str = ">})]";
 
-/// The kind of a YARD tag name, which sets how the reader treats the rows of the tag.
+/// The kind of a YARD tag name sets how the reader treats the rows of the tag.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shape {
-    /// A tag with types and a name: `param`, `attr` and the like.
+    /// This variant represents a tag with types and a name, as for `param`, `attr` and the like.
     TypesAndName,
-    /// A tag with types: `return`, `raise` and the like.
+    /// This variant represents a tag with types, as for `return`, `raise` and the like.
     Types,
-    /// A tag whose text follows at once: `note`, `todo` and the like.
+    /// This variant represents a tag whose text follows at once, as for `note`, `todo` and the like.
     Text,
     Option,
     See,
-    /// The directive `parse`, whose body is code.
+    /// This variant represents the directive `parse`, whose body is code.
     Parse,
     Example,
-    /// A tag that holds nested tags: `attribute`, `macro` and `method`.
+    /// The tags of this kind hold nested tags: `attribute`, `macro` and `method`.
     Nested,
     Overload,
-    /// A directive with no body: `group`, `scope` and the like.
+    /// This variant represents a directive with no body, as for `group`, `scope` and the like.
     Line,
 }
 
@@ -68,8 +68,8 @@ static LINK_RE: LazyLock<FancyRegex> =
 static CODE_PLUS_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"));
 
-/// A backtick span, which a backtick without a closing one opens to the end of the line.
-/// `UNIT_RE` in `text.rs` reads a line the same way, so the text after a stray backtick stays as it is.
+/// This regex matches a backtick span, and a backtick without a closing one opens a span to the end of the line.
+/// `UNIT_RE` in `text/mod.rs` reads a line the same way, so the text after a stray backtick stays as it is.
 static SPAN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"`[^`]*`?"));
 
 static METHOD_NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -88,7 +88,7 @@ static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static DIRECTIVE_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*#+ ?@!(?:\w\.?)+(?:\s|\z)"));
 
-/// Where a list of types ends, and whether text comes before it.
+/// This struct holds where a list of types ends, and whether text comes before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TypesHead {
     has_before: bool,
@@ -127,6 +127,8 @@ fn scan_types(text: &str, opening: &str, closing: &str) -> Option<TypesHead> {
             }
             level += 1;
         } else if closing.contains(ch) {
+            // The `>` of `=>`, as in `Hash{Symbol => Object}`, closes no level.
+            // So the types do not end inside the braces.
             if !(last == Some('=') && ch == '>') {
                 level -= 1;
             }
@@ -219,7 +221,7 @@ fn tag_extent(rows: &[Row], index: usize, base: usize) -> usize {
 
 struct MetaMatch {
     has_bang: bool,
-    /// Whether a tag of the project has this name, so that the reader leaves the rows of the tag alone.
+    /// This field says whether a tag of the project has this name, so that the reader leaves the rows of the tag alone.
     project: bool,
     shape: Option<Shape>,
     end: usize,
@@ -245,6 +247,7 @@ fn match_meta(row: &Row, base: usize, tags: &Tags) -> Option<MetaMatch> {
 }
 
 fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
+    // RDoc reads a block indented by one space or more as verbatim, where Markdown asks for four.
     let mut code = MarkdownCode::plain().indent(1).margin_from_first_row();
     let mut index = 0usize;
     while index < rows.len() {
@@ -296,6 +299,7 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags:
             let tag_end = rows[index].text.len() - first.len();
             let typed = matches!(shape, Some(Shape::Types | Shape::TypesAndName));
             let found_head = mark_head(rows, index, end, tag_end, |text| match head_offset(shape, text) {
+                // The reader finds no head for such a tag, so its whole text stays prose and keeps its description.
                 None if typed => Some(0),
                 offset => offset,
             });
@@ -314,11 +318,11 @@ fn read_yard(rows: &mut [Row], tags: &Tags) {
     read_region(rows, 0, tags);
 }
 
-/// An edit of `clean_yard`.
+/// This enum holds the edits of `clean_yard`.
 enum YardEdit {
-    /// Drops the bytes of the range.
+    /// This edit drops the bytes of the range.
     Drop(Range<usize>),
-    /// Turns the byte at the index into a backtick.
+    /// This edit turns the byte at the index into a backtick.
     Tick(usize),
 }
 
@@ -391,6 +395,8 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
         return false;
     };
     let mut below = last;
+    // YARD looks for the comment of a definition on the two lines above it, so one blank line can stand between them.
+    // The rule is in `ruby_parser.rb` of YARD 0.9.46.
     if let Some(line) = lines.get(below)
         && line.trim().is_empty()
     {
@@ -399,7 +405,6 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
     lines.get(below).is_some_and(|line| DEFINITION_RE.is_match(line))
 }
 
-/// Format reader for Ruby YARD doc comments.
 pub(crate) struct Yard;
 
 impl DocFormat for Yard {

@@ -13,7 +13,7 @@ use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_text
 use crate::markdown;
 use crate::vale::run_vale_structure;
 
-/// Diagnostic message emitted when Markdown structure changes.
+/// The finding reports this message when the structure of the Markdown changes.
 pub(crate) const EDITS: &str = "the change edits the structure of the Markdown, not only its prose";
 
 #[derive(Deserialize)]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Core diagnostic types, rule scope enums, and documentation payloads.
+//! The core finding types, the rule scope enums, and the documentation payloads live here.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-/// Rule severities ordered from lowest to highest.
+/// The variants are the severities of rules, ordered from lowest to highest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -39,7 +39,6 @@ impl Severity {
     }
 }
 
-/// Where a rule applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RuleScope {
     Prose,
@@ -47,7 +46,7 @@ pub(crate) enum RuleScope {
     Meta,
 }
 
-/// Whether a built-in rule requires Vale prose parsing (`View`).
+/// This enum tells whether a built-in rule requires Vale prose parsing (`View`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProseNeed {
     Never,
@@ -55,14 +54,14 @@ pub(crate) enum ProseNeed {
     MarkdownOnly,
 }
 
-/// What kind of automated edit fixes findings of a rule.
+/// This enum names the kind of automated edit that fixes findings of a rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum FixKind {
     None,
     Layout,
 }
 
-/// Holds the example pair and remedy text for one built-in rule.
+/// This struct holds the example pair and the remedy text of one built-in rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RuleDoc {
     pub(crate) name: &'static str,
@@ -71,7 +70,7 @@ pub(crate) struct RuleDoc {
     pub(crate) remedy: &'static str,
 }
 
-/// Single diagnostic reported by a built-in rule or Vale rule.
+/// This struct is a single finding that a built-in rule or a Vale rule reports.
 /// The order of the fields is the order of the findings, so sorting and tie-breaks stay deterministic.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Finding {
@@ -82,7 +81,7 @@ pub(crate) struct Finding {
     pub(crate) column: usize,
     pub(crate) length: usize,
     pub(crate) replacement: Option<String>,
-    /// The kind of fix of the rule, so that a reader asks the finding and not the registry of rules.
+    /// A finding carries the kind of fix of the rule, so that a reader asks the finding and not the registry of rules.
     pub(crate) fix: FixKind,
 }
 
@@ -114,7 +113,7 @@ pub(crate) fn with_severity(mut finding: Finding, overrides: &BTreeMap<String, S
     finding
 }
 
-/// A finding with the path of its file.
+/// This struct holds a finding with the path of its file.
 /// The findings of one file share its path.
 /// The order is the source order: path, line, column, and rule ID, and then the rest of the finding.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -124,7 +123,6 @@ pub(crate) struct PathFinding {
 }
 
 impl PathFinding {
-    /// Pairs `finding` with `path`.
     pub(crate) fn new(path: Arc<str>, finding: Finding) -> Self {
         Self { path, finding }
     }

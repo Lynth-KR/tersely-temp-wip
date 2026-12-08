@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for KDoc comments in Kotlin (`/** */`).
+//! This module reads KDoc comments in Kotlin (`/** */`).
 
 use std::sync::LazyLock;
 
@@ -69,7 +69,6 @@ fn clean_kdoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     edit.done()
 }
 
-/// Format reader for Kotlin KDoc comments.
 pub(crate) struct KDoc;
 
 impl DocFormat for KDoc {

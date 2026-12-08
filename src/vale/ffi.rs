@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Isolates the C FFI boundary and raw buffer/session ownership for `tersely-vale`.
+//! This module isolates the C FFI boundary and the ownership of raw buffers and sessions for `tersely-vale`.
 
 use std::ffi::c_int;
 use std::slice;
@@ -43,7 +43,7 @@ unsafe extern "C" {
     fn tersely_vale_free(ptr: *mut u8);
 }
 
-/// Owned C byte buffer allocated by Go (`C.CBytes`) and freed on drop.
+/// `CBuffer` owns a C byte buffer that Go allocates (`C.CBytes`) and that `Drop` frees.
 pub(super) struct CBuffer {
     ptr: *mut u8,
     len: usize,
@@ -78,7 +78,7 @@ impl Drop for CBuffer {
     }
 }
 
-/// The output and error buffers that one call into Go fills.
+/// `Out` holds the output and error buffers that one call into Go fills.
 struct Out {
     ptr: *mut u8,
     len: usize,
@@ -103,7 +103,7 @@ impl Out {
     }
 }
 
-/// Owned opaque handle to an initialized Go `tersely-vale` session.
+/// `RawSession` owns an opaque handle to an initialized Go `tersely-vale` session.
 pub(super) struct RawSession {
     handle: u64,
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Maps byte offsets and finding spans to LSP positions and converts file URIs.
+//! This module maps byte offsets and finding spans to LSP positions and converts file URIs.
 
 use std::path::PathBuf;
 
@@ -8,7 +8,7 @@ use lsp_types::{Position, PositionEncodingKind, Range, TextEdit, Uri};
 use crate::diagnostic::Finding;
 use crate::fix::Edit;
 
-/// Position offset encoding negotiated during LSP initialization.
+/// `PositionEncoding` is the position offset encoding negotiated during LSP initialization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PositionEncoding {
     Utf8,
@@ -20,6 +20,7 @@ impl PositionEncoding {
     /// Picks UTF-8 first when offered, then UTF-32, otherwise defaults to UTF-16.
     pub(super) fn negotiate(client_encodings: Option<&[PositionEncodingKind]>) -> Self {
         if let Some(offered) = client_encodings {
+            // UTF-8 and UTF-32 count a column without a UTF-16 count of the line prefix.
             if offered.contains(&PositionEncodingKind::UTF8) {
                 return Self::Utf8;
             }
@@ -30,7 +31,6 @@ impl PositionEncoding {
         Self::Utf16
     }
 
-    /// Returns the LSP protocol kind matching this encoding.
     pub(super) fn as_lsp(self) -> PositionEncodingKind {
         match self {
             Self::Utf8 => PositionEncodingKind::UTF8,
@@ -40,13 +40,12 @@ impl PositionEncoding {
     }
 }
 
-/// Byte offset index of line starts within one UTF-8 document buffer.
+/// `LineIndex` holds the byte offsets of the line starts within one UTF-8 document buffer.
 pub(super) struct LineIndex {
     line_starts: Vec<usize>,
 }
 
 impl LineIndex {
-    /// Builds a line-start index for `text`.
     pub(super) fn new(text: &str) -> Self {
         let mut line_starts = vec![0];
         for (idx, byte) in text.bytes().enumerate() {
@@ -57,7 +56,6 @@ impl LineIndex {
         Self { line_starts }
     }
 
-    /// Converts UTF-8 `byte_offset` in `text` to an LSP `Position` under `encoding`.
     pub(super) fn byte_offset_to_position(
         &self,
         text: &str,
@@ -87,6 +85,7 @@ impl LineIndex {
         let end_byte = if finding.length > 0 {
             char_idx_to_byte(line_text, start_char.saturating_add(finding.length))
         } else if start_byte < line_text.len() {
+            // A finding of length 0 covers the rest of its line, so its LSP range is not empty.
             line_text.len()
         } else {
             start_byte
@@ -105,7 +104,6 @@ impl LineIndex {
         TextEdit::new(Range::new(start, end), edit.text.clone())
     }
 
-    /// Returns the full LSP `Range` spanning `text`.
     pub(super) fn full_document_range(&self, text: &str, encoding: PositionEncoding) -> Range {
         Range::new(Position::new(0, 0), self.byte_offset_to_position(text, text.len(), encoding))
     }
@@ -140,8 +138,8 @@ pub(super) fn ranges_overlap(a: Range, b: Range) -> bool {
     a.start <= b.end && b.start <= a.end
 }
 
-/// Reports whether `range` contains `pos`.
 pub(super) fn range_contains(range: Range, pos: Position) -> bool {
+    // The end is inclusive, so an empty range, such as a finding at the end of a line, still shows its hover.
     range.start <= pos && pos <= range.end
 }
 

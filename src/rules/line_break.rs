@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `LineBreak` layout rule joining wrapped prose lines when width allows.
+//! This module implements the `LineBreak` layout rule, which joins wrapped prose lines when the width allows.
 
 use std::collections::HashSet;
 
@@ -9,7 +9,7 @@ use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 use crate::text::UNIT_RE;
 
-/// Reports sentences that wrap early onto the next line even though the next word fits.
+/// This rule reports sentences that wrap early onto the next line even though the next word fits.
 pub(crate) struct LineBreak;
 
 fn next_word(unit: &Unit, line: usize) -> &str {
@@ -23,6 +23,7 @@ fn joined_text(unit: &Unit, line: usize, lines: &[String]) -> String {
         return String::new();
     }
     let (raw, column) = unit.raw.get(&line).map_or(("", 0), |raw| (raw.text.as_str(), raw.first_offset));
+    // The text after the word on its line, such as a closing `*/`, counts too, so no join puts the line past the width.
     if raw.trim() != word {
         return word.to_string();
     }

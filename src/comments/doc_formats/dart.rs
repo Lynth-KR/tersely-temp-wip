@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for Dart doc comments (`///` and `/** */`).
+//! This module reads Dart doc comments (`///` and `/** */`).
 
 use std::sync::LazyLock;
 
@@ -62,7 +62,6 @@ fn read_dart(rows: &mut [Row], tags: &Tags) {
     read_commonmark(rows, tags, visit);
 }
 
-/// Format reader for Dart doc comments.
 pub(crate) struct DartDoc;
 
 impl DocFormat for DartDoc {

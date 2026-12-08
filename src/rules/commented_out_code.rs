@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `CommentedOutCode` rule rejecting commented-out source code.
+//! This module implements the `CommentedOutCode` rule, which rejects commented-out source code.
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::report_reason;
 use crate::rules::{CheckContext, Rule};
 
-/// Reports comment lines classified as commented-out code.
+/// This rule reports comment lines classified as commented-out code.
 pub(crate) struct CommentedOutCode;
 
 impl Rule for CommentedOutCode {

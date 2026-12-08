@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Extracts comments and Python docstrings with thread-local Tree-sitter parsers and queries.
+//! This module extracts comments and Python docstrings with thread-local Tree-sitter parsers and queries.
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -69,7 +69,9 @@ fn comment_nodes<'t>(root: Node<'t>, query: Option<&Query>, src: &[u8]) -> Vec<N
             }
             cursor.did_exceed_match_limit()
         });
+        // The query misses comments when it exceeds its match limit, so a walk of the whole tree finds them then.
         if !exceeded {
+            // The outer node of a nested comment comes first, so the filter drops the inner node and no text repeats.
             captures.sort_by_key(|n| (n.start_byte(), Reverse(n.end_byte())));
             let mut nodes = Vec::new();
             let mut end = 0usize;
@@ -182,6 +184,8 @@ fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> Vec<bool> {
                 && &src[path.start_byte()..path.end_byte()] == b"\"C\""
             {
                 targets.push(spec);
+                // `cmd/cgo/ast.go` takes the doc comment of the import spec as the preamble.
+                // It takes the doc comment of the declaration instead when that spec is its only one.
                 if specs.len() == 1 {
                     targets.push(decl);
                 }
@@ -214,12 +218,12 @@ fn node_text<'a>(text: &'a str, node: Node<'_>) -> &'a str {
     &text[node.start_byte()..node.end_byte()]
 }
 
-/// The source text of a comment node and where it sits.
+/// This is the source text of a comment node and where it sits.
 struct Placement<'a> {
-    /// The text of the node without its line ending.
+    /// This is the text of the node without its line ending.
     raw: &'a str,
     row: usize,
-    /// The byte offset of the node in its line when code comes before it.
+    /// This is the byte offset of the node in its line when code comes before it.
     after_code: Option<usize>,
 }
 
@@ -269,6 +273,7 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
         return found;
     };
     let root = tree.root_node();
+    // THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.
     if root.has_error() {
         return found;
     }

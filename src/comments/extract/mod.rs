@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Extracts line comments, block comments, and Python docstrings from source files.
+//! This module extracts line comments, block comments, and Python docstrings from source files.
 
 mod delimiters;
 mod languages;
@@ -15,31 +15,32 @@ use treesitter::{python_comments, treesitter_comments};
 pub(crate) use languages::{Language, language_of, readable, ts_language_for};
 pub(crate) use treesitter::{first_non_extra_named_child, is_comment_node, python_docstring_statements};
 
-/// Marker assigned to Python docstring lines.
+/// Python docstring lines carry this marker.
 pub(crate) const DOCSTRING: &str = "\"\"\"";
 
+// THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.
 pub(super) const BANNER_RUN: usize = 5;
 
-/// The markers that open a block comment or a block of text, which a line of it does not start with.
+/// These are the markers that open a block comment or a block of text, which a line of it does not start with.
 const BLOCK_MARKERS: &[&str] = &["\"\"\"", "/*", "/**", "/*!", "--[[", "<!--"];
 
-/// Reports whether `marker` opens a block comment of C or C++.
+/// Reports whether `marker` opens a block comment of the C syntax, in any language that uses it.
 pub(crate) fn is_c_block(marker: &str) -> bool {
     matches!(marker, "/*" | "/**" | "/*!")
 }
 
-/// One extracted comment line with its marker and source placement.
+/// This is one comment line that extraction found, with its marker and source placement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Comment {
     pub(crate) text: String,
     pub(crate) marker: String,
     pub(crate) code: bool,
-    /// The byte offset in the source line where the comment starts, when code comes before it.
+    /// This is the byte offset in the source line where the comment starts, when code comes before it.
     pub(crate) after_code: Option<usize>,
 }
 
 impl Comment {
-    /// Reports whether the comment is a line of a block comment of C or C++.
+    /// Reports whether the comment is a line of a block comment of the C syntax.
     pub(crate) fn is_c_block(&self) -> bool {
         is_c_block(&self.marker)
     }
@@ -94,6 +95,7 @@ pub(crate) fn is_banner(text: &str) -> bool {
     }
     bytes.len() >= 6
         && !bytes.contains(&b'\n')
+        // A titled banner takes no `/`, so `/// Section ///` stays a doc comment.
         && matches!(first, b'=' | b'-' | b'*' | b'#' | b'~' | b'_' | b'+')
         && bytes[1] == first
         && bytes[2] == first

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Shared inline code scanning and source-column-preserving line edits.
+//! This module shares the scanning of inline code and the line edits that keep source columns.
 
 use std::borrow::Cow;
 
@@ -9,7 +9,7 @@ use regex::{Captures as PlainCaptures, Regex as PlainRegex};
 use crate::comments::doc_formats::{Edited, Role, Row};
 use crate::text::span_ranges;
 
-/// Builds a line from slices of existing text and new text while tracking source columns.
+/// An edit builds a line from slices of existing text and new text while tracking source columns.
 /// The edit copies the line only when the first change comes.
 pub(crate) struct Edit<'a> {
     text: &'a str,
@@ -90,6 +90,7 @@ impl<'a> Edit<'a> {
         if !trimmed.is_empty() {
             let from = start + lead_bytes;
             self.put("`", self.columns[start]);
+            // An inner backtick closes the new span early, so it becomes an apostrophe.
             self.out.extend(trimmed.chars().map(|ch| if ch == '`' { '\'' } else { ch }));
             self.kept.extend_from_slice(&self.columns[from..from + trimmed.len()]);
             self.put("`", self.columns[end - 1]);
@@ -151,7 +152,7 @@ pub(crate) fn outside_spans_plain<'t>(
     outside(pattern.captures_iter(text), spans, |caps| caps.get(0).map_or(0, |m| m.start()))
 }
 
-/// A line that passes of cleaning edit one after another.
+/// The passes of a cleaning edit a `Line` one after another.
 /// The line stays borrowed until a pass changes it, and its backtick spans stay until then too.
 pub(crate) struct Line<'a> {
     text: Cow<'a, str>,
@@ -242,11 +243,11 @@ pub(crate) fn decide_tag(row: &mut Row, end: usize, words: Option<usize>) {
     }
 }
 
-/// Matcher that finds where an inline or multiline doc code construct ends.
+/// A closer is a matcher that finds where an inline or multiline doc code construct ends.
 #[derive(Debug)]
 pub(crate) enum Closer {
     Plain(&'static PlainRegex),
-    /// A command that starts with `@` or a backslash and names `word`.
+    /// This variant matches a command that starts with `@` or a backslash and names `word`.
     /// A `whole` word ends where no ASCII letter follows.
     Command {
         word: &'static str,
@@ -274,20 +275,20 @@ impl Closer {
     }
 }
 
-/// One inline or multiline code span found on a single line.
+/// A span is one inline or multiline code span found on a single line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Span {
-    /// A construct that starts here and stays open to the end of the line.
-    /// A construct that an earlier line opened and this line leaves open starts at 0.
+    /// This variant covers the part of a construct that starts here and stays open to the end of the line.
+    /// It starts at 0 when an earlier line opened the construct and this line leaves it open.
     Open { start: usize },
-    /// The end of a construct that an earlier line opened: bytes `0..end` are code.
+    /// This variant covers the end of a construct that an earlier line opened: bytes `0..end` are code.
     Carried { end: usize },
-    /// A construct that starts and ends on this line, with the text between its delimiters in `inner`.
+    /// This variant covers a construct that starts and ends on this line.
+    /// The text between its delimiters is in `inner`.
     Closed { start: usize, end: usize, inner: (usize, usize) },
 }
 
 impl Span {
-    /// Returns the byte index where the span starts.
     fn start(self) -> usize {
         match self {
             Span::Open { start } | Span::Closed { start, .. } => start,
@@ -304,7 +305,7 @@ impl Span {
     }
 }
 
-/// Stateful scanner for inline and multiline code blocks across consecutive rows.
+/// This scanner keeps state to find inline and multiline code blocks across consecutive rows.
 pub(crate) struct Scanner {
     opener: &'static FancyRegex,
     closer_of: fn(&FancyCaptures<'_, str>) -> Option<Closer>,

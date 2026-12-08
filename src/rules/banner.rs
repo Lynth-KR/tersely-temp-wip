@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `Banner` rule flagging decorative comment dividers.
+//! This module implements the `Banner` rule, which flags decorative comment dividers.
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::report_reason;
 use crate::rules::{CheckContext, Rule};
 
-/// Reports decorative banner lines in code comments.
+/// This rule reports decorative banner lines in code comments.
 pub(crate) struct Banner;
 
 impl Rule for Banner {

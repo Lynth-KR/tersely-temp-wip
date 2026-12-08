@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Findings for Markdown files under the prose rules of `tersely`.
+//! This module gives the findings for Markdown files under the prose rules of `tersely`.
 
 use std::borrow::{Borrow, Cow};
 use std::collections::{BTreeMap, HashSet};
@@ -71,7 +71,8 @@ pub(crate) fn vale_comments(view: &View, lines: &[String]) -> Vec<Finding> {
         .collect()
 }
 
-/// Blanks `<!-- vale ... -->` markers, `block-ignores`, and masks `token-ignores` while keeping line numbers intact.
+/// Blanks the word `vale` of each `<!-- vale ... -->` marker and each match of `block-ignores`.
+/// It masks `token-ignores` too, and it keeps the line numbers intact.
 pub(crate) fn blanked<'a>(
     text: &'a str,
     block_patterns: &[IgnorePattern],

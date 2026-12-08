@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for Python docstrings in `google`, `numpy`, and `sphinx` styles.
+//! This module reads Python docstrings in `google`, `numpy`, and `sphinx` styles.
 
 use std::sync::LazyLock;
 
@@ -63,7 +63,7 @@ static SEE_ALSO_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static LIST_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:[-*+]|\d+[.)]|#\.)\s"));
 
-/// What a directive of reStructuredText does to the rows of its body.
+/// This enum says what a directive of reStructuredText does to the rows of its body.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Directive {
     /// The body is code.
@@ -96,16 +96,16 @@ fn is_type_field(name: &str) -> bool {
     matches!(name, "type" | "paramtype" | "vartype" | "rtype" | "meta")
 }
 
-/// What the rows of a docstring section hold.
+/// This enum says what the rows of a docstring section hold.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SectionKind {
-    /// A list of names with descriptions.
+    /// A section of this kind holds a list of names with descriptions.
     Fields,
-    /// What a function returns or yields.
+    /// A section of this kind holds what a function returns or yields.
     Returns,
-    /// The functions of a NumPy "See Also" section.
+    /// A section of this kind holds the functions of a NumPy "See Also" section.
     SeeAlso,
-    /// Free text.
+    /// A section of this kind holds free text.
     Text,
 }
 
@@ -166,6 +166,8 @@ fn block_end(rows: &[Row], start: usize, indent: usize) -> usize {
 fn title_underline(title: &str, line: &str) -> bool {
     is_adornment(line)
         && !is_adornment(title)
+        // docutils reads an underline shorter than its title as a title when the underline has 4 characters or more.
+        // The rule is `Text.underline` in `parsers/rst/states.py` of docutils 0.23.1.
         && (line.chars().count() >= title.chars().count() || line.chars().count() >= 4)
 }
 
@@ -176,6 +178,7 @@ fn mark_literal(rows: &mut [Row], index: usize) {
     }
     let keep = (text != "::").then(|| {
         let head = &text[..text.len() - 2];
+        // reStructuredText turns `Run it ::` into `Run it`, and `Run it::` into `Run it:`.
         if head.ends_with(' ') { head.trim_end().len() } else { head.len() + 1 }
     });
     match keep {
@@ -586,7 +589,6 @@ where
     }
 }
 
-/// Format reader for Python docstrings.
 pub(crate) struct Docstring;
 
 impl DocFormat for Docstring {

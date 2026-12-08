@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Library crate for the `tersely` prose and comment linter.
 
-// Layer 0 holds foundational diagnostic and error types.
+// Layer 0 holds foundational finding and error types.
 mod diagnostic;
 mod error;
 

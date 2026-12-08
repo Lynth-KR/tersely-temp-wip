@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Shared text helpers: lines, characters and columns, and inline code spans.
+//! Tersely shares these helpers for lines, characters and columns, and for inline code spans, across its modules.
 
 mod directives;
 mod tags;
@@ -32,11 +32,11 @@ pub(crate) fn lines_with_starts(text: &str) -> (Vec<&str>, Vec<usize>) {
     (lines, starts)
 }
 
-/// Matches what leads the first line of a Markdown block: indentation, quote marks and a list marker.
+/// This pattern matches what leads the first line of a Markdown block: indentation, quote marks and a list marker.
 pub(crate) static LINE_LEAD_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?"));
 
-/// Matches what leads each later line of a Markdown block: indentation and quote marks.
+/// This pattern matches what leads each later line of a Markdown block: indentation and quote marks.
 pub(crate) static CONTINUATION_LEAD_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*[ \t]*"));
 
@@ -53,7 +53,7 @@ static CODE_LIKE_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 pub(crate) static LIST_ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"));
 
-/// Matches whitespace-delimited words or unsplit backtick code spans.
+/// This pattern matches whitespace-delimited words or unsplit backtick code spans.
 pub(crate) static UNIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?:[^\s`]|`[^`]*`?)+"));
 
 static WORDS_ALPHA_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[A-Za-z]{2,}"));
@@ -66,7 +66,6 @@ pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
     text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
 }
 
-/// Sorts `items` and drops the repeats.
 pub(crate) fn sorted_unique<T: Ord>(mut items: Vec<T>) -> Vec<T> {
     items.sort_unstable();
     items.dedup();

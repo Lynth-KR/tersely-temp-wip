@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Defines the `Rule` contract, context structs, built-in rule registry, and rule executor.
+//! This module defines the `Rule` contract, context structs, built-in rule registry, and rule executor.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -35,7 +35,7 @@ pub(crate) use one_sentence_per_line::ONE_SENTENCE_PER_LINE;
 pub(crate) use suppression::Suppression;
 pub(crate) use unused_suppression::UnusedSuppression;
 
-/// Per-rule numeric limits decoupled from full `Config`.
+/// `RuleOptions` holds per-rule numeric limits decoupled from full `Config`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RuleOptions {
     pub(crate) line_length: usize,
@@ -50,10 +50,10 @@ impl Default for RuleOptions {
     }
 }
 
-/// Comment-specific state shared across rules for a code file.
+/// `CommentContext` holds comment-specific state shared across rules for a code file.
 pub(crate) struct CommentContext<'a> {
     pub(crate) comments: &'a BTreeMap<usize, Comment>,
-    /// The lines of the comments that are directives, which `seen` and `seen_iter` skip.
+    /// `directives` holds the lines of the comments that are directives, which `seen` and `seen_iter` skip.
     pub(crate) directives: &'a BTreeSet<usize>,
     pub(crate) classified: &'a Classified,
     pub(crate) language: Option<Language>,
@@ -71,15 +71,15 @@ impl<'a> CommentContext<'a> {
     }
 }
 
-/// What a file is, with the state that only its kind has.
+/// An `Input` says what a file is, and holds the state that only its kind has.
 pub(crate) enum Input<'a> {
-    /// A Markdown file, with the lines that end in a hard break.
+    /// `Markdown` is a Markdown file, with the lines that end in a hard break.
     Markdown { hard_breaks: &'a HashSet<usize> },
-    /// A file of code, with its comments.
+    /// `Code` is a file of code, with its comments.
     Code(CommentContext<'a>),
 }
 
-/// Immutable per-file input passed to each active `Rule`.
+/// A `CheckContext` is the immutable per-file input passed to each active `Rule`.
 pub(crate) struct CheckContext<'a> {
     pub(crate) lines: &'a [String],
     pub(crate) view: &'a View,
@@ -88,7 +88,6 @@ pub(crate) struct CheckContext<'a> {
 }
 
 impl CheckContext<'_> {
-    /// Reports whether the file is Markdown.
     pub(crate) fn is_markdown(&self) -> bool {
         matches!(self.input, Input::Markdown { .. })
     }
@@ -116,9 +115,9 @@ impl CheckContext<'_> {
     }
 }
 
-/// Contract implemented by every built-in rule in `BUILTIN_RULES`.
+/// Every built-in rule in `BUILTIN_RULES` implements this contract.
 pub(crate) trait Rule: Sync {
-    /// Returns the stable rule identifier used in settings, directives, and diagnostics.
+    /// Returns the stable rule identifier used in settings, directives, and findings.
     fn id(&self) -> &'static str;
 
     /// Returns the short one-line description shown by `tersely rules`.
@@ -153,7 +152,6 @@ pub(crate) trait Rule: Sync {
     /// Returns the bad/good examples and remedy displayed by `tersely rules <id>`.
     fn doc(&self) -> RuleDoc;
 
-    /// Collects diagnostics for `ctx` into `out`.
     fn check(&self, _ctx: &CheckContext<'_>, _out: &mut Vec<Finding>) {}
 
     /// Creates a finding of this rule at its default severity.
@@ -165,7 +163,7 @@ pub(crate) trait Rule: Sync {
     }
 }
 
-/// Single authoritative registry of all built-in rules in canonical display order.
+/// `BUILTIN_RULES` is the single authoritative registry of all built-in rules in canonical display order.
 pub(crate) static BUILTIN_RULES: &[&dyn Rule] = &[
     &modals::Modals,
     &semicolon::Semicolon,
@@ -347,6 +345,7 @@ where
         ProseNeed::Always => true,
         ProseNeed::MarkdownOnly => is_markdown,
     });
+    // `directive_comments` reads the directives of a Markdown file from `view.html`, which only Vale fills.
     use_directives || any_vale || any_prose
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Provides core line wrapping, reflow, and character-index helpers for auto-fixes.
+//! The auto-fixes use the core line wrapping, reflow, and character-index helpers of this module.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
@@ -9,7 +9,11 @@ use regex::Regex;
 use crate::document::{Span, Unit};
 use crate::text::UNIT_RE;
 
-/// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
+/// A `Shape` holds the parts of the lines of a block:
+/// - what leads the first line
+/// - what leads the others
+/// - the text
+/// - what ends it
 pub(super) struct Shape<'a> {
     pub(super) head: String,
     pub(super) rest: String,
@@ -17,14 +21,14 @@ pub(super) struct Shape<'a> {
     pub(super) suffix: String,
 }
 
-/// The new lines for the lines `first..=last` of a file.
+/// A `Reflow` holds the new lines for the lines `first..=last` of a file.
 pub(super) struct Reflow {
     pub(super) first: usize,
     pub(super) last: usize,
     pub(super) lines: Vec<String>,
 }
 
-/// A unit with its source lines and the text of each line.
+/// A `Block` is a unit with its source lines and the text of each line.
 pub(super) struct Block<'a> {
     pub(super) unit: &'a Unit,
     pub(super) numbers: &'a [usize],
@@ -127,6 +131,7 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape<'_>, width: usize, spl
     }
     let joined = trimmed_parts.join(" ");
     let first_word = UNIT_RE.find(&joined).filter(|m| m.start() == 0)?;
+    // The reflow rewrites no text of the first line that the unit does not cover.
     if unit.first_offset(numbers[0]) > columns[0] + first_word.len() {
         return None;
     }
@@ -179,6 +184,7 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape<'_>, width: usize, spl
     {
         *last = stripped.to_string();
     }
+    // The reflow changes only the line breaks, so a new text with other tokens returns `None`.
     if !new.iter().map(String::as_str).eq(raw.iter().copied())
         && unit_tokens(&joined) == unit_tokens(&new_body.join(" "))
     {

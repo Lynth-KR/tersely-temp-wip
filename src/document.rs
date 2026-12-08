@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Prose segments, units, and byte-to-source-column mapping from parsed prose blocks.
+//! The prose segments, the units, and the mapping of bytes to source columns for parsed prose blocks live here.
 
 use std::collections::{BTreeMap, HashSet};
 use std::io;
@@ -10,8 +10,8 @@ use regex::Regex;
 
 use crate::error::{Error, Result};
 
-/// One line of a document passed to Vale, with the 0-based source column of each byte.
-/// Every byte of a character holds the column of that character, so `columns.len() == text.len()`.
+/// A piece is one line of a document passed to Vale, with the 0-based byte offset in the source line of each byte.
+/// Every byte of a character holds the offset of that character, so `columns.len() == text.len()`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Piece {
     pub(crate) line: usize,
@@ -19,10 +19,9 @@ pub(crate) struct Piece {
     pub(crate) columns: Vec<Option<u32>>,
 }
 
-/// How a project tag begins a segment.
+/// This enum tells how a project tag begins a segment.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Tag {
-    /// No tag begins the segment.
     #[default]
     None,
     /// A paragraph tag begins the segment, and prose follows it on its line.
@@ -32,13 +31,12 @@ pub(crate) enum Tag {
 }
 
 impl Tag {
-    /// Reports whether a tag begins the segment.
     pub(crate) fn is_tagged(self) -> bool {
         self != Self::None
     }
 }
 
-/// A run of lines sent to Vale as one Markdown document.
+/// A segment is a run of lines that Tersely sends to Vale as one Markdown document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Segment {
     pub(crate) pieces: Vec<Piece>,
@@ -63,7 +61,6 @@ pub(crate) fn narrow(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
-/// Returns the `u32` of a place as an index.
 pub(crate) fn widen(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
@@ -78,7 +75,7 @@ pub(crate) fn ensure_placeable(path: &str, len: usize) -> Result<()> {
     }
 }
 
-/// A source place: the 1-based line and the byte offset in that line.
+/// A source place holds the 1-based line and the byte offset in that line.
 /// The line is never 0, so an `Option<Place>` takes 8 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Place {
@@ -97,18 +94,16 @@ impl Place {
         Self { line: NonZeroU32::new(line).unwrap_or(NonZeroU32::MIN), offset }
     }
 
-    /// Returns the line as an index.
     pub(crate) fn line(self) -> usize {
         widen(self.line.get())
     }
 
-    /// Returns the offset as an index.
     pub(crate) fn offset(self) -> usize {
         widen(self.offset)
     }
 }
 
-/// A range of a text, from `start` to `end`.
+/// A span is a range of a text, from `start` to `end`.
 /// The bounds are byte offsets of the text of a unit, unless the type says otherwise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Span<T = usize> {
@@ -122,24 +117,24 @@ impl<T> Span<T> {
     }
 }
 
-/// One source line of a unit, with the byte offset in the line where its text starts.
+/// A raw line is one source line of a unit, with the byte offset in the line where its text starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RawLine {
     pub(crate) text: String,
     pub(crate) first_offset: usize,
 }
 
-/// The part of one source line that a unit covers.
+/// A line span is the part of one source line that a unit covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LineSpan {
     pub(crate) line: usize,
-    /// The byte offset in `line` of the first character of the unit on it.
+    /// This field is the byte offset in `line` of the first character of the unit on it.
     pub(crate) first: usize,
-    /// The byte offset in `line` after the last character of the unit on it.
+    /// This field is the byte offset in `line` after the last character of the unit on it.
     pub(crate) end: usize,
 }
 
-/// The closing marks that can follow the stop of a sentence.
+/// These are the closing marks that can follow the stop of a sentence.
 const CLOSERS: &str = r#"["')\]`*_]*"#;
 
 static SENTENCE_STOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"[.!?:]{CLOSERS}\z")));
@@ -160,6 +155,7 @@ fn line_table(text: &str, places: &[Option<Place>]) -> Vec<LineSpan> {
         } else {
             None
         };
+        // The bytes of one line come one after another, so a check of the last line skips the binary search for them.
         let index = match table.last() {
             Some(last) if last.line == place.line() => table.len() - 1,
             _ => match table.binary_search_by_key(&place.line(), |span| span.line) {
@@ -177,7 +173,7 @@ fn line_table(text: &str, places: &[Option<Place>]) -> Vec<LineSpan> {
     table
 }
 
-/// A block of prose returned by Vale, with source places and sentence byte spans.
+/// A unit is a block of prose that Vale returns, with source places and sentence byte spans.
 ///
 /// `places` holds one place for each byte of `text`, and every byte of a character holds the place of that character.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -308,14 +304,14 @@ impl Unit {
     }
 }
 
-/// The blocks of one list, as indices into `View::units`.
+/// This struct holds the blocks of one list, as indices into `View::units`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ProseList {
     pub(crate) lead: Option<usize>,
     pub(crate) items: Vec<usize>,
 }
 
-/// Prose view of a file as parsed by Vale.
+/// A view is the prose of a file as Vale parses it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct View {
     pub(crate) units: Vec<Unit>,
@@ -383,6 +379,7 @@ pub(crate) fn sentence_words(text: &str) -> usize {
     let re = &*WORD_RE;
     text.split_whitespace()
         .filter(|word| {
+            // An ASCII word needs no Unicode regex, so a scan of its bytes is enough.
             if word.is_ascii() {
                 word.bytes().any(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'*')
             } else {

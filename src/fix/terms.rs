@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Computes unsafe replacement edits for `[terms]` findings.
+//! This module computes unsafe replacement edits for `[terms]` findings.
 
 use crate::config::Config;
 use crate::diagnostic::Finding;

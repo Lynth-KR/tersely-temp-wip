@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for LuaCATS annotations (EmmyLua and LuaLS) in Lua.
+//! This module reads LuaCATS annotations (EmmyLua and LuaLS) in Lua.
 
 use std::sync::LazyLock;
 
@@ -10,12 +10,12 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Rol
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
-/// The kind of a LuaCATS annotation, which sets where its head ends.
+/// The kind of a LuaCATS annotation sets where its head ends.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shape {
-    /// An annotation with no head, such as `private`.
+    /// This variant represents an annotation with no head, such as `private`.
     NoHead,
-    /// An annotation whose whole line is markup, such as `see`.
+    /// This variant represents an annotation whose whole line is markup, such as `see`.
     Line,
     Alias,
     Class,
@@ -23,7 +23,7 @@ enum Shape {
     Param,
     Field,
     Return,
-    /// A list of types: `type` and `vararg`.
+    /// The annotations of this kind hold a list of types: `type` and `vararg`.
     Types,
     Generic,
     Overload,
@@ -481,7 +481,6 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
     })
 }
 
-/// Format reader for LuaCATS annotations.
 pub(crate) struct LuaCats;
 
 impl DocFormat for LuaCats {

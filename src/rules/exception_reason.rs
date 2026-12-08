@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `ExceptionReason` rule requiring reasons on linter suppression attributes.
+//! This module implements the `ExceptionReason` rule, which requires reasons on linter suppression attributes.
 
 use std::sync::LazyLock;
 
@@ -13,10 +13,9 @@ use crate::text::{
     replace_spans_with_code,
 };
 
-/// Requires a prose reason on third-party linter directives and Rust `allow`/`expect` attributes.
+/// This rule requires a prose reason on third-party linter directives and Rust `allow`/`expect` attributes.
 pub(crate) struct ExceptionReason;
 
-/// The markers of doc comments.
 const DOC_MARKERS: &[&str] = &["///", "//!", "/**", "/*!", "\"\"\""];
 
 static RUST_ALLOW_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"#!?\[(allow|expect)\("));
@@ -32,6 +31,7 @@ fn has_reason(comments: &CommentContext<'_>, number: usize, own: &str) -> bool {
         && directive_find_ranges(&blank_spans(&above.text)).is_empty()
         && !above.code
         && !is_license(&above.text)
+        // The doc comment of an item is not the reason of an `allow` or a `noqa` below it.
         && !DOC_MARKERS.contains(&above.marker.as_str())
 }
 
@@ -83,6 +83,8 @@ impl Rule for ExceptionReason {
                 }
             }
             if rust && let Some(allow) = RUST_ALLOW_RE.find(line) {
+                // The search stops six lines after the attribute.
+                // So it does not join the rest of the file for each attribute.
                 let end = ctx.lines.len().min(idx + 6);
                 let joined = ctx.lines[idx..end].join("\n");
                 let attr_block = joined.split_once(']').map_or(joined.as_str(), |(before, _)| before);

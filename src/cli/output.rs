@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Output formatters (`text`, `grouped`, `json`, `github`, `sarif`) and statistics rendering.
+//! This module formats output as `text`, `grouped`, `json`, `github` or `sarif`, and renders statistics.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
@@ -11,7 +11,6 @@ use serde::Serialize;
 use crate::diagnostic::{Finding, PathFinding, Severity};
 use crate::rules::rule_description;
 
-/// Output format of `check` and `check-msg`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum OutputFormat {
     Text,
@@ -45,6 +44,7 @@ fn sarif_level(severity: Severity) -> &'static str {
 /// Escapes text for a GitHub Actions workflow command.
 fn github_escape(text: &str, property_value: bool) -> String {
     let escaped = text.replace('%', "%25").replace('\r', "%0D").replace('\n', "%0A");
+    // A `:` or `,` ends a property early, as in the path `a:b,c.py`, and a message shows them as they are.
     if property_value { escaped.replace(':', "%3A").replace(',', "%2C") } else { escaped }
 }
 
@@ -170,7 +170,8 @@ fn write_sarif<W: io::Write>(writer: &mut W, found: &[&PathFinding], version: &s
     write_pretty_json(writer, &log)
 }
 
-/// How often a rule reports one message at one severity in a file, and the footnote that holds the message.
+/// This struct holds how often a rule reports one message at one severity in a file.
+/// It holds the footnote that holds the message too.
 struct Repeat {
     count: usize,
     footnote: Option<usize>,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for Javadoc comments (`/** */`) and Java Markdown comments (`///`, JEP 467).
+//! This module reads Javadoc comments (`/** */`) and Java Markdown comments (`///`, JEP 467).
 
 use std::sync::LazyLock;
 
@@ -156,7 +156,7 @@ fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
     }
 }
 
-/// What a row that opens with a Javadoc tag asks of the reader.
+/// This enum says what a row that opens with a Javadoc tag asks of the reader.
 enum TagRow {
     /// A tag of the project owns the row.
     Project,
@@ -325,7 +325,7 @@ fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, s
     edit.keep(end);
 }
 
-/// Format reader for Java block Javadoc comments (`/** */`).
+/// This format reader reads Java block Javadoc comments (`/** */`).
 pub(crate) struct Javadoc;
 
 impl DocFormat for Javadoc {
@@ -346,7 +346,7 @@ impl DocFormat for Javadoc {
     }
 }
 
-/// Format reader for Java Markdown doc comments (`///`, JEP 467).
+/// This format reader reads Java Markdown doc comments (`///`, JEP 467).
 pub(crate) struct JavadocMarkdown;
 
 impl DocFormat for JavadocMarkdown {

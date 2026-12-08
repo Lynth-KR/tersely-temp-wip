@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Command-line handlers and output rendering for the `tersely` binary.
+//! The command-line handlers and the output rendering of the `tersely` binary live in this module.
 
 pub mod check;
 pub mod check_msg;
@@ -21,7 +21,7 @@ use crate::diagnostic::Severity;
 use crate::error::{Error, Result};
 use crate::paths::resolve_path;
 
-/// The exit status of a command that ran to its end.
+/// This enum is the exit status of a command that ran to its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExitStatus {
     /// The command found nothing that fails it.
@@ -33,7 +33,6 @@ pub enum ExitStatus {
 }
 
 impl ExitStatus {
-    /// Returns the exit code of the process.
     #[must_use]
     pub fn code(self) -> i32 {
         match self {
@@ -48,22 +47,21 @@ impl ExitStatus {
     }
 }
 
-/// The result of a command: its exit status, or the error that stopped it.
 pub type CommandResult = std::result::Result<ExitStatus, Error>;
 
-/// Output options shared between `check` and `check-msg`.
+/// This struct holds the output options that `check` and `check-msg` share.
 #[derive(Args, Clone, Debug)]
 pub struct OutputOptions {
     /// Show findings at or above this severity.
     #[arg(long, value_name = "LEVEL")]
     pub min_severity: Option<Severity>,
-    /// Output format.
+    /// Print the findings in this format.
     #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
     pub format: OutputFormat,
     /// Print per-rule finding counts.
     #[arg(long)]
     pub statistics: bool,
-    /// Write output to PATH instead of standard output.
+    /// Write output to PATH instead of standard output, or instead of standard error when `--fix` reads standard input.
     #[arg(long, value_name = "PATH")]
     pub output_file: Option<PathBuf>,
     /// Exit 1 when warnings exceed N.

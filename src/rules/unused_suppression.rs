@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Defines metadata and documentation for the `UnusedSuppression` meta rule.
+//! This module defines the metadata and the documentation for the `UnusedSuppression` meta rule.
 
 use crate::diagnostic::{ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::rules::Rule;
 
-/// Reports rules named in a `tersely:` directive that matched no finding.
+/// This rule reports rules named in a `tersely:` directive that matched no finding.
 pub(crate) struct UnusedSuppression;
 
 impl Rule for UnusedSuppression {

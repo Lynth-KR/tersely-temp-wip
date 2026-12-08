@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Defines supported programming languages, Tree-sitter grammar caches, and fallback lexer specs.
+//! This module defines supported programming languages, Tree-sitter grammar caches, and fallback lexer specs.
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -8,7 +8,7 @@ use tree_sitter::{Language as TsLanguage, Query};
 
 use crate::paths::fnmatchcase;
 
-/// Lexical rules for fallback comment scanning in files without a tree-sitter grammar.
+/// These are the lexical rules for fallback comment scanning in files without a tree-sitter grammar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Syntax {
     pub(super) line: Option<&'static str>,
@@ -20,7 +20,7 @@ pub(super) struct Syntax {
 const C_BLOCK: &[(&str, &str)] = &[("/*", "*/")];
 const SVELTE_BLOCKS: &[(&str, &str)] = &[("/*", "*/"), ("<!--", "-->")];
 
-/// Fallback comment syntaxes indexed by path glob patterns.
+/// These are the fallback comment syntaxes, indexed by path glob patterns.
 const SYNTAXES: &[(&[&str], Syntax)] = &[
     (&["*.svelte"], Syntax { line: Some("//"), blocks: SVELTE_BLOCKS, quotes: "\"'`", one_line_quotes: false }),
     (
@@ -42,7 +42,7 @@ const SYNTAXES: &[(&[&str], Syntax)] = &[
     (&["*.tex"], Syntax { line: Some("%"), blocks: &[], quotes: "", one_line_quotes: false }),
 ];
 
-/// A programming language whose comments Tersely reads through a tree-sitter grammar.
+/// This is a programming language whose comments Tersely reads through a tree-sitter grammar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Language {
     Rust,
@@ -68,7 +68,7 @@ pub(crate) enum Language {
     Python,
 }
 
-/// The file extensions of each language that Tersely reads through a grammar.
+/// This lists the file extensions of each language that Tersely reads through a grammar.
 pub(super) const TS_LANGUAGES: &[(&[&str], Language)] = &[
     (&[".rs"], Language::Rust),
     (&[".c", ".h"], Language::C),
@@ -186,7 +186,6 @@ pub(super) fn ts_entry_of(lang: Language) -> &'static TsEntry {
     }
 }
 
-/// Returns the tree-sitter grammar for `lang`.
 pub(crate) fn ts_language_for(lang: Language) -> &'static TsLanguage {
     &ts_entry_of(lang).language
 }

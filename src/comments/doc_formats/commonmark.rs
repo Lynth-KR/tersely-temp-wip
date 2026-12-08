@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Code blocks and link definitions in Markdown doc comments.
+//! This module reads the code blocks and the link definitions in Markdown doc comments.
 
 use std::sync::LazyLock;
 
@@ -55,7 +55,7 @@ enum BlockState {
     Indented,
 }
 
-/// Stateful line classifier for fenced code, indented code, and link definitions.
+/// This classifier keeps state across the rows and marks fenced code, indented code and link definitions.
 pub(crate) struct MarkdownCode<'a> {
     tags: Option<&'a Tags>,
     definitions: bool,
@@ -156,6 +156,9 @@ impl<'a> MarkdownCode<'a> {
         if ITEM_RE.is_match(text) {
             self.in_list = true;
         } else if self.block == BlockState::Open && size < margin.saturating_add(2) {
+            // After a blank line, CommonMark ends a list at a line with less indent than the text of its item.
+            // In the shortest item, `- foo`, that text starts 2 columns after the start of the marker.
+            // Without a blank line, the line joins the paragraph of the item, so the list continues.
             self.in_list = false;
         }
         self.block = BlockState::Closed;

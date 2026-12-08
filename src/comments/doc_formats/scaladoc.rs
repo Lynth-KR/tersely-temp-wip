@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for Scaladoc comments (`/** */`).
+//! This module reads Scaladoc comments (`/** */`).
 
 use std::sync::LazyLock;
 
@@ -49,6 +49,7 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
 
 /// Classifies each row of a Scaladoc comment as prose, markup, or code.
 fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
+    // Text after `/**` leaves the first row without an indent, so the shared indent comes from the later rows.
     if let Some(rest) = rows.get_mut(1..) {
         unindent(rest);
     }
@@ -153,7 +154,6 @@ fn clean_scaladoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     line.into_edited()
 }
 
-/// Format reader for Scala Scaladoc comments.
 pub(crate) struct Scaladoc;
 
 impl DocFormat for Scaladoc {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Puts the blocks that Vale parsed on the text model: the places of their bytes and the lists.
+//! This module puts the blocks that Vale parsed on the text model, with the places of their bytes and the lists.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -60,6 +60,8 @@ fn closing_of(ch: u8) -> Option<u8> {
     }
 }
 
+// `fill_masks` counts a mask back from the next placed character.
+// So a mask after a line break takes its place from the document here.
 fn place_code(
     text: &str,
     places: &mut [Option<Place>],
@@ -121,7 +123,8 @@ fn place_code(
 }
 
 /// Gives a place to the bytes of `text` that have none, such as the mask of inline code.
-/// A masked character takes one column after the place before it, and every byte of a character holds its place.
+/// A masked character takes the offset one byte after the place before it.
+/// Every byte of a masked character holds the place of that character.
 fn fill_masks(text: &str, places: &mut [Option<Place>]) {
     let bytes = text.as_bytes();
     let width_before =
@@ -158,8 +161,7 @@ fn fill_masks(text: &str, places: &mut [Option<Place>]) {
         let after = if stop < bytes.len() { places[stop] } else { None };
         let masked = text.get(start..stop).unwrap_or_default();
         let count = narrow(masked.chars().count());
-        // Each masked character takes one column, whatever its width.
-        // The step of a character is `at`, and its offset is `(base + step).saturating_sub(shift)`.
+        // Each masked character advances the offset by one byte, whatever its width.
         let target = match (before, after) {
             (Some(b), Some(a)) if b.line == a.line => {
                 let after_before = b.offset + width_before(start);

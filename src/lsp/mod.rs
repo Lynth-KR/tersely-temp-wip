@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the Language Server Protocol frontend (`tersely lsp`) over standard I/O.
+//! This module implements the Language Server Protocol frontend (`tersely lsp`) over standard I/O.
 
 mod convert;
 mod position;
@@ -31,7 +31,7 @@ use convert::FIX_ALL_KIND;
 use position::{PositionEncoding, uri_to_path};
 use state::{Checked, ReloadOutcome, ServerState};
 
-/// The files whose change reloads the settings.
+/// `WATCHED` lists the files whose change reloads the settings.
 const WATCHED: [&str; 3] = [CONFIG_FILE, PYPROJECT_FILE, baseline::DEFAULT_FILE];
 
 /// Runs the Tersely LSP server over standard input and output until exit.
@@ -99,7 +99,7 @@ fn publish_diagnostics(connection: &Connection, uri: Uri, diagnostics: Vec<Diagn
     send_message(connection, notification.into());
 }
 
-/// Logs the warning of a check, then publishes its diagnostics of the document at `version`.
+/// Logs the warning of a check, then publishes its `Diagnostic` values of the document at `version`.
 fn publish_checked(connection: &Connection, uri: Uri, checked: Checked) {
     if let Some(msg) = checked.warning {
         send_log(connection, MessageType::WARNING, msg);
@@ -107,7 +107,7 @@ fn publish_checked(connection: &Connection, uri: Uri, checked: Checked) {
     publish_diagnostics(connection, uri, checked.diagnostics, Some(checked.version));
 }
 
-/// Logs the warnings of a reload, then publishes the diagnostics of each open document.
+/// Logs the warnings of a reload, then publishes the `Diagnostic` values of each open document.
 fn publish_reload(connection: &Connection, reloaded: ReloadOutcome) {
     for msg in reloaded.warnings {
         send_log(connection, MessageType::WARNING, msg);

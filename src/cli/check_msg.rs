@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-//! Command-line adapter that runs `tersely check-msg` on a commit message file.
 
 use std::fs;
 use std::path::Path;

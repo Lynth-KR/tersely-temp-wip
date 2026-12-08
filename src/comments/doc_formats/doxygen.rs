@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for Doxygen comments in C and C++ (`///`, `//!`, `/** */`, and `/*! */`).
+//! This module reads Doxygen comments in C and C++ (`///`, `//!`, `/** */`, and `/*! */`).
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -32,7 +32,7 @@ showenumvalues showinitializer showinlinesource showrefby showrefs since skip sk
 static struct subpage subparagraph subsection subsubparagraph subsubsection tableofcontents typedef union until \
 var verbinclude verifies version vhdlflow weakgroup xrefitem inheritdoc endsecreflist";
 
-/// Each block command with the command that closes it.
+/// This constant pairs each block command with the command that closes it.
 const BLOCKS: &[(&str, &str)] = &[
     ("code", "endcode"),
     ("icode", "endicode"),
@@ -148,6 +148,7 @@ fn read_command(row: &mut Row, tags: &Tags) {
         let start = head_end(&row.text, end, words);
         row.prose_from(start, true);
     } else if LINE_COMMANDS.contains(name) || sigil == '@' {
+        // A backslash starts a tag only if Tersely or the project knows its command, because a backslash also escapes.
         row.tag_markup();
     }
 }
@@ -178,7 +179,6 @@ fn clean_doxygen(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     edit.done()
 }
 
-/// Format reader for C and C++ Doxygen comments.
 pub(crate) struct Doxygen;
 
 impl DocFormat for Doxygen {

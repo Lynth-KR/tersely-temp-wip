@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Classifies single source and Markdown files and runs active lint rules with directive settlement.
+//! This file classifies single source and Markdown files and runs active lint rules with directive settlement.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,7 +16,7 @@ use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules}
 use crate::suppress::{directive_lines, settle, suppressions};
 use crate::text::sorted_unique;
 
-/// Extracted and classified comments for one source file.
+/// This struct holds the extracted and classified comments of one source file.
 pub(crate) struct Source {
     pub(crate) comments: BTreeMap<usize, Comment>,
     pub(crate) lines: Vec<String>,
@@ -25,7 +25,6 @@ pub(crate) struct Source {
     pub(crate) language: Option<Language>,
 }
 
-/// Classifies extracted comments for `kind` under `config`.
 pub(crate) fn classify_source(
     kind: &str,
     text: &str,
@@ -59,6 +58,7 @@ pub(crate) fn source_findings(
     let (directive_list, problems) = suppressions(&source.comments, source.directives.iter().copied());
 
     let mut found = alerts;
+    // A Go doc comment opens with the name of its item, so `CodeName` reports no finding on that name.
     if language == Some(Language::Go) {
         let names = go_doc_names(&source.lines, &source.comments);
         found.retain(|f| !(f.rule == CODE_NAME && names.contains(&(f.line, f.column))));
@@ -108,6 +108,7 @@ pub(crate) fn markdown_findings(
     let enabled = active_rules(|rule| filter.enabled(rule), true);
     let mut found = alerts;
     found.extend(run_rules(&ctx, &enabled));
+    // The text of a `<!-- tersely: ... -->` block, such as the reason of the directive, gets no finding.
     found.retain(|f| !directives.contains_key(&f.line) || view.inline_html.contains_key(&f.line));
 
     let settled = settle(found, &directive_list, problems, |rule| filter.enabled(rule), config.use_directives);

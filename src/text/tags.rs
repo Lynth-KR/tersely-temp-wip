@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Project tags, labels and doc tags that mark text that is not prose or starts a paragraph.
+//! This module reads the project tags, labels and doc tags that mark text that is not prose or starts a paragraph.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// How a project tag treats the text after it.
+/// This enum says how a project tag treats the text after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TagKind {
     /// The tag and the rest of its line are not prose.
@@ -15,11 +15,11 @@ pub(crate) enum TagKind {
     Paragraph,
 }
 
-/// Project tags and labels read across all comment formats and Markdown.
+/// These are the project tags and labels that Tersely reads across all comment formats and Markdown.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tags {
     kinds: HashMap<String, TagKind>,
-    /// The tags that end with a colon, ordered by name.
+    /// These are the tags that end with a colon, ordered by name.
     labels: Vec<(String, TagKind)>,
 }
 
@@ -41,11 +41,11 @@ impl Tags {
         }
         let mut labels: Vec<(String, TagKind)> =
             kinds.iter().filter(|(tag, _)| tag.ends_with(':')).map(|(tag, &kind)| (tag.clone(), kind)).collect();
+        // The labels keep one order in each run, whatever the order of the `HashMap`.
         labels.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         Self { kinds, labels }
     }
 
-    /// Returns the kind of the tag `name`.
     pub(crate) fn kind_of(&self, name: &str) -> Option<TagKind> {
         self.kinds.get(name).copied()
     }
@@ -55,13 +55,12 @@ impl Tags {
         self.kinds.contains_key(name)
     }
 
-    /// Reports whether `name` is a line tag.
     pub(crate) fn is_line(&self, name: &str) -> bool {
         self.kind_of(name) == Some(TagKind::Line)
     }
 }
 
-/// A doc tag such as `@param` or `\brief` in a row, with the text that it borrows.
+/// This struct describes a doc tag such as `@param` or `\brief` in a row, with the text that it borrows.
 pub(crate) struct DocTag<'a> {
     pub(crate) sigil: char,
     pub(crate) name: &'a str,

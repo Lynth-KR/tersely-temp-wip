@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `British` rule asking for American English spellings outside identifiers.
+//! This module implements the `British` rule, which asks for American English spellings outside identifiers.
 
 use std::sync::LazyLock;
 
@@ -9,7 +9,7 @@ use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
-/// Reports British English spellings in prose outside identifier tokens.
+/// This rule reports British English spellings in prose outside identifier tokens.
 pub(crate) struct British;
 
 static BRITISH_RE: LazyLock<Regex> = LazyLock::new(|| {

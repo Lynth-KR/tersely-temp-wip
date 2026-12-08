@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `CppLineComment` rule favoring `//` over standalone `/* */` in C++.
+//! This module implements the `CppLineComment` rule, which favors `//` over standalone `/* */` in C++.
 
 use std::sync::LazyLock;
 
@@ -9,7 +9,7 @@ use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::{CheckContext, Rule};
 
-/// Reports standalone `/* ... */` comment blocks on lines of their own in C++ files.
+/// This rule reports standalone `/* ... */` comment blocks on lines of their own in C++ files.
 pub(crate) struct CppLineComment;
 
 static BLOCK_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"/\*.*?\*/|/\*.*\z"));

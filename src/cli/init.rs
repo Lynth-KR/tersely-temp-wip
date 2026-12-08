@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `tersely init` subcommand installing Claude skills and agents.
+//! This module implements the `tersely init` subcommand, which installs Claude skills and agents.
 
 use std::fmt;
 use std::fs;
@@ -23,7 +23,6 @@ fn lookup_ai_file(key: &str) -> Option<&'static str> {
     AI_FILES.iter().find(|&&(path, _)| path == key).map(|&(_, content)| content)
 }
 
-/// The deepest nesting of includes that a template can have.
 const MAX_INCLUDE_DEPTH: usize = 9;
 
 /// Replaces each include line of `template` with the text that `lookup` returns for its `shared/` or folder key.
@@ -59,7 +58,7 @@ fn expand_level<'a>(template: &str, lookup: &impl Fn(&str) -> Option<&'a str>, d
     }
 }
 
-/// How `write_if_missing` left a file.
+/// This enum tells how `write_if_missing` left a file.
 enum Written {
     Written,
     Skipped,

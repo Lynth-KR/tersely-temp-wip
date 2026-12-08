@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Project configuration loading, inheritance, and validation.
+//! This module loads the project configuration, applies its inheritance, and validates it.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -23,12 +23,12 @@ use crate::rules::{RuleOptions, is_suppressible};
 use crate::text::Tags;
 use crate::vale::alias_map;
 
-/// The name of the Tersely configuration file of a folder.
+/// `CONFIG_FILE` is the name of the Tersely configuration file of a folder.
 pub(crate) const CONFIG_FILE: &str = ".tersely.toml";
-/// The name of the Python project file that can hold the configuration under `[tool.tersely]`.
+/// `PYPROJECT_FILE` is the name of the Python project file that can hold the configuration under `[tool.tersely]`.
 pub(crate) const PYPROJECT_FILE: &str = "pyproject.toml";
 
-/// Settings for a repository or folder.
+/// `Config` holds the settings for a repository or folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Config {
     pub(crate) exclude: Vec<String>,
@@ -56,7 +56,7 @@ pub(crate) struct Config {
     pub(crate) compiled: Compiled,
 }
 
-/// What `Config` builds from its lists the first time that a check asks for it.
+/// `Compiled` holds what `Config` builds from its lists the first time that a check asks for it.
 /// It stays out of the comparison of two configurations.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Compiled {
@@ -115,7 +115,6 @@ impl Config {
         self.compiled.term_aliases.get_or_init(|| alias_map(&self.terms))
     }
 
-    /// Returns rule limit options extracted from this configuration.
     pub(crate) fn rule_options(&self) -> RuleOptions {
         RuleOptions {
             line_length: self.line_length,
@@ -124,7 +123,6 @@ impl Config {
         }
     }
 
-    /// Returns doc comment dialect options extracted from this configuration.
     pub(crate) fn doc_style(&self) -> DocStyle {
         DocStyle { docstring: self.docstring_style, lua_doc: self.lua_doc_style }
     }
@@ -156,7 +154,7 @@ impl Config {
     }
 }
 
-/// The rules that apply to one path, with the globs of `per-file-ignores` matched once.
+/// `RuleFilter` holds the rules that apply to one path, with the globs of `per-file-ignores` matched once.
 pub(crate) struct RuleFilter<'a> {
     select: &'a [String],
     ignore: &'a [String],
@@ -166,6 +164,7 @@ pub(crate) struct RuleFilter<'a> {
 impl RuleFilter<'_> {
     /// Reports whether `rule` applies to the path.
     pub(crate) fn enabled(&self, rule: &str) -> bool {
+        // THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.
         if rule == "Suppression" {
             return true;
         }
@@ -191,7 +190,7 @@ pub(crate) fn project_root() -> PathBuf {
     here
 }
 
-/// Configuration options shared between the commands that read settings.
+/// `ConfigArgs` holds the configuration options that the commands that read settings share.
 #[derive(Args, Clone, Debug, Default)]
 pub struct ConfigArgs {
     /// Read settings from PATH instead of discovering configuration.
@@ -217,7 +216,6 @@ impl ConfigArgs {
     }
 }
 
-/// The option of the commands that diff.
 #[derive(Args, Clone, Debug, Default)]
 pub struct DiffArgs {
     /// Diff with ALGORITHM in place of the `diff-algorithm` of the configuration.
@@ -225,7 +223,8 @@ pub struct DiffArgs {
     pub diff_algorithm: Option<DiffAlgorithm>,
 }
 
-/// Settings from the command line that apply on top of each configuration that the resolver loads.
+/// `CliOverrides` holds the settings from the command line that apply on top of each configuration that the resolver
+/// loads.
 #[derive(Clone, Debug)]
 pub(crate) struct CliOverrides {
     pub(crate) exclude: Vec<String>,
@@ -262,16 +261,16 @@ impl CliOverrides {
     }
 }
 
-/// Resolves per-folder configurations up to `root` and caches loaded tables.
+/// `Resolver` resolves per-folder configurations up to `root` and caches loaded tables.
 pub(crate) struct Resolver {
     root: PathBuf,
     root_resolved: PathBuf,
     fixed: Option<Config>,
     overrides: Option<CliOverrides>,
     cache: HashMap<Option<PathBuf>, Arc<Config>>,
-    /// The configuration file of each folder under the name of the caller, before the path resolves.
+    /// This map holds the configuration file of each folder under the name of the caller, before the path resolves.
     named_folders: HashMap<PathBuf, Option<PathBuf>>,
-    /// The configuration file of each resolved folder.
+    /// This map holds the configuration file of each resolved folder.
     folders: HashMap<PathBuf, Option<PathBuf>>,
 }
 
@@ -310,6 +309,8 @@ impl Resolver {
             return cached.clone();
         }
         let mut resolved = resolve_path(folder);
+        // `resolved_folder_source` stops only at the root.
+        // So a folder outside the root takes the configuration of the root.
         if !resolved.starts_with(&self.root_resolved) {
             resolved.clone_from(&self.root_resolved);
         }
@@ -373,6 +374,8 @@ fn folder_config(folder: &Path) -> Option<PathBuf> {
     let pyproject = folder.join(PYPROJECT_FILE);
     if pyproject.is_file() {
         match read_raw(&pyproject) {
+            // An invalid `pyproject.toml` is still the configuration of its folder, so its error shows.
+            // No parent configuration applies in its place.
             Ok(Some(_)) | Err(_) => return Some(pyproject),
             Ok(None) => {}
         }
@@ -380,7 +383,7 @@ fn folder_config(folder: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The keys of a configuration file as written, each present only when the file sets it.
+/// `RawConfig` holds the keys of a configuration file as written, each present only when the file sets it.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case", expecting = "a table of settings")]
 struct RawConfig {
@@ -434,7 +437,7 @@ fn at_least<'de, D: serde::Deserializer<'de>, const MIN: usize>(
     deserializer.deserialize_any(AtLeast::<MIN>).map(Some)
 }
 
-/// The part of `pyproject.toml` that holds the configuration.
+/// `Pyproject` is the part of `pyproject.toml` that holds the configuration.
 #[derive(Deserialize)]
 #[serde(expecting = "a table")]
 struct Pyproject {
@@ -675,6 +678,7 @@ fn version_key(text: &str) -> Result<VersionKey> {
     let caps = VERSION_RE
         .captures(text)
         .ok_or_else(|| Error::config(format!("\"{text}\" is not a version, such as 0.0.4")))?;
+    // THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.
     let mut release = [0u64; 4];
     for (idx, part) in caps[1].split('.').enumerate() {
         if idx < 4 {
@@ -688,11 +692,12 @@ fn version_key(text: &str) -> Result<VersionKey> {
         Some("rc") => (2, caps[3].parse::<u64>().unwrap_or(0)),
         _ => (3, 0),
     };
+    // A release sorts after each of its `.dev` versions, such as `0.0.4` after `0.0.4.dev1`.
     let dev = caps.get(4).and_then(|m| m.as_str().parse::<u64>().ok()).unwrap_or(1 << 30);
     Ok(VersionKey { release, phase, dev })
 }
 
-/// A comparison of a specifier such as `>=0.0.4`.
+/// `Comparison` is the comparison of a specifier such as `>=0.0.4`.
 #[derive(Clone, Copy)]
 enum Comparison {
     Equal,

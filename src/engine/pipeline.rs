@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Streams candidate files across parser workers and runs batched Vale and rule execution.
+//! This file streams candidate files across parser workers and runs batched Vale and rule execution.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -22,9 +22,13 @@ use crate::vale::{ValeDoc, ValePool, absorb};
 
 use super::file::{Source, classify_source, markdown_findings, source_findings};
 
+// The chunks bound the files and the prose in memory, and the rules start before the whole group parses.
 const CHUNK_FILES: usize = 256;
 const CHUNK_PROSE_BYTES: usize = 2 * 1024 * 1024;
+// The bound stops the parser workers from running ahead of Vale with every parsed file in memory.
 const CHANNEL_BOUND: usize = 64;
+// THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.
+
 /// The calling thread parses a group of at most this many files, without workers.
 const SERIAL_FILES: usize = 4;
 
@@ -35,23 +39,24 @@ struct Candidate {
     size: u64,
 }
 
-/// What the check of a file read, which the fix of the same file reuses.
+/// This enum holds what the check of a file read, which the fix of the same file reuses.
 pub(crate) enum Reuse {
     Code { source: Source, view: View },
     Markdown { view: View },
 }
 
-/// The findings of a check and, for each file with a layout finding, what the check read from it.
+/// This struct holds the findings of a check.
+/// For each file that needs Vale and has a layout finding, it holds what the check read from the file.
 #[derive(Default)]
 pub(crate) struct Checked {
     pub(crate) found: Vec<PathFinding>,
     pub(crate) reuse: HashMap<String, Reuse>,
 }
 
-/// A file after Tersely read and classified it, before Vale and the rules run.
+/// This struct is a file after Tersely read and classified it, before Vale and the rules run.
 struct ParsedFile<'a> {
     path: String,
-    /// The rules that apply to the path.
+    /// `filter` selects the rules that apply to the path.
     filter: RuleFilter<'a>,
     prose_bytes: usize,
     body: Body,
@@ -95,6 +100,7 @@ fn prepare_candidates(
             Some(Candidate { path, kind, is_markdown: is_md, size })
         })
         .collect();
+    // The largest files parse first, so no large file keeps one worker busy after the others finish.
     candidates.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.path.cmp(&b.path)));
     candidates
 }
@@ -157,7 +163,6 @@ fn parse_candidate<'a>(
     parse_in_memory(&cand.path, &cand.kind, cand.is_markdown, &text, settings)
 }
 
-/// Returns the source lines of `file`.
 fn file_lines<'f>(file: &'f ParsedFile<'_>) -> &'f [String] {
     match &file.body {
         Body::Code { source, .. } => &source.lines,
@@ -175,7 +180,7 @@ fn file_segments<'f>(file: &'f ParsedFile<'_>) -> &'f [Segment] {
 }
 
 /// Checks `file` with the documents of Vale for its segments.
-/// With `keep`, a file with a layout finding also returns what the check read from it.
+/// With `keep`, a file that needs Vale and has a layout finding also returns what the check read from it.
 fn check_one_file(file: ParsedFile<'_>, docs_for_file: Vec<Option<ValeDoc>>, settings: &Config, keep: bool) -> Checked {
     let mut view = View::default();
     let mut file_alerts = Vec::new();
@@ -233,12 +238,14 @@ fn check_batch(
 
     let text_refs: Vec<&str> = texts.iter().map(String::as_str).collect();
     let mut docs = vale.read_batch(&text_refs, &settings.terms)?.into_iter();
+    // The texts of the batch leave memory before `check_one_file` runs on the files in parallel.
     drop(texts);
 
     // The slots grow with the files and the segments, so the documents arrive in the order of the slots.
     let per_file_docs: Vec<Vec<Option<ValeDoc>>> =
         slots.iter().map(|file_slots| file_slots.iter().map(|slot| slot.and_then(|_| docs.next())).collect()).collect();
 
+    // A single file, such as from `check_text_for_fix`, does not use the thread pool of rayon.
     if batch.len() == 1 {
         if let Some((file, docs_for_file)) = batch.into_iter().zip(per_file_docs).next() {
             let checked = check_one_file(file, docs_for_file, settings, keep);
@@ -266,7 +273,7 @@ pub(crate) fn check_text(path: &str, text: &str, settings: &Config, vale: &mut V
 }
 
 /// Checks one in-memory buffer as `check_text` does.
-/// With `keep`, a buffer with a layout finding also returns what the check read from it.
+/// With `keep`, a buffer that needs Vale and has a layout finding also returns what the check read from it.
 pub(crate) fn check_text_for_fix(
     path: &str,
     text: &str,
@@ -346,6 +353,8 @@ fn run_group(
             let item = match item {
                 Ok(item) => item,
                 Err(err) => {
+                    // A worker that blocks on `send` to a full channel ends only when the receiver drops.
+                    // The scope joins only after that.
                     drop(rx);
                     return Err(err);
                 }
@@ -380,7 +389,7 @@ pub(crate) fn run_with_pool(
 }
 
 /// Runs the checks of `run_with_pool`.
-/// With `keep`, the result also holds what the check read from each file with a layout finding.
+/// With `keep`, the result also holds what the check read from each file that needs Vale and has a layout finding.
 pub(crate) fn run_for_fix(
     root: &Path,
     paths: &[String],
@@ -411,7 +420,7 @@ pub(crate) fn run_for_fix(
     Ok(out)
 }
 
-/// The text that standard input gave for one path, which Tersely checks in place of the file.
+/// This struct holds the text that standard input gave for one path, which Tersely checks in place of the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Stdin {
     pub(crate) path: String,

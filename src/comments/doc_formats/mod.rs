@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Doc comment format readers and shared row types.
+//! The readers of the doc comment formats live in this module, and so do the row types that they share.
 
 pub(crate) mod commonmark;
 pub(crate) mod csharp;
@@ -38,7 +38,6 @@ use scaladoc::Scaladoc;
 use swift::SwiftDoc;
 use yard::Yard;
 
-/// Style of Python docstrings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum DocstringStyle {
@@ -48,7 +47,6 @@ pub(crate) enum DocstringStyle {
     Sphinx,
 }
 
-/// Style of Lua doc comments.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum LuaDocStyle {
@@ -57,17 +55,18 @@ pub(crate) enum LuaDocStyle {
     LDoc,
 }
 
-/// Doc comment dialect selections passed to format readers without coupling to full `Config`.
+/// This struct passes the selections of the doc comment dialects to the format readers.
+/// It keeps the readers free of the full `Config`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DocStyle {
     pub(crate) docstring: DocstringStyle,
     pub(crate) lua_doc: LuaDocStyle,
 }
 
-/// A line and its columns after an edit, with one place for each byte of the line.
+/// An `Edited` value holds a line and its columns after an edit, with one place for each byte of the line.
 pub(crate) type Edited = (String, Vec<Option<u32>>);
 
-/// Role of one doc comment line after format classification.
+/// This enum gives the role of one doc comment line after format classification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
     Prose,
@@ -75,18 +74,18 @@ pub(crate) enum Role {
     Code,
 }
 
-/// One line of a doc comment without the indent of the comment.
+/// A row is one line of a doc comment without the indent of the comment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Row {
     pub(crate) number: usize,
     pub(crate) text: String,
-    /// The source place of each byte of `text`, so `columns.len() == text.len()`.
+    /// `columns` holds the source place of each byte of `text`, so `columns.len() == text.len()`.
     /// Every byte of a character holds the place of that character.
     pub(crate) columns: Vec<Option<u32>>,
-    /// Whether the comment marker of the row is `---`, which LuaCATS reads and LDoc does not.
+    /// This flag is true when the comment marker of the row is `---`, which LuaCATS reads and LDoc does not.
     pub(crate) triple_dash: bool,
     pub(crate) role: Option<Role>,
-    /// UTF-8 byte index in `text` where prose starts when the line opens with markup.
+    /// This is the UTF-8 byte index in `text` where prose starts when the line opens with markup.
     pub(crate) start: usize,
     pub(crate) begin: bool,
     pub(crate) tagged: bool,
@@ -108,7 +107,6 @@ impl Row {
         self.text.len() - self.text.trim_start().len()
     }
 
-    /// Sets the role, byte start offset, and segment flags on this row.
     fn decide(&mut self, role: Role, start: usize, begin: bool, tagged: bool) {
         self.role = Some(role);
         self.start = start;
@@ -191,9 +189,8 @@ impl Row {
     }
 }
 
-/// Contract implemented by every doc comment format in `DOC_FORMATS`.
+/// Every doc comment format in `DOC_FORMATS` implements this contract.
 pub(crate) trait DocFormat: Sync {
-    /// Returns the source languages handled by this format.
     fn languages(&self) -> &'static [Language];
 
     /// Returns the comment delimiters handled by this format.
@@ -235,7 +232,7 @@ pub(crate) trait DocFormat: Sync {
     }
 }
 
-/// Ordered registry of all built-in doc comment format readers.
+/// This registry lists all built-in doc comment format readers in order.
 pub(crate) static DOC_FORMATS: &[&dyn DocFormat] = &[
     &Docstring,
     &JsDoc,
@@ -340,7 +337,7 @@ pub(crate) fn mark_continuation(rows: &mut [Row], mut code: Option<&mut commonma
     }
 }
 
-/// Helpers that read a source text through the whole comment pipeline for the tests of the readers.
+/// These helpers read a source text through the whole comment pipeline for the tests of the readers.
 #[cfg(test)]
 pub(crate) mod testing {
     use std::collections::{BTreeMap, BTreeSet};

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `tersely deletions` subcommand comparing comment deletions across worktrees.
+//! This module implements the `tersely deletions` subcommand, which compares comment deletions across worktrees.
 
 use std::io::{self, Write};
 use std::path::PathBuf;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Computes reflow and sentence-splitting edits for Markdown files.
+//! This module computes reflow and sentence-splitting edits for Markdown files.
 
 use std::collections::HashSet;
 
@@ -86,14 +86,14 @@ fn md_reflow_runs(lines: &[&str], units: &[Unit], width: usize, joined_only: imp
     found
 }
 
-/// A place in a line where a sentence starts, to put on a line of its own.
+/// A `Split` is a place in a line where a sentence starts, and the fix moves that sentence to a line of its own.
 struct Split {
     line: usize,
-    /// The byte where the blank before the sentence starts.
+    /// `space` is the byte where the blank before the sentence starts.
     space: usize,
-    /// The byte where the sentence starts.
+    /// `start` is the byte where the sentence starts.
     start: usize,
-    /// The quote marks and the blanks that lead the new line.
+    /// `marks` holds the quote marks and the blanks that lead the new line.
     marks: String,
 }
 

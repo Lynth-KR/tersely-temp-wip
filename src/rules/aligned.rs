@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `Aligned` rule catching indented prose tables and commands in comments.
+//! This module implements the `Aligned` rule, which catches indented prose tables and commands in comments.
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::{CheckContext, Rule};
 
-/// Reports contiguous runs of indented non-prose comment lines.
+/// This rule reports contiguous runs of indented non-prose comment lines.
 pub(crate) struct Aligned;
 
 impl Rule for Aligned {

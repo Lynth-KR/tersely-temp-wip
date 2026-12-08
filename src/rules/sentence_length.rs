@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `SentenceLength` rule capping prose sentences at 25 words.
+//! This module implements the `SentenceLength` rule, which caps prose sentences at 25 words.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::document::{Span, sentence_words};
@@ -7,7 +7,7 @@ use crate::rules::{CheckContext, Rule};
 
 const MAX_WORDS: usize = 25;
 
-/// Reports prose sentences exceeding 25 words.
+/// This rule reports prose sentences exceeding 25 words.
 pub(crate) struct SentenceLength;
 
 impl Rule for SentenceLength {

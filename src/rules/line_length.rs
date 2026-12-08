@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `LineLength` layout rule checking maximum columns in comments and Markdown.
+//! This module implements the `LineLength` layout rule, which checks the maximum columns in comments and Markdown.
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
@@ -7,14 +7,14 @@ use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Rule};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, UNIT_RE};
 
-/// Comment markers that start a comment line as a standalone token.
+/// These are the comment markers that start a comment line as a standalone token.
 const MARKERS: &[&str] =
     &["//", "///", "//!", "#", "--", "---", "*", "/*", "/**", "/*!", "--[[", "<!--", "\"\"\"", ";", ";;", "%"];
 
-/// Reports lines exceeding the configured column limit when a word crosses the boundary.
+/// This rule reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
 
-/// The first word of a line, the first word that ends past the width, and the position of that word.
+/// This struct holds the first word of a line, the first word that ends past the width, and the position of that word.
 struct Crossing<'a> {
     first: &'a str,
     index: usize,
@@ -100,6 +100,7 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         }
         let marker_chars = if has_marker { first_word.chars().count() } else { 0 };
         let crossing_chars = word.chars().count();
+        // No break fixes a word longer than the width, such as a URL, so the line gets no finding.
         if start_chars + marker_chars + 1 + crossing_chars > width {
             continue;
         }

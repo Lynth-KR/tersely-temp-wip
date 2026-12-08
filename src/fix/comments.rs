@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Computes reflow edits for comment blocks and Python docstrings.
+//! This module computes reflow edits for comment blocks and Python docstrings.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
@@ -76,6 +76,7 @@ fn docstring_shape<'a>(raw: &[&'a str]) -> Option<Shape<'a>> {
         }
         suffix = quote.to_string();
     }
+    // The reflow wraps no text across the quote that closes the docstring.
     if body.concat().contains(quote) {
         return None;
     }
@@ -87,6 +88,7 @@ fn placed_shape<'a>(raw: &[&'a str], unit: &Unit, numbers: &[usize], marker: &st
         raw.iter().zip(numbers).map(|(line, &n)| line.floor_char_boundary(unit.first_offset(n))).collect();
     let head = raw[0][..col_bytes[0]].to_string();
     let rest = if raw.len() == 1 {
+        // `head` holds the tag, so a shape from it repeats the tag on each wrapped line.
         if unit.tag.is_tagged() {
             return None;
         }

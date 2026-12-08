@@ -36,3 +36,8 @@ bindings = "bin"
 # `tersely init` and `tests/sync.rs` replace each line such as `{{include:need}}` in `ai/` with the text of that file.
 # The line is not prose, and the generated copies that the rules check hold the text in its place.
 block-ignores = ['(?m)^\{\{[\w:/-]+\}\}$']
+# Rust marks the reason of an `unsafe` block with the label `SAFETY:`.
+paragraph-tags = ["SAFETY:"]
+
+[tool.tersely.terms]
+finding = ["diagnostic", "diagnostics"]

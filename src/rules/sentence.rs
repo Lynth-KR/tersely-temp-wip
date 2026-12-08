@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `Sentence` rule checking sentence stops and uniform list item endings.
+//! This module implements the `Sentence` rule, which checks sentence stops and uniform list item endings.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 
-/// Whether a prose unit ends with a stop, and the last line of its text.
+/// This struct records whether a prose unit ends with a stop, and the last line of its text.
 #[derive(Clone, Copy)]
 struct Prose {
     stop: bool,
     last: usize,
 }
 
-/// Reports prose units missing terminal punctuation and inconsistently punctuated lists.
+/// This rule reports prose units missing terminal punctuation and inconsistently punctuated lists.
 pub(crate) struct Sentence;
 
 impl Rule for Sentence {

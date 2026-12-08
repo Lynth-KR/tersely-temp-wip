@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `OneSentencePerLine` layout rule that enforces a single sentence per line.
+//! This module implements the `OneSentencePerLine` layout rule, which enforces a single sentence per line.
 
 use std::collections::HashSet;
 
@@ -7,10 +7,9 @@ use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 
-/// Reports lines that contain more than one sentence.
+/// This rule reports lines that contain more than one sentence.
 pub(crate) struct OneSentencePerLine;
 
-/// The identifier of the rule.
 pub(crate) const ONE_SENTENCE_PER_LINE: &str = "OneSentencePerLine";
 
 impl Rule for OneSentencePerLine {

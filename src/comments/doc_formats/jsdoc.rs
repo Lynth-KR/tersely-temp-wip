@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for JSDoc and TSDoc comments (`/** */`).
+//! This module reads JSDoc and TSDoc comments (`/** */`).
 
 use crate::comments::doc_formats::inline::skip_spaces;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, head_place};
@@ -53,6 +53,7 @@ fn name_end(line: &str, column: usize) -> Option<usize> {
     {
         return Some(column + 1 + rel + 1);
     }
+    // A quote that never closes, as in `[x='a]`, hides the closing bracket, so the second pass ignores quotes.
     for skip_quotes in [true, false] {
         let mut depth: isize = 0;
         let mut quote: Option<char> = None;
@@ -158,7 +159,6 @@ fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
     }
 }
 
-/// Format reader for JSDoc and TSDoc comments.
 pub(crate) struct JsDoc;
 
 impl DocFormat for JsDoc {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for Go doc comments (`//` and `/* */` blocks before declarations).
+//! This module reads Go doc comments (`//` and `/* */` blocks before declarations).
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
@@ -30,9 +30,11 @@ static LINK_DEFINITION_RE: LazyLock<Regex> =
 
 static GO_OUTPUT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:Unordered output|Output):"));
 
-/// A character of a Go identifier: a letter (`L`), a decimal digit (`Nd`) or `_`, as the Go specification defines it.
+/// This pattern matches a character of a Go identifier.
+/// Such a character is a letter (`L`), a decimal digit (`Nd`) or `_`, as the Go specification defines it.
 static IDENTIFIER_CHAR_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[\p{L}\p{Nd}_]\z"));
 
+// A Go doc comment can open with A, An or The before the name, such as `A Client does ...`.
 static FIRST_WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:(?:A|An|The)\s+)?(\w+)"));
 
 /// Marks expected output lines in Go example tests as code.
@@ -132,7 +134,7 @@ fn clean_go(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     backtick_ends(text, columns, DOC_LINK_RE.find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
-/// Counts the leading whitespace characters that every non-blank row shares, character by character.
+/// Returns the byte length of the leading whitespace that every non-blank row shares, character by character.
 fn common_lead(rows: &[Row]) -> usize {
     let mut leads = rows.iter().filter(|row| !row.blank()).map(|row| {
         let rest = row.text.trim_start_matches(char::is_whitespace);
@@ -148,6 +150,8 @@ fn common_lead(rows: &[Row]) -> usize {
 
 /// Classifies the rows of a Go doc comment according to `go/doc/comment` spans.
 fn read_go(rows: &mut [Row]) {
+    // `common_lead` compares the leads character by character, so a tab and spaces share no indent.
+    // Indented code after a tab stays code.
     let common = common_lead(rows);
     if common > 0 {
         for row in rows.iter_mut() {
@@ -200,7 +204,6 @@ fn read_go(rows: &mut [Row]) {
     }
 }
 
-/// Format reader for Go doc comments.
 pub(crate) struct GoDoc;
 
 impl DocFormat for GoDoc {

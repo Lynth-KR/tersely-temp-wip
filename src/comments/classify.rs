@@ -17,7 +17,7 @@ use crate::text::{
     directive_strip_all, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
 };
 
-/// Why the classifier skips a comment line from prose checks.
+/// This is the reason why the classifier skips a comment line from prose checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NotProseReason {
     Code,
@@ -31,7 +31,7 @@ pub(crate) enum NotProseReason {
     Aligned,
 }
 
-/// Prose segments extracted from comments along with reasons for skipped lines.
+/// These are the prose segments extracted from comments, along with the reasons for skipped lines.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Classified {
     pub(crate) segments: Vec<Segment>,
@@ -45,7 +45,7 @@ static PINNED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\b[0
 
 static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\Av?\d+(?:\.\d+)*\S*\z"));
 
-/// The source lines of a file, with the first line at or after each line that holds `*/`.
+/// These are the source lines of a file, with the first line at or after each line that holds `*/`.
 struct SourceLines<'a> {
     text: &'a [String],
     /// `close_from[i]` is the index of the first line from the index `i` on that holds `*/`, or the line count.
@@ -81,7 +81,8 @@ fn code_after_close(lines: &SourceLines<'_>, number: usize, column: usize) -> bo
     closing.split_once("*/").is_some_and(|(_, after)| !after.trim().is_empty())
 }
 
-/// The fields of a comment line that decide why it is not prose, borrowed so that a changed text costs no clone.
+/// These are the fields of a comment line that decide why it is not prose.
+/// The struct borrows them so that a changed text costs no clone.
 struct Reading<'a> {
     text: &'a str,
     marker: &'a str,
@@ -109,10 +110,10 @@ fn tool_label(lines: &SourceLines<'_>, number: usize, comment: &Reading<'_>, col
     is_c_block(comment.marker) && code_after_close(lines, number, column)
 }
 
-/// A tag or a linter directive that starts a row, with the text after it.
+/// This is a tag or a linter directive that starts a row, with the text after it.
 struct TagSplit<'a> {
     kind: TagKind,
-    /// The text after the tag, which is a suffix of the row.
+    /// This is the text after the tag, which is a suffix of the row.
     rest: &'a str,
 }
 
@@ -250,6 +251,7 @@ pub(crate) fn blocks(
 
 fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<Option<u32>>) {
     let line = lines.get(number - 1).map_or("", String::as_str);
+    // `align` searches from the start of the line, so in `// //` it finds the text inside the marker.
     if !comment.is_block() && comment.after_code.is_none() {
         let stripped = line.trim_start();
         if stripped.starts_with(&comment.marker) {
@@ -342,6 +344,7 @@ fn close_rows(
         && seg.pieces.iter().any(|p| !p.text.trim().is_empty())
     {
         if dedent {
+            // The first piece after a tag has no indent, so it does not count for the shared indent of the later rows.
             seg.pieces = dedent_pieces(seg.pieces, usize::from(cut));
         }
         result.segments.push(seg);
@@ -363,7 +366,7 @@ struct RowAnalysis<'a> {
     columns: Cow<'a, [Option<u32>]>,
     reason: Option<NotProseReason>,
     kind: Option<TagKind>,
-    /// The byte offset in `text` where the text after a paragraph tag starts.
+    /// This is the byte offset in `text` where the text after a paragraph tag starts.
     rest_byte: usize,
 }
 
@@ -415,6 +418,7 @@ fn analyze_row<'a>(ctx: &RowContext<'_>, row: &'a Row, in_item: bool, in_tag: bo
         reason = reason_of(ctx.lines, row.number, &adjusted, ctx.directives);
         let row_indent = indent_of(&row.text);
         if reason.is_none() && row.role.is_none() && row_indent > 0 && comment.after_code.is_none() {
+            // THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.
             let continues = (in_item && row_indent >= 2) || in_tag;
             if !continues {
                 reason = Some(NotProseReason::Aligned);
@@ -516,7 +520,7 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
     close_rows(&mut segment, &mut blanks, ctx.format.dedent(), cut, result);
 }
 
-/// The reader of the comments that no doc format claims: it decides no row and cleans no text.
+/// This is the reader of the comments that no doc format claims, and it decides no row and cleans no text.
 struct PlainComment;
 
 impl DocFormat for PlainComment {

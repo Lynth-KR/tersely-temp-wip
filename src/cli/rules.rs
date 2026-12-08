@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `tersely rules` subcommand and rule documentation formatting.
+//! This module implements the `tersely rules` subcommand and the formatting of rule documentation.
 
 use std::fmt::Write as _;
 use std::io::{self, Write};

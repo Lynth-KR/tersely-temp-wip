@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `Ascii` rule rejecting non-ASCII prose characters outside backticks.
+//! This module implements the `Ascii` rule, which rejects non-ASCII prose characters outside backticks.
 
 use std::sync::LazyLock;
 
@@ -10,7 +10,7 @@ use crate::document::Unit;
 use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
-/// Reports non-ASCII characters in prose unless written via ASCII HTML entity references.
+/// This rule reports non-ASCII characters in prose unless written via ASCII HTML entity references.
 pub(crate) struct Ascii;
 
 static NON_ASCII_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[^\x00-\x7f]+"));

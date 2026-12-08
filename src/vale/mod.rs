@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Bridges document segments to the statically linked Go `tersely-vale` engine.
+//! This module bridges document segments to the statically linked Go `tersely-vale` engine.
 
 mod ffi;
 mod protocol;
@@ -23,7 +23,7 @@ use view::view_of;
 pub(crate) use protocol::ValeDoc;
 pub(crate) use styles::prepare_vale_styles;
 
-/// Reusable Go Vale linter session for multiple document batches under one configuration.
+/// `ValeSession` is a reusable Go Vale linter session for multiple document batches under one configuration.
 pub(crate) struct ValeSession {
     raw: RawSession,
     _tmp: tempfile::TempDir,
@@ -72,12 +72,12 @@ impl ValeSession {
     }
 }
 
-/// Reusable pool of Go `ValeSession` handles keyed by `[terms]` configuration.
+/// `ValePool` is a reusable pool of Go `ValeSession` handles keyed by `[terms]` configuration.
 #[derive(Default)]
 pub(crate) struct ValePool {
     styles: Option<PathBuf>,
     sessions: BTreeMap<BTreeMap<String, Vec<String>>, ValeSession>,
-    /// The number of calls to Vale, which the tests read.
+    /// This field counts the calls to Vale, and the tests read it.
     #[cfg(test)]
     pub(crate) calls: usize,
 }
@@ -196,6 +196,7 @@ fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
     let bytes = text.as_bytes();
     let mut start = index;
     let mut end = index + matched.len();
+    // Vale reads `__VA_ARGS__` as emphasis around `VA_ARGS`, so the match widens over the underscores.
     while start > 0 && end < bytes.len() && bytes[start - 1] == b'_' && bytes[end] == b'_' {
         start -= 1;
         end += 1;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Shared unit-level utilities for prose and layout rules, and for the fixes that follow them.
+//! These shared unit-level utilities serve the prose and layout rules, and the fixes that follow them.
 
 use std::sync::LazyLock;
 
@@ -10,7 +10,7 @@ use crate::diagnostic::Finding;
 use crate::document::{Unit, View};
 use crate::rules::{CheckContext, Rule};
 
-/// Matches the marker of a line comment, such as `//` or `#`.
+/// This pattern matches the marker of a line comment, such as `//` or `#`.
 pub(crate) static LINE_MARKER_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A(?:/{2,}|//!|#+|-{2,}|;+|%+)\z"));
 

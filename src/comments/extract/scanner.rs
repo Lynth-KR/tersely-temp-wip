@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Fallback character-by-character comment scanner for formats without a Tree-sitter grammar.
+//! This module is the fallback character-by-character comment scanner for formats without a Tree-sitter grammar.
 
 use super::Comment;
 use super::delimiters::{doc_block_marker, split_line_comment};
@@ -67,6 +67,8 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
             {
                 let after_blank = at == 0 || line[..at].chars().next_back().is_some_and(char::is_whitespace);
                 let escaped = at > 0 && line[..at].ends_with('\\');
+                // A `#` inside a value, such as `a#b` in YAML or TOML, opens no comment.
+                // An escaped `\%` in TeX opens none either.
                 if (line_marker != "#" || after_blank) && (line_marker != "%" || !escaped) {
                     if parts.is_empty() && !continued && !line[..at].trim().is_empty() {
                         after_code = Some(at);

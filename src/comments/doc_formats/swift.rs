@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for Swift markup doc comments (`///` and `/** */`).
+//! This module reads Swift markup doc comments (`///` and `/** */`).
 
 use std::sync::LazyLock;
 
@@ -46,7 +46,6 @@ fn read_swift(rows: &mut [Row], tags: &Tags) {
     read_commonmark(rows, tags, visit);
 }
 
-/// Format reader for Swift markup doc comments.
 pub(crate) struct SwiftDoc;
 
 impl DocFormat for SwiftDoc {

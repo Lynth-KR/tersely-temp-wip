@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Third-party linter directives and tool markers in comment text.
+//! This module reads the third-party linter directives and tool markers in comment text.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// A third-party linter directive.
+/// This pattern matches a third-party linter directive.
 /// The group `tail` of the `rubocop` directive is the text that ends it, and the directive does not own it.
 const DIRECTIVE_PAT: &str = concat!(
     r"\bnoqa(?::\s*[A-Z]+[0-9]+(?:[\s,]+[A-Z]+[0-9]+)*)?",

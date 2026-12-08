@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Implements the `Modals` rule forbidding weak or ambiguous modal verbs.
+//! This module implements the `Modals` rule, which forbids weak or ambiguous modal verbs.
 
 use std::sync::LazyLock;
 
@@ -9,7 +9,7 @@ use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
-/// Rejects modal verbs other than `can`, `will`, or `must`.
+/// This rule rejects modal verbs other than `can`, `will`, or `must`.
 pub(crate) struct Modals;
 
 static MODAL_RE: LazyLock<Regex> =

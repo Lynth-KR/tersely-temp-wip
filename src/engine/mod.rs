@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Orchestrates single-file classification, rule evaluation, and streaming Vale batching.
+//! This module orchestrates single-file classification, rule evaluation, and streaming Vale batching.
 
 mod file;
 mod pipeline;

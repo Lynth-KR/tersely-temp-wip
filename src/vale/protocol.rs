@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Serializes Vale batch inputs and reads Vale JSON output into `ValeDoc` values.
+//! This module serializes Vale batch inputs and reads Vale JSON output into `ValeDoc` values.
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -12,7 +12,7 @@ struct ValeInput<'a> {
     text: &'a str,
 }
 
-/// A block of prose that Vale read, with the spans of its text.
+/// `ProseBlock` is a block of prose that Vale read, with the spans of its text.
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
 pub(super) struct ProseBlock {
     pub(super) scope: String,
@@ -21,7 +21,8 @@ pub(super) struct ProseBlock {
     pub(super) sentences: Vec<[usize; 2]>,
 }
 
-/// A run of `len` bytes that starts at the byte `at` of the text of a block and at the byte `src` of its document.
+/// `MapRun` is a run of `len` bytes.
+/// It starts at the byte `at` of the text of a block and at the byte `src` of its document.
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 pub(super) struct MapRun {
     pub(super) at: usize,
@@ -29,7 +30,7 @@ pub(super) struct MapRun {
     pub(super) len: usize,
 }
 
-/// The blocks of one list that Vale read, as indices into the blocks of its document.
+/// `ValeList` holds the blocks of one list that Vale read, as indices into the blocks of its document.
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
 pub(super) struct ValeList {
     #[serde(deserialize_with = "block_index")]
@@ -47,7 +48,7 @@ fn block_indices<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Res
     Ok(Vec::<isize>::deserialize(deserializer)?.into_iter().filter_map(|index| usize::try_from(index).ok()).collect())
 }
 
-/// JSON alert entry returned by `tersely-vale`.
+/// `RawValeAlert` is a JSON alert entry that `tersely-vale` returns.
 #[derive(Debug, Deserialize)]
 pub(super) struct RawValeAlert {
     #[serde(rename = "Check")]
@@ -64,7 +65,7 @@ pub(super) struct RawValeAlert {
     pub(super) message: String,
 }
 
-/// One document that Vale read: its alerts, its blocks and lists of prose, and its HTML.
+/// `ValeDoc` is one document that Vale read, with its alerts, its blocks and lists of prose, and its HTML.
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct ValeDoc {
     pub(super) alerts: Vec<RawValeAlert>,
@@ -77,6 +78,7 @@ pub(crate) struct ValeDoc {
 
 /// Encodes `texts` as the JSON batch payload accepted by `tersely-vale`.
 pub(super) fn encode_inputs(texts: &[&str]) -> Result<Vec<u8>> {
+    // `vale_config` applies `BasedOnStyles = Tersely` only to `[*.md]`, so each document gets the extension.
     let inputs: Vec<ValeInput<'_>> =
         texts.iter().enumerate().map(|(index, &text)| ValeInput { name: format!("{index}.md"), text }).collect();
     serde_json::to_vec(&inputs).map_err(|err| Error::vale(format!("failed to encode Vale input: {err}")))

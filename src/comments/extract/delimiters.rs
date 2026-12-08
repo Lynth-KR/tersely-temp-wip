@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Strips comment delimiters, indentation, and decorative star runs from raw comment tokens.
+//! This module strips comment delimiters, indentation, and decorative star runs from raw comment tokens.
 
 use std::sync::LazyLock;
 
@@ -32,6 +32,7 @@ pub(super) fn split_line_comment<'a>(raw: &'a str, base: &str) -> (&'a str, &'a 
         return (&raw[..len], rest.strip_prefix(' ').unwrap_or(rest));
     }
     let base_chars = base.chars().count();
+    // A longer run, such as `#####`, keeps its characters, so `is_banner` can find the banner.
     if base_chars < run && run < BANNER_RUN && raw[run..].trim().is_empty() {
         return (&raw[..run], "");
     }
@@ -74,7 +75,6 @@ fn is_plain(line: &str) -> bool {
     !trimmed.starts_with('*') || trimmed.starts_with("*/")
 }
 
-/// Returns `lines`, or one empty line when `lines` is empty.
 fn or_blank(mut lines: Vec<String>) -> Vec<String> {
     if lines.is_empty() {
         lines.push(String::new());

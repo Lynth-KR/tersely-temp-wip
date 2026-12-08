@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Reader for C# XML documentation comments (`///` and `/** */`).
+//! This module reads C# XML documentation comments (`///` and `/** */`).
 
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -11,6 +11,7 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
+// The order ranks the naming attributes, so `<see href="x" cref="Y"/>` shows the `cref`.
 const NAMING: &[&str] = &["cref", "langword", "name", "href"];
 
 const TAG: &str = r#"<(/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>"#;
@@ -26,14 +27,14 @@ static CODE_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"<
 
 static CODE_CLOSE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"</code\s*>"));
 
-/// The kind of an XML tag in a C# doc comment.
+/// This enum gives the kind of an XML tag in a C# doc comment.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shape {
-    /// A tag with a description, which opens a field: `param`, `returns` and the like.
+    /// A tag of this kind has a description and opens a field, like `param` and `returns`.
     Field,
-    /// A tag with a description that is no field: `summary`, `remarks` and the like.
+    /// The tags with a description that is no field, such as `summary` and `remarks`, have this kind.
     Description,
-    /// A tag that names a code element in an attribute: `see`, `paramref` and `typeparamref`.
+    /// The tags of this kind name a code element in an attribute: `see`, `paramref` and `typeparamref`.
     Reference,
 }
 
@@ -145,7 +146,6 @@ fn read_csharp(rows: &mut [Row]) {
     }
 }
 
-/// Format reader for C# XML doc comments.
 pub(crate) struct CSharpDoc;
 
 impl DocFormat for CSharpDoc {
