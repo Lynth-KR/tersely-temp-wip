@@ -33,9 +33,13 @@ fn field_re() -> &'static FancyRegex {
     RE.get_or_init(|| crate::compile_fancy_regex(r"\A:(?![: ])(?:[^:\\]|\\.|:(?![ `]|\z))*(?<! ):(?: +|\z)"))
 }
 
-fn adornment_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"\A([!-/:-@\[-`{-~])\1{2,}\s*\z"))
+/// Reports whether `text` is one punctuation character repeated at least three times, then whitespace.
+fn is_adornment(text: &str) -> bool {
+    let mut chars = text.trim_end().chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    first.is_ascii_punctuation() && chars.clone().count() >= 2 && chars.all(|ch| ch == first)
 }
 
 fn version_re() -> &'static Regex {
@@ -52,9 +56,11 @@ fn xref_or_code_re() -> &'static FancyRegex {
     })
 }
 
-fn single_colon_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(r"(?<!:):(?!:)"))
+/// Returns the byte index of the first `:` in `text` that has no `:` next to it.
+fn single_colon(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    (0..bytes.len())
+        .find(|&at| bytes[at] == b':' && (at == 0 || bytes[at - 1] != b':') && bytes.get(at + 1) != Some(&b':'))
 }
 
 fn google_section_re() -> &'static Regex {
@@ -70,14 +76,8 @@ fn numpy_underline_re() -> &'static Regex {
 fn see_also_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        let func_role = r":(?P<role>(py:)?\w+):";
-        let func_backtick = r"`(?P<name>(?:~\w+\.)?[a-zA-Z0-9_\.-]+)`";
-        let func_plain = r"(?P<name2>[a-zA-Z0-9_\.-]+)";
-        let func_name = format!("({func_role}{func_backtick}|{func_plain})");
-        let func_next = func_name.replace("role", "rolenext").replace("name", "namenext");
-        let pattern = format!(
-            r"\A\s*(?P<allfuncs>{func_name}(?P<morefuncs>([,]\s+{func_next})*))(?P<trailing>[,\.])?(?P<description>\s*:(\s+(?P<desc>\S+.*))?)?\s*\z"
-        );
+        let func = r"(?::(?:py:)?\w+:`(?:~\w+\.)?[a-zA-Z0-9_\.-]+`|[a-zA-Z0-9_\.-]+)";
+        let pattern = format!(r"\A\s*{func}(?:[,]\s+{func})*[,\.]?(?:\s*:(?:\s+(?P<desc>\S+.*))?)?\s*\z");
         crate::compile_regex(&pattern)
     })
 }
@@ -247,8 +247,8 @@ fn block_end(rows: &[Row], start: usize, indent: usize) -> usize {
 }
 
 fn title_underline(title: &str, line: &str) -> bool {
-    adornment_re().is_match(line).unwrap_or(false)
-        && !adornment_re().is_match(title).unwrap_or(false)
+    is_adornment(line)
+        && !is_adornment(title)
         && (line.chars().count() >= title.chars().count() || line.chars().count() >= 4)
 }
 
@@ -415,10 +415,8 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
             continue;
         }
         let block_start = starts_block(rows, index);
-        if block_start && adornment_re().is_match(stripped).unwrap_or(false) {
-            let over = index + 2 < rows.len()
-                && !rows[index + 1].blank()
-                && adornment_re().is_match(rows[index + 2].text.trim()).unwrap_or(false);
+        if block_start && is_adornment(stripped) {
+            let over = index + 2 < rows.len() && !rows[index + 1].blank() && is_adornment(rows[index + 2].text.trim());
             let count = if over { 3 } else { 1 };
             for step in 0..count {
                 rows[index + step].decide(Role::Markup, 0, false, false);
@@ -452,13 +450,13 @@ fn colon_of(text: &str) -> Option<usize> {
     let mut last = 0usize;
     for m in xref_or_code_re().find_iter(text).flatten() {
         let part = &text[last..m.start()];
-        if let Some(found) = single_colon_re().find(part).ok().flatten() {
-            return Some(last + found.start());
+        if let Some(found) = single_colon(part) {
+            return Some(last + found);
         }
         last = m.end();
     }
     let tail = &text[last..];
-    single_colon_re().find(tail).ok().flatten().map(|found| last + found.start())
+    single_colon(tail).map(|found| last + found)
 }
 
 struct Section {
