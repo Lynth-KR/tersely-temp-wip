@@ -23,20 +23,20 @@ use serde::{Deserialize, Serialize};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
-pub(crate) use csharp::CSharpDoc;
-pub(crate) use dart::DartDoc;
-pub(crate) use docstring::Docstring;
-pub(crate) use doxygen::Doxygen;
-pub(crate) use go::GoDoc;
-pub(crate) use javadoc::{Javadoc, JavadocMarkdown};
-pub(crate) use jsdoc::JsDoc;
-pub(crate) use kdoc::KDoc;
-pub(crate) use ldoc::LDoc;
-pub(crate) use luacats::LuaCats;
-pub(crate) use rust::RustDoc;
-pub(crate) use scaladoc::Scaladoc;
-pub(crate) use swift::SwiftDoc;
-pub(crate) use yard::Yard;
+use csharp::CSharpDoc;
+use dart::DartDoc;
+use docstring::Docstring;
+use doxygen::Doxygen;
+use go::GoDoc;
+use javadoc::{Javadoc, JavadocMarkdown};
+use jsdoc::JsDoc;
+use kdoc::KDoc;
+use ldoc::LDoc;
+use luacats::LuaCats;
+use rust::RustDoc;
+use scaladoc::Scaladoc;
+use swift::SwiftDoc;
+use yard::Yard;
 
 /// Style of Python docstrings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -332,7 +332,7 @@ fn clean_yard(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
 }
 
 /// Reports whether a Ruby comment block belongs to YARD before a definition or holds a directive.
-pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
+fn matches_block(lines: &[String], block: &[usize]) -> bool {
     let Some(first_line) = block.first().and_then(|&number| number.checked_sub(1)).and_then(|idx| lines.get(idx))
     else {
         return false;

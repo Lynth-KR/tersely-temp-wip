@@ -118,7 +118,7 @@ pub(crate) fn clean_ldoc(text: &str, columns: &[Option<usize>]) -> Option<Edited
 }
 
 /// Reports whether a Lua comment block opening with `---` starts at the beginning of a line.
-pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
+fn matches_block(lines: &[String], block: &[usize]) -> bool {
     block
         .first()
         .and_then(|&number| number.checked_sub(1))

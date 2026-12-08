@@ -472,7 +472,7 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Reports whether a Lua comment block contains a recognized `---@annotation`.
-pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
+fn matches_block(lines: &[String], block: &[usize]) -> bool {
     block.iter().any(|&number| {
         number
             .checked_sub(1)
