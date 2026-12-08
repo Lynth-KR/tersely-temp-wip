@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
-use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{
@@ -33,22 +32,23 @@ showenumvalues showinitializer showinlinesource showrefby showrefs since skip sk
 static struct subpage subparagraph subsection subsubparagraph subsubsection tableofcontents typedef union until \
 var verbinclude verifies version vhdlflow weakgroup xrefitem inheritdoc endsecreflist";
 
-const BLOCK_NAMES: &[&str] = &[
-    "code",
-    "icode",
-    "verbatim",
-    "iverbatim",
-    "dot",
-    "msc",
-    "mermaid",
-    "htmlonly",
-    "latexonly",
-    "manonly",
-    "rtfonly",
-    "docbookonly",
-    "xmlonly",
-    "iliteral",
-    "startuml",
+/// Each block command with the command that closes it.
+const BLOCKS: &[(&str, &str)] = &[
+    ("code", "endcode"),
+    ("icode", "endicode"),
+    ("verbatim", "endverbatim"),
+    ("iverbatim", "endiverbatim"),
+    ("dot", "enddot"),
+    ("msc", "endmsc"),
+    ("mermaid", "endmermaid"),
+    ("htmlonly", "endhtmlonly"),
+    ("latexonly", "endlatexonly"),
+    ("manonly", "endmanonly"),
+    ("rtfonly", "endrtfonly"),
+    ("docbookonly", "enddocbookonly"),
+    ("xmlonly", "endxmlonly"),
+    ("iliteral", "endiliteral"),
+    ("startuml", "enduml"),
 ];
 
 fn line_commands() -> &'static HashSet<&'static str> {
@@ -69,100 +69,12 @@ fn prose_command_words(name: &str) -> Option<usize> {
 fn opener_re() -> &'static FancyRegex {
     static RE: OnceLock<FancyRegex> = OnceLock::new();
     RE.get_or_init(|| {
-        let blocks = BLOCK_NAMES.join("|");
+        let blocks = BLOCKS.iter().map(|(name, _)| *name).collect::<Vec<_>>().join("|");
         let pattern = format!(
             r"(?<![@\\])[@\\](?:(?P<block>{blocks})(?![A-Za-z])(?:\{{[^}}\n]*\}})?|f(?P<formula>[$(\[]|\{{[^}}\n]+\}}\{{?))"
         );
         crate::compile_fancy_regex(&pattern)
     })
-}
-
-fn block_end_re(block: &str) -> Option<&'static FancyRegex> {
-    match block {
-        "code" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endcode(?![A-Za-z])")))
-        }
-        "icode" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endicode(?![A-Za-z])")))
-        }
-        "verbatim" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endverbatim(?![A-Za-z])")))
-        }
-        "iverbatim" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endiverbatim(?![A-Za-z])")))
-        }
-        "dot" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]enddot(?![A-Za-z])")))
-        }
-        "msc" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endmsc(?![A-Za-z])")))
-        }
-        "mermaid" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endmermaid(?![A-Za-z])")))
-        }
-        "htmlonly" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endhtmlonly(?![A-Za-z])")))
-        }
-        "latexonly" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endlatexonly(?![A-Za-z])")))
-        }
-        "manonly" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endmanonly(?![A-Za-z])")))
-        }
-        "rtfonly" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endrtfonly(?![A-Za-z])")))
-        }
-        "docbookonly" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]enddocbookonly(?![A-Za-z])")))
-        }
-        "xmlonly" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endxmlonly(?![A-Za-z])")))
-        }
-        "iliteral" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]endiliteral(?![A-Za-z])")))
-        }
-        "startuml" => {
-            static RE: OnceLock<FancyRegex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_fancy_regex(r"[@\\]enduml(?![A-Za-z])")))
-        }
-        _ => None,
-    }
-}
-
-fn formula_end_re(mark: char) -> Option<&'static Regex> {
-    match mark {
-        '$' => {
-            static RE: OnceLock<Regex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_regex(r"[@\\]f\$")))
-        }
-        '(' => {
-            static RE: OnceLock<Regex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_regex(r"[@\\]f\)")))
-        }
-        '[' => {
-            static RE: OnceLock<Regex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_regex(r"[@\\]f\]")))
-        }
-        '{' => {
-            static RE: OnceLock<Regex> = OnceLock::new();
-            Some(RE.get_or_init(|| crate::compile_regex(r"[@\\]f\}")))
-        }
-        _ => None,
-    }
 }
 
 fn is_trailing_doc(text: &str) -> Option<usize> {
@@ -193,10 +105,17 @@ fn clean_re() -> &'static FancyRegex {
 
 fn closer_of(found: &FancyCaptures<'_, str>) -> Option<Closer> {
     if let Some(block) = found.name("block") {
-        return block_end_re(block.as_str()).map(Closer::Pattern);
+        let &(_, word) = BLOCKS.iter().find(|(name, _)| *name == block.as_str())?;
+        return Some(Closer::Command { word, whole: true });
     }
-    let mark = found.name("formula")?.as_str().chars().next()?;
-    formula_end_re(mark).map(Closer::Plain)
+    let word = match found.name("formula")?.as_str().chars().next()? {
+        '$' => "f$",
+        '(' => "f)",
+        '[' => "f]",
+        '{' => "f}",
+        _ => return None,
+    };
+    Some(Closer::Command { word, whole: false })
 }
 
 /// Classifies each row of a Doxygen comment block as prose, markup, or code.
@@ -365,6 +284,34 @@ mod tests {
         let (cleaned, out_cols) = clean_doxygen(line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `\u{03b2}` and `\u{03b3}`.");
         assert_eq!(out_cols.len(), cleaned.chars().count());
+    }
+
+    #[test]
+    fn each_block_command_closes_on_its_own_end_command() {
+        for &(name, end) in BLOCKS {
+            for sigil in ['@', '\\'] {
+                let mut scanner = Scanner::new(opener_re(), closer_of);
+                scanner.split(&format!("{sigil}{name}"));
+                assert!(scanner.is_open(), "{name} opens");
+                scanner.split(&format!("body {sigil}{end}x {sigil}other"));
+                assert!(scanner.is_open(), "{end} followed by a letter does not close {name}");
+                scanner.split(&format!("body {sigil}{end}, after"));
+                assert!(!scanner.is_open(), "{end} closes {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_formula_mark_closes_on_its_own_mark() {
+        for (open, close) in [("$", "$"), ("(", ")"), ("[", "]"), ("{x}{", "}")] {
+            for sigil in ['@', '\\'] {
+                let mut scanner = Scanner::new(opener_re(), closer_of);
+                scanner.split(&format!("{sigil}f{open} x"));
+                assert!(scanner.is_open(), "{open} opens");
+                scanner.split(&format!("y {sigil}f{close}z"));
+                assert!(!scanner.is_open(), "{close} closes {open}");
+            }
+        }
     }
 
     mod doxygen_tests {

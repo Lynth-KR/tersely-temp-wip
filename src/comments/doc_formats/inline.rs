@@ -162,17 +162,30 @@ pub(crate) fn decide_tag(row: &mut Row, end: usize, words: Option<usize>) {
 /// Matcher that finds where an inline or multiline doc code construct ends.
 #[derive(Clone, Debug)]
 pub(crate) enum Closer {
-    Pattern(&'static FancyRegex),
     Plain(&'static PlainRegex),
-    Braces { depth: usize },
+    /// A command that starts with `@` or a backslash and names `word`.
+    /// A `whole` word ends where no ASCII letter follows.
+    Command {
+        word: &'static str,
+        whole: bool,
+    },
+    Braces {
+        depth: usize,
+    },
 }
 
 impl Closer {
     /// Finds the closing `(start, end)` byte range at or after `start`, if present on this line.
     pub(crate) fn find(&mut self, text: &str, start: usize) -> Option<(usize, usize)> {
         match self {
-            Closer::Pattern(re) => re.find_from_pos(text, start).ok().flatten().map(|m| (m.start(), m.end())),
             Closer::Plain(re) => re.find_at(text, start).map(|m| (m.start(), m.end())),
+            Closer::Command { word, whole } => text[start..].match_indices(['@', '\\']).find_map(|(rel, _)| {
+                let at = start + rel;
+                let end = at + 1 + word.len();
+                let named = text[at + 1..].starts_with(*word);
+                (named && !(*whole && text[end..].starts_with(|ch: char| ch.is_ascii_alphabetic())))
+                    .then_some((at, end))
+            }),
             Closer::Braces { depth } => close_brace(text, start, depth).map(|at| (at, at + 1)),
         }
     }
