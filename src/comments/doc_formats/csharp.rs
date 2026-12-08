@@ -26,30 +26,26 @@ static CODE_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"<
 
 static CODE_CLOSE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"</code\s*>"));
 
-fn is_description(name: &str) -> bool {
-    matches!(
-        name,
-        "summary"
-            | "remarks"
-            | "returns"
-            | "value"
-            | "param"
-            | "typeparam"
-            | "exception"
-            | "example"
-            | "para"
-            | "description"
-            | "term"
-            | "permission"
-    )
+/// The kind of an XML tag in a C# doc comment.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    /// A tag with a description, which opens a field: `param`, `returns` and the like.
+    Field,
+    /// A tag with a description that is no field: `summary`, `remarks` and the like.
+    Description,
+    /// A tag that names a code element in an attribute: `see`, `paramref` and `typeparamref`.
+    Reference,
 }
 
-fn is_field(name: &str) -> bool {
-    matches!(name, "param" | "typeparam" | "returns" | "value" | "exception" | "permission")
-}
-
-fn is_name_tag(name: &str) -> bool {
-    matches!(name, "see" | "paramref" | "typeparamref")
+impl Shape {
+    fn of(name: &str) -> Option<Self> {
+        match name {
+            "param" | "typeparam" | "returns" | "value" | "exception" | "permission" => Some(Self::Field),
+            "summary" | "remarks" | "example" | "para" | "description" | "term" => Some(Self::Description),
+            "see" | "paramref" | "typeparamref" => Some(Self::Reference),
+            _ => None,
+        }
+    }
 }
 
 fn attribute(attributes: &str, base: usize) -> Option<Range<usize>> {
@@ -83,7 +79,7 @@ fn inline(row: &Row) -> Option<Edited> {
         edit.keep(full.start());
         if name == "c" || name == "code" {
             edit.put("`", None);
-        } else if is_name_tag(&name)
+        } else if Shape::of(&name) == Some(Shape::Reference)
             && empty
             && let Some(place) = attribute(attributes, attr_match.start())
         {
@@ -125,8 +121,9 @@ fn read_csharp(rows: &mut [Row]) {
             let is_open = caps.get(1).is_none_or(|m| m.as_str().is_empty());
             is_open.then(|| caps[2].to_lowercase())
         });
-        let starts = name.as_deref().is_some_and(is_description);
-        let tagged = name.as_deref().is_some_and(is_field);
+        let shape = name.as_deref().and_then(Shape::of);
+        let starts = matches!(shape, Some(Shape::Field | Shape::Description));
+        let tagged = shape == Some(Shape::Field);
         let edited = inline(row);
         if edited.as_ref().map_or_else(|| row.blank(), |(text, _)| text.trim().is_empty()) {
             if tagged {
