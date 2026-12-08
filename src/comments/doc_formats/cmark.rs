@@ -56,6 +56,10 @@ pub(crate) enum Tool {
     /// reader takes.
     /// `markdown_processor` passes each text of the comment to the formatter on its own.
     Ldoc,
+    /// The tool is Scala 3 Scaladoc, which parses the body and each tag with flexmark.
+    /// `mkMarkdownOptions` in `MarkdownParser.scala` starts from the CommonMark profile and adds the extensions.
+    /// `WikiCodeBlockParser` makes `{{{` a fenced block, and the reader of Scaladoc takes those rows before the parse.
+    Scaladoc,
 }
 
 impl Tool {
@@ -74,6 +78,14 @@ impl Tool {
             // `GFMFlavourDescriptor` of `markdown-jvm` adds tables, strikethrough, autolinks and task list items.
             Self::Swift | Self::Kdoc => {
                 Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+            }
+            // `mkMarkdownOptions` adds `TablesExtension`, `TaskListExtension`, `FootnoteExtension` and `StrikethroughExtension`.
+            // The other extensions there (autolinks, anchors, emoji, wiki links, YAML front matter) change no code row.
+            Self::Scaladoc => {
+                Options::ENABLE_TABLES
+                    | Options::ENABLE_FOOTNOTES
+                    | Options::ENABLE_STRIKETHROUGH
+                    | Options::ENABLE_TASKLISTS
             }
             // JEP 467 says that simple GFM pipe tables are supported.
             // The manual of LDoc names the table syntax of discount.

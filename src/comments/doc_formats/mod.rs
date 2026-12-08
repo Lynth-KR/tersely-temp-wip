@@ -37,7 +37,7 @@ use kdoc::KDoc;
 use ldoc::LDoc;
 use luacats::LuaCats;
 use rust::RustDoc;
-use scaladoc::Scaladoc;
+use scaladoc::{Scaladoc, ScaladocWiki};
 use swift::SwiftDoc;
 use yard::Yard;
 
@@ -62,12 +62,21 @@ pub(crate) enum LuaDocStyle {
     LDocMarkdown,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ScaladocStyle {
+    #[default]
+    Markdown,
+    Wiki,
+}
+
 /// This struct passes the selections of the doc comment dialects to the format readers.
 /// It keeps the readers free of the full `Config`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DocStyle {
     pub(crate) docstring: DocstringStyle,
     pub(crate) lua_doc: LuaDocStyle,
+    pub(crate) scaladoc: ScaladocStyle,
 }
 
 /// An `Edited` value holds a line and its columns after an edit, with one place for each byte of the line.
@@ -260,6 +269,7 @@ pub(crate) static DOC_FORMATS: &[&dyn DocFormat] = &[
     &JavadocMarkdown,
     &KDoc,
     &Scaladoc,
+    &ScaladocWiki,
     &RustDoc,
     &GoDoc,
     &DartDoc,

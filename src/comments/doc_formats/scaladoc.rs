@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! This module reads Scaladoc comments (`/** */`).
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
@@ -11,14 +12,25 @@ use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::inline::{
     Closer, Edit, Line, Scanner, decide_tag, outside_spans, outside_spans_plain, scan_row,
 };
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, javadoc};
-use crate::comments::extract::Language;
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, ScaladocStyle, javadoc};
+use crate::comments::extract::{Comment, Language};
+use crate::document::places_of;
 use crate::text::{DocTag, Tags, match_tag};
 
+/// Returns how many words of a block tag the head holds, or `None` when the whole tag line is markup.
+/// `Comments.scala` of Scala 3 Scaladoc (`MarkupConversion.parse`) renders the text of `author`, `see`, `result`,
+/// `version`, `since`, `todo`, `deprecated`, `note`, `example`, `constructor` and `shortDescription` as it stands, and
+/// that of `param`, `tparam`, `throws` and `groupdesc` after the name that the tag keys.
+/// The value of `group` (`markupToString`), `groupprio` (`toInt`), `groupname` (the title of a group), and
+/// `hideImplicitConversion` is an identifier, a number or a label.
+/// `define` and `usecase` leave the body (`removeSections` in `dotc/core/Comments.scala`), and `Preparser.preparse`
+/// reads no other tag into the comment: `inheritanceDiagram`, `contentDiagram`, `template`, `documentable`, `syntax`.
+/// `CommentFactoryBase.scala` of Scala 2 Scaladoc builds the same comment from the same tags.
 fn prose_tag_words(name: &str) -> Option<usize> {
     match name {
         "param" | "tparam" | "throws" | "groupdesc" => Some(1),
-        "see" | "return" | "note" | "example" | "todo" | "deprecated" | "constructor" | "shortDescription" => Some(0),
+        "author" | "see" | "return" | "version" | "since" | "note" | "example" | "todo" | "deprecated"
+        | "constructor" | "shortDescription" => Some(0),
         _ => None,
     }
 }
@@ -92,18 +104,23 @@ const SAFE_TAGS: &[&str] = &[
 static HTML_TAG_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A\s*<(?P<close>/?)(?P<name>[A-Za-z][A-Za-z0-9]*)(?:\s[^>]*)?>"));
 
-/// The state of a row after `Cleaner.cleanHtml` of Scala 3 Scaladoc has replaced the tags that start it.
+/// The state of a row after the tags that the cleaner replaces have left its start.
 struct Lead {
     /// The byte where the text that the tool keeps starts.
     start: usize,
-    /// Whether `cleanHtml` wrote a line break for one of the tags.
-    /// It writes one for `<p>`, `<div>`, `<h1>` to `<h6>`, and `<li>`.
+    /// Whether the cleaner wrote a line break for one of the tags.
+    /// It writes one for `<p>`, `<div>`, `<h1>` to `<h6>`, their closers, and `<li>`.
     breaks: bool,
 }
 
-/// Replaces the tags at the start of `text` as `cleanHtml` in `Cleaner.scala` does.
-/// A tag outside `SAFE_TAGS` leaves no text, and some of them write a line break.
-fn lead_of(text: &str) -> Lead {
+/// The tags that `DangerousTags` in `CommentFactoryBase.scala` of Scala 2 Scaladoc replaces.
+const DANGEROUS_TAGS: &[&str] = &["div", "ol", "ul", "li", "h1", "h2", "h3", "h4", "h5", "h6", "p"];
+
+/// Replaces the tags at the start of `text` as the cleaner of the tool does.
+/// In Markdown, `cleanHtml` in `Cleaner.scala` of Scala 3 drops each tag that is not in `SAFE_TAGS`.
+/// In wiki, `htmlReplacement` of Scala 2 replaces `DANGEROUS_TAGS` only.
+/// Some of them write a line break.
+fn lead_of(text: &str, syntax: Syntax) -> Lead {
     let mut start = 0;
     let mut breaks = false;
     while let Some(found) = HTML_TAG_RE.captures(&text[start..]) {
@@ -112,11 +129,15 @@ fn lead_of(text: &str) -> Lead {
         };
         let name = name.as_str();
         let closing = !found["close"].is_empty();
-        if SAFE_TAGS.contains(&name) {
+        let replaced = match syntax {
+            Syntax::Markdown => !SAFE_TAGS.contains(&name),
+            Syntax::Wiki => DANGEROUS_TAGS.contains(&name),
+        };
+        if !replaced {
             break;
         }
         let heading = name.len() == 2 && name.starts_with('h') && name.as_bytes()[1].is_ascii_digit();
-        // `case "p" | "div"`, `"h1"` to `"h6"`, `"/h1"` to `"/h6"`, and `"li"` in `cleanHtml` write line breaks.
+        // `case "p" | "div"`, `"h1"` to `"h6"`, `"/h1"` to `"/h6"`, and `"li"` write line breaks.
         breaks |= matches!((closing, name), (false, "p" | "div" | "li")) || heading;
         start += whole.end();
     }
@@ -129,30 +150,80 @@ fn has_fence(text: &str) -> bool {
     text.contains("```")
 }
 
-/// One part of a comment that Scala 3 Scaladoc parses as Markdown on its own.
-/// `Preparser.preparse` splits the comment into the body before the first tag and one text for each tag.
+/// The syntax that a Scaladoc tool reads the text of a comment in.
+/// `-comment-syntax` of Scala 3 Scaladoc selects it, and Scala 2 Scaladoc reads the wiki syntax only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Syntax {
+    Markdown,
+    Wiki,
+}
+
+impl Syntax {
+    /// Returns how many blanks `CleanCommentLine` removes after the star.
+    /// `Regexes.scala` of Scala 3 has `\*\s?\s?` and `CommentFactoryBase.scala` of Scala 2 has `\*\s?`.
+    fn blanks(self) -> usize {
+        match self {
+            Self::Markdown => 2,
+            Self::Wiki => 1,
+        }
+    }
+}
+
+/// Returns the text and the columns of each row of the block comment `block`, as `Cleaner.clean` of the tool gives them.
+/// The tool removes `/*` and `*/` of the whole comment, the white space that ends each line, and then, on each line, the
+/// star with the blanks after it (`CleanCommentLine`).
+/// A line without a star keeps its indent, which the extraction of the rows does not keep.
+fn source_rows(
+    syntax: Syntax,
+    lines: &[String],
+    comments: &BTreeMap<usize, Comment>,
+    block: &[usize],
+) -> Option<Vec<Edited>> {
+    if block.iter().any(|number| comments.get(number).is_none_or(|comment| comment.after_code.is_some())) {
+        return None;
+    }
+    let source: Vec<&str> =
+        block.iter().map(|&number| lines.get(number - 1).map(String::as_str)).collect::<Option<_>>()?;
+    let open = source.first()?.find("/*")? + 2;
+    let close = source.last()?.trim_end().strip_suffix("*/").map(str::len)?;
+    let mut rows = Vec::with_capacity(source.len());
+    for (at, line) in source.iter().enumerate() {
+        let from = if at == 0 { open } else { 0 };
+        let to = if at + 1 == source.len() { close } else { line.len() };
+        if from > to {
+            return None;
+        }
+        let kept = line[from..to].trim_end_matches(|c: char| c.is_ascii_whitespace());
+        let indent = kept.len() - kept.trim_start_matches(|c: char| c.is_ascii_whitespace()).len();
+        let start = match kept[indent..].strip_prefix('*') {
+            Some(after) => {
+                let spaces = after.chars().take(syntax.blanks()).take_while(char::is_ascii_whitespace).count();
+                indent + 1 + spaces
+            }
+            None => 0,
+        };
+        let text = &kept[start..];
+        rows.push((text.to_string(), places_of(text, from + start)));
+    }
+    Some(rows)
+}
+
+/// One part of a comment that the tool parses on its own.
+/// `Preparser.preparse` of Scala 3 and `parse0` of Scala 2 split the comment into the body before the first tag and
+/// one text for each tag.
 #[derive(Default)]
 struct Part {
-    /// The index of each row of the part, and the line of that row that the Markdown parser reads.
+    /// The index of each row of the part, and the line of that row that the parser reads.
     lines: Vec<(usize, String)>,
     /// Whether the part is the text of a tag.
     tag: bool,
 }
 
 /// Classifies each row of a Scaladoc comment as prose, markup, or code.
-/// It follows Scala 3 Scaladoc with its default syntax, Markdown.
-/// The steps are `Cleaner.clean`, `Preparser.preparse`, and the Markdown parser on the body and on each tag.
-fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
-    // `CleanCommentLine` in `Regexes.scala` removes the star and up to two blanks after it.
-    // The extractor removed one blank.
-    for row in rows.iter_mut().skip(1) {
-        if row.text.starts_with(char::is_whitespace) {
-            let width = row.text.chars().next().map_or(0, char::len_utf8);
-            row.trim_leading(width);
-        }
-    }
+/// The steps are the cleaner, the pre-parser that cuts the tags, and the parser of the syntax on the body and on each tag.
+fn read_scaladoc(rows: &mut [Row], tags: &Tags, syntax: Syntax) {
     let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
-    // `inCodeBlock` of `Preparser.preparse` holds while a run of backticks has opened a block.
+    // In Scala 3, `inCodeBlock` of `Preparser.preparse` also holds while a run of backticks has opened a block.
     // No tag starts then.
     let mut fenced = false;
     let mut parts = vec![Part::default()];
@@ -161,7 +232,7 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
     for (index, row) in rows.iter_mut().enumerate() {
         let decided = row.role.is_some() || (!row.blank() && scan_row(&mut scanner, row));
         if decided {
-            // A code block that the pre-parser keeps whole stands between the blocks of the Markdown text.
+            // A code block that the pre-parser keeps whole stands between the blocks of the text.
             if let Some(part) = parts.last_mut() {
                 part.lines.push((index, "***".to_string()));
             }
@@ -184,13 +255,13 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
             in_tag = true;
             let head = if row.role == Some(Role::Prose) { row.start } else { row.text.len() };
             parts.push(Part { lines: vec![(index, row.text[head..].to_string())], tag: true });
-            fenced ^= has_fence(&row.text[head..]);
+            fenced ^= syntax == Syntax::Markdown && has_fence(&row.text[head..]);
             continue;
         }
-        let lead = lead_of(&row.text);
+        let lead = lead_of(&row.text, syntax);
         let rest = row.text[lead.start..].to_string();
         if rest.trim().is_empty() && (lead.start > 0 || javadoc::is_only_html(&row.text)) {
-            // A tag that `cleanHtml` drops leaves an empty line, which ends the paragraph.
+            // A tag that the cleaner drops leaves an empty line, which ends the paragraph.
             row.markup();
             if !in_tag && let Some(part) = parts.last_mut() {
                 part.lines.push((index, String::new()));
@@ -204,7 +275,7 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
                 row.prose_at(lead.start);
             }
         }
-        if has_fence(&rest) {
+        if syntax == Syntax::Markdown && has_fence(&rest) {
             fenced = !fenced;
         }
         if let Some(part) = parts.last_mut() {
@@ -212,16 +283,19 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
         }
     }
     for part in &parts {
-        read_part(rows, part, &heads);
+        match syntax {
+            Syntax::Markdown => read_markdown_part(rows, part, &heads),
+            Syntax::Wiki => read_wiki_part(rows, part, &heads),
+        }
     }
 }
 
-/// Gives the rows of one part the roles that the Markdown parser of Scala 3 Scaladoc gives them.
-/// `MarkdownParser.parseToMarkdown` uses flexmark with the CommonMark profile, tables, task lists, and strikethrough.
-fn read_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
+/// Gives a part the roles that the Markdown parser of Scala 3 Scaladoc gives it.
+/// `MarkdownParser.parseToMarkdown` uses flexmark with the CommonMark profile and the extensions of `mkMarkdownOptions`.
+fn read_markdown_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
     let lines: Vec<Row> =
         part.lines.iter().map(|(index, text)| Row::new(rows[*index].number, text.clone(), Vec::new(), "/**")).collect();
-    let roles = body_roles(&lines, Tool::Swift);
+    let roles = body_roles(&lines, Tool::Scaladoc);
     for ((index, _), role) in part.lines.iter().zip(roles) {
         let row = &mut rows[*index];
         match role {
@@ -236,10 +310,67 @@ fn read_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
     }
 }
 
+static TABLE_DELIMITER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\|(?:\s*:?-+:?\s*\|)+\s*\z"));
+
+/// Gives a part the roles that `WikiParser` of Scala 2 Scaladoc gives it.
+/// `WikiParser.block` in `CommentFactoryBase.scala` reads a code block (`{{{`, which the scanner has taken), a title,
+/// a rule, a list, a table, and a paragraph.
+/// A list item and a paragraph are prose, and a line indented by any width is text: the wiki has no indented code.
+fn read_wiki_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
+    for (index, text) in &part.lines {
+        let row = &mut rows[*index];
+        if row.role.is_some() || heads[*index] || row.blank() {
+            continue;
+        }
+        let base = row.text.len() - text.len();
+        let trimmed = text.trim_start();
+        if trimmed.starts_with('=') {
+            // `block` tests `checkSkipInitWhitespace('=')`, and `title` reads the run of `=` and the text up to it.
+            read_title(row, base + text.len() - trimmed.len());
+        } else if trimmed.starts_with("----") || TABLE_DELIMITER_RE.is_match(text) {
+            // `hrule` reads a line of dashes, and `table` reads the delimiter row `|---|`.
+            row.markup();
+        } else if part.tag {
+            row.tag_continuation();
+        } else if indent_of(&row.text) > 0 {
+            row.prose();
+        }
+    }
+}
+
+/// Reads the title that starts at byte `from` of `row`, as `WikiParser.title` does.
+/// The row text becomes a Markdown heading, so that the classifier reads it as a heading.
+fn read_title(row: &mut Row, from: usize) {
+    let rest = &row.text[from..];
+    let level = rest.len() - rest.trim_start_matches('=').len();
+    let body = &rest[level..];
+    let end = body.find(&"=".repeat(level)).unwrap_or(body.len());
+    let text = body[..end].trim();
+    if text.is_empty() {
+        row.markup();
+        return;
+    }
+    let text_start = from + level + (body.len() - body.trim_start().len());
+    let text_end = text_start + text.len();
+    let mut edit = Edit::new(&row.text, &row.columns);
+    edit.put(&format!("{} ", "#".repeat(level.min(6))), None);
+    edit.drop(text_start);
+    edit.keep(text_end);
+    edit.drop(row.text.len());
+    if let Some((text, columns)) = edit.done() {
+        row.text = text;
+        row.columns = columns;
+    }
+    row.prose();
+}
+
 /// Removes inline tags, HTML markup, wiki links, and `@define` variables from prose.
-fn clean_scaladoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
+fn clean_scaladoc(text: &str, columns: &[Option<u32>], syntax: Syntax) -> Option<Edited> {
     let mut line = Line::new(text, columns);
     javadoc::clean_javadoc_line(&mut line);
+    if syntax == Syntax::Wiki {
+        clean_wiki_inline(&mut line);
+    }
     line.pass(|text, columns, spans| {
         let found = outside_spans_plain(text, spans, &LINK_RE);
         if found.is_empty() {
@@ -284,7 +415,38 @@ fn clean_scaladoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     line.into_edited()
 }
 
+static WIKI_INLINE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(r"'''(?P<a>.+?)'''|''(?P<b>.+?)''|__(?P<c>.+?)__|,,(?P<d>.+?),,|\^(?P<e>[^^]+?)\^")
+});
+
+/// Removes the inline markup of the wiki syntax: bold, italic, underline, subscript and superscript.
+/// `WikiParser.inline` of Scala 2 Scaladoc reads them between `'''`, `''`, `__`, `,,` and `^`.
+fn clean_wiki_inline(line: &mut Line<'_>) {
+    line.pass(|text, columns, spans| {
+        let found = outside_spans_plain(text, spans, &WIKI_INLINE_RE);
+        if found.is_empty() {
+            return None;
+        }
+        let mut edit = Edit::new(text, columns);
+        for caps in found {
+            let (Some(m), Some(inner)) = (caps.get(0), ["a", "b", "c", "d", "e"].iter().find_map(|n| caps.name(n)))
+            else {
+                continue;
+            };
+            edit.keep(m.start());
+            edit.drop(inner.start());
+            edit.keep(inner.end());
+            edit.drop(m.end());
+        }
+        edit.done()
+    });
+}
+
+/// The Scaladoc of Scala 3 with its default syntax, Markdown.
 pub(crate) struct Scaladoc;
+
+/// The Scaladoc of Scala 2, and of Scala 3 with `-comment-syntax wiki`.
+pub(crate) struct ScaladocWiki;
 
 impl DocFormat for Scaladoc {
     fn languages(&self) -> &'static [Language] {
@@ -295,12 +457,56 @@ impl DocFormat for Scaladoc {
         &["/**"]
     }
 
+    fn matches(&self, style: DocStyle, _lines: &[String], _block: &[usize]) -> bool {
+        style.scaladoc == ScaladocStyle::Markdown
+    }
+
+    fn source_text(
+        &self,
+        lines: &[String],
+        comments: &BTreeMap<usize, Comment>,
+        block: &[usize],
+    ) -> Option<Vec<Edited>> {
+        source_rows(Syntax::Markdown, lines, comments, block)
+    }
+
     fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_scaladoc(rows, tags);
+        read_scaladoc(rows, tags, Syntax::Markdown);
     }
 
     fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
-        clean_scaladoc(text, columns)
+        clean_scaladoc(text, columns, Syntax::Markdown)
+    }
+}
+
+impl DocFormat for ScaladocWiki {
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Scala]
+    }
+
+    fn markers(&self) -> &'static [&'static str] {
+        &["/**"]
+    }
+
+    fn matches(&self, style: DocStyle, _lines: &[String], _block: &[usize]) -> bool {
+        style.scaladoc == ScaladocStyle::Wiki
+    }
+
+    fn source_text(
+        &self,
+        lines: &[String],
+        comments: &BTreeMap<usize, Comment>,
+        block: &[usize],
+    ) -> Option<Vec<Edited>> {
+        source_rows(Syntax::Wiki, lines, comments, block)
+    }
+
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
+        read_scaladoc(rows, tags, Syntax::Wiki);
+    }
+
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
+        clean_scaladoc(text, columns, Syntax::Wiki)
     }
 }
 
@@ -330,16 +536,14 @@ mod tests {
             row(9, "  "),
             row(10, "        indented_code()"),
         ];
-        read_scaladoc(&mut rows, &tags);
+        read_scaladoc(&mut rows, &tags, Syntax::Markdown);
 
         assert_eq!(rows[0].role, None);
-        // `CleanCommentLine` in `Regexes.scala` of Scala 3 Scaladoc removes a second blank after the star.
-        assert_eq!(rows[1].text, " Details");
 
         assert_eq!(rows[2].role, Some(Role::Code));
         assert_eq!(rows[3].role, Some(Role::Code));
         assert_eq!(rows[4].role, Some(Role::Code));
-        assert_eq!(rows[5].text, " Reads `x` twice.");
+        assert_eq!(rows[5].text, "  Reads `x` twice.");
 
         assert_eq!(rows[6].role, Some(Role::Prose));
         assert_eq!(&rows[6].text[rows[6].start..], "The type.");
@@ -352,13 +556,14 @@ mod tests {
     fn cleans_links_variables_and_unicode_columns() {
         let text = "Reads \u{03b1} [[scala.Option]], [[Option the option]], $coll, ${coll}, \\$coll, and `[[Keep]]`.";
         let cols = places_of(text, 0);
-        let (cleaned, out_cols) = applied(clean_scaladoc, text, &cols);
+        let (cleaned, out_cols) = applied(|t, c| clean_scaladoc(t, c, Syntax::Markdown), text, &cols);
         assert_eq!(cleaned, "Reads \u{03b1} `scala.Option`, the option, `coll`, `coll`, \\$coll, and `[[Keep]]`.");
         assert_eq!(out_cols.len(), cleaned.len());
 
         let blank_label = "See [[Foo   ]] here.";
         let blank_cols = places_of(blank_label, 0);
-        let (blank_cleaned, blank_out_cols) = applied(clean_scaladoc, blank_label, &blank_cols);
+        let (blank_cleaned, blank_out_cols) =
+            applied(|t, c| clean_scaladoc(t, c, Syntax::Markdown), blank_label, &blank_cols);
         assert_eq!(blank_cleaned, "See `Foo` here.");
         assert_eq!(blank_out_cols.len(), blank_cleaned.len());
     }
@@ -399,17 +604,30 @@ mod tests {
         }
 
         #[test]
-        fn a_block_tag_with_no_description_is_not_prose() -> TestResult {
+        fn the_text_of_a_tag_that_scaladoc_renders_is_prose() -> TestResult {
+            // `MarkupConversion.parse` in `Comments.scala` of Scala 3 Scaladoc renders these tags as text.
+            for (line, text) in [("@since 2.12", "2.12"), ("@version 2", "2"), ("@author A Person", "A Person")] {
+                check(&["Does a thing.", "", line], &["Does a thing.", text])?;
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn a_block_tag_of_an_identifier_a_number_or_a_label_is_markup() -> TestResult {
             let lines = [
-                "@since 2.12",
-                "@version 2",
-                "@author A Person",
+                // `group` is `markupToString`, and `groupprio` is `toInt`.
                 "@group Ops",
                 "@groupname Ops Operations",
                 "@groupprio Ops 100",
+                "@hideImplicitConversion convert",
+                // `removeSections` in `dotc/core/Comments.scala` takes these out of the body.
                 "@define coll collection",
                 "@usecase def f(): Int",
+                // `Preparser.preparse` reads no other tag into the comment.
                 "@inheritanceDiagram hideDiagram",
+                "@contentDiagram hideNodes",
+                "@template",
+                "@syntax wiki",
                 "@unknown value",
             ];
             for line in lines {
@@ -546,6 +764,73 @@ mod tests {
         fn the_other_comments_of_scala_have_no_tags() -> TestResult {
             let text = "// @param x the value\ndef f() = 1\n";
             assert_eq!(prose_of("A.scala", text, &Tags::default())?, ["@param x the value"]);
+            Ok(())
+        }
+    }
+
+    mod wiki_tests {
+        use std::collections::BTreeSet;
+
+        use crate::comments::classify::{classify, mark_code, own_code_lines};
+        use crate::comments::doc_formats::doxygen::fixtures::{TestResult, block};
+        use crate::comments::doc_formats::{DocStyle, ScaladocStyle};
+        use crate::comments::extract::{comments_of, language_of};
+        use crate::text::Tags;
+
+        fn prose(lines: &[&str]) -> TestResult<Vec<String>> {
+            let text = block("/**", lines) + "def f(): Int = 1\n";
+            let mut comments = comments_of("A.scala", &text).ok_or("no comments")?;
+            let source: Vec<String> = text.lines().map(str::to_string).collect();
+            let language = language_of("A.scala");
+            let style = DocStyle { scaladoc: ScaladocStyle::Wiki, ..DocStyle::default() };
+            let own = own_code_lines(&source, &comments, language, style);
+            mark_code(&mut comments, &own);
+            let found = classify(&source, &comments, &BTreeSet::new(), &Tags::default(), language, style);
+            Ok(found.segments.iter().map(|segment| segment.text().trim().to_string()).collect())
+        }
+
+        #[test]
+        fn a_title_is_a_heading() -> TestResult {
+            // `WikiParser.block` in `CommentFactoryBase.scala` of Scala 2 reads a line that starts with `=` as a title.
+            assert_eq!(
+                prose(&["Does a thing.", "", "= Usage =", "More.", "", "==Details==", "Last."])?,
+                ["Does a thing.\n\n# Usage\nMore.\n\n## Details\nLast."]
+            );
+            Ok(())
+        }
+
+        #[test]
+        fn markdown_code_is_text_and_the_wiki_code_is_code() -> TestResult {
+            // The wiki has no fence and no indented code, and `WikiParser.code` reads `{{{`.
+            assert_eq!(
+                prose(&["Does a thing.", "", "{{{", "val x = 1", "}}}", "", "    not code", "", "Then more."])?,
+                ["Does a thing.", "not code\n\nThen more."]
+            );
+            assert_eq!(prose(&["Does a thing.", "", "```scala", "x", "```"])?, ["Does a thing.\n\n```scala\nx\n```"]);
+            Ok(())
+        }
+
+        #[test]
+        fn a_rule_and_the_delimiter_of_a_table_are_markup() -> TestResult {
+            // `WikiParser.hrule` reads `----`, and `WikiParser.table` reads the row `|---|`.
+            assert_eq!(prose(&["Does a thing.", "----", "More."])?, ["Does a thing.", "More."]);
+            assert_eq!(prose(&["| A | B |", "|---|---|", "| 1 | 2 |"])?, ["| A | B |", "| 1 | 2 |"]);
+            Ok(())
+        }
+
+        #[test]
+        fn the_inline_markup_of_the_wiki_is_no_text() -> TestResult {
+            assert_eq!(
+                prose(&["Does '''bold''' and ''it'' and __under__ and ,,sub,, and ^sup^ and `__code__`."])?,
+                ["Does bold and it and under and sub and sup and `__code__`."]
+            );
+            Ok(())
+        }
+
+        #[test]
+        fn one_blank_after_the_star_goes_and_the_tags_are_the_same() -> TestResult {
+            // `CleanCommentLine` in `CommentFactoryBase.scala` has `\*\s?`.
+            assert_eq!(prose(&["Does a thing.", "@since 2.12", "@group Ops"])?, ["Does a thing.", "2.12"]);
             Ok(())
         }
     }
