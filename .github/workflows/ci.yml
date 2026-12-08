@@ -42,6 +42,11 @@ jobs:
           go test ./internal/lint ./internal/nlp -run Tersely -count=1
       - name: Run REUSE license check
         run: pipx run reuse==6.3.0 lint
+      # The harnesses of `differential/` need containers and downloads, so CI checks only their code.
+      - name: Check the format and the lint of the harnesses
+        run: |
+          pipx run ruff==0.17.1 format --check differential
+          pipx run ruff==0.17.1 check differential
 
   # A wheel for each platform, each on a runner of that platform, because the build links Go with cgo.
   # The wheels do not wait for the tests, because they publish nothing, and pypi waits for both.
