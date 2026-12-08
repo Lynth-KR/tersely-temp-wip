@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Extracts comments and Python docstrings with thread-local Tree-sitter parsers and queries.
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -165,7 +164,8 @@ fn is_plain_python_string(node: Node<'_>, src: &[u8]) -> bool {
     }
 }
 
-fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> BTreeSet<usize> {
+/// Returns, for each of `nodes`, whether it belongs to the preamble comment of a cgo import.
+fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> Vec<bool> {
     let mut targets = Vec::new();
     let mut root_cursor = root.walk();
     for decl in root.children(&mut root_cursor) {
@@ -188,27 +188,30 @@ fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> BTreeSet<usiz
             }
         }
     }
-    let mut found = BTreeSet::new();
+    let mut found = vec![false; nodes.len()];
     for target in targets {
         let mut line = target.start_position().row;
-        for &node in nodes.iter().filter(|node| node.end_position().row < target.start_position().row).rev() {
+        for (at, &node) in nodes.iter().enumerate().rev() {
+            if node.end_position().row >= target.start_position().row {
+                continue;
+            }
             let line_start = src[..node.start_byte()].iter().rposition(|&b| b == b'\n').map_or(0, |pos| pos + 1);
             let before = &src[line_start..node.start_byte()];
             let has_code_before = before.iter().any(|&b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c));
             if node.end_position().row + 1 < line || has_code_before {
                 break;
             }
-            found.insert(node.start_byte());
+            found[at] = true;
             line = node.start_position().row;
         }
     }
     found
 }
 
-/// Returns the source text of `node`, which borrows `text` unless the node cuts a character.
-fn node_text<'a>(text: &'a str, node: Node<'_>) -> Cow<'a, str> {
-    let range = node.start_byte()..node.end_byte();
-    text.get(range.clone()).map_or_else(|| String::from_utf8_lossy(&text.as_bytes()[range]), Cow::Borrowed)
+/// Returns the source text of `node`.
+/// A node starts and ends at the bounds of characters of `text`, which the parser read as bytes.
+fn node_text<'a>(text: &'a str, node: Node<'_>) -> &'a str {
+    &text[node.start_byte()..node.end_byte()]
 }
 
 /// The source text of a comment node and where it sits.
@@ -272,7 +275,7 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
     let lines: Vec<&str> = text.lines().collect();
     for node in comment_nodes(root, entry.query.as_ref(), src) {
         let raw_text = node_text(text, node);
-        let place = placement(&raw_text, &lines, node);
+        let place = placement(raw_text, &lines, node);
         let (marker, text_part) = split_line_comment(place.raw, "#");
         found.insert(
             place.row + 1,
@@ -321,12 +324,13 @@ pub(super) fn treesitter_comments(text: &str, lang: Language) -> BTreeMap<usize,
     let mut nodes = comment_nodes(root, entry.query.as_ref(), src);
     if lang == Language::Go {
         let preamble = cgo_preamble(root, &nodes, src);
-        nodes.retain(|node| !preamble.contains(&node.start_byte()));
+        let mut kept = preamble.iter().map(|&inside| !inside);
+        nodes.retain(|_| kept.next().unwrap_or(true));
     }
     let src_lines: Vec<&str> = text.lines().collect();
     for node in nodes {
         let raw_text = node_text(text, node);
-        let place = placement(&raw_text, &src_lines, node);
+        let place = placement(raw_text, &src_lines, node);
         let (marker, parts) = strip_comment_delimiters(place.raw);
         for (offset, part) in parts.into_iter().enumerate() {
             let line_no = place.row + 1 + offset;
