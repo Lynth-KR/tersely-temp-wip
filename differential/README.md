@@ -136,6 +136,7 @@ It writes the logs to `$DIFFERENTIAL_OUT/containers`.
 | `LuaCATS` | `LuaLS` `a58fc7b` with markdown-it 14.3.3 | `lazy.nvim` v11.17.5, the Lua runtime of Neovim v0.12.7 and generated files | `luals/README.md` |
 | JavaScript, `js-doc-style` `jsdoc` and `jsdoc-markdown` | JSDoc 4.0.5 | lodash, the sources of JSDoc, and generated files | `jsdoc/README.md` |
 | TypeScript | `TypeDoc` 0.28.20 | zod, the sources of `TypeDoc`, and generated files | `typedoc/README.md` |
+| LDoc, `lua-doc-style` `ldoc` and `ldoc-markdown` | LDoc `e1dff24` with markdown.lua 0.34 | Penlight 1.15.0, the sources of LDoc and generated files | `ldoc/README.md` |
 | Scaladoc | Scala 3 Scaladoc `7cb8343` and Scala 2.13.18 Scaladoc | Cats v2.13.0, the library of Scala 3 and generated files | `scaladoc/README.md` |
 
 The README of each format holds its results.
