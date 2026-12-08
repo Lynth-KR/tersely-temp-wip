@@ -190,6 +190,14 @@ pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
     text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
 }
 
+/// Returns the 1-based character column of the byte `offset` in `line`.
+/// The offset can lie past the end of `line`.
+/// A finding reports this column, which counts characters.
+pub(crate) fn char_column(line: &str, offset: usize) -> usize {
+    let end = line.floor_char_boundary(offset);
+    line[..end].chars().count() + offset.saturating_sub(line.len()) + 1
+}
+
 /// Returns UTF-8 byte `(start, end)` ranges of inline backtick spans in `text`.
 pub(crate) fn span_ranges(text: &str) -> Vec<(usize, usize)> {
     SPAN_RE.find_iter(text).map(|m| (m.start(), m.end())).collect()
@@ -343,6 +351,15 @@ mod tests {
         assert_eq!(tag_of("  \\contract x", &tags), Some((TagKind::Paragraph, "x")));
         let tag = match_tag("  @param[in] x").map(|tag| (tag.sigil, tag.name, tag.end));
         assert_eq!(tag, Some(('@', "param", 12)));
+    }
+
+    #[test]
+    fn char_column_counts_the_characters_before_a_byte_offset() {
+        assert_eq!(char_column("a\u{e9}\u{20ac}b", 0), 1);
+        assert_eq!(char_column("a\u{e9}\u{20ac}b", 3), 3);
+        assert_eq!(char_column("a\u{e9}\u{20ac}b", 6), 4);
+        assert_eq!(char_column("a\u{e9}\u{20ac}b", 7), 5);
+        assert_eq!(char_column("a\u{e9}\u{20ac}b", 9), 7);
     }
 
     #[test]

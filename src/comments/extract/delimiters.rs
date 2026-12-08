@@ -5,8 +5,6 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::text::byte_of_char;
-
 use super::{BANNER_RUN, is_banner};
 
 static LUA_LONG_BRACKET_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A--\[(=*)\["));
@@ -47,19 +45,14 @@ pub(super) fn split_line_comment(raw: &str, base: &str) -> (String, String) {
     (raw[..run_bytes].to_string(), rest.strip_prefix(' ').unwrap_or(rest).to_string())
 }
 
-fn indent_chars(line: &str) -> usize {
-    line.chars().take_while(|c| c.is_whitespace()).count()
+/// Returns the byte length of the whitespace that leads `line`.
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
 }
 
 fn dedent_lines(lines: &[String]) -> Vec<String> {
-    let common = lines.iter().filter(|line| !line.trim().is_empty()).map(|line| indent_chars(line)).min().unwrap_or(0);
-    lines
-        .iter()
-        .map(|line| {
-            let byte = byte_of_char(line, common);
-            line[byte..].to_string()
-        })
-        .collect()
+    let common = lines.iter().filter(|line| !line.trim().is_empty()).map(|line| indent_of(line)).min().unwrap_or(0);
+    lines.iter().map(|line| line[line.floor_char_boundary(common)..].to_string()).collect()
 }
 
 fn strip_leading_star(line: &str) -> &str {
@@ -102,14 +95,14 @@ fn block_lines(body: &str) -> Vec<String> {
     let common = raw[1..]
         .iter()
         .filter(|line| is_plain(line) && !line.trim().is_empty())
-        .map(|line| indent_chars(line))
+        .map(|line| indent_of(line))
         .min()
         .unwrap_or(0);
     let middle: Vec<String> = raw[1..]
         .iter()
         .map(|&line| {
             if is_plain(line) {
-                line[byte_of_char(line, common)..].to_string()
+                line[line.floor_char_boundary(common)..].to_string()
             } else {
                 strip_leading_star(line).to_string()
             }

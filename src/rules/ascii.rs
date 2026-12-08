@@ -26,7 +26,7 @@ fn written_in_ascii(unit: &Unit, at: usize) -> bool {
         return false;
     }
     let offset = place.1 - *first;
-    text.chars().nth(offset).is_some_and(|ch| ch.is_ascii())
+    text.get(offset..).and_then(|rest| rest.chars().next()).is_some_and(|ch| ch.is_ascii())
 }
 
 impl Rule for Ascii {
@@ -68,7 +68,7 @@ impl Rule for Ascii {
             }
             for m in NON_ASCII_RE.find_iter(&unit.text) {
                 if !written_in_ascii(unit, m.start()) {
-                    push_unit_finding(out, unit, m.start(), self, message.to_string());
+                    push_unit_finding(ctx, out, unit, m.start(), self, message.to_string());
                 }
             }
         }

@@ -73,7 +73,7 @@ pub(crate) fn vale_comments(view: &View, lines: &[String]) -> Vec<Finding> {
 /// Blanks `<!-- vale ... -->` markers, `block-ignores`, and masks `token-ignores` while keeping line numbers intact.
 pub(crate) fn blanked(text: &str, block_ignores: &[String], token_ignores: &[String]) -> String {
     let text = VALE_COMMENT_RE
-        .replace_all(text, |caps: &regex::Captures<'_>| format!("{}{}", &caps[1], " ".repeat(caps[2].chars().count())))
+        .replace_all(text, |caps: &regex::Captures<'_>| format!("{}{}", &caps[1], " ".repeat(caps[2].len())))
         .into_owned();
 
     let block_res = compile_ignore_patterns(block_ignores);
@@ -133,7 +133,7 @@ pub(crate) fn segment_of_file(
     segment
 }
 
-/// Populates `unit.raw` with lead-stripped line text and character column offsets.
+/// Populates `unit.raw` with lead-stripped line text and the byte offset where each text starts in its line.
 pub(crate) fn lead_free(units: &mut [Unit], lines: &[String]) {
     for unit in units {
         let numbers = unit.line_numbers();
@@ -142,8 +142,7 @@ pub(crate) fn lead_free(units: &mut [Unit], lines: &[String]) {
             let line = &lines[number - 1];
             let re = if number == numbers[0] { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
             let end_byte = re.find(line).map_or(0, |m| m.end());
-            let end_chars = line[..end_byte].chars().count();
-            unit_raw.insert(number, (line[end_byte..].to_string(), end_chars));
+            unit_raw.insert(number, (line[end_byte..].to_string(), end_byte));
         }
         unit.raw = Arc::new(unit_raw);
     }
@@ -182,11 +181,21 @@ mod tests {
             vec!["\u{00a0}cause: café.".to_string(), "Guide: docs/a.md".to_string(), "Café MathOpt text.".to_string()];
         let seg = segment_of_file(&lines, &[], &token_ignores, &tags);
         assert_eq!(seg.pieces[0].text, "\u{00a0}café.");
-        assert_eq!(seg.pieces[0].columns, [0, 0, 8, 9, 10, 11, 11, 12].map(Some));
+        assert_eq!(seg.pieces[0].columns, [0, 0, 9, 10, 11, 12, 12, 14].map(Some));
         assert_eq!(seg.pieces[1].text, "");
         assert_eq!(seg.pieces[1].columns, Vec::new());
         assert_eq!(seg.pieces[2].text, "Café `_____` text.");
         assert_eq!(seg.pieces[2].columns.len(), seg.pieces[2].text.len());
+    }
+
+    #[test]
+    fn an_ignored_non_ascii_text_keeps_the_byte_offsets_of_its_line() {
+        let lines = vec!["\u{65e5}\u{672c} x \u{e9}.".to_string()];
+        let seg = segment_of_file(&lines, &[], &["\u{65e5}\u{672c}".to_string()], &Tags::default());
+        assert_eq!(seg.pieces[0].text, "       x \u{e9}.");
+        let x = lines[0].find('x').unwrap_or_default();
+        assert_eq!(seg.pieces[0].columns[x], Some(x));
+        assert_eq!(seg.pieces[0].columns.len(), seg.pieces[0].text.len());
     }
 
     #[test]

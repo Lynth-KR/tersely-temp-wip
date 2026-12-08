@@ -11,7 +11,7 @@ use crate::document::Unit;
 use crate::engine::classify_source;
 use crate::error::Result;
 use crate::rules::helpers::{LINE_MARKER_RE, is_block_marker};
-use crate::text::{blank_spans, byte_of_char, directive_find_ranges};
+use crate::text::{blank_spans, directive_find_ranges};
 
 use crate::vale::ValePool;
 
@@ -83,8 +83,8 @@ fn docstring_shape(raw: &[&str]) -> Option<Shape> {
 }
 
 fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> Option<Shape> {
-    let columns: Vec<usize> = numbers.iter().map(|&n| unit.first_column(n).saturating_sub(1)).collect();
-    let col_bytes: Vec<usize> = raw.iter().zip(&columns).map(|(line, &col)| byte_of_char(line, col)).collect();
+    let col_bytes: Vec<usize> =
+        raw.iter().zip(numbers).map(|(line, &n)| line.floor_char_boundary(unit.first_offset(n))).collect();
     let head = raw[0][..col_bytes[0]].to_string();
     let rest = if raw.len() == 1 {
         if unit.tagged {
@@ -109,9 +109,8 @@ fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> O
     if !allowed {
         return None;
     }
-    let end_char = unit.last_column(*numbers.last()?);
     let last_line = raw.last()?;
-    let end_byte = byte_of_char(last_line, end_char);
+    let end_byte = last_line.floor_char_boundary(unit.end_offset(*numbers.last()?));
     let suffix = last_line[end_byte..].to_string();
     if !matches!(suffix.trim(), "" | "*/") {
         return None;

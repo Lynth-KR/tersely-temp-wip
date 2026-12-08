@@ -126,6 +126,14 @@ fn parse_candidate(
     parse_in_memory(&cand.path, &cand.kind, cand.is_markdown, &text, settings)
 }
 
+/// Returns the source lines of `file`.
+fn file_lines(file: &ParsedFile) -> &[String] {
+    match file {
+        ParsedFile::Code { source, .. } => &source.lines,
+        ParsedFile::Markdown { lines, .. } => lines,
+    }
+}
+
 /// Returns the segments of `file` that Vale reads.
 fn file_segments(file: &ParsedFile) -> &[Segment] {
     match file {
@@ -140,7 +148,7 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
     let mut file_alerts = Vec::new();
     for (segment, doc) in file_segments(&file).iter().zip(docs_for_file) {
         if let Some(doc) = doc {
-            absorb(segment, &doc, &settings.terms, &mut view, &mut file_alerts);
+            absorb(segment, &doc, &settings.terms, file_lines(&file), &mut view, &mut file_alerts);
         }
     }
     view.sort_units();

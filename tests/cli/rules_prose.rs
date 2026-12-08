@@ -282,6 +282,26 @@ fn a_comment_after_non_ascii_code_starts_at_its_character_column() -> TestResult
 }
 
 #[test]
+fn a_finding_after_non_ascii_text_reports_the_character_column() -> TestResult {
+    let body = "Caf\u{e9} \u{20ac}1 is here. It works; so it stays.";
+    for (name, text, lead) in [("a.py", format!("# {body}\n"), 2), ("a.md", format!("{body}\n"), 0)] {
+        let found = scan(name, &text, "")?;
+        for (rule, needle) in
+            [("Ascii", "\u{e9}"), ("Ascii", "\u{20ac}"), ("Semicolon", ";"), ("OneSentencePerLine", "It")]
+        {
+            let at = body.find(needle).ok_or("missing text")?;
+            let column = body[..at].chars().count() + 1 + lead;
+            assert!(
+                found.iter().any(|f| f.rule == rule && f.line == 1 && f.column == column),
+                "{name} {rule} {needle}: want {column}, got {:?}",
+                found.iter().map(|f| (&f.rule, f.column)).collect::<Vec<_>>()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn a_span_in_backticks_is_one_unit() -> TestResult {
     let span = "`Ordered<IndexSet<cMachine, cPeriod>, cMachine>`.";
     let first_word = span.split_whitespace().next().ok_or("empty span")?;

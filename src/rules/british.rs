@@ -56,6 +56,7 @@ impl Rule for British {
                 let word = m.as_str();
                 if !IDENTIFIER_RE.is_match(word) {
                     push_unit_finding(
+                        ctx,
                         out,
                         unit,
                         m.start(),

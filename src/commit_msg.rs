@@ -105,7 +105,8 @@ pub(crate) fn check_commit_message(
     let styles = prepare_vale_styles()?;
     let mut segments = BTreeMap::new();
     segments.insert(file_key.to_string(), vec![markdown_segment(&lines)]);
-    let (views, alerts) = read_prose(&styles, &segments, &settings.terms)?;
+    let sources = BTreeMap::from([(file_key.to_string(), lines.as_slice())]);
+    let (views, alerts) = read_prose(&styles, &segments, &sources, &settings.terms)?;
     let view = views.get(file_key).cloned().unwrap_or_default();
     let empty_breaks = HashSet::new();
     let ctx = CheckContext {

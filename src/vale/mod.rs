@@ -13,7 +13,7 @@ use crate::assets::{TERMS, vale_alias};
 use crate::diagnostic::Finding;
 use crate::document::{Segment, View, view_of};
 use crate::error::{Error, Result};
-use crate::text::byte_of_char;
+use crate::text::{byte_of_char, char_column};
 
 use ffi::{RawSession, read_once, structure_once};
 use protocol::{encode_inputs, parse_vale_docs};
@@ -184,14 +184,20 @@ pub(crate) fn absorb(
     segment: &Segment,
     doc: &ValeDoc,
     terms: &BTreeMap<String, Vec<String>>,
+    lines: &[String],
     view: &mut View,
     alerts: &mut Vec<Finding>,
 ) {
     view_of(segment, &doc.prose, view);
-    alerts.extend(alert_findings(segment, doc, terms));
+    alerts.extend(alert_findings(segment, doc, terms, lines));
 }
 
-fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap<String, Vec<String>>) -> Vec<Finding> {
+fn alert_findings(
+    segment: &Segment,
+    read: &ValeDoc,
+    terms: &BTreeMap<String, Vec<String>>,
+    lines: &[String],
+) -> Vec<Finding> {
     let mut found = Vec::new();
     for alert in &read.alerts {
         let Some(raw_rule) = alert.check.strip_prefix("Tersely.") else {
@@ -226,7 +232,9 @@ fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap<String, Ve
             .or_else(|| piece.columns.iter().rev().flatten().next().copied())
             .unwrap_or(0);
         let replacement = if rule == TERMS { replacement_of(&matched, terms) } else { None };
-        let mut finding = Finding::new(piece.line, rule, message, alert.severity, col + 1);
+        // The column of a finding counts characters, and the place of a byte counts bytes of the source line.
+        let column = lines.get(piece.line.wrapping_sub(1)).map_or(col + 1, |line| char_column(line, col));
+        let mut finding = Finding::new(piece.line, rule, message, alert.severity, column);
         finding.length = matched.chars().count();
         finding.replacement = replacement;
         found.push(finding);
@@ -237,9 +245,11 @@ fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap<String, Ve
 pub(crate) type ProseResult = (BTreeMap<String, View>, BTreeMap<String, Vec<Finding>>);
 
 /// Parses all non-empty segments in one Vale batch and returns file views and Vale alerts.
+/// `lines` holds the source lines of each file, which turn the byte places of an alert into columns.
 pub(crate) fn read_prose(
     styles: &Path,
     segments: &BTreeMap<String, Vec<Segment>>,
+    lines: &BTreeMap<String, &[String]>,
     terms: &BTreeMap<String, Vec<String>>,
 ) -> Result<ProseResult> {
     let mut order: Vec<(&str, &Segment, String)> = Vec::new();
@@ -261,7 +271,7 @@ pub(crate) fn read_prose(
         if let Some(view) = views.get_mut(*path)
             && let Some(list) = alerts.get_mut(*path)
         {
-            absorb(segment, doc, terms, view, list);
+            absorb(segment, doc, terms, lines.get(*path).copied().unwrap_or_default(), view, list);
         }
     }
     for view in views.values_mut() {
@@ -274,7 +284,7 @@ pub(crate) fn read_prose(
 mod tests {
     use super::*;
     use crate::diagnostic::Severity;
-    use crate::document::{Piece, ProseDoc, markdown_segment};
+    use crate::document::{Piece, ProseDoc, markdown_segment, places_of};
     use protocol::RawValeAlert;
     use std::error::Error as StdError;
 
@@ -300,7 +310,8 @@ mod tests {
         let seg = markdown_segment(&lines);
         let mut segs = BTreeMap::new();
         segs.insert("a.md".to_string(), vec![seg]);
-        let (views, alerts) = read_prose(&styles, &segs, &terms)?;
+        let sources = BTreeMap::from([("a.md".to_string(), lines.as_slice())]);
+        let (views, alerts) = read_prose(&styles, &segs, &sources, &terms)?;
         assert_eq!(views["a.md"].units[0].text, "Alpha \u{2003} audit.");
         let finding = alerts["a.md"].iter().find(|f| f.rule == "Terms").ok_or("missing Terms finding")?;
         assert_eq!(finding.column, 14);
@@ -320,12 +331,9 @@ mod tests {
 
     #[test]
     fn name_in_source_recovers_surrounding_underscores() {
+        let line = "Use __VA_ARGS__ here.";
         let seg = Segment {
-            pieces: vec![Piece {
-                line: 1,
-                text: "Use __VA_ARGS__ here.".to_string(),
-                columns: (0..21).map(Some).collect(),
-            }],
+            pieces: vec![Piece { line: 1, text: line.to_string(), columns: places_of(line, 0) }],
             tagged: false,
             tag_line: None,
         };
@@ -340,10 +348,33 @@ mod tests {
                 message: "Put 'VA_ARGS' in backticks.".to_string(),
             }],
         };
-        let found = alert_findings(&seg, &doc, &BTreeMap::new());
+        let found = alert_findings(&seg, &doc, &BTreeMap::new(), &[line.to_string()]);
         assert_eq!(found[0].column, 5);
         assert_eq!(found[0].length, 11);
         assert_eq!(found[0].message, "Put '__VA_ARGS__' in backticks.");
+    }
+
+    #[test]
+    fn an_alert_after_non_ascii_text_reports_the_character_column_of_its_match() {
+        let line = "\u{e9}\u{20ac}\u{1f600} audit.";
+        let seg = Segment {
+            pieces: vec![Piece { line: 1, text: line.to_string(), columns: places_of(line, 0) }],
+            tagged: false,
+            tag_line: None,
+        };
+        let doc = ValeDoc {
+            prose: ProseDoc::default(),
+            alerts: vec![RawValeAlert {
+                check: "Tersely.Ceremony".to_string(),
+                severity: Severity::Suggestion,
+                line: 1,
+                span: [5, 10],
+                matched: "audit".to_string(),
+                message: "m".to_string(),
+            }],
+        };
+        let found = alert_findings(&seg, &doc, &BTreeMap::new(), &[line.to_string()]);
+        assert_eq!((found[0].line, found[0].column, found[0].length), (1, 5, 5));
     }
 
     #[test]

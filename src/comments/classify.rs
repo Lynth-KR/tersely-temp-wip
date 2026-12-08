@@ -257,8 +257,7 @@ fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<O
             if line[start_byte..].starts_with(' ') {
                 start_byte += 1;
             }
-            let start_char = line[..start_byte].chars().count();
-            return (line[start_byte..].to_string(), places_of(&line[start_byte..], start_char));
+            return (line[start_byte..].to_string(), places_of(&line[start_byte..], start_byte));
         }
     }
     let begin = if comment.after_code { comment.column } else { 0 };

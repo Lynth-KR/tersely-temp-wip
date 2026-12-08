@@ -66,24 +66,33 @@ impl Unit {
         self.holds_sentences
     }
 
-    /// Returns the 1-based `(line, column)` of the character at byte `index` of `self.text`.
+    /// Returns the width of the character that starts at the byte `at` of `self.text`.
+    fn width_at(&self, at: usize) -> usize {
+        self.text.get(at..).and_then(|rest| rest.chars().next()).map_or(1, char::len_utf8)
+    }
+
+    /// Returns the source line and the byte offset in it of the character at byte `index` of `self.text`.
+    /// A character without a place takes the place of the next character that has one.
+    /// The end of the unit takes the offset after the last placed character.
     pub(crate) fn place(&self, index: usize) -> (usize, usize) {
         if index < self.places.len()
             && let Some(place) = self.places[index..].iter().flatten().next().copied()
         {
-            return (place.0, place.1 + 1);
+            return place;
         }
-        if let Some(last) = self.places.iter().rev().flatten().next().copied() {
-            return (last.0, last.1 + 2);
+        if let Some(last) = self.places.iter().rposition(Option::is_some) {
+            let (line, offset) = self.places[last].unwrap_or_default();
+            return (line, offset + self.width_at(self.text.floor_char_boundary(last)));
         }
-        (0, 1)
+        (0, 0)
     }
 
-    /// Returns the 1-based `(line, column)` of the last placed character before `index`.
+    /// Returns the source line and the byte offset after the last placed character before byte `index`.
     pub(crate) fn end_place(&self, index: usize) -> (usize, usize) {
         let stop = index.min(self.places.len());
-        if let Some(place) = self.places[..stop].iter().rev().flatten().next().copied() {
-            return (place.0, place.1 + 1);
+        if let Some(last) = self.places[..stop].iter().rposition(Option::is_some) {
+            let (line, offset) = self.places[last].unwrap_or_default();
+            return (line, offset + self.width_at(self.text.floor_char_boundary(last)));
         }
         self.place(index)
     }
@@ -99,14 +108,25 @@ impl Unit {
         lines.into_iter().collect()
     }
 
-    /// Returns the 1-based source column of the first character of this unit on `line`.
-    pub(crate) fn first_column(&self, line: usize) -> usize {
-        self.places.iter().flatten().filter(|&&(l, _)| l == line).map(|&(_, col)| col).min().unwrap_or(0) + 1
+    /// Returns the byte offset in `line` of the first character of this unit on `line`.
+    pub(crate) fn first_offset(&self, line: usize) -> usize {
+        self.places.iter().flatten().filter(|&&(l, _)| l == line).map(|&(_, offset)| offset).min().unwrap_or(0)
     }
 
-    /// Returns the 1-based source column of the last character of this unit on `line`.
-    pub(crate) fn last_column(&self, line: usize) -> usize {
-        self.places.iter().flatten().filter(|&&(l, _)| l == line).map(|&(_, col)| col).max().unwrap_or(0) + 1
+    /// Returns the byte offset in `line` after the last character of this unit on `line`.
+    pub(crate) fn end_offset(&self, line: usize) -> usize {
+        self.text
+            .char_indices()
+            .filter_map(|(at, ch)| {
+                self.places
+                    .get(at)
+                    .copied()
+                    .flatten()
+                    .filter(|&(l, _)| l == line)
+                    .map(|(_, offset)| offset + ch.len_utf8())
+            })
+            .max()
+            .unwrap_or(0)
     }
 }
 
@@ -169,12 +189,12 @@ pub(crate) struct ProseDoc {
     pub(crate) inline_html: Vec<[usize; 2]>,
 }
 
-/// Returns the source places of `text` for a first character at column `first`, one for each byte.
-/// Every byte of a character holds the column of that character.
+/// Returns the source places of `text` for a first character at the byte `first` of its line, one for each byte.
+/// Every byte of a character holds the offset of that character.
 pub(crate) fn places_of(text: &str, first: usize) -> Vec<Option<usize>> {
     let mut found = Vec::with_capacity(text.len());
-    for (offset, ch) in text.chars().enumerate() {
-        found.extend(std::iter::repeat_n(Some(first + offset), ch.len_utf8()));
+    for (at, ch) in text.char_indices() {
+        found.extend(std::iter::repeat_n(Some(first + at), ch.len_utf8()));
     }
     found
 }
@@ -290,9 +310,10 @@ fn place_code(
 }
 
 /// Gives a place to the bytes of `text` that have none, such as the mask of inline code.
-/// The place of a character is one column past the place before it, and every byte of it holds that place.
+/// A masked character takes one column after the place before it, and every byte of a character holds its place.
 fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
     let bytes = text.as_bytes();
+    let width_before = |at: usize| text.get(..at).and_then(|head| head.chars().next_back()).map_or(1, char::len_utf8);
     let mut index = 0usize;
     while index < bytes.len() {
         if places[index].is_some() || bytes[index] == b'\n' {
@@ -307,7 +328,7 @@ fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
         let mut stop = end;
         while start < stop && bytes[start] == b' ' && start > 0 {
             if let Some(prev) = places[start - 1] {
-                places[start] = Some((prev.0, prev.1 + 1));
+                places[start] = Some((prev.0, prev.1 + width_before(start)));
                 start += 1;
             } else {
                 break;
@@ -323,23 +344,25 @@ fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
         }
         let before = if start > 0 { places[start - 1] } else { None };
         let after = if stop < bytes.len() { places[stop] } else { None };
-        let count = text.get(start..stop).map_or(0, |masked| masked.chars().count());
+        let masked = text.get(start..stop).unwrap_or_default();
+        let count = masked.chars().count();
         if count > 0 {
-            let spread = |places: &mut [Option<(usize, usize)>], line: usize, column: &dyn Fn(usize) -> usize| {
-                for (step, (at, ch)) in text[start..stop].char_indices().enumerate() {
-                    places[start + at..start + at + ch.len_utf8()].fill(Some((line, column(step))));
+            // Each masked character takes one column, whatever its width.
+            let spread = |places: &mut [Option<(usize, usize)>], line: usize, offset: &dyn Fn(usize) -> usize| {
+                for (step, (at, ch)) in masked.char_indices().enumerate() {
+                    places[start + at..start + at + ch.len_utf8()].fill(Some((line, offset(step))));
                 }
             };
             match (before, after) {
                 (Some(b), Some(a)) if b.0 == a.0 => {
-                    let gap = a.1.saturating_sub(b.1).saturating_sub(1);
-                    let extra = gap.saturating_sub(count) / 2;
-                    let first = b.1 + 1 + extra;
+                    let after_before = b.1 + width_before(start);
+                    let gap = a.1.saturating_sub(after_before);
+                    let first = after_before + gap.saturating_sub(count) / 2;
                     spread(places, b.0, &|step| first + step);
                 }
                 (_, Some(a)) => spread(places, a.0, &|step| (a.1 + step).saturating_sub(1 + count)),
                 (Some(b), None) => {
-                    let first = b.1 + 2;
+                    let first = b.1 + width_before(start) + 1;
                     spread(places, b.0, &|step| first + step);
                 }
                 (None, None) => {}
@@ -463,7 +486,7 @@ mod tests {
             assert!(bytes.iter().all(|place| *place == bytes[0]), "{ch:?}: {bytes:?}");
         }
         let end = text.find("end").unwrap_or_default();
-        assert_eq!(unit.place(end), (1, text[..end].chars().count() + 1));
+        assert_eq!(unit.place(end), (1, end));
     }
 
     fn unit_on(line: usize, text: &str) -> Unit {

@@ -70,7 +70,7 @@ impl Rule for Sentence {
                 if item.stop != first.stop {
                     out.push(self.finding(
                         item.last,
-                        units[idx].first_column(item.last),
+                        ctx.column(item.last, units[idx].first_offset(item.last)),
                         "the items of this list end in two ways: end every item with a period, or none",
                     ));
                 }
@@ -90,7 +90,11 @@ impl Rule for Sentence {
                 && !item.stop
                 && !continued[idx]
             {
-                out.push(self.finding(item.last, units[idx].first_column(item.last), message.clone()));
+                out.push(self.finding(
+                    item.last,
+                    ctx.column(item.last, units[idx].first_offset(item.last)),
+                    message.clone(),
+                ));
             }
         }
     }

@@ -337,13 +337,13 @@ mod tests {
         row.decide(Role::Prose, byte_start, true, false);
         let (sliced_text, sliced_cols) = row.apply_start();
         assert_eq!(sliced_text, "prose");
-        assert_eq!(sliced_cols, &[Some(5), Some(6), Some(7), Some(8), Some(9)]);
+        assert_eq!(sliced_cols, &[Some(7), Some(8), Some(9), Some(10), Some(11)]);
 
         row.trim_leading(3);
         assert_eq!(row.text, "\u{03b1}\u{03b2} prose");
         row.trim_leading(2);
         assert_eq!(row.text, "\u{03b2} prose");
-        assert_eq!(row.columns, places_of("\u{03b2} prose", 3));
+        assert_eq!(row.columns, places_of("\u{03b2} prose", 4));
         Ok(())
     }
 
@@ -382,7 +382,7 @@ mod tests {
         let (edited, edited_cols) = edit.done();
         assert_eq!(edited, "See \u{03b1} `x` end.");
         assert_eq!(edited_cols.len(), edited.len());
-        assert_eq!(edited_cols[4..10], [Some(4), Some(4), Some(5), None, None, None]);
+        assert_eq!(edited_cols[4..10], [Some(4), Some(4), Some(6), None, None, None]);
         Ok(())
     }
 
@@ -415,7 +415,7 @@ mod tests {
         let (dropped, dropped_cols) = edit.done();
         assert_per_byte(&dropped, &dropped_cols);
         assert_eq!(dropped, "\u{e9} [x] end");
-        assert_eq!(dropped_cols[2], Some(3));
+        assert_eq!(dropped_cols[2], Some(9));
 
         let mut edit = inline::Edit::new(text, &cols);
         edit.keep(emoji);
@@ -429,8 +429,8 @@ mod tests {
         edit.swap(emoji, "`");
         let (swapped, swapped_cols) = edit.done();
         assert_per_byte(&swapped, &swapped_cols);
-        assert_eq!(swapped_cols[emoji], Some(2));
-        assert_eq!(swapped_cols[emoji + 1], Some(3));
+        assert_eq!(swapped_cols[emoji], Some(emoji));
+        assert_eq!(swapped_cols[emoji + 1], Some(after_emoji));
 
         let start = text.find("[x]").unwrap_or_default();
         let mut edit = inline::Edit::new(text, &cols);
@@ -446,7 +446,7 @@ mod tests {
         assert_per_byte(&row.text, &row.columns);
         row.trim_leading("\u{e9}\u{20ac}".len());
         assert_per_byte(&row.text, &row.columns);
-        assert_eq!(row.columns[0], Some(4));
+        assert_eq!(row.columns[0], Some(2 + emoji));
     }
 
     fn ordered(name: &str, text: &str) -> TestResult<Vec<(String, String)>> {

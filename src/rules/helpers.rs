@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::diagnostic::Finding;
 use crate::document::{Unit, View};
-use crate::rules::Rule;
+use crate::rules::{CheckContext, Rule};
 
 /// The closing marks that can follow the stop of a sentence.
 const CLOSERS: &str = r#"["')\]`*_]*"#;
@@ -65,9 +65,16 @@ pub(crate) fn sentence_spans(unit: &Unit) -> Vec<((usize, usize), (usize, usize)
 }
 
 /// Emits a finding at the source place of the byte `at` within `unit`.
-pub(crate) fn push_unit_finding(out: &mut Vec<Finding>, unit: &Unit, at: usize, rule: &impl Rule, message: String) {
-    let (line, column) = unit.place(at);
+pub(crate) fn push_unit_finding(
+    ctx: &CheckContext<'_>,
+    out: &mut Vec<Finding>,
+    unit: &Unit,
+    at: usize,
+    rule: &impl Rule,
+    message: String,
+) {
+    let (line, offset) = unit.place(at);
     if line > 0 {
-        out.push(rule.finding(line, column, message));
+        out.push(rule.finding(line, ctx.column(line, offset), message));
     }
 }

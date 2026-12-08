@@ -9,7 +9,7 @@ use crate::document::{Unit, View};
 use crate::error::Result;
 use crate::markdown::{directive_comments, inline_directive_lines, lead_free, segment_of_file};
 use crate::suppress::suppressions;
-use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, byte_of_char};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
 
 use crate::vale::ValePool;
 
@@ -60,7 +60,7 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &
         }
         let head = lead_re.find(raw[0]).map_or("", |m| m.as_str()).to_string();
         let rest: String = head.chars().map(|c| if c == '>' || c.is_whitespace() { c } else { ' ' }).collect();
-        let rest_chars = rest.chars().count();
+        let rest_len = rest.len();
         let marks = rest.chars().filter(|&c| c == '>').count();
 
         let mut shaped = true;
@@ -69,12 +69,11 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &
                 shaped = false;
                 break;
             };
-            let matched_chars = line[..m.end()].chars().count();
-            if matched_chars < rest_chars {
+            if m.end() < rest_len {
                 shaped = false;
                 break;
             }
-            let prefix_end = byte_of_char(line, rest_chars);
+            let prefix_end = line.floor_char_boundary(rest_len);
             if line[..prefix_end].chars().filter(|&c| c == '>').count() != marks {
                 shaped = false;
                 break;
@@ -86,14 +85,14 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &
         let mut body = Vec::with_capacity(raw.len());
         body.push(raw[0][head.len()..].to_string());
         for line in &raw[1..] {
-            let prefix_end = byte_of_char(line, rest_chars);
+            let prefix_end = line.floor_char_boundary(rest_len);
             body.push(line[prefix_end..].to_string());
         }
         let split = !numbers.iter().any(|n| joined_only.contains(n));
         let shape = Shape { head, rest, body, suffix: String::new() };
         if let Some(new) = reflow_unit(&Block { unit, numbers: &numbers, raw: &raw }, shape, width, split) {
             let opens_block = new[1..].iter().any(|line| {
-                let start_byte = byte_of_char(line, rest_chars);
+                let start_byte = line.floor_char_boundary(rest_len);
                 block_re.is_match(&line[start_byte..])
             });
             if !opens_block {
@@ -133,23 +132,22 @@ fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> V
                 continue;
             }
             let line = &lines[line_number - 1];
-            let line_chars: Vec<char> = line.chars().collect();
             // A sentence can open with code or emphasis, which has no place, so step back to the space before it.
-            let mut at = column.saturating_sub(1).min(line_chars.len());
-            while at > 0 && !line_chars[at - 1].is_whitespace() {
-                at -= 1;
+            let mut at = line.floor_char_boundary(column);
+            while at > 0
+                && let Some(before) = line[..at].chars().next_back()
+                && !before.is_whitespace()
+            {
+                at -= before.len_utf8();
             }
-            let at_byte = byte_of_char(line, at);
-            let before_trimmed = line[..at_byte].trim_end();
-            let space_bytes = before_trimmed.len();
-            let space_chars = before_trimmed.chars().count();
+            let before_trimmed = line[..at].trim_end();
+            let space = before_trimmed.len();
             let lead_str = lead_re.find(line).map_or("", |m| m.as_str());
-            let lead_chars = lead_str.chars().count();
-            if space_chars < end_column || space_chars <= lead_chars || block_re.is_match(&line[at_byte..]) {
+            if space < end_column || space <= lead_str.len() || block_re.is_match(&line[at..]) {
                 continue;
             }
             let marks: String = lead_str.chars().map(|c| if c == '>' || c.is_whitespace() { c } else { ' ' }).collect();
-            found.push(Split { line: line_number, space: space_bytes, start: at_byte, marks });
+            found.push(Split { line: line_number, space, start: at, marks });
         }
     }
     found

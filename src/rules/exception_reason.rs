@@ -72,7 +72,7 @@ impl Rule for ExceptionReason {
                     && !has_reason(cc, number, &directive_strip_all(&clean_text))
                 {
                     let matched = &clean_text[start..end];
-                    let column = line.find(matched).map_or(1, |byte_pos| line[..byte_pos].chars().count() + 1);
+                    let column = line.find(matched).map_or(1, |at| ctx.column(number, at));
                     let message = format!(
                         "the linter exception \"{matched}\" has no reason: write why the code needs it, ask for the reason if the code does not show it, or delete the exception if the check passes without it"
                     );
@@ -85,7 +85,7 @@ impl Rule for ExceptionReason {
                 let attr_block = joined.split_once(']').map_or(joined.as_str(), |(before, _)| before);
                 let own = comment.map_or("", |c| c.text.as_str());
                 if !attr_block.contains("reason") && !has_reason(cc, number, own) {
-                    let column = line[..allow.start()].chars().count() + 1;
+                    let column = ctx.column(number, allow.start());
                     out.push(self.finding(
                         number,
                         column,

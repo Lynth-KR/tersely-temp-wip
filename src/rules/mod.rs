@@ -9,6 +9,7 @@ use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::document::View;
+use crate::text::char_column;
 
 mod aligned;
 mod ascii;
@@ -88,6 +89,15 @@ impl CheckContext<'_> {
     /// Reports whether the file is Markdown.
     pub(crate) fn is_markdown(&self) -> bool {
         matches!(self.input, Input::Markdown { .. })
+    }
+
+    /// Returns the 1-based character column of the byte `offset` in the line `number`.
+    /// This is where a place, which counts bytes, becomes the column of a finding.
+    pub(crate) fn column(&self, number: usize, offset: usize) -> usize {
+        match number.checked_sub(1).and_then(|index| self.lines.get(index)) {
+            Some(line) => char_column(line, offset),
+            None => offset + 1,
+        }
     }
 
     /// Reports whether `number` ends in a hard break of a Markdown file.

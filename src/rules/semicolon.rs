@@ -41,7 +41,7 @@ impl Rule for Semicolon {
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         for unit in &ctx.view.units {
             for (at, _) in unit.text.match_indices(';') {
-                push_unit_finding(out, unit, at, self, "a semicolon: write two full sentences".to_string());
+                push_unit_finding(ctx, out, unit, at, self, "a semicolon: write two full sentences".to_string());
             }
         }
     }

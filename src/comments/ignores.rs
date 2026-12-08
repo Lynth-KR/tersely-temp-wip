@@ -7,26 +7,23 @@ use crate::comments::extract::Comment;
 use crate::document::places_of;
 use crate::ignores::{blank, compile_ignore_patterns, mask};
 
-/// Maps each byte of `text` to the 0-based character column in `line` of its character.
+/// Maps each byte of `text` to the byte offset in `line` of its character.
 /// The search starts at the byte `begin` of `line`.
 pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<usize>> {
     if text.is_empty() {
         return Vec::new();
     }
     if let Some(rel) = line[begin..].find(text) {
-        return places_of(text, line[..begin + rel].chars().count());
+        return places_of(text, begin + rel);
     }
     let mut columns = vec![None; text.len()];
-    let mut pos_char = line[..begin].chars().count();
-    let mut pos_byte = begin;
+    let mut pos = begin;
     let mut word_start: Option<usize> = None;
 
     let mut match_word = |at: usize, word: &str| {
-        if let Some(rel) = line[pos_byte..].find(word) {
-            let found_char = pos_char + line[pos_byte..pos_byte + rel].chars().count();
-            columns[at..at + word.len()].copy_from_slice(&places_of(word, found_char));
-            pos_char = found_char + word.chars().count();
-            pos_byte += rel + word.len();
+        if let Some(rel) = line[pos..].find(word) {
+            columns[at..at + word.len()].copy_from_slice(&places_of(word, pos + rel));
+            pos += rel + word.len();
         }
     };
 
@@ -76,16 +73,22 @@ fn apply_edit(comments: &mut BTreeMap<usize, Comment>, lines: &mut [String], num
     let begin = if comment.after_code { comment.column } else { 0 };
     if let Some(line) = lines.get_mut(number - 1) {
         let columns = align(&old_text, line, begin);
-        let mut line_chars: Vec<char> = line.chars().collect();
-        for ((at, old_ch), new_ch) in old_text.char_indices().zip(new_text.chars()) {
-            if old_ch != new_ch
-                && let Some(idx) = columns[at]
-                && idx < line_chars.len()
+        let mut edited = String::with_capacity(line.len());
+        let mut copied = 0;
+        for (at, old_ch) in old_text.char_indices() {
+            let end = at + old_ch.len_utf8();
+            if let Some(new) = new_text.get(at..end)
+                && new != &old_text[at..end]
+                && let Some(offset) = columns[at].filter(|&offset| offset >= copied)
+                && line.get(offset..offset + new.len()).is_some()
             {
-                line_chars[idx] = new_ch;
+                edited.push_str(&line[copied..offset]);
+                edited.push_str(new);
+                copied = offset + new.len();
             }
         }
-        *line = line_chars.into_iter().collect();
+        edited.push_str(&line[copied..]);
+        *line = edited;
     }
     if let Some(comment) = comments.get_mut(&number) {
         comment.text = new_text;
@@ -146,8 +149,8 @@ mod tests {
     #[test]
     fn align_uses_unicode_char_indices() {
         let line = "const char* s = \"café\"; // café note.";
-        let cols = align("café note.", line, 24);
-        assert_eq!(cols, places_of("café note.", 27));
+        let cols = align("café note.", line, 25);
+        assert_eq!(cols, places_of("café note.", 28));
 
         let split_cols = align("one two", "/* one\n * two */", 0);
         assert_eq!(split_cols, vec![Some(3), Some(4), Some(5), None, Some(10), Some(11), Some(12)]);
@@ -216,7 +219,10 @@ mod tests {
             &[r"(?s)café.*skip\.".to_string()],
             &[r"(?<=@contract )\S+:?".to_string()],
         );
-        assert_eq!(comments[&1].text, "One;      ");
+        // A blanked character keeps its byte width, so a byte offset in the text is an offset in the line.
+        assert_eq!(comments[&1].text, "One;       ");
+        assert_eq!(comments[&1].text.len(), "One; café.".len());
+        assert_eq!(lines[0], "// One;       ");
         assert_eq!(comments[&2].text, "          ");
         assert_eq!(comments[&3].text, "@contract `_________` Value stays.");
         assert_eq!(lines[2], "// @contract `_________` Value stays.");

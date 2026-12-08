@@ -12,7 +12,7 @@ use crate::comments::doc_formats::inline::backtick_ends;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
-use crate::text::Tags;
+use crate::text::{Tags, char_column};
 
 static DECLARATION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:package|func|type|var|const)\b"));
 
@@ -81,8 +81,7 @@ pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>
             if let Some(m_pos) = line.find(&first.marker) {
                 let after = m_pos + first.marker.len();
                 if let Some(rel) = line[after..].find(word) {
-                    let col = line[..after + rel].chars().count() + 1;
-                    found.insert((first_num, col));
+                    found.insert((first_num, char_column(line, after + rel)));
                 }
             }
         }

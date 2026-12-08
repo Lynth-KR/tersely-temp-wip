@@ -49,7 +49,7 @@ impl Rule for OneSentencePerLine {
                 let (_, end) = win[0];
                 let (start, _) = win[1];
                 if end.0 == start.0 && reported.insert(start.0) {
-                    out.push(self.finding(start.0, start.1, message));
+                    out.push(self.finding(start.0, ctx.column(start.0, start.1), message));
                 }
             }
         }

@@ -231,7 +231,8 @@ mod tests {
         let source = classify_source("a.cpp", text, &cfg, comments);
         let mut segs = BTreeMap::new();
         segs.insert("a.cpp".to_string(), source.classified.segments.clone());
-        let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
+        let sources = BTreeMap::from([("a.cpp".to_string(), source.lines.as_slice())]);
+        let (views, alerts) = read_prose(&styles, &segs, &sources, &cfg.terms)?;
         let found = source_findings("a.cpp", &source, &views["a.cpp"], &cfg, alerts["a.cpp"].clone());
         let mut vale = ValePool::new();
         let edits = edits_of("a.cpp", text, &found, &cfg, false, &mut vale)?;
@@ -253,7 +254,8 @@ mod tests {
             "a.md".to_string(),
             vec![segment_of_file(&lines, &cfg.block_ignores, &cfg.token_ignores, &cfg.tags())],
         );
-        let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
+        let sources = BTreeMap::from([("a.md".to_string(), lines.as_slice())]);
+        let (views, alerts) = read_prose(&styles, &segs, &sources, &cfg.terms)?;
         let mut view = views["a.md"].clone();
         let found = markdown_findings("a.md", &lines, &mut view, alerts["a.md"].clone(), &cfg);
         let mut vale = ValePool::new();
@@ -267,7 +269,8 @@ mod tests {
             "a.md".to_string(),
             vec![segment_of_file(&second_lines, &cfg.block_ignores, &cfg.token_ignores, &cfg.tags())],
         );
-        let (second_views, second_alerts) = read_prose(&styles, &second_segs, &cfg.terms)?;
+        let second_sources = BTreeMap::from([("a.md".to_string(), second_lines.as_slice())]);
+        let (second_views, second_alerts) = read_prose(&styles, &second_segs, &second_sources, &cfg.terms)?;
         let mut second_view = second_views["a.md"].clone();
         let second_found =
             markdown_findings("a.md", &second_lines, &mut second_view, second_alerts["a.md"].clone(), &cfg);

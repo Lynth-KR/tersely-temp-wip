@@ -374,7 +374,7 @@ mod tests {
         let (out, out_cols) = edit.done();
         assert_eq!(out, "See \u{03b1} `\u{03b2}\u{03b3}`. end");
         assert_eq!(out_cols.len(), out.len());
-        assert_eq!(out_cols, [0, 1, 2, 3, 4, 4, 5, 10, 10, 10, 11, 11, 11, 12, 13, 14, 15, 16].map(Some));
+        assert_eq!(out_cols, [0, 1, 2, 3, 4, 4, 6, 11, 11, 11, 13, 13, 13, 15, 16, 17, 18, 19].map(Some));
         Ok(())
     }
 

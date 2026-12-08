@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(rows[0].text, "See \u{03b1} `\u{03b2}\u{03b3}` now.");
         assert_eq!(rows[0].columns.len(), rows[0].text.len());
         let beta_idx = rows[0].text.find('\u{03b2}').ok_or("missing beta")?;
-        let src_beta_idx = line.chars().position(|c| c == '\u{03b2}').ok_or("missing source beta")?;
+        let src_beta_idx = line.find('\u{03b2}').ok_or("missing source beta")?;
         assert_eq!(rows[0].columns[beta_idx..beta_idx + 2], [Some(src_beta_idx); 2]);
         Ok(())
     }

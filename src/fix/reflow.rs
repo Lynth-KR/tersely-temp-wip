@@ -65,21 +65,17 @@ fn unit_tokens(text: &str) -> Vec<&str> {
 }
 
 fn wrap(text: &str, starts: &[usize], first: &str, rest: &str, width: usize) -> Vec<String> {
-    let mut char_to_byte: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
-    char_to_byte.push(text.len());
-    let text_chars = char_to_byte.len() - 1;
-
     let mut bounds = Vec::with_capacity(starts.len() + 2);
     bounds.push(0usize);
     for &s in starts {
-        bounds.push(s.min(text_chars));
+        bounds.push(text.floor_char_boundary(s));
     }
-    bounds.push(text_chars);
+    bounds.push(text.len());
 
     let mut found = Vec::new();
     let mut prefix = first;
     for pair in bounds.windows(2) {
-        let slice = &text[char_to_byte[pair[0]]..char_to_byte[pair[1]]];
+        let slice = &text[pair[0]..pair[1]];
         let mut line = String::new();
         for unit in unit_tokens(slice) {
             let joined = if line.is_empty() { unit.to_string() } else { format!("{line} {unit}") };
@@ -106,15 +102,12 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
     if body.is_empty() || body.iter().any(|part| part.trim().is_empty()) {
         return None;
     }
-    let head_chars = head.chars().count();
-    let rest_chars = rest.chars().count();
     let columns: Vec<usize> = body
         .iter()
         .enumerate()
         .map(|(idx, part)| {
-            let prefix_chars = if idx == 0 { head_chars } else { rest_chars };
-            let lead_ws = part.chars().take_while(|c| c.is_whitespace()).count();
-            prefix_chars + lead_ws
+            let prefix = if idx == 0 { head.len() } else { rest.len() };
+            prefix + (part.len() - part.trim_start().len())
         })
         .collect();
     let trimmed_parts: Vec<&str> = body.iter().map(|p| p.trim()).collect();
@@ -122,27 +115,30 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
     let mut offset = 0usize;
     offsets.push(offset);
     for part in &trimmed_parts[..trimmed_parts.len() - 1] {
-        offset += part.chars().count() + 1;
+        offset += part.len() + 1;
         offsets.push(offset);
     }
     let joined = trimmed_parts.join(" ");
     let first_word = UNIT_RE.find(&joined).filter(|m| m.start() == 0)?;
-    let first_word_chars = first_word.as_str().chars().count();
-    if unit.first_column(numbers[0]).saturating_sub(1) > columns[0] + first_word_chars {
+    if unit.first_offset(numbers[0]) > columns[0] + first_word.len() {
         return None;
     }
 
-    let joined_chars: Vec<char> = joined.chars().collect();
     let mut starts = BTreeSet::new();
     for &(start, _) in unit.sentences.get(1..).unwrap_or(&[]) {
         let (number, column) = unit.place(start);
         let index = numbers.iter().position(|&n| n == number)?;
-        let Some(mut at) = (offsets[index] + column).checked_sub(1 + columns[index]).filter(|&v| v > 0) else {
+        let Some(at) = (offsets[index] + column).checked_sub(columns[index]).filter(|&v| v > 0) else {
             continue;
         };
         // A sentence can open with code, which has no place, so step back to the preceding space.
-        while at > 0 && at < joined_chars.len() && !joined_chars[at - 1].is_whitespace() {
-            at -= 1;
+        let mut at = joined.floor_char_boundary(at);
+        while at > 0
+            && at < joined.len()
+            && let Some(before) = joined[..at].chars().next_back()
+            && !before.is_whitespace()
+        {
+            at -= before.len_utf8();
         }
         if (split || offsets.contains(&at)) && at > 0 {
             starts.insert(at);

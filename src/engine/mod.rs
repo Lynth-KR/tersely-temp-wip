@@ -77,11 +77,12 @@ mod tests {
         let comments = comments_of("a.py", text).ok_or("expected Python comments")?;
         let source = classify_source("a.py", text, &config, comments);
         let segments = BTreeMap::from([("a.py".to_string(), source.classified.segments)]);
-        let (views, _) = read_prose(&prepare_vale_styles()?, &segments, &config.terms)?;
+        let lines = BTreeMap::from([("a.py".to_string(), source.lines.as_slice())]);
+        let (views, _) = read_prose(&prepare_vale_styles()?, &segments, &lines, &config.terms)?;
         let units: Vec<(&str, (usize, usize))> =
             views["a.py"].units.iter().map(|unit| (unit.text.as_str(), unit.place(0))).collect();
         let masked = format!("The {}text block.", "*".repeat(19));
-        assert_eq!(units, [(masked.as_str(), (1, 3))]);
+        assert_eq!(units, [(masked.as_str(), (1, 2))]);
         Ok(())
     }
 
