@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for C# XML documentation comments (`///` and `/** */`).
 
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -51,8 +52,8 @@ fn is_name_tag(name: &str) -> bool {
     matches!(name, "see" | "paramref" | "typeparamref")
 }
 
-fn attribute(attributes: &str, base: usize) -> Option<(usize, usize)> {
-    let mut best: Option<(usize, (usize, usize))> = None;
+fn attribute(attributes: &str, base: usize) -> Option<Range<usize>> {
+    let mut best: Option<(usize, Range<usize>)> = None;
     for caps in ATTRIBUTE_RE.captures_iter(attributes) {
         let (Some(name), Some(value)) = (caps.get(1), caps.get(2).or_else(|| caps.get(3))) else {
             continue;
@@ -60,14 +61,17 @@ fn attribute(attributes: &str, base: usize) -> Option<(usize, usize)> {
         let Some(rank) = NAMING.iter().position(|naming| *naming == name.as_str()) else {
             continue;
         };
-        if best.is_none_or(|(found, _)| rank <= found) {
-            best = Some((rank, (base + value.start(), base + value.end())));
+        if best.as_ref().is_none_or(|(found, _)| rank <= *found) {
+            best = Some((rank, base + value.start()..base + value.end()));
         }
     }
     best.map(|(_, place)| place)
 }
 
 fn inline(row: &Row) -> Option<Edited> {
+    if !row.text.contains('<') {
+        return None;
+    }
     let mut edit = Edit::new(&row.text, &row.columns);
     for caps in TAG_RE.captures_iter(&row.text) {
         let (Some(full), Some(name_match), Some(attr_match)) = (caps.get(0), caps.get(2), caps.get(3)) else {
@@ -81,11 +85,11 @@ fn inline(row: &Row) -> Option<Edited> {
             edit.put("`", None);
         } else if is_name_tag(&name)
             && empty
-            && let Some((place_start, place_end)) = attribute(attributes, attr_match.start())
+            && let Some(place) = attribute(attributes, attr_match.start())
         {
             edit.put("`", None);
-            edit.drop(place_start);
-            edit.keep(place_end);
+            edit.drop(place.start);
+            edit.keep(place.end);
             edit.put("`", None);
         }
         edit.drop(full.end());
@@ -117,15 +121,12 @@ fn read_csharp(rows: &mut [Row]) {
             }
             continue;
         }
-        let name = TAG_START_RE
-            .captures(row.text.trim_start())
-            .and_then(|caps| {
-                let is_open = caps.get(1).is_none_or(|m| m.as_str().is_empty());
-                is_open.then(|| caps[2].to_lowercase())
-            })
-            .unwrap_or_default();
-        let starts = is_description(&name);
-        let tagged = is_field(&name);
+        let name = TAG_START_RE.captures(row.text.trim_start()).and_then(|caps| {
+            let is_open = caps.get(1).is_none_or(|m| m.as_str().is_empty());
+            is_open.then(|| caps[2].to_lowercase())
+        });
+        let starts = name.as_deref().is_some_and(is_description);
+        let tagged = name.as_deref().is_some_and(is_field);
         let edited = inline(row);
         if edited.as_ref().map_or_else(|| row.blank(), |(text, _)| text.trim().is_empty()) {
             if tagged {
