@@ -282,9 +282,25 @@ fn locate(texts: &[&str], mut offset: usize) -> (usize, usize) {
     (last, texts.last().map_or(0, |t| t.len()))
 }
 
-/// Decides the rows of a tag head and returns whether `find` found its end.
+/// Finds where the head of a tag ends and returns the index of that row and the byte offset in it.
 /// The text of the tag is `rows[index]` after `tag_end` and the rows up to `end`, joined by newlines.
 /// `find` returns the byte offset in that text where the head ends.
+pub(crate) fn head_place(
+    rows: &[Row],
+    index: usize,
+    end: usize,
+    tag_end: usize,
+    find: impl FnOnce(&str) -> Option<usize>,
+) -> Option<(usize, usize)> {
+    let texts: Vec<&str> = std::iter::once(&rows[index].text[tag_end..])
+        .chain(rows[index + 1..end].iter().map(|row| row.text.as_str()))
+        .collect();
+    let (line, column) = locate(&texts, find(&texts.join("\n"))?);
+    Some((index + line, if line == 0 { column + tag_end } else { column }))
+}
+
+/// Decides the rows of a tag head and returns whether `find` found its end.
+/// `head_place` explains `index`, `end`, `tag_end` and `find`.
 pub(crate) fn mark_head(
     rows: &mut [Row],
     index: usize,
@@ -292,22 +308,13 @@ pub(crate) fn mark_head(
     tag_end: usize,
     find: impl FnOnce(&str) -> Option<usize>,
 ) -> bool {
-    let (line, mut column) = {
-        let texts: Vec<&str> = std::iter::once(&rows[index].text[tag_end..])
-            .chain(rows[index + 1..end].iter().map(|row| row.text.as_str()))
-            .collect();
-        let Some(offset) = find(&texts.join("\n")) else {
-            return false;
-        };
-        locate(&texts, offset)
+    let Some((last, column)) = head_place(rows, index, end, tag_end, find) else {
+        return false;
     };
-    if line == 0 {
-        column += tag_end;
-    }
-    for head in &mut rows[index..index + line] {
+    for head in &mut rows[index..last] {
         head.tag_markup();
     }
-    rows[index + line].head_at(column);
+    rows[last].head_at(column);
     true
 }
 

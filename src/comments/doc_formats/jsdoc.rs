@@ -2,7 +2,7 @@
 //! Reader for JSDoc and TSDoc comments (`/** */`).
 
 use crate::comments::doc_formats::inline::skip_spaces;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, head_place};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
@@ -28,37 +28,21 @@ fn head_of(tag: &str) -> Option<Head> {
     }
 }
 
-fn skip_space(texts: &[&str], mut index: usize, mut column: usize) -> (usize, usize) {
-    loop {
-        let line = texts[index];
-        column = skip_spaces(line, column);
-        if column < line.len() || index + 1 >= texts.len() {
-            return (index, column);
-        }
-        index += 1;
-        column = 0;
-    }
-}
-
-fn type_end(texts: &[&str], mut index: usize, mut column: usize) -> Option<(usize, usize)> {
-    if texts[index][column..].starts_with("{@") {
+/// Returns the end of the type that opens with `{` at `start`, and `None` when its braces do not close or it is a link.
+fn type_end(text: &str, start: usize) -> Option<usize> {
+    if text[start..].starts_with("{@") {
         return None;
     }
     let mut depth: isize = 0;
-    while index < texts.len() {
-        let line = texts[index];
-        for (offset, ch) in line[column..].char_indices() {
-            match ch {
-                '{' => depth += 1,
-                '}' => depth -= 1,
-                _ => {}
-            }
-            if depth == 0 {
-                return Some((index, column + offset + ch.len_utf8()));
-            }
+    for (offset, ch) in text[start..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
         }
-        index += 1;
-        column = 0;
+        if depth == 0 {
+            return Some(start + offset + ch.len_utf8());
+        }
     }
     None
 }
@@ -99,20 +83,23 @@ fn name_end(line: &str, column: usize) -> Option<usize> {
     None
 }
 
-fn head_end(texts: &[&str], tag: &str) -> Option<(usize, usize)> {
+/// Returns the byte offset where the head of `tag` ends in `text`.
+/// The `text` is the rows of the tag after its name, joined by newlines.
+fn head_offset(text: &str, tag: &str) -> Option<usize> {
     let head = head_of(tag)?;
-    let (mut index, mut column) = skip_space(texts, 0, 0);
-    if head.has_type && texts[index][column..].starts_with('{') {
-        let Some((end_idx, end_col)) = type_end(texts, index, column) else {
-            return Some((index, column));
+    let mut column = skip_spaces(text, 0);
+    if head.has_type && text[column..].starts_with('{') {
+        let Some(end) = type_end(text, column) else {
+            return Some(column);
         };
-        (index, column) = skip_space(texts, end_idx, end_col);
+        column = skip_spaces(text, end);
     }
-    if head.has_name && column < texts[index].len() {
-        let Some(end_column) = name_end(texts[index], column) else {
-            return Some((index, column));
+    if head.has_name && column < text.len() {
+        // The name and the dash after it stay on one row.
+        let line = &text[..text[column..].find('\n').map_or(text.len(), |rel| column + rel)];
+        let Some(end_column) = name_end(line, column) else {
+            return Some(column);
         };
-        let line = texts[index];
         let is_dash = &line[column..end_column] == "-";
         column = skip_spaces(line, end_column);
         if !is_dash
@@ -122,7 +109,7 @@ fn head_end(texts: &[&str], tag: &str) -> Option<(usize, usize)> {
             column = skip_spaces(line, column + 1);
         }
     }
-    Some((index, column))
+    Some(column)
 }
 
 /// Classifies the rows of a JSDoc or TSDoc comment as prose, markup, or code.
@@ -153,31 +140,20 @@ fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
         {
             count += 1;
         }
-        let end = {
-            let mut texts: Vec<&str> = Vec::with_capacity(count);
-            texts.push(&rows[index].text[found_end..]);
-            for later in &rows[index + 1..index + count] {
-                texts.push(&later.text);
-            }
-            head_end(&texts, name)
-        };
-        let Some((line, column)) = end else {
+        let Some((last, column)) = head_place(rows, index, index + count, found_end, |text| head_offset(text, name))
+        else {
             if !tags.contains(name) {
                 rows[index].tag_markup();
             }
             continue;
         };
-        let tag_end = if line == 0 { found_end } else { 0 };
-        for head in &mut rows[index..index + line] {
+        for head in &mut rows[index..last] {
             head.tag_markup();
         }
-        let last = &mut rows[index + line];
-        if line == 0 {
-            last.prose_from(tag_end + column, true);
-        } else if !last.text[column..].trim().is_empty() {
-            last.prose_from(column, true);
+        if last == index || !rows[last].text[column..].trim().is_empty() {
+            rows[last].prose_from(column, true);
         } else {
-            last.tag_markup();
+            rows[last].tag_markup();
         }
     }
 }
@@ -379,5 +355,27 @@ mod tests {
         let text = format!("/**\n * {user}\n * {item}\n */\n");
         assert_eq!(js_prose("a.ts", &text)?, ["The user."]);
         Ok(())
+    }
+
+    #[test]
+    fn a_name_in_brackets_ends_on_its_own_row() {
+        let tags = Tags::default();
+        let mut rows = vec![
+            row(1, "@param {string} [a"),
+            row(2, "  b] The value."),
+            row(3, "@returns {number}"),
+            row(4, "  The sum."),
+        ];
+        read_jsdoc(&mut rows, &tags);
+        assert_eq!(&rows[0].text[rows[0].start..], "[a");
+        assert_eq!(rows[1].role, None);
+        assert_eq!(rows[2].role, Some(Role::Markup));
+        assert_eq!(rows[3].role, Some(Role::Prose));
+        assert_eq!(&rows[3].text[rows[3].start..], "The sum.");
+
+        let mut rows = vec![row(1, "@returns {number}")];
+        read_jsdoc(&mut rows, &tags);
+        assert_eq!(rows[0].role, Some(Role::Prose));
+        assert_eq!(&rows[0].text[rows[0].start..], "");
     }
 }
