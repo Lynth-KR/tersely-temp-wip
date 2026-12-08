@@ -14,7 +14,7 @@ use std::path::Path;
 use similar::TextDiff;
 
 use crate::config::{Config, Resolver};
-use crate::diagnostic::{Finding, source_order};
+use crate::diagnostic::{Finding, PathFinding};
 use crate::diff::DiffAlgorithm;
 use crate::engine::{Reuse, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
@@ -38,7 +38,7 @@ pub(crate) struct Edit {
 
 /// Result of applying multi-round automated fixes across checked files.
 pub(crate) struct FixOutcome {
-    pub(crate) findings: Vec<(String, Finding)>,
+    pub(crate) findings: Vec<PathFinding>,
     pub(crate) changed: BTreeMap<String, (String, String)>,
 }
 
@@ -53,10 +53,10 @@ pub(super) struct ReflowContext<'a> {
 }
 
 /// Computes edits for `found` in `text` at `path`, returning byte-indexed `Edit` entries.
-pub(crate) fn edits_of(
+pub(crate) fn edits_of<'a>(
     path: &str,
     text: &str,
-    found: &[Finding],
+    found: impl IntoIterator<Item = &'a Finding> + Clone,
     config: &Config,
     unsafe_fixes: bool,
     vale: &mut ValePool,
@@ -65,16 +65,16 @@ pub(crate) fn edits_of(
 }
 
 /// Computes the edits of `edits_of`, with what the check read from `text` if `reuse` holds it.
-fn edits_from(
+fn edits_from<'a>(
     path: &str,
     text: &str,
-    found: &[Finding],
+    found: impl IntoIterator<Item = &'a Finding> + Clone,
     config: &Config,
     unsafe_fixes: bool,
     vale: &mut ValePool,
     reuse: Option<Reuse>,
 ) -> Result<Vec<Edit>> {
-    let layout: HashSet<usize> = found.iter().filter(|f| f.is_layout()).map(|f| f.line).collect();
+    let layout: HashSet<usize> = found.clone().into_iter().filter(|f| f.is_layout()).map(|f| f.line).collect();
     if layout.is_empty() && !unsafe_fixes {
         return Ok(Vec::new());
     }
@@ -87,7 +87,7 @@ fn edits_from(
         let kind = config.kind(path);
         let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
         if is_markdown(&kind) {
-            edits.extend(markdown_edits(&ctx, found, reuse, vale)?);
+            edits.extend(markdown_edits(&ctx, found.clone(), reuse, vale)?);
         } else {
             edits.extend(comment_edits(&ctx, text, reuse, vale)?);
         }
@@ -153,12 +153,11 @@ fn fix_all_with_pool(
         // `found` stays sorted by path.
         // Only the findings of a changed file can differ after a round.
         let mut changed_paths: Vec<String> = Vec::new();
-        for group in found.chunk_by(|a, b| a.0 == b.0) {
-            let path = &group[0].0;
-            if todo.as_ref().is_some_and(|todo| todo.binary_search(path).is_err()) {
+        for group in found.chunk_by(|a, b| a.path == b.path) {
+            let path = &*group[0].path;
+            if todo.as_ref().is_some_and(|todo| todo.binary_search_by(|p| p.as_str().cmp(path)).is_err()) {
                 continue;
             }
-            let items: Vec<Finding> = group.iter().map(|(_, finding)| finding.clone()).collect();
             let text = if let Some(in_mem) = current.get(path) {
                 in_mem.clone()
             } else {
@@ -166,22 +165,30 @@ fn fix_all_with_pool(
                 String::from_utf8_lossy(&bytes).into_owned()
             };
             let settings = resolver.for_path(path)?;
-            let edits = edits_from(path, &text, &items, &settings, unsafe_fixes, vale, checked.reuse.remove(path))?;
+            let edits = edits_from(
+                path,
+                &text,
+                group.iter().map(|f| &f.finding),
+                &settings,
+                unsafe_fixes,
+                vale,
+                checked.reuse.remove(path),
+            )?;
             let new = apply(&text, edits);
             if new != text {
-                old.entry(path.clone()).or_insert(text);
-                current.insert(path.clone(), new);
-                changed_paths.push(path.clone());
+                old.entry(path.to_string()).or_insert(text);
+                current.insert(path.to_string(), new);
+                changed_paths.push(path.to_string());
             }
         }
         if changed_paths.is_empty() {
             break;
         }
         let rechecked = run_for_fix(root, &changed_paths, resolver, &current, vale, true)?;
-        found.retain(|(path, _)| changed_paths.binary_search(path).is_err());
+        found.retain(|f| changed_paths.binary_search_by(|p| p.as_str().cmp(&f.path)).is_err());
         found.extend(rechecked.found);
         checked.reuse.extend(rechecked.reuse);
-        found.sort_by(source_order);
+        found.sort();
         todo = Some(changed_paths);
     }
 
@@ -334,7 +341,7 @@ mod tests {
         after.insert("a.md".to_string(), outcome.changed["a.md"].1.clone());
         let all = run_with_pool(dir.path(), &paths, &mut resolver, &after, &mut ValePool::new())?;
         assert_eq!(outcome.findings, all);
-        assert!(outcome.findings.iter().any(|(path, finding)| path == "b.md" && finding.rule == "PhrasalVerbs"));
+        assert!(outcome.findings.iter().any(|f| &*f.path == "b.md" && f.finding.rule == "PhrasalVerbs"));
         Ok(())
     }
 
@@ -378,7 +385,7 @@ mod tests {
         ]);
         let paths: Vec<String> = texts.keys().cloned().collect();
         let before = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut ValePool::new())?;
-        assert!(before.iter().any(|(path, finding)| path == "u.py" && finding.rule == "LineLength"));
+        assert!(before.iter().any(|f| &*f.path == "u.py" && f.finding.rule == "LineLength"));
         let outcome = fix_all(dir.path(), &paths, &mut resolver, &texts, true)?;
         assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
 

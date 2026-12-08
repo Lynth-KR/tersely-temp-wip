@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
@@ -11,7 +12,7 @@ use rayon::prelude::*;
 
 use crate::comments::extract::{comments_of, readable};
 use crate::config::{Config, Resolver, RuleFilter};
-use crate::diagnostic::{Finding, source_order, with_severity};
+use crate::diagnostic::{Finding, PathFinding, with_severity};
 use crate::document::{Segment, View};
 use crate::error::Result;
 use crate::markdown;
@@ -43,7 +44,7 @@ pub(crate) enum Reuse {
 /// The findings of a check and, for each file with a layout finding, what the check read from it.
 #[derive(Default)]
 pub(crate) struct Checked {
-    pub(crate) found: Vec<(String, Finding)>,
+    pub(crate) found: Vec<PathFinding>,
     pub(crate) reuse: HashMap<String, Reuse>,
 }
 
@@ -194,9 +195,10 @@ fn check_one_file(file: ParsedFile<'_>, docs_for_file: Vec<Option<ValeDoc>>, set
     };
     let found: Vec<Finding> = found.into_iter().map(|f| with_severity(f, &settings.severity)).collect();
     let reuse = reuse.filter(|_| found.iter().any(Finding::is_layout));
+    let shared: Arc<str> = Arc::from(path.as_str());
     Checked {
-        reuse: reuse.map(|reuse| (path.clone(), reuse)).into_iter().collect(),
-        found: found.into_iter().map(|f| (path.clone(), f)).collect(),
+        reuse: reuse.map(|reuse| (path, reuse)).into_iter().collect(),
+        found: found.into_iter().map(|f| PathFinding::new(Arc::clone(&shared), f)).collect(),
     }
 }
 
@@ -280,8 +282,8 @@ pub(crate) fn check_text_for_fix(
     };
     let mut out = Checked::default();
     check_batch(vale, vec![parsed], settings, keep, &mut out)?;
-    out.found.sort_by(source_order);
-    Ok((out.found.into_iter().map(|(_, finding)| finding).collect(), out.reuse.into_values().next()))
+    out.found.sort();
+    Ok((out.found.into_iter().map(|f| f.finding).collect(), out.reuse.into_values().next()))
 }
 
 fn run_group(
@@ -359,7 +361,7 @@ pub(crate) fn run_with_pool(
     resolver: &mut Resolver,
     texts: &BTreeMap<String, String>,
     vale: &mut ValePool,
-) -> Result<Vec<(String, Finding)>> {
+) -> Result<Vec<PathFinding>> {
     Ok(run_for_fix(root, paths, resolver, texts, vale, false)?.found)
 }
 
@@ -391,7 +393,7 @@ pub(crate) fn run_for_fix(
         run_group(root, group, &settings, texts, vale, keep, &mut out)?;
     }
 
-    out.found.sort_by(source_order);
+    out.found.sort();
     Ok(out)
 }
 
@@ -401,7 +403,7 @@ pub(crate) fn run(
     paths: &[String],
     resolver: &mut Resolver,
     texts: &BTreeMap<String, String>,
-) -> Result<Vec<(String, Finding)>> {
+) -> Result<Vec<PathFinding>> {
     let mut vale = ValePool::new();
     run_with_pool(root, paths, resolver, texts, &mut vale)
 }

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostic::{Finding, Severity};
+use crate::diagnostic::{Finding, PathFinding, Severity};
 use crate::error::{Error, Result};
 
 /// Default file name for recorded bulk suppressions.
@@ -64,11 +64,11 @@ pub(crate) fn save(path: &Path, table: &Table) -> Result<()> {
 }
 
 /// Tallies current `Error` findings by file path and rule identifier.
-fn counts(found: &[(String, Finding)]) -> Table {
+fn counts(found: &[PathFinding]) -> Table {
     let mut table = Table::new();
-    for (path, finding) in found {
+    for PathFinding { path, finding } in found {
         if finding.severity == Severity::Error {
-            *table.entry(path.clone()).or_default().entry(finding.rule.to_string()).or_insert(0) += 1;
+            *table.entry(path.to_string()).or_default().entry(finding.rule.to_string()).or_insert(0) += 1;
         }
     }
     table
@@ -138,14 +138,14 @@ pub(crate) struct SyncOptions<'a> {
 
 /// Outcome of synchronizing the suppressions baseline and filtering error findings.
 pub(crate) struct SyncOutcome {
-    pub(crate) findings: Vec<(String, Finding)>,
+    pub(crate) findings: Vec<PathFinding>,
     pub(crate) unpruned: Vec<Stale>,
     pub(crate) recorded_files: Option<usize>,
 }
 
 /// Synchronizes the baseline suppressions file and filters out recorded findings.
 pub(crate) fn sync<F: FnMut(&str) -> bool>(
-    mut found: Vec<(String, Finding)>,
+    mut found: Vec<PathFinding>,
     checked: &[String],
     options: &SyncOptions<'_>,
     unread: F,
@@ -186,8 +186,8 @@ fn survives(
 }
 
 /// Filters out suppressed error counts and returns stale entries for `checked` files, given the counts `now`.
-fn apply(found: &mut Vec<(String, Finding)>, table: &Table, now: &Table, checked: &HashSet<String>) -> Vec<Stale> {
-    found.retain(|(path, finding)| survives(finding, now.get(path), table.get(path)));
+fn apply(found: &mut Vec<PathFinding>, table: &Table, now: &Table, checked: &HashSet<String>) -> Vec<Stale> {
+    found.retain(|PathFinding { path, finding }| survives(finding, now.get(&**path), table.get(&**path)));
     let mut stale = Vec::new();
     for (key, rules) in table {
         if !checked.contains(key) {
@@ -257,10 +257,10 @@ mod tests {
     #[test]
     fn record_prune_and_apply_match_baseline_semantics() {
         let found = vec![
-            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
-            ("a.py".to_string(), test_finding(2, "Modals", "m2", 1)),
-            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
-            ("b.py".to_string(), test_finding(1, "Semicolon", "s1", 1)),
+            PathFinding::new("a.py".into(), test_finding(1, "Modals", "m1", 1)),
+            PathFinding::new("a.py".into(), test_finding(2, "Modals", "m2", 1)),
+            PathFinding::new("a.py".into(), test_finding(3, "Fragment", "f1", 1)),
+            PathFinding::new("b.py".into(), test_finding(1, "Semicolon", "s1", 1)),
         ];
         let checked = HashSet::from(["a.py".to_string()]);
         let empty = Table::new();
@@ -275,8 +275,8 @@ mod tests {
         assert_eq!(stale, Vec::new());
 
         let one_less = vec![
-            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
-            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
+            PathFinding::new("a.py".into(), test_finding(1, "Modals", "m1", 1)),
+            PathFinding::new("a.py".into(), test_finding(3, "Fragment", "f1", 1)),
         ];
         let mut kept2 = one_less.clone();
         let stale2 = apply(&mut kept2, &recorded, &counts(&one_less), &checked);
@@ -316,9 +316,9 @@ mod tests {
         let checked = vec!["a.py".to_string()];
         let empty_rules = HashSet::new();
         let initial = vec![
-            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
-            ("a.py".to_string(), test_finding(2, "Modals", "m2", 1)),
-            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
+            PathFinding::new("a.py".into(), test_finding(1, "Modals", "m1", 1)),
+            PathFinding::new("a.py".into(), test_finding(2, "Modals", "m2", 1)),
+            PathFinding::new("a.py".into(), test_finding(3, "Fragment", "f1", 1)),
         ];
 
         let readonly =
@@ -334,12 +334,12 @@ mod tests {
         let recorded = sync(initial, &checked, &record_opts, |_| false)?;
         assert_eq!(recorded.recorded_files, Some(1));
         assert_eq!(recorded.findings.len(), 1);
-        assert_eq!(recorded.findings[0].1.rule, "Fragment");
+        assert_eq!(recorded.findings[0].finding.rule, "Fragment");
         assert!(location.is_file());
 
         let reduced = vec![
-            ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
-            ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
+            PathFinding::new("a.py".into(), test_finding(1, "Modals", "m1", 1)),
+            PathFinding::new("a.py".into(), test_finding(3, "Fragment", "f1", 1)),
         ];
         let unpruned = sync(reduced.clone(), &checked, &readonly, |_| false)?;
         assert_eq!(

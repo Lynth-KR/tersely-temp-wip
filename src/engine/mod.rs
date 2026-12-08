@@ -43,11 +43,11 @@ mod tests {
         let found = run(dir.path(), &paths, &mut resolver, &texts)?;
         for (id, bad_key, good_key) in pairs {
             assert!(
-                found.iter().any(|(path, finding)| path == &bad_key && finding.rule == id),
+                found.iter().any(|f| f.path.as_ref() == bad_key && f.finding.rule == id),
                 "expected built-in rule {id} to fire on bad doc"
             );
             assert!(
-                !found.iter().any(|(path, finding)| path == &good_key && finding.rule == id),
+                !found.iter().any(|f| f.path.as_ref() == good_key && f.finding.rule == id),
                 "expected built-in rule {id} not to fire on good doc"
             );
         }
@@ -65,8 +65,7 @@ mod tests {
         let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(Config::default()));
         let mut vale = ValePool::new();
         let found = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut vale)?;
-        let phrasal: Vec<&str> =
-            found.iter().filter(|(_, finding)| finding.rule == "PhrasalVerbs").map(|(path, _)| path.as_str()).collect();
+        let phrasal: Vec<&str> = found.iter().filter(|f| f.finding.rule == "PhrasalVerbs").map(|f| &*f.path).collect();
         assert_eq!(phrasal, ["a.py", "b.md"]);
         assert_eq!(vale.calls, 1);
         Ok(())
@@ -103,17 +102,13 @@ mod tests {
 
         let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
         let texts = BTreeMap::from([("a.py".to_string(), py_text.to_string())]);
-        let run_py: Vec<_> = run(dir.path(), &["a.py".to_string()], &mut resolver, &texts)?
-            .into_iter()
-            .map(|(_, finding)| finding)
-            .collect();
+        let run_py: Vec<_> =
+            run(dir.path(), &["a.py".to_string()], &mut resolver, &texts)?.into_iter().map(|f| f.finding).collect();
         assert_eq!(py_direct, run_py);
 
         let md_texts = BTreeMap::from([("b.md".to_string(), md_text.to_string())]);
-        let run_md: Vec<_> = run(dir.path(), &["b.md".to_string()], &mut resolver, &md_texts)?
-            .into_iter()
-            .map(|(_, finding)| finding)
-            .collect();
+        let run_md: Vec<_> =
+            run(dir.path(), &["b.md".to_string()], &mut resolver, &md_texts)?.into_iter().map(|f| f.finding).collect();
         assert_eq!(md_direct, run_md);
         Ok(())
     }

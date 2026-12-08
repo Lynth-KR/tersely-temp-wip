@@ -14,7 +14,7 @@ use crate::baseline::{self, SyncOptions};
 use crate::changes;
 use crate::cli::{CommandResult, ConfigArgs, DiffArgs, ExitStatus, OutputOptions, output::write_rendered};
 use crate::config::{CliOverrides, Config, Resolver, project_root};
-use crate::diagnostic::{Finding, Severity, source_order};
+use crate::diagnostic::{PathFinding, Severity};
 use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, targets};
 use crate::engine::run;
 use crate::error::{Error, Result};
@@ -132,26 +132,22 @@ fn overrides_of(args: &CheckArgs) -> Result<CliOverrides> {
     })
 }
 
-fn map_shown_paths(root: &Path, cwd: &Path, found: &mut [(String, Finding)]) {
+fn map_shown_paths(root: &Path, cwd: &Path, found: &mut [PathFinding]) {
     let cwd_resolved = resolve_path(cwd);
-    let mut cache: HashMap<String, String> = HashMap::new();
-    for (path, _) in found.iter_mut() {
-        if let Some(cached) = cache.get(path.as_str()) {
-            path.clone_from(cached);
+    let mut cache: HashMap<Arc<str>, Arc<str>> = HashMap::new();
+    for entry in found.iter_mut() {
+        if let Some(cached) = cache.get(&*entry.path) {
+            entry.path = Arc::clone(cached);
         } else {
-            let shown = relative_posix(&root.join(path.as_str()), &cwd_resolved);
-            cache.insert(path.clone(), shown.clone());
-            *path = shown;
+            let shown: Arc<str> = Arc::from(relative_posix(&root.join(&*entry.path), &cwd_resolved));
+            let hidden = std::mem::replace(&mut entry.path, Arc::clone(&shown));
+            cache.insert(hidden, shown);
         }
     }
 }
 
 /// Renders and writes findings according to `output` and returns whether any finding fails the check.
-pub(crate) fn report_findings(
-    found: &[(String, Finding)],
-    output: &OutputOptions,
-    config: &Config,
-) -> Result<ExitStatus> {
+pub(crate) fn report_findings(found: &[PathFinding], output: &OutputOptions, config: &Config) -> Result<ExitStatus> {
     report_findings_to(found, output, config, false)
 }
 
@@ -173,14 +169,14 @@ impl Sink<'_> {
 }
 
 fn report_findings_to(
-    found: &[(String, Finding)],
+    found: &[PathFinding],
     output: &OutputOptions,
     config: &Config,
     use_stderr: bool,
 ) -> Result<ExitStatus> {
     let floor = output.min_severity.unwrap_or(config.min_severity);
-    let mut shown: Vec<&(String, Finding)> = found.iter().filter(|(_, f)| f.severity >= floor).collect();
-    shown.sort_by(|a, b| source_order(a, b));
+    let mut shown: Vec<&PathFinding> = found.iter().filter(|f| f.finding.severity >= floor).collect();
+    shown.sort();
 
     let (sink, target): (Sink<'_>, Box<dyn Write>) = if let Some(out_path) = &output.output_file {
         let file = fs::File::create(out_path).map_err(|err| Error::path_io(out_path, err))?;
@@ -194,8 +190,8 @@ fn report_findings_to(
     write_rendered(&mut writer, &shown, output.format, output.statistics).map_err(|err| sink.failure(err))?;
     writer.flush().map_err(|err| sink.failure(err))?;
 
-    let warnings = found.iter().filter(|(_, f)| f.severity == Severity::Warning).count();
-    let failed = found.iter().any(|(_, f)| f.severity == Severity::Error)
+    let warnings = found.iter().filter(|f| f.finding.severity == Severity::Warning).count();
+    let failed = found.iter().any(|f| f.finding.severity == Severity::Error)
         || output.max_warnings.is_some_and(|max| warnings > max);
     Ok(ExitStatus::from_findings(failed && !output.exit_zero))
 }
@@ -203,7 +199,7 @@ fn report_findings_to(
 fn suppress_findings(
     root: &Path,
     args: &CheckArgs,
-    found: Vec<(String, Finding)>,
+    found: Vec<PathFinding>,
     checked: &[String],
     resolver: &mut Resolver,
 ) -> Result<baseline::SyncOutcome> {
@@ -412,7 +408,7 @@ fn write_fixed_outputs(
 fn report_final_findings(
     root: &Path,
     unpruned: Vec<baseline::Stale>,
-    found: &[(String, Finding)],
+    found: &[PathFinding],
     out_opts: &OutputOptions,
     config: &Config,
     pass_unpruned: bool,

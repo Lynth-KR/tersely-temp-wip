@@ -139,9 +139,9 @@ fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> V
 
 /// Computes Markdown reflow and sentence-split edits using a shared Vale pool.
 /// It takes the view of the check from `reuse`, or reads it again.
-pub(super) fn markdown_edits(
+pub(super) fn markdown_edits<'a>(
     ctx: &ReflowContext<'_>,
-    found: &[Finding],
+    found: impl IntoIterator<Item = &'a Finding>,
     reuse: Option<Reuse>,
     vale: &mut ValePool,
 ) -> Result<Vec<Edit>> {
@@ -183,7 +183,7 @@ pub(super) fn markdown_edits(
     }
 
     let rows: HashSet<usize> = found
-        .iter()
+        .into_iter()
         .filter(|f| f.rule == ONE_SENTENCE_PER_LINE)
         .map(|f| f.line)
         .filter(|n| !reflowed.contains(n) && !kept.contains(n))

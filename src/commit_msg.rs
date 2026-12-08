@@ -2,12 +2,12 @@
 //! Strips Git metadata from commit messages and checks remaining prose against commit rules.
 
 use std::collections::HashSet;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
 use crate::config::Config;
-use crate::diagnostic::{Finding, with_severity};
+use crate::diagnostic::{PathFinding, with_severity};
 use crate::document::markdown_segment;
 use crate::error::Result;
 use crate::git::interpret_trailers;
@@ -107,11 +107,7 @@ fn message_lines(raw: &str, extra_trailers: &HashSet<String>) -> Message {
 }
 
 /// Checks a raw commit message and returns `Ok(None)` when no checkable lines remain.
-pub(crate) fn check_commit_message(
-    file_key: &str,
-    raw: &str,
-    settings: &Config,
-) -> Result<Option<Vec<(String, Finding)>>> {
+pub(crate) fn check_commit_message(file_key: &str, raw: &str, settings: &Config) -> Result<Option<Vec<PathFinding>>> {
     let extra_trailers: HashSet<String> = settings.trailers.iter().map(|key| key.trim().to_lowercase()).collect();
     let Message { lines, subject, prefix_chars } = message_lines(raw, &extra_trailers);
     if !lines.iter().any(|line| !line.trim().is_empty()) {
@@ -129,17 +125,18 @@ pub(crate) fn check_commit_message(
     let msg_rules = commit_msg_rules();
     let own = sorted_unique(run_rules(&ctx, &msg_rules));
 
-    let mut found: Vec<(String, Finding)> = Vec::new();
+    let mut found: Vec<PathFinding> = Vec::new();
+    let path: Arc<str> = Arc::from(file_key);
     let filter = settings.rule_filter(file_key);
     for mut finding in file_alerts.into_iter().chain(own) {
-        if !filter.enabled(&finding.rule) {
+        if !filter.enabled(finding.rule) {
             continue;
         }
         if finding.line == subject + 1 {
             finding.column += prefix_chars;
         }
         let adjusted = with_severity(finding, &settings.severity);
-        found.push((file_key.to_string(), adjusted));
+        found.push(PathFinding::new(Arc::clone(&path), adjusted));
     }
     Ok(Some(found))
 }

@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
@@ -113,10 +114,36 @@ pub(crate) fn with_severity(mut finding: Finding, overrides: &BTreeMap<String, S
     finding
 }
 
-/// Orders findings by path, line, column, and rule ID.
-pub(crate) fn source_order(a: &(String, Finding), b: &(String, Finding)) -> Ordering {
-    a.0.cmp(&b.0)
-        .then_with(|| a.1.line.cmp(&b.1.line))
-        .then_with(|| a.1.column.cmp(&b.1.column))
-        .then_with(|| a.1.rule.cmp(&b.1.rule))
+/// A finding with the path of its file.
+/// The findings of one file share its path.
+/// The order is the source order: path, line, column, and rule ID, and then the rest of the finding.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct PathFinding {
+    pub(crate) path: Arc<str>,
+    pub(crate) finding: Finding,
+}
+
+impl PathFinding {
+    /// Pairs `finding` with `path`.
+    pub(crate) fn new(path: Arc<str>, finding: Finding) -> Self {
+        Self { path, finding }
+    }
+}
+
+impl Ord for PathFinding {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let (a, b) = (&self.finding, &other.finding);
+        self.path
+            .cmp(&other.path)
+            .then_with(|| a.line.cmp(&b.line))
+            .then_with(|| a.column.cmp(&b.column))
+            .then_with(|| a.rule.cmp(b.rule))
+            .then_with(|| a.cmp(b))
+    }
+}
+
+impl PartialOrd for PathFinding {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }

@@ -8,7 +8,7 @@ use std::io;
 use clap::ValueEnum;
 use serde::Serialize;
 
-use crate::diagnostic::{Finding, Severity};
+use crate::diagnostic::{Finding, PathFinding, Severity};
 use crate::rules::rule_description;
 
 /// Output format of `check` and `check-msg`.
@@ -132,16 +132,16 @@ struct SarifLog<'a> {
 }
 
 /// Writes findings as a SARIF 2.1.0 JSON log.
-fn write_sarif<W: io::Write>(writer: &mut W, found: &[&(String, Finding)], version: &str) -> io::Result<()> {
-    let rules: BTreeSet<&str> = found.iter().map(|(_, f)| f.rule).collect();
+fn write_sarif<W: io::Write>(writer: &mut W, found: &[&PathFinding], version: &str) -> io::Result<()> {
+    let rules: BTreeSet<&str> = found.iter().map(|f| f.finding.rule).collect();
     let sarif_rules = rules
         .into_iter()
         .map(|rule| SarifRule { id: rule, short_description: SarifText { text: rule_description(rule) } })
         .collect();
     let results = found
         .iter()
-        .map(|(path, f)| SarifResult {
-            rule_id: &f.rule,
+        .map(|PathFinding { path, finding: f }| SarifResult {
+            rule_id: f.rule,
             level: sarif_level(f.severity),
             message: SarifText { text: &f.message },
             locations: vec![SarifLocation {
@@ -183,13 +183,13 @@ fn repeat_key(f: &Finding) -> (&str, Severity, &str) {
 /// Groups findings under their file paths and moves repeated messages to per-file footnotes.
 ///
 /// The findings of one file are adjacent: the caller sorts them by path.
-fn write_grouped<W: io::Write>(writer: &mut W, found: &[&(String, Finding)]) -> io::Result<()> {
-    for (block_idx, block) in found.chunk_by(|a, b| a.0 == b.0).enumerate() {
+fn write_grouped<W: io::Write>(writer: &mut W, found: &[&PathFinding]) -> io::Result<()> {
+    for (block_idx, block) in found.chunk_by(|a, b| a.path == b.path).enumerate() {
         if block_idx > 0 {
             writer.write_all(b"\n")?;
         }
-        let path = block[0].0.as_str();
-        let findings: Vec<&Finding> = block.iter().map(|&(_, finding)| finding).collect();
+        let path = &*block[0].path;
+        let findings: Vec<&Finding> = block.iter().map(|f| &f.finding).collect();
         let mut repeats: HashMap<(&str, Severity, &str), Repeat> = HashMap::new();
         for &f in &findings {
             repeats.entry(repeat_key(f)).or_insert(Repeat { count: 0, footnote: None }).count += 1;
@@ -234,10 +234,10 @@ struct StatItem<'a> {
     count: usize,
 }
 
-fn write_statistics<W: io::Write>(writer: &mut W, found: &[&(String, Finding)], form: OutputFormat) -> io::Result<()> {
+fn write_statistics<W: io::Write>(writer: &mut W, found: &[&PathFinding], form: OutputFormat) -> io::Result<()> {
     let mut counts: HashMap<(&str, Severity), usize> = HashMap::new();
-    for &(_, f) in found {
-        *counts.entry((&f.rule, f.severity)).or_insert(0) += 1;
+    for PathFinding { finding: f, .. } in found {
+        *counts.entry((f.rule, f.severity)).or_insert(0) += 1;
     }
     let mut rows: Vec<((&str, Severity), usize)> = counts.into_iter().collect();
     rows.sort_by_key(|&((rule, sev), count)| (Reverse(count), rule, sev));
@@ -265,7 +265,7 @@ struct JsonFinding<'a> {
 /// Streams rendered findings or statistics directly to `writer` without buffering the whole output.
 pub(crate) fn write_rendered<W: io::Write>(
     writer: &mut W,
-    found: &[&(String, Finding)],
+    found: &[&PathFinding],
     form: OutputFormat,
     statistics: bool,
 ) -> io::Result<()> {
@@ -276,12 +276,12 @@ pub(crate) fn write_rendered<W: io::Write>(
         OutputFormat::Json => {
             let items: Vec<JsonFinding<'_>> = found
                 .iter()
-                .map(|&(path, f)| JsonFinding {
+                .map(|PathFinding { path, finding: f }| JsonFinding {
                     path,
                     line: f.line,
                     column: f.column,
                     severity: f.severity.as_str(),
-                    rule: &f.rule,
+                    rule: f.rule,
                     message: &f.message,
                 })
                 .collect();
@@ -290,13 +290,13 @@ pub(crate) fn write_rendered<W: io::Write>(
         OutputFormat::Sarif => write_sarif(writer, found, env!("CARGO_PKG_VERSION")),
         OutputFormat::Grouped => write_grouped(writer, found),
         OutputFormat::Github => {
-            for &(path, finding) in found {
+            for PathFinding { path, finding } in found {
                 writeln!(writer, "{}", format_github(path, finding))?;
             }
             Ok(())
         }
         OutputFormat::Text => {
-            for &(path, finding) in found {
+            for PathFinding { path, finding } in found {
                 writeln!(
                     writer,
                     "{path}:{}:{}: {}: [{}] {}",
@@ -313,16 +313,16 @@ pub(crate) fn write_rendered<W: io::Write>(
 }
 
 #[cfg(test)]
-pub(crate) fn render_statistics(found: &[(String, Finding)], form: OutputFormat) -> String {
-    let refs: Vec<&(String, Finding)> = found.iter().collect();
+pub(crate) fn render_statistics(found: &[PathFinding], form: OutputFormat) -> String {
+    let refs: Vec<&PathFinding> = found.iter().collect();
     let mut buf = Vec::new();
     let _ = write_rendered(&mut buf, &refs, form, true);
     String::from_utf8(buf).unwrap_or_default()
 }
 
 #[cfg(test)]
-pub(crate) fn render(found: &[(String, Finding)], form: OutputFormat) -> String {
-    let refs: Vec<&(String, Finding)> = found.iter().collect();
+pub(crate) fn render(found: &[PathFinding], form: OutputFormat) -> String {
+    let refs: Vec<&PathFinding> = found.iter().collect();
     let mut buf = Vec::new();
     let _ = write_rendered(&mut buf, &refs, form, false);
     String::from_utf8(buf).unwrap_or_default()
@@ -336,7 +336,7 @@ mod tests {
     #[test]
     fn json_output_handles_empty_and_non_ascii_without_escaping() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(render(&[], OutputFormat::Json), "[]\n");
-        let found = vec![("a.md".to_string(), Finding::new(1, "Ascii", "café", Severity::Error, 3))];
+        let found = vec![PathFinding::new("a.md".into(), Finding::new(1, "Ascii", "café", Severity::Error, 3))];
         let rendered = render(&found, OutputFormat::Json);
         assert!(rendered.ends_with('\n'));
         assert!(rendered.contains("café"));
@@ -357,10 +357,10 @@ mod tests {
         third.line = 14;
         third.column = 9;
         let found = vec![
-            ("a.py".to_string(), stop.clone()),
-            ("a.py".to_string(), test_finding(2, "Modals", "would", 6)),
-            ("a.py".to_string(), third),
-            ("b.py".to_string(), stop),
+            PathFinding::new("a.py".into(), stop.clone()),
+            PathFinding::new("a.py".into(), test_finding(2, "Modals", "would", 6)),
+            PathFinding::new("a.py".into(), third),
+            PathFinding::new("b.py".into(), stop),
         ];
         assert_eq!(
             render(&found, OutputFormat::Grouped),
@@ -372,9 +372,9 @@ mod tests {
     #[test]
     fn grouped_notes_keep_rule_severity_and_message_distinct() {
         let found = vec![
-            ("a.py".to_string(), Finding::new(1, "CodeName", "x", Severity::Suggestion, 1)),
-            ("a.py".to_string(), Finding::new(2, "CodeName", "y", Severity::Suggestion, 1)),
-            ("a.py".to_string(), Finding::new(3, "CodeName", "x", Severity::Warning, 1)),
+            PathFinding::new("a.py".into(), Finding::new(1, "CodeName", "x", Severity::Suggestion, 1)),
+            PathFinding::new("a.py".into(), Finding::new(2, "CodeName", "y", Severity::Suggestion, 1)),
+            PathFinding::new("a.py".into(), Finding::new(3, "CodeName", "x", Severity::Warning, 1)),
         ];
         assert!(!render(&found, OutputFormat::Grouped).contains("[1]"));
     }
@@ -382,13 +382,13 @@ mod tests {
     #[test]
     fn github_and_sarif_and_statistics_match_contract() -> Result<(), Box<dyn std::error::Error>> {
         let found = vec![
-            ("a:b,c.py".to_string(), test_finding(1, "Semicolon", "line1\n100%", 4)),
-            ("a:b,c.py".to_string(), test_finding(2, "Semicolon", "line1\n100%", 4)),
-            ("b.md".to_string(), Finding::new(3, "Fragment", "short", Severity::Suggestion, 2)),
+            PathFinding::new("a:b,c.py".into(), test_finding(1, "Semicolon", "line1\n100%", 4)),
+            PathFinding::new("a:b,c.py".into(), test_finding(2, "Semicolon", "line1\n100%", 4)),
+            PathFinding::new("b.md".into(), Finding::new(3, "Fragment", "short", Severity::Suggestion, 2)),
         ];
         let gh = render(&found[2..3], OutputFormat::Github);
         assert_eq!(gh, "::notice file=b.md,line=3,col=2,title=tersely Fragment::short\n");
-        let gh_escaped = format_github("a:b,c.py", &found[0].1);
+        let gh_escaped = format_github("a:b,c.py", &found[0].finding);
         assert_eq!(gh_escaped, "::error file=a%3Ab%2Cc.py,line=1,col=4,title=tersely Semicolon::line1%0A100%25");
 
         let stats = render_statistics(&found, OutputFormat::Text);
