@@ -18,7 +18,7 @@ use crate::discovery::targets;
 use crate::document::widen;
 use crate::engine::classify_source;
 use crate::error::Error;
-use crate::git as vcs;
+use crate::git::git_root;
 use crate::paths::{relative_posix, resolve_path};
 use crate::text::char_column;
 
@@ -56,7 +56,7 @@ pub fn cmd_debug_roles(paths: &[String], config: &ConfigArgs) -> CommandResult {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let cwd_resolved = resolve_path(&cwd);
     let mut resolver = config.resolver(&root)?;
-    let in_git = vcs::git_root(std::path::Path::new(".")).is_some();
+    let in_git = git_root(std::path::Path::new(".")).is_some();
     let found = targets(&root, in_git, paths, &mut |key| resolver.for_path(key))?;
 
     let stdout = io::stdout();

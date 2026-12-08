@@ -658,6 +658,12 @@ fn a_standalone_call_counts_module_paths_and_skips_associated_functions() {
 }
 
 #[test]
+fn the_raw_git_path_does_not_match_another_function_of_the_git_module() {
+    assert!(has_standalone_token("use crate::git::git;", "git::git"));
+    assert!(!has_standalone_token("use crate::git::git_root;", "git::git"));
+}
+
+#[test]
 fn cli_layer_delegates_vale_fix_diff_and_rule_docs_to_domain_layers() -> Result<(), Box<dyn Error>> {
     let root = src_root();
     let mut files = Vec::new();
@@ -674,7 +680,7 @@ fn cli_layer_delegates_vale_fix_diff_and_rule_docs_to_domain_layers() -> Result<
             rel.display()
         );
         assert!(
-            !stripped.contains("git::git") && !has_standalone_call(&stripped, "git"),
+            !has_standalone_token(&stripped, "git::git") && !has_standalone_call(&stripped, "git"),
             "{} must not call raw git::git directly",
             rel.display()
         );
