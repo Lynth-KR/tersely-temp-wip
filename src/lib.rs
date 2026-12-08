@@ -19,6 +19,7 @@ mod comments;
 
 // Layer 3 adapts Markdown files and the Vale FFI engine.
 mod markdown;
+mod prose;
 mod vale;
 
 // Layer 4 defines the extensible rule trait and built-in rules.

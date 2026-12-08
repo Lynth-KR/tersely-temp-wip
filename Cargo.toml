@@ -46,6 +46,7 @@ lsp-types = "=0.97.0"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 rayon = "=1.12.0"
 regex = "=1.13.2"
+sentencex = { version = "=0.1.37", default-features = false }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.157"
 similar = "=3.2.1"
