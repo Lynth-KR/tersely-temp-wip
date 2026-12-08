@@ -22,7 +22,7 @@ fn width_of(config: &Config) -> usize {
     config.markdown_line_length.unwrap_or(usize::MAX)
 }
 
-fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: impl Fn(usize) -> bool) -> Vec<Reflow> {
+fn md_reflow_runs(lines: &[&str], units: &[Unit], width: usize, joined_only: impl Fn(usize) -> bool) -> Vec<Reflow> {
     let mut found = Vec::new();
     let hard_re = &*HARD_BREAK_RE;
     let lead_re = &*LINE_LEAD_RE;
@@ -37,7 +37,7 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: i
         if last_number > lines.len() {
             continue;
         }
-        let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1].as_str()).collect();
+        let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1]).collect();
         if raw[..raw.len() - 1].iter().any(|line| hard_re.is_match(line)) {
             continue;
         }
@@ -97,7 +97,7 @@ struct Split {
     marks: String,
 }
 
-fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> Vec<Split> {
+fn sentence_splits(lines: &[&str], units: &[Unit], rows: &HashSet<usize>) -> Vec<Split> {
     let mut found = Vec::new();
     let lead_re = &*LINE_LEAD_RE;
     let block_re = &*BLOCK_START_RE;

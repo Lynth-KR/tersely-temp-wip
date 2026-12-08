@@ -52,7 +52,7 @@ pub(crate) struct FixOutcome {
 pub(super) struct ReflowContext<'a> {
     pub(super) path: &'a str,
     pub(super) kind: &'a str,
-    pub(super) lines: &'a [String],
+    pub(super) lines: &'a [&'a str],
     pub(super) starts: &'a [usize],
     pub(super) newline: &'a str,
     pub(super) layout: &'a HashSet<usize>,
@@ -90,9 +90,9 @@ fn edits_from<'a>(
 
     let mut edits = Vec::new();
     if !layout.is_empty() {
-        let lines: Vec<String> = line_refs.iter().map(|line| (*line).to_string()).collect();
         let kind = config.kind(path);
-        let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
+        let ctx =
+            ReflowContext { path, kind: &kind, lines: &line_refs, starts: &starts, newline, layout: &layout, config };
         if is_markdown(&kind) {
             edits.extend(markdown_edits(&ctx, found.clone(), reuse, vale)?);
         } else {

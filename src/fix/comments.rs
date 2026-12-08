@@ -126,7 +126,7 @@ fn placed_shape<'a>(raw: &[&'a str], unit: &Unit, numbers: &[usize], marker: &st
 }
 
 fn comment_reflow_runs(
-    lines: &[String],
+    lines: &[&str],
     comments: &BTreeMap<usize, Comment>,
     units: &[Unit],
     width: usize,
@@ -147,7 +147,7 @@ fn comment_reflow_runs(
         if last_number > lines.len() {
             continue;
         }
-        let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1].as_str()).collect();
+        let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1]).collect();
         let shape = if unit.tag.is_tagged() || first.is_c_block() {
             placed_shape(&raw, unit, &numbers, &first.marker)
         } else if LINE_MARKER_RE.is_match(&first.marker) {

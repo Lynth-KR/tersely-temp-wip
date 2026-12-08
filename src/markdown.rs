@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Findings for Markdown files under the prose rules of `tersely`.
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
@@ -112,8 +112,8 @@ pub(crate) fn blanked<'a>(
 }
 
 /// Converts Markdown lines into a single `Segment` with ignores blanked and project labels stripped.
-pub(crate) fn segment_of_file(
-    lines: &[String],
+pub(crate) fn segment_of_file<S: Borrow<str>>(
+    lines: &[S],
     block_patterns: &[IgnorePattern],
     token_patterns: &[IgnorePattern],
     tags: &Tags,
@@ -138,12 +138,12 @@ pub(crate) fn segment_of_file(
 }
 
 /// Populates `unit.raw` with lead-stripped line text and the byte offset where each text starts in its line.
-pub(crate) fn lead_free(units: &mut [Unit], lines: &[String]) {
+pub(crate) fn lead_free<S: Borrow<str>>(units: &mut [Unit], lines: &[S]) {
     for unit in units {
         let first = unit.first_line();
         let mut unit_raw = BTreeMap::new();
         for number in unit.line_numbers() {
-            let line = &lines[number - 1];
+            let line = lines[number - 1].borrow();
             let re = if number == first { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
             let end_byte = re.find(line).map_or(0, |m| m.end());
             unit_raw.insert(number, RawLine { text: line[end_byte..].to_string(), first_offset: end_byte });
