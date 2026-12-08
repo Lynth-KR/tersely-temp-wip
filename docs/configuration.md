@@ -165,17 +165,25 @@ A line of `---` alone is an empty line, and the `--` lines below the block are d
 - The text after `@deprecated`, `@async`, `@nodiscard`, `@private`, `@protected`, `@public` and `@package` is prose.
 - LuaLS shows the descriptions as Markdown, so a fenced block, and an indent of four spaces after a blank line, are code.
 
-In LDoc, a block is a doc comment if its first line starts with `---`.
-The `--` lines below that line belong to the block.
+In LDoc, a block is a doc comment if its first line starts with `---`, as LDoc reads it.
+A line of dashes alone opens a doc comment too.
+A first line with a later `--`, such as `--- text ---`, does not.
+Neither does a block that follows a line of comment.
+LDoc reads the run of comment lines as one comment, and its first line decides.
+The lines below the first line belong to the block, whatever the run of dashes that they start with.
 A line of `---` alone is an empty line.
 
 - The head of a tag is not prose: the name of `@param` and `@field`, and the type and the name of `@tparam` and `@tfield`.
   The short forms of `@tparam`, such as `@string`, `@int` and `@bool`, take the name alone.
 - The description after the head is prose.
-  So is the text of `@return`, `@treturn` after its type, `@raise`, `@summary`, `@description`, `@todo`, `@warning` and `@fixme`.
-- The text of the tags that name things or hold a value, such as `@see`, `@module`, `@function`, `@local` and `@within`, is not prose.
+  So is the text of `@return`, `@treturn` after its type, `@error`, `@raise`, `@summary`, `@description`, `@todo`, `@warning`, `@fixme`, `@author`, `@copyright`, `@release` and `@license`.
+- The value of every other tag, up to the next tag, is markup.
+  LDoc keeps the name of `@see`, `@module`, `@function`, `@section` and `@within`, and keeps no value for `@local`.
+  It drops the value of a tag that it does not know.
+  A project that defines tags in its `config.ld` lists them in `line-tags` and `paragraph-tags`.
 - The text of `@usage`, up to the next tag, is code.
   LDoc reads plain text unless the project sets `format = 'markdown'`, so no fence and no indent marks code elsewhere.
+  Tersely does not read the `config.ld`.
 - Tersely reads a reference `@{name}` as code, and `@{name|text}` as its text.
 
 In these formats, Tersely reads the tags of the project (`line-tags` and `paragraph-tags`) on top of the format.

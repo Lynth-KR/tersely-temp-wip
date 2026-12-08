@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! This module reads LDoc comments in Lua.
+//!
+//! The rules follow LDoc (`lunarmodules/ldoc`).
+//! The files `ldoc/lang.lua` and `ldoc/parse.lua` decide which comments are doc comments and how they split into tags.
+//! The file `ldoc/doc.lua` gives the kind of each tag, and `ldoc/markup.lua` renders the text.
+//! LDoc renders its text as plain text unless the project sets `format = 'markdown'`, which Tersely does not read.
 
 use std::sync::LazyLock;
 
@@ -8,42 +13,73 @@ use regex::Regex;
 use crate::comments::doc_formats::inline::Edit;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Row, mark_continuation, mark_head};
 use crate::comments::extract::Language;
-use crate::text::{DocTag, Tags, match_tag};
+use crate::text::Tags;
 
-/// The kind of an LDoc tag name sets where its head ends.
+/// What LDoc renders of the value of a tag sets where the prose of the tag starts.
 #[derive(Clone, Copy)]
 enum Shape {
-    /// This variant represents a tag whose text follows at once, such as `return` and `todo`.
+    /// The whole value is text, as in `@return text`.
     Text,
-    /// This variant represents a tag whose name follows, as for `param`, `field` and the like.
+    /// A name comes first and the text follows, as in `@param name text`.
     Named,
-    /// A type and a name follow: `tparam` and `tfield`.
+    /// A type and a name come first, as in `@tparam type name text`.
     TypedNamed,
-    /// This variant represents a tag whose type follows, as for `treturn`.
+    /// A type comes first and the text follows, as in `@treturn type text`.
     Typed,
+    /// The whole value is code.
+    Code,
+    /// LDoc does not render the value: it keeps a name, a flag or a setting, or drops the tag.
+    Hidden,
 }
 
-impl Shape {
-    fn of(name: &str) -> Option<Self> {
-        match name {
-            "return" | "raise" | "description" | "summary" | "fixme" | "todo" | "warning" => Some(Self::Text),
-            "param" | "field" | "string" | "number" | "int" | "bool" | "func" | "tab" | "thread" => Some(Self::Named),
-            "tparam" | "tfield" => Some(Self::TypedNamed),
-            "treturn" => Some(Self::Typed),
-            _ => None,
-        }
+/// Returns how LDoc handles the value of the tag `name`.
+fn shape_of(name: &str) -> Shape {
+    match name {
+        // The template `ldoc/html/ldoc_ltp.lua` shows these values through `M(...)`.
+        // The function `doc.error_macro` in `ldoc/doc.lua` makes `@error` a `return` with a string type.
+        "return" | "raise" | "error" | "description" | "summary" | "fixme" | "todo" | "warning" | "author"
+        | "copyright" | "release" | "license" => Shape::Text,
+        // The function `ldoc.tparam_alias` in `ldoc.lua` makes these `param` tags with a fixed type.
+        // So a name comes first.
+        "param" | "field" | "string" | "number" | "int" | "bool" | "func" | "tab" | "thread" => Shape::Named,
+        // The alias in `ldoc.lua` has the modifier `type="$1"`, and `Item.check_tag` in `ldoc/doc.lua` cuts the type.
+        "tparam" | "tfield" => Shape::TypedNamed,
+        "treturn" => Shape::Typed,
+        // The table `known_tags` in `ldoc/doc.lua` makes `usage` a multi-line tag, and the template shows it as code.
+        "usage" => Shape::Code,
+        // The function `Item:set_tag` in `ldoc/doc.lua` keeps the identifier of an `id` or `T` tag and drops the rest.
+        // A flag has no value, and an unknown tag only gets a warning.
+        _ => Shape::Hidden,
     }
 }
 
-static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*[\w.:]+"));
+/// Matches a tag at the start of a comment line, with its optional modifiers.
+/// This follows `luadoc_tag` and `luadoc_tag_mod_and_value` in `ldoc/parse.lua`: `^%s*@(%w+)` and the optional `[...]`.
+static TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A[ \t\x0b\x0c\r]*@([A-Za-z0-9]+)(?:\[[^\]]*\])?"));
 
+/// Finds the name of a param.
+/// This follows `Item:split_param` in `ldoc/doc.lua`, which matches `%s*([%w_%.:]+)(.*)` with no `^`, so it skips junk.
+static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[ \t\x0b\x0c\r]*[A-Za-z0-9_.:]+"));
+
+/// Finds the type before the name.
+/// This follows `Item.check_tag` in `ldoc/doc.lua`, which matches `(%S+)(.*)`.
 static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\S+"));
 
-static REFERENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"@\{([^{}|\s]+)(?:\|([^{}]*))?\}"));
+/// Finds a first line that LDoc does not take as a doc comment.
+/// This follows `Lang:start_comment` and `end_comment_` of `Lua:_init` in `ldoc/lang.lua`: `[^%-]%-%-+[^-]*\n$`.
+static END_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[^-]--+[^-]*\n\z"));
+
+/// Matches a reference as `resolve_inline_references` in `ldoc/markup.lua` does: `@{([^}]-)}`.
+static REFERENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"@\{([^}]*)\}"));
+
+fn skip_blank(text: &str) -> usize {
+    text.len() - text.trim_start_matches([' ', '\t']).len()
+}
 
 fn head_offset(shape: Shape, text: &str) -> usize {
     if matches!(shape, Shape::Text) {
-        return text.len() - text.trim_start_matches([' ', '\t']).len();
+        return skip_blank(text);
     }
     let mut offset = 0usize;
     if matches!(shape, Shape::TypedNamed | Shape::Typed) {
@@ -58,41 +94,33 @@ fn head_offset(shape: Shape, text: &str) -> usize {
         };
         offset += found.end();
     }
-    let rest = &text[offset..];
-    offset + rest.len() - rest.trim_start_matches([' ', '\t']).len()
+    offset + skip_blank(&text[offset..])
 }
 
-/// This enum holds what an LDoc tag row asks of the reader.
+/// This enum holds what a tag row asks of the reader.
 #[derive(Clone, Copy)]
 enum Tag {
-    /// This variant represents a tag of the project, which the reader leaves alone.
+    /// A tag of the project, which the reader leaves alone.
     Project,
-    Usage,
-    /// This variant represents a tag with the head of this shape.
-    /// The shape is `None` for a tag that LDoc does not know.
-    Head(Option<Shape>),
+    Shape(Shape),
 }
 
-/// Returns the tag that opens `row` and the byte index where its name ends.
+/// Returns the tag that opens `row` and the byte index where its name and modifiers end.
 fn tag_match(row: &Row, tags: &Tags) -> Option<(Tag, usize)> {
     if row.role.is_some() {
         return None;
     }
-    let DocTag { sigil, name, end } = match_tag(&row.text)?;
-    if sigil != '@' {
-        return None;
+    let caps = TAG_RE.captures(&row.text)?;
+    let name = caps.get(1)?.as_str();
+    let end = caps.get(0)?.end();
+    if tags.contains(name) {
+        return Some((Tag::Project, end));
     }
-    let tag = if tags.contains(name) {
-        Tag::Project
-    } else if name == "usage" {
-        Tag::Usage
-    } else {
-        Tag::Head(Shape::of(name))
-    };
-    Some((tag, end))
+    Some((Tag::Shape(shape_of(name)), end))
 }
 
 /// Classifies each row of an LDoc comment as prose, markup, or code.
+/// In `parse_at_tags` of `ldoc/parse.lua`, a tag runs from its line to the line before the next tag.
 fn read_ldoc(rows: &mut [Row], tags: &Tags) {
     let starts: Vec<(usize, Tag, usize)> = rows
         .iter()
@@ -101,9 +129,12 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
         .collect();
     for (position, &(index, tag, tag_end)) in starts.iter().enumerate() {
         let end = starts.get(position + 1).map_or(rows.len(), |next| next.0);
-        match tag {
-            Tag::Project => {}
-            Tag::Usage => {
+        let shape = match tag {
+            Tag::Project => continue,
+            Tag::Shape(shape) => shape,
+        };
+        match shape {
+            Shape::Code => {
                 if rows[index].text[tag_end..].trim().is_empty() {
                     rows[index].tag_markup();
                 } else {
@@ -113,8 +144,13 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
                     later.code();
                 }
             }
-            Tag::Head(shape) => {
-                if mark_head(rows, index, end, tag_end, |text| shape.map(|shape| head_offset(shape, text))) {
+            Shape::Hidden => {
+                for hidden in &mut rows[index..end] {
+                    hidden.tag_markup();
+                }
+            }
+            _ => {
+                if mark_head(rows, index, end, tag_end, |text| Some(head_offset(shape, text))) {
                     mark_continuation(&mut rows[index + 1..end], None);
                 } else {
                     rows[index].tag_markup();
@@ -125,18 +161,27 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Rewrites LDoc `@{name}` and `@{name|text}` cross references into Markdown spans or plain text.
+/// In `resolve_inline_references` of `ldoc/markup.lua`, a name that starts with a backslash becomes `@{name}`.
+/// A label after `%s*|` is the text of the link, and the name is its text otherwise.
 pub(crate) fn clean_ldoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     for caps in REFERENCE_RE.captures_iter(text) {
-        let Some(m) = caps.get(0) else {
+        let (Some(m), Some(inner)) = (caps.get(0), caps.get(1)) else {
             continue;
         };
-        edit.keep(m.start());
-        if let Some(label) = caps.get(2) {
-            edit.drop(label.start());
-            edit.keep(label.end());
+        if inner.as_str().starts_with('\\') {
+            edit.keep(inner.start());
+            edit.drop(inner.start() + 1);
+            continue;
+        }
+        if let Some(pipe) = inner.as_str().find('|') {
+            let label = inner.start() + pipe + 1;
+            edit.keep(m.start());
+            edit.drop(label);
+            edit.keep(inner.end());
             edit.drop(m.end());
-        } else {
+        } else if !inner.as_str().is_empty() {
+            edit.keep(m.start());
             edit.drop(m.start() + 1);
             edit.swap(m.start() + 1, "`");
             edit.swap(m.end() - 1, "`");
@@ -145,18 +190,31 @@ pub(crate) fn clean_ldoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> 
     edit.done()
 }
 
-/// Reports whether a Lua comment block opening with `---` starts at the beginning of a line.
+/// Reports whether the block starts a comment that LDoc takes as a doc comment.
+/// In `Lang:start_comment` of `ldoc/lang.lua`, the first line starts with `---` and does not match `end_comment_`.
+/// The function `parse_file` in `ldoc/parse.lua` reads a run of comment lines as one comment, so the run starts here.
 fn matches_block(lines: &[String], block: &[usize]) -> bool {
-    block
-        .first()
-        .and_then(|&number| number.checked_sub(1))
-        .and_then(|idx| lines.get(idx))
-        .is_some_and(|line| line.trim_start().starts_with("--"))
+    let Some(index) = block.first().and_then(|&number| number.checked_sub(1)) else {
+        return false;
+    };
+    let Some(first) = lines.get(index).map(|line| line.trim_start()) else {
+        return false;
+    };
+    if !first.starts_with("---") || END_COMMENT_RE.is_match(&format!("{first}\n")) {
+        return false;
+    }
+    !index.checked_sub(1).and_then(|before| lines.get(before)).is_some_and(|line| line.trim_start().starts_with("--"))
 }
 
 /// Reports whether a `--` line continues a Lua doc comment block opened with `---`.
 pub(crate) fn joins(first: &str, marker: &str) -> bool {
     marker == "--" && first.starts_with("---")
+}
+
+/// Reports whether a line comment joins the comment that opened with `first`.
+/// In `parse_file` of `ldoc/parse.lua`, every comment token that follows, with any run of dashes, belongs to it.
+fn joins_run(first: &str, marker: &str) -> bool {
+    first.starts_with("---") && marker.len() >= 2 && marker.bytes().all(|byte| byte == b'-')
 }
 
 pub(crate) struct LDoc;
@@ -167,7 +225,7 @@ impl DocFormat for LDoc {
     }
 
     fn markers(&self) -> &'static [&'static str] {
-        &["---", "----"]
+        &["--", "---", "----"]
     }
 
     fn matches(&self, style: DocStyle, lines: &[String], block: &[usize]) -> bool {
@@ -179,7 +237,7 @@ impl DocFormat for LDoc {
     }
 
     fn joins(&self, first: &str, marker: &str, style: DocStyle) -> bool {
-        style.lua_doc == LuaDocStyle::LDoc && joins(first, marker)
+        style.lua_doc == LuaDocStyle::LDoc && joins_run(first, marker)
     }
 
     fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
@@ -374,5 +432,127 @@ mod tests {
         let project = tags(&["param"], &[]);
         assert_eq!(prose_of(&doc("@param url The URL."), &project, ldoc_style())?, owned(&["Does a thing."]));
         Ok(())
+    }
+
+    fn lines_of(text: &str) -> Vec<String> {
+        text.lines().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn the_whole_value_of_a_tag_that_ldoc_does_not_render_is_no_prose() -> TestResult {
+        // The function `Item:set_tag` in `ldoc/doc.lua` keeps the identifier of an `id` tag and drops the rest.
+        // So it drops the lines after `@module` and `@see` up to the next tag, and an unknown tag gets a warning.
+        let text =
+            doc("@module pl.thing\nMore about it.\n@see a,\nb\n@unknown Some text.\nMore text.\n@return The value.");
+        assert_eq!(prose_of(&text, &Tags::default(), ldoc_style())?, owned(&["Does a thing.", "The value."]));
+        Ok(())
+    }
+
+    #[test]
+    fn the_text_of_the_tags_that_ldoc_shows_is_prose() -> TestResult {
+        // The template `ldoc/html/ldoc_ltp.lua` shows `@author`, `@copyright`, `@release` and `@license` with `M(...)`.
+        // The function `doc.error_macro` in `ldoc/doc.lua` makes `@error` a `return`.
+        let text = doc("@author Jane Doe\n@copyright 2020 Jane\n@license MIT\n@error If it fails.");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), ldoc_style())?,
+            owned(&["Does a thing.", "Jane Doe", "2020 Jane", "MIT", "If it fails."])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_tag_is_a_name_of_letters_and_digits_at_the_start_of_a_line() -> TestResult {
+        // The pattern `luadoc_tag` in `ldoc/parse.lua` is `^%s*@(%w+)`.
+        // So `@see_also` is `@see` with the rest `_also`, and `@{ref}` is no tag.
+        let text = doc("@{other} is a reference.\n@see_also text\n@param[opt]x The x.");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), ldoc_style())?,
+            owned(&["Does a thing.\n\n`other` is a reference.", "The x."])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_param_name_is_found_as_ldoc_finds_it() {
+        // The pattern of `Item:split_param` in `ldoc/doc.lua` is `%s*([%w_%.:]+)(.*)`, which has no `^`.
+        assert_eq!(head_offset(Shape::Named, " -x desc"), 4);
+        assert_eq!(head_offset(Shape::Named, " opts.name desc"), 11);
+        assert_eq!(head_offset(Shape::Named, " ... more"), 5);
+        assert_eq!(head_offset(Shape::TypedNamed, " string|int  n desc"), 15);
+    }
+
+    #[test]
+    fn a_comment_of_dashes_starts_a_doc_comment_by_the_rule_of_lang_lua() {
+        // The function `Lang:start_comment` in `ldoc/lang.lua` matches `^%-%-%-+`.
+        // Its `end_comment_` (`[^%-]%-%-+[^-]*\n$`) excludes `--- text ---` and a first line with a later `--`.
+        let cases = [
+            ("--- Does it.", true),
+            ("---- Does it.", true),
+            ("-----------", true),
+            ("  --- Does it.", true),
+            ("--- Does it - well.", true),
+            ("--- Does it ---", false),
+            ("--- Does it. -- why", false),
+            ("--- @param x -- the x", false),
+            ("-- Does it.", false),
+            ("local x = 1 --- Inline.", false),
+        ];
+        for (line, expected) in cases {
+            assert_eq!(matches_block(&[line.to_string()], &[1]), expected, "{line}");
+        }
+        // The function `parse_file` in `ldoc/parse.lua` reads the run of comment lines as one comment.
+        // The first line decides.
+        let lines = lines_of("-- Note.\n--- Does it.\nfunction f() end");
+        assert!(!matches_block(&lines, &[2]));
+        let lines = lines_of("x = 1\n\n--- Does it.\nfunction f() end");
+        assert!(matches_block(&lines, &[3]));
+    }
+
+    #[test]
+    fn a_banner_line_opens_a_doc_comment() -> TestResult {
+        // The function `Lang:empty_comment` in `ldoc/lang.lua` takes a line of only dashes as an empty start.
+        let text = "---------\n-- Does it.\n-- @param x The x.\nfunction f(x) end\n";
+        assert_eq!(prose_of(text, &Tags::default(), ldoc_style())?, owned(&["Does it.", "The x."]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_run_of_comments_with_any_dashes_is_one_doc_comment() -> TestResult {
+        // The loop `while t == 'comment'` in `parse_file` of `ldoc/parse.lua` gathers each comment token.
+        // The function `Lang:trim_comment` in `ldoc/lang.lua` strips `^%-%-+` from each.
+        let text = "--- Does it.\n---- It does more.\n-- @param x The x.\n--- @return The y.\nfunction f(x) end\n";
+        assert_eq!(
+            prose_of(text, &Tags::default(), ldoc_style())?,
+            owned(&["Does it.\nIt does more.", "The x.", "The y."])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_first_line_that_ldoc_does_not_take_makes_the_whole_run_a_comment() -> TestResult {
+        let text = "--- Does it. -- why\n-- @param x The x.\nfunction f(x) end\n";
+        assert_eq!(prose_of(text, &Tags::default(), ldoc_style())?, owned(&["Does it. -- why\n@param x The x."]));
+        let text = "-- Note.\n--- Does it.\n-- @param x The x.\nfunction f(x) end\n";
+        assert!(prose_of(text, &Tags::default(), ldoc_style())?.iter().any(|item| item.contains("@param x The x.")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_reference_is_read_as_ldoc_reads_it() {
+        // The function `resolve_inline_references` in `ldoc/markup.lua` matches `@{([^}]-)}`.
+        // It reads a label after `%s*|`, and it shows `@{\name}` as `@{name}`.
+        let cases = [
+            ("See @{some thing} now.", "See `some thing` now."),
+            ("See @{a.b | the label} now.", "See  the label now."),
+            ("See @{\\a.b} now.", "See @{a.b} now."),
+            ("See @{} now.", "See @{} now."),
+            ("See @{a} and @{b|c}.", "See `a` and c."),
+        ];
+        for (line, expected) in cases {
+            let cols = places_of(line, 0);
+            let (cleaned, out_cols) = applied(clean_ldoc, line, &cols);
+            assert_eq!(cleaned, expected, "{line}");
+            assert_eq!(out_cols.len(), cleaned.len(), "{line}");
+        }
     }
 }
