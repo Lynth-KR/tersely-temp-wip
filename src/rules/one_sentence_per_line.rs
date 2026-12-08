@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
+use crate::rules::helpers::{sentence_spans, sentence_units};
 use crate::rules::{CheckContext, Rule};
 
 /// Reports lines that contain more than one sentence.
@@ -41,12 +42,8 @@ impl Rule for OneSentencePerLine {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         let message = "two sentences on one line: start the second on a line of its own";
-        for unit in &ctx.view.units {
-            if !unit.holds_sentences() || unit.line_numbers().is_empty() {
-                continue;
-            }
-            let spans: Vec<((usize, usize), (usize, usize))> =
-                unit.sentences.iter().map(|&(start, end)| (unit.place(start), unit.end_place(end))).collect();
+        for (_, unit, _) in sentence_units(ctx.view) {
+            let spans = sentence_spans(unit);
             let mut reported = HashSet::new();
             for win in spans.windows(2) {
                 let (_, end) = win[0];

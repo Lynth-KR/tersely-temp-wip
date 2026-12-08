@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Computes reflow and sentence-splitting edits for Markdown files.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::comments::doc_formats::char_to_byte_idx;
 use crate::config::Config;
@@ -9,12 +9,12 @@ use crate::diagnostic::Finding;
 use crate::document::{Unit, View};
 use crate::error::Result;
 use crate::markdown::{directive_comments, inline_directive_lines, lead_free, segment_of_file};
-use crate::rules::helpers::ends_with_stop;
+use crate::rules::helpers::{continuation_lead_re, line_lead_re};
 use crate::suppress::suppressions;
 
 use crate::vale::ValePool;
 
-use super::reflow::{block_start_re, continuation_lead_re, hard_break_re, line_lead_re, reflow_unit};
+use super::reflow::{block_start_re, hard_break_re, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
 
 fn width_of(config: &Config) -> usize {
@@ -47,33 +47,16 @@ fn md_reflow_runs(
     joined_only: &HashSet<usize>,
 ) -> Vec<(usize, usize, Vec<String>)> {
     let mut found = Vec::new();
-    let mut owners: HashMap<usize, usize> = HashMap::new();
-    for unit in units {
-        for number in unit.line_numbers() {
-            *owners.entry(number).or_insert(0) += 1;
-        }
-    }
     let hard_re = hard_break_re();
     let lead_re = line_lead_re();
     let cont_re = continuation_lead_re();
     let block_re = block_start_re();
 
-    for unit in units {
-        let numbers = unit.line_numbers();
-        if !unit.holds_sentences() || unit.tagged {
+    for (unit, numbers) in single_owner_runs(units) {
+        if unit.tagged {
             continue;
         }
-        let Some(&last_number) = numbers.last() else {
-            continue;
-        };
-        if !ends_with_stop(unit) {
-            continue;
-        }
-        if numbers.windows(2).any(|w| w[1] != w[0] + 1)
-            || numbers.iter().any(|n| owners.get(n).copied().unwrap_or(0) > 1)
-        {
-            continue;
-        }
+        let last_number = numbers[numbers.len() - 1];
         if last_number > lines.len() {
             continue;
         }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Computes reflow edits for comment blocks and Python docstrings.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -11,18 +11,13 @@ use crate::comments::extract::{Comment, comments_of};
 use crate::document::{Unit, splitlines};
 use crate::engine::classify_source;
 use crate::error::Result;
-use crate::rules::helpers::ends_with_stop;
+use crate::rules::helpers::{is_block_marker, line_marker_re};
 use crate::text::{blank_spans, directive_find_ranges};
 
 use crate::vale::ValePool;
 
-use super::reflow::{Shape, list_item_re, reflow_unit};
+use super::reflow::{Shape, list_item_re, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
-
-fn line_marker_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:/{2,}|//!|#+|-{2,}|;+|%+)\z"))
-}
 
 fn docstring_open_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -143,32 +138,11 @@ fn comment_reflow_runs(
     split: bool,
 ) -> Vec<(usize, usize, Vec<String>)> {
     let mut found = Vec::new();
-    let mut owners: HashMap<usize, usize> = HashMap::new();
-    for unit in units {
-        for number in unit.line_numbers() {
-            *owners.entry(number).or_insert(0) += 1;
-        }
-    }
-    for unit in units {
-        let numbers = unit.line_numbers();
-        if !unit.holds_sentences() {
-            continue;
-        }
-        let Some(&last_number) = numbers.last() else {
-            continue;
-        };
-        if !ends_with_stop(unit) {
-            continue;
-        }
+    for (unit, numbers) in single_owner_runs(units) {
+        let last_number = numbers[numbers.len() - 1];
         let Some(first) = comments.get(&numbers[0]) else {
             continue;
         };
-        if numbers.windows(2).any(|w| w[1] != w[0] + 1) {
-            continue;
-        }
-        if numbers.iter().any(|n| owners.get(n).copied().unwrap_or(0) > 1) {
-            continue;
-        }
         if numbers.iter().any(|n| comments.get(n).is_none_or(|c| c.marker != first.marker || c.after_code)) {
             continue;
         }
@@ -179,7 +153,7 @@ fn comment_reflow_runs(
             continue;
         }
         let raw: Vec<String> = numbers.iter().map(|&n| lines[n - 1].clone()).collect();
-        let shape = if unit.tagged || matches!(first.marker.as_str(), "/*" | "/**" | "/*!") {
+        let shape = if unit.tagged || is_block_marker(&first.marker) {
             placed_shape(&raw, unit, &numbers, &first.marker)
         } else if line_marker_re().is_match(&first.marker) {
             line_comment_shape(&raw, &first.marker)

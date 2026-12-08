@@ -7,6 +7,7 @@ use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::document::sentence_words;
+use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 
 const OPENING_MARKS: &[char] = &['[', '"', '\'', '*', '_', '<'];
@@ -72,10 +73,7 @@ impl Rule for Fragment {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         let limit = ctx.options.fragment_words;
-        for unit in &ctx.view.units {
-            if !unit.holds_sentences() || unit.line_numbers().is_empty() {
-                continue;
-            }
+        for (_, unit, _) in sentence_units(ctx.view) {
             for &(start, end) in &unit.sentences {
                 let (line, column) = unit.place(start);
                 let text = unit.slice_chars(start, end);

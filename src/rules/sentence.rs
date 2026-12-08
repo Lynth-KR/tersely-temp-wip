@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `Sentence` rule checking sentence stops and uniform list item endings.
 
-use std::collections::{HashMap, HashSet};
-
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::helpers::ends_with_stop;
+use crate::rules::helpers::{ends_with_stop, sentence_units};
 use crate::rules::{CheckContext, Rule};
+
+/// Whether a prose unit ends with a stop, and the last line of its text.
+#[derive(Clone, Copy)]
+struct Prose {
+    stop: bool,
+    last: usize,
+}
 
 /// Reports prose units missing terminal punctuation and inconsistently punctuated lists.
 pub(crate) struct Sentence;
@@ -37,40 +42,32 @@ impl Rule for Sentence {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let prose_indices: Vec<usize> = ctx
-            .view
-            .units
-            .iter()
-            .enumerate()
-            .filter(|(_, u)| u.holds_sentences() && !u.line_numbers().is_empty())
-            .map(|(idx, _)| idx)
-            .collect();
-        let stops: HashMap<usize, bool> =
-            prose_indices.iter().map(|&idx| (idx, ends_with_stop(&ctx.view.units[idx]))).collect();
-        let mut continued: HashSet<usize> = HashSet::new();
+        let units = &ctx.view.units;
+        let mut prose: Vec<Option<Prose>> = vec![None; units.len()];
+        for (idx, unit, numbers) in sentence_units(ctx.view) {
+            let last = numbers[numbers.len() - 1];
+            prose[idx] = Some(Prose { stop: ends_with_stop(unit, last), last });
+        }
+        let mut continued = vec![false; units.len()];
 
         for (lead, listed) in &ctx.view.lists {
             let Some(lead_idx) = *lead else {
                 continue;
             };
-            let lead_unit = &ctx.view.units[lead_idx];
-            if !lead_unit.text.trim_end().ends_with(':') {
+            if !units[lead_idx].text.trim_end().ends_with(':') {
                 continue;
             }
-            let items: Vec<usize> = listed.iter().copied().filter(|idx| stops.contains_key(idx)).collect();
-            if items.is_empty() {
+            let items: Vec<(usize, Prose)> =
+                listed.iter().filter_map(|&idx| prose.get(idx).copied().flatten().map(|item| (idx, item))).collect();
+            let Some(&(_, first)) = items.first() else {
                 continue;
-            }
-            continued.extend(&items);
-            let first_stop = stops[&items[0]];
-            for &idx in &items {
-                if stops[&idx] != first_stop
-                    && let Some(&last) = ctx.view.units[idx].line_numbers().last()
-                {
-                    let unit = &ctx.view.units[idx];
+            };
+            for &(idx, item) in &items {
+                continued[idx] = true;
+                if item.stop != first.stop {
                     out.push(self.finding(
-                        last,
-                        unit.first_column(last),
+                        item.last,
+                        units[idx].first_column(item.last),
                         "the items of this list end in two ways: end every item with a period, or none",
                     ));
                 }
@@ -85,13 +82,12 @@ impl Rule for Sentence {
         let message = format!(
             "the text does not end with a stop (\".\", \"?\", \"!\" or \":\"): write a full sentence with a verb and a stop{suffix}"
         );
-        for &idx in &prose_indices {
-            if !stops[&idx]
-                && !continued.contains(&idx)
-                && let Some(&last) = ctx.view.units[idx].line_numbers().last()
+        for (idx, item) in prose.iter().enumerate() {
+            if let Some(item) = item
+                && !item.stop
+                && !continued[idx]
             {
-                let unit = &ctx.view.units[idx];
-                out.push(self.finding(last, unit.first_column(last), message.clone()));
+                out.push(self.finding(item.last, units[idx].first_column(item.last), message.clone()));
             }
         }
     }

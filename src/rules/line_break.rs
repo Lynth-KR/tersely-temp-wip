@@ -2,36 +2,15 @@
 //! Implements the `LineBreak` layout rule joining wrapped prose lines when width allows.
 
 use std::collections::HashSet;
-use std::sync::OnceLock;
-
-use regex::Regex;
 
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::Unit;
-use crate::rules::helpers::ends_with_stop;
+use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop, sentence_spans, sentence_units};
 use crate::rules::{CheckContext, Rule};
 use crate::text::unit_re;
 
 /// Reports sentences that wrap early onto the next line even though the next word fits.
 pub(crate) struct LineBreak;
-
-fn line_stop_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r#"[.!?]["')\]`*_]*\z"#))
-}
-
-fn ends_line_with_stop(unit: &Unit, line: usize) -> bool {
-    let text: String = unit
-        .text
-        .chars()
-        .zip(unit.places.iter())
-        .filter_map(|(ch, place)| match place {
-            Some((l, _)) if *l == line => Some(ch),
-            _ => None,
-        })
-        .collect();
-    line_stop_re().is_match(text.trim_end())
-}
 
 fn next_word(unit: &Unit, line: usize) -> &str {
     let raw = unit.raw.get(&line).map_or("", |(s, _)| s.as_str());
@@ -92,9 +71,8 @@ impl Rule for LineBreak {
             ctx.options.line_length
         };
         let message = "a sentence breaks before its line is full: join the next line to it";
-        for unit in &ctx.view.units {
-            let numbers = unit.line_numbers();
-            if !unit.holds_sentences() || numbers.is_empty() || !ends_with_stop(unit) {
+        for (_, unit, numbers) in sentence_units(ctx.view) {
+            if !ends_with_stop(unit, numbers[numbers.len() - 1]) {
                 continue;
             }
             if let Some(tag_line) = unit.tag_line {
@@ -104,8 +82,7 @@ impl Rule for LineBreak {
                     out.push(self.finding(tag_line, tag_end + 1, message));
                 }
             }
-            let spans: Vec<((usize, usize), (usize, usize))> =
-                unit.sentences.iter().map(|&(start, end)| (unit.place(start), unit.end_place(end))).collect();
+            let spans = sentence_spans(unit);
             let mut boundaries: HashSet<usize> = spans
                 .windows(2)
                 .filter_map(|win| {
@@ -114,11 +91,7 @@ impl Rule for LineBreak {
                     if start_line > end_line { Some(end_line) } else { None }
                 })
                 .collect();
-            for &number in &numbers {
-                if ends_line_with_stop(unit, number) {
-                    boundaries.insert(number);
-                }
-            }
+            boundaries.extend(lines_ending_with_stop(unit));
             for win in numbers.windows(2) {
                 let number = win[0];
                 let following = win[1];

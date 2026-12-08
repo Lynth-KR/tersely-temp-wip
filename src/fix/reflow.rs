@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Provides core line wrapping, reflow, and character-index helpers for auto-fixes.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
 use regex::Regex;
 
 use crate::document::Unit;
+use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop};
 use crate::text::unit_re;
 
 pub(super) type Shape = (String, String, Vec<String>, String);
@@ -14,21 +15,6 @@ pub(super) type Shape = (String, String, Vec<String>, String);
 pub(super) fn list_item_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"))
-}
-
-fn line_stop_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r#"[.!?]["')\]`*_]*\z"#))
-}
-
-pub(super) fn line_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?"))
-}
-
-pub(super) fn continuation_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*[ \t]*"))
 }
 
 pub(super) fn block_start_re() -> &'static Regex {
@@ -53,17 +39,24 @@ pub(super) fn line_starts(text: &str) -> Vec<usize> {
     starts
 }
 
-fn ends_line_with_stop(unit: &Unit, line: usize) -> bool {
-    let text: String = unit
-        .text
-        .chars()
-        .zip(unit.places.iter())
-        .filter_map(|(ch, place)| match place {
-            Some((l, _)) if *l == line => Some(ch),
-            _ => None,
+/// Returns each unit that a reflow can rewrite as a block of lines, with its line numbers.
+///
+/// Such a unit holds sentences, ends with a stop, covers consecutive lines, and shares no line with another unit.
+pub(super) fn single_owner_runs(units: &[Unit]) -> Vec<(&Unit, Vec<usize>)> {
+    let numbers: Vec<Vec<usize>> = units.iter().map(Unit::line_numbers).collect();
+    let mut owners: HashMap<usize, usize> = HashMap::new();
+    for number in numbers.iter().flatten() {
+        *owners.entry(*number).or_insert(0) += 1;
+    }
+    units
+        .iter()
+        .zip(numbers)
+        .filter(|(unit, numbers)| {
+            numbers.last().is_some_and(|&last| unit.holds_sentences() && ends_with_stop(unit, last))
+                && numbers.windows(2).all(|w| w[1] == w[0] + 1)
+                && numbers.iter().all(|n| owners.get(n).copied().unwrap_or(0) <= 1)
         })
-        .collect();
-    line_stop_re().is_match(text.trim_end())
+        .collect()
 }
 
 fn unit_tokens(text: &str) -> Vec<&str> {
@@ -160,8 +153,9 @@ pub(super) fn reflow_unit(
             starts.insert(at);
         }
     }
+    let stops = lines_ending_with_stop(unit);
     for (index, &number) in numbers[..numbers.len() - 1].iter().enumerate() {
-        if ends_line_with_stop(unit, number) && offsets[index + 1] > 0 {
+        if stops.contains(&number) && offsets[index + 1] > 0 {
             starts.insert(offsets[index + 1]);
         }
     }

@@ -1,40 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `LineLength` layout rule checking maximum columns in comments and Markdown.
 
-use std::sync::OnceLock;
-
-use regex::Regex;
-
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::byte_chars;
+use crate::rules::helpers::{continuation_lead_re, line_lead_re, line_marker_re, sentence_units};
 use crate::rules::{CheckContext, Input, Rule};
 use crate::text::{MARKERS, unit_re};
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
 
-fn line_marker_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A(?:/{2,}|//!|#+|-{2,}|;+|%+)\z"))
-}
-
-fn line_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?"))
-}
-
-fn continuation_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*[ \t]*"))
-}
-
 fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) {
-    for unit in &ctx.view.units {
-        if !unit.holds_sentences() {
-            continue;
-        }
-        let numbers = unit.line_numbers();
+    for (_, _, numbers) in sentence_units(ctx.view) {
         for &number in &numbers {
             let line = ctx.lines[number - 1].trim_end();
             let line_chars = line.chars().count();
