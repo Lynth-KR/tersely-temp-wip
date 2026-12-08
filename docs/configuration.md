@@ -104,14 +104,17 @@ In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a package
   It is a doc comment if it starts in the first column, ends its last line, and a declaration follows on the next line.
   `CommentGroup.Text` keeps the lines of a `/* */` comment as they are, and Tersely drops the stars that border them.
 
-In Swift markup, Tersely reads Markdown and the callouts of a list item.
-It parses the text with `pulldown-cmark` and the extensions of swift-markdown: tables, strikethrough and task lists.
+In Swift markup, Tersely reads the comment as `DocC` reads it: block directives and Doxygen commands first, then Markdown.
+It parses the Markdown with `pulldown-cmark` and the extensions of swift-markdown: tables, strikethrough and task lists.
 A fence and an indented block are code where cmark-gfm puts them.
 
-
 - The head of a callout, such as `- Parameter url:`, `- Returns:` or `- Note:`, is not prose, and its description is.
-  The callouts are those of the Markup Formatting Reference and of `swift-markdown`.
+  The callouts are the tags of `TaggedListItemExtractor` in swift-docc, and they hold only in an item of a top-level bullet list.
+  The first word of `- Returns the page:` makes it a `Returns` callout. `- See:` and `- Return:` are no callouts.
 - Each `- name:` item under `- Parameters:` is a parameter, and its description is prose.
+- The text before the first colon of a block quote, such as `> Note:`, is the kind of an aside, and it is not prose.
+- A line that starts with `@` and a name, such as `@Metadata {`, is a block directive, and its whole line is markup.
+- `\param x`, `\returns` and the other Doxygen commands of swift-markdown are markup, and their text is prose.
 
 In C# XML documentation, Tersely reads the comment as XML the way Roslyn does.
 The tags, their attributes, the XML comments, the processing instructions and the delimiters of a CDATA section are markup.
