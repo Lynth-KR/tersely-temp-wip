@@ -43,13 +43,13 @@ fn sarif_level(severity: Severity) -> &'static str {
 }
 
 /// Escapes text for a GitHub Actions workflow command.
-pub(crate) fn github_escape(text: &str, property_value: bool) -> String {
+fn github_escape(text: &str, property_value: bool) -> String {
     let escaped = text.replace('%', "%25").replace('\r', "%0D").replace('\n', "%0A");
     if property_value { escaped.replace(':', "%3A").replace(',', "%2C") } else { escaped }
 }
 
 /// Formats one finding as a GitHub Actions workflow command.
-pub(crate) fn format_github(path: &str, finding: &Finding) -> String {
+fn format_github(path: &str, finding: &Finding) -> String {
     let title = github_escape(&format!("tersely {}", finding.rule), true);
     let properties =
         format!("file={},line={},col={},title={title}", github_escape(path, true), finding.line, finding.column);
@@ -170,37 +170,42 @@ fn write_sarif<W: io::Write>(writer: &mut W, found: &[&(String, Finding)], versi
     write_pretty_json(writer, &log)
 }
 
-/// Groups findings under their file paths and moves repeated messages to per-file footnotes.
-fn write_grouped<W: io::Write>(writer: &mut W, found: &[&(String, Finding)]) -> io::Result<()> {
-    let mut file_indices: HashMap<&str, usize> = HashMap::new();
-    let mut files: Vec<(&str, Vec<&Finding>)> = Vec::new();
-    for &(path, finding) in found {
-        if let Some(&idx) = file_indices.get(path.as_str()) {
-            files[idx].1.push(finding);
-        } else {
-            file_indices.insert(path.as_str(), files.len());
-            files.push((path.as_str(), vec![finding]));
-        }
-    }
+/// How often a rule reports one message at one severity in a file, and the footnote that holds the message.
+struct Repeat {
+    count: usize,
+    footnote: Option<usize>,
+}
 
-    for (block_idx, (path, findings)) in files.into_iter().enumerate() {
+fn repeat_key(f: &Finding) -> (&str, Severity, &str) {
+    (f.rule.as_str(), f.severity, f.message.as_str())
+}
+
+/// Groups findings under their file paths and moves repeated messages to per-file footnotes.
+///
+/// The findings of one file are adjacent: the caller sorts them by path.
+fn write_grouped<W: io::Write>(writer: &mut W, found: &[&(String, Finding)]) -> io::Result<()> {
+    for (block_idx, block) in found.chunk_by(|a, b| a.0 == b.0).enumerate() {
         if block_idx > 0 {
             writer.write_all(b"\n")?;
         }
-        let mut counts: HashMap<(&str, Severity, &str), usize> = HashMap::new();
-        for f in &findings {
-            *counts.entry((&f.rule, f.severity, &f.message)).or_insert(0) += 1;
+        let path = block[0].0.as_str();
+        let findings: Vec<&Finding> = block.iter().map(|&(_, finding)| finding).collect();
+        let mut repeats: HashMap<(&str, Severity, &str), Repeat> = HashMap::new();
+        for &f in &findings {
+            repeats.entry(repeat_key(f)).or_insert(Repeat { count: 0, footnote: None }).count += 1;
         }
-        let mut note_ids: HashMap<(&str, Severity, &str), usize> = HashMap::new();
-        let mut notes: Vec<(&str, &str, usize)> = Vec::new();
-        for f in &findings {
-            let key = (f.rule.as_str(), f.severity, f.message.as_str());
-            if counts[&key] > 1 && !note_ids.contains_key(&key) {
-                let id = notes.len() + 1;
-                note_ids.insert(key, id);
-                notes.push((&f.rule, &f.message, id));
-            }
-        }
+        let mut notes: Vec<&Finding> = Vec::new();
+        let footnotes: Vec<Option<usize>> = findings
+            .iter()
+            .map(|&f| {
+                let repeat = repeats.get_mut(&repeat_key(f))?;
+                if repeat.count > 1 && repeat.footnote.is_none() {
+                    notes.push(f);
+                    repeat.footnote = Some(notes.len());
+                }
+                repeat.footnote
+            })
+            .collect();
 
         let places: Vec<String> = findings.iter().map(|f| format!("{}:{}", f.line, f.column)).collect();
         let w0 = places.iter().map(String::len).max().unwrap_or(0);
@@ -208,21 +213,14 @@ fn write_grouped<W: io::Write>(writer: &mut W, found: &[&(String, Finding)]) -> 
         let w2 = findings.iter().map(|f| f.rule.len()).max().unwrap_or(0);
 
         writeln!(writer, "{path}")?;
-        for (place, f) in places.iter().zip(findings.iter()) {
-            let key = (f.rule.as_str(), f.severity, f.message.as_str());
-            let note_text;
-            let text = if let Some(&id) = note_ids.get(&key) {
-                note_text = format!("[{id}]");
-                note_text.as_str()
-            } else {
-                f.message.as_str()
-            };
+        for ((place, f), footnote) in places.iter().zip(&findings).zip(&footnotes) {
+            let text = footnote.map_or_else(|| f.message.clone(), |id| format!("[{id}]"));
             writeln!(writer, "  {place:<w0$}  {:<w1$}  {:<w2$}  {text}", f.severity.as_str(), f.rule)?;
         }
         if !notes.is_empty() {
             writer.write_all(b"\n")?;
-            for (rule, message, id) in notes {
-                writeln!(writer, "  [{id}] {rule}: {message}")?;
+            for (idx, f) in notes.iter().enumerate() {
+                writeln!(writer, "  [{}] {}: {}", idx + 1, f.rule, f.message)?;
             }
         }
     }
