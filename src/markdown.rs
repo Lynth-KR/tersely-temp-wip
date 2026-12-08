@@ -151,9 +151,7 @@ pub(crate) fn segment_of_file(
     tags: &Tags,
 ) -> Segment {
     let joined = lines.join("\n");
-    let clean_lines: Vec<String> =
-        blanked(&joined, block_ignores, token_ignores).split('\n').map(str::to_string).collect();
-    let mut segment = markdown_segment(&clean_lines);
+    let mut segment = markdown_segment(blanked(&joined, block_ignores, token_ignores).split('\n').map(str::to_string));
     for piece in &mut segment.pieces {
         let Some((kind, rest)) = label_of(&piece.text, tags) else {
             continue;

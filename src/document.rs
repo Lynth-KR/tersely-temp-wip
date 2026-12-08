@@ -455,14 +455,15 @@ pub(crate) fn view_of(segment: &Segment, read: &ProseDoc, view: &mut View) {
     }
 }
 
-/// Converts Markdown source lines into a single `Segment`.
-pub(crate) fn markdown_segment(lines: &[String]) -> Segment {
+/// Converts Markdown source lines into a single `Segment`, and an owned line moves into its piece.
+pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = S>) -> Segment {
     let pieces = lines
-        .iter()
+        .into_iter()
         .enumerate()
         .map(|(idx, line)| {
-            let cols = (0..line.chars().count()).map(Some).collect();
-            Piece { line: idx + 1, text: line.clone(), columns: cols }
+            let text: String = line.into();
+            let columns = (0..text.chars().count()).map(Some).collect();
+            Piece { line: idx + 1, text, columns }
         })
         .collect();
     Segment { pieces, tagged: false, tag_line: None }
