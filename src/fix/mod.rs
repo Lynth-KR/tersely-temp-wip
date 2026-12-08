@@ -11,7 +11,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::config::{Config, Resolver};
-use crate::diagnostic::Finding;
+use crate::diagnostic::{Finding, source_order};
 use crate::difflib::{splitlines_keepends, unified_diff};
 use crate::engine::{check_text, run_with_pool};
 use crate::error::{Error, Result};
@@ -111,31 +111,34 @@ pub(crate) fn fix_all(
     let mut found = run_with_pool(root, paths, resolver, &current, &mut vale)?;
 
     for _ in 0..FIX_ROUNDS {
-        let mut by_path: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
-        for (path, finding) in &found {
-            by_path.entry(path.clone()).or_default().push(finding.clone());
-        }
-        let mut changed_any = false;
-        for (path, items) in by_path {
-            let text = if let Some(in_mem) = current.get(&path) {
+        // `found` stays sorted by path.
+        // Only the findings of a changed file can differ after a round.
+        let mut changed_paths: Vec<String> = Vec::new();
+        for group in found.chunk_by(|a, b| a.0 == b.0) {
+            let path = &group[0].0;
+            let items: Vec<Finding> = group.iter().map(|(_, finding)| finding.clone()).collect();
+            let text = if let Some(in_mem) = current.get(path) {
                 in_mem.clone()
             } else {
-                let bytes = fs::read(root.join(&path)).map_err(|err| Error::io(&path, err))?;
+                let bytes = fs::read(root.join(path)).map_err(|err| Error::io(path, err))?;
                 String::from_utf8_lossy(&bytes).into_owned()
             };
-            let settings = resolver.for_path(&path)?;
-            let edits = edits_of(&path, &text, &items, &settings, unsafe_fixes, &mut vale)?;
+            let settings = resolver.for_path(path)?;
+            let edits = edits_of(path, &text, &items, &settings, unsafe_fixes, &mut vale)?;
             let new = apply(&text, edits);
             if new != text {
                 old.entry(path.clone()).or_insert(text);
-                current.insert(path, new);
-                changed_any = true;
+                current.insert(path.clone(), new);
+                changed_paths.push(path.clone());
             }
         }
-        if !changed_any {
+        if changed_paths.is_empty() {
             break;
         }
-        found = run_with_pool(root, paths, resolver, &current, &mut vale)?;
+        let rechecked = run_with_pool(root, &changed_paths, resolver, &current, &mut vale)?;
+        found.retain(|(path, _)| changed_paths.binary_search(path).is_err());
+        found.extend(rechecked);
+        found.sort_by(source_order);
     }
 
     let changed = old
@@ -269,6 +272,30 @@ mod tests {
         assert_eq!(safe_only, Vec::new());
         let unsafe_ed = edits_of("a.md", text, &[term_finding], &cfg, true, &mut vale)?;
         assert_eq!(apply(text, unsafe_ed), "> - Café check. **Parse** it.\r\n");
+        Ok(())
+    }
+
+    #[test]
+    fn fix_all_rechecks_only_the_changed_files_and_reports_the_findings_of_all()
+    -> std::result::Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
+        let cfg = Config { terms, ..Config::default() };
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg), Box::new(Ok));
+        let texts = BTreeMap::from([
+            ("a.md".to_string(), "- Run audit. Check output.\n".to_string()),
+            ("b.md".to_string(), "Do not leave out a step.\n".to_string()),
+            ("c.md".to_string(), "Run the check.\n".to_string()),
+        ]);
+        let paths: Vec<String> = texts.keys().cloned().collect();
+        let outcome = fix_all(dir.path(), &paths, &mut resolver, &texts, true)?;
+        assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
+
+        let mut after = texts.clone();
+        after.insert("a.md".to_string(), outcome.changed["a.md"].1.clone());
+        let all = run_with_pool(dir.path(), &paths, &mut resolver, &after, &mut ValePool::new())?;
+        assert_eq!(outcome.findings, all);
+        assert!(outcome.findings.iter().any(|(path, finding)| path == "b.md" && finding.rule == "PhrasalVerbs"));
         Ok(())
     }
 
