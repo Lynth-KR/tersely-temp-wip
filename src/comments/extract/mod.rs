@@ -32,6 +32,13 @@ pub(crate) struct Comment {
     pub(crate) column: usize,
 }
 
+impl Comment {
+    /// Builds the comment of a `tersely:` directive in an HTML comment of Markdown.
+    pub(crate) fn directive(text: &str) -> Self {
+        Self { text: text.to_string(), marker: "<!--".to_string(), code: false, after_code: false, column: 0 }
+    }
+}
+
 /// Returns true when the entire text matches a decorative banner line.
 pub(crate) fn is_banner(text: &str) -> bool {
     let bytes = text.trim().as_bytes();

@@ -53,31 +53,13 @@ pub(crate) fn directive_comments(view: &View) -> BTreeMap<usize, Comment> {
     let re = directive_re();
     for (&number, text) in &view.html {
         if let Some(caps) = re.captures(text.trim_end_matches('\n')) {
-            found.insert(
-                number,
-                Comment {
-                    text: caps[1].to_string(),
-                    marker: "<!--".to_string(),
-                    code: false,
-                    after_code: false,
-                    column: 0,
-                },
-            );
+            found.insert(number, Comment::directive(&caps[1]));
         }
     }
     for (&number, pieces) in &view.inline_html {
         for text in pieces {
             if let Some(caps) = re.captures(text) {
-                found.insert(
-                    number,
-                    Comment {
-                        text: caps[1].to_string(),
-                        marker: "<!--".to_string(),
-                        code: false,
-                        after_code: false,
-                        column: 0,
-                    },
-                );
+                found.insert(number, Comment::directive(&caps[1]));
             }
         }
     }

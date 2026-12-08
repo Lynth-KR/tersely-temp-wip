@@ -322,8 +322,9 @@ fn place_code(
         if !doc_chars[before + 1..start].contains(&'\n') {
             continue;
         }
-        let opening = doc_chars.get(start).copied().unwrap_or('\0');
-        let skip = if let Some(close) = closing_of(opening) {
+        let skip = if let Some(opening) = doc_chars.get(start).copied()
+            && let Some(close) = closing_of(opening)
+        {
             let width = doc_chars[start..high].iter().take_while(|&&c| c == opening).count();
             (1..=width)
                 .rev()
