@@ -131,10 +131,6 @@ mod tests {
             "--suppressions-location",
             "sup.json",
             "--pass-on-unpruned-suppressions",
-            "--comments-only",
-            "--same-structure",
-            "--show-settings",
-            "--show-files",
             "--min-severity",
             "suggestion",
             "--format",
@@ -160,8 +156,19 @@ mod tests {
         assert!(args.prune_suppressions);
         assert_eq!(args.suppressions_location.as_deref(), Some(std::path::Path::new("sup.json")));
         assert!(args.pass_on_unpruned_suppressions);
-        assert!(args.comments_only);
-        assert!(args.same_structure);
+
+        for flag in ["--comments-only", "--same-structure"] {
+            let Commands::Check(args) = Cli::try_parse_from(["tersely", "check", flag])?.command else {
+                return Err("expected Check subcommand".into());
+            };
+            assert!(args.comments_only || args.same_structure);
+            for clash in ["--fix", "--show-files", "--suppress-rule=Modals"] {
+                let err = Cli::try_parse_from(["tersely", "check", flag, clash]).err().ok_or("expected a conflict")?;
+                assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict, "{flag} {clash}");
+            }
+        }
+        let both = Cli::try_parse_from(["tersely", "check", "--comments-only", "--same-structure"]);
+        assert!(both.is_err());
 
         assert!(matches!(
             Cli::try_parse_from(["tersely", "rules", "Modals", "--isolated"])?.command,

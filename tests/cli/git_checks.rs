@@ -115,7 +115,7 @@ fn comments_only_rejects_fix_uncommitted_repo_and_non_repo() -> TestResult {
     let repo = committed_repo(&[("a.py", PY_SAMPLE)])?;
     let with_fix = run_check(repo.path(), &["--comments-only", "--fix"])?;
     assert_eq!(with_fix.code, 2);
-    assert!(with_fix.stderr.contains("--comments-only does not go with --fix"), "{}", with_fix.stderr);
+    assert!(with_fix.stderr.contains("'--comments-only' cannot be used with '--fix'"), "{}", with_fix.stderr);
 
     let no_commit = tempfile::tempdir()?;
     git_init(no_commit.path())?;
@@ -172,7 +172,11 @@ fn same_structure_allows_prose_edits_and_rejects_structural_or_file_changes() ->
 
     let clash = run_check(files_repo.path(), &["--same-structure", "--comments-only"])?;
     assert_eq!(clash.code, 2);
-    assert!(clash.stderr.contains("does not go with"), "{}", clash.stderr);
+    assert!(clash.stderr.contains("cannot be used with"), "{}", clash.stderr);
+
+    let from_stdin = run_check(files_repo.path(), &["--same-structure", "-"])?;
+    assert_eq!(from_stdin.code, 2);
+    assert!(from_stdin.stderr.contains("--same-structure does not go with -"), "{}", from_stdin.stderr);
     Ok(())
 }
 

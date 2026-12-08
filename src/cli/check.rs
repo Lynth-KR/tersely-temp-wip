@@ -76,10 +76,10 @@ pub struct CheckArgs {
     #[arg(long)]
     pub pass_on_unpruned_suppressions: bool,
     /// Check that the working tree differs from `HEAD` only in comments.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["fix", "fix_dry_run", "unsafe_fixes", "suppress_all", "suppress_rule", "prune_suppressions", "show_settings", "show_files", "same_structure"])]
     pub comments_only: bool,
     /// Check that Markdown in the working tree differs from `HEAD` only in prose.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["fix", "fix_dry_run", "unsafe_fixes", "suppress_all", "suppress_rule", "prune_suppressions", "show_settings", "show_files", "comments_only"])]
     pub same_structure: bool,
     /// Print resolved settings as JSON and exit.
     #[arg(long)]
@@ -232,24 +232,8 @@ fn head_comparison<F>(args: &CheckArgs, option: &str, find: F) -> Result<ExitSta
 where
     F: FnOnce(&Path, &[String]) -> Result<Vec<HeadChange>>,
 {
-    let writing = [
-        ("--fix", args.fix),
-        ("--fix-dry-run", args.fix_dry_run),
-        ("--unsafe-fixes", args.unsafe_fixes),
-        ("--suppress-all", args.suppress_all),
-        ("--suppress-rule", !args.suppress_rule.is_empty()),
-        ("--prune-suppressions", args.prune_suppressions),
-        ("--show-settings", args.show_settings),
-        ("--show-files", args.show_files),
-        ("--comments-only", args.comments_only && option != "--comments-only"),
-        ("--same-structure", args.same_structure && option != "--same-structure"),
-    ];
-    let mut clashes: Vec<&str> = writing.iter().filter_map(|&(name, set)| set.then_some(name)).collect();
     if args.paths.iter().any(|p| p.as_str() == STDIN) {
-        clashes.push(STDIN);
-    }
-    if !clashes.is_empty() {
-        return Err(Error::usage(format!("{option} does not go with {}", clashes.join(", "))));
+        return Err(Error::usage(format!("{option} does not go with {STDIN}")));
     }
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
