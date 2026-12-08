@@ -69,22 +69,34 @@ fn wrap(text: &str, starts: &[usize], first: &str, rest: &str, width: usize) -> 
 
     let mut found = Vec::new();
     let mut prefix = first;
+    let mut prefix_chars = first.chars().count();
+    let rest_chars = rest.chars().count();
     for pair in bounds.windows(2) {
         let slice = &text[pair[0]..pair[1]];
         let mut line = String::new();
+        let mut line_chars = 0;
         for unit in unit_tokens(slice) {
-            let joined = if line.is_empty() { unit.to_string() } else { format!("{line} {unit}") };
-            if !line.is_empty() && prefix.chars().count() + joined.chars().count() > width {
+            let unit_chars = unit.chars().count();
+            if line.is_empty() {
+                line.push_str(unit);
+                line_chars = unit_chars;
+            } else if prefix_chars + line_chars + 1 + unit_chars > width {
                 found.push(format!("{prefix}{line}"));
                 prefix = rest;
-                line = unit.to_string();
+                prefix_chars = rest_chars;
+                line.clear();
+                line.push_str(unit);
+                line_chars = unit_chars;
             } else {
-                line = joined;
+                line.push(' ');
+                line.push_str(unit);
+                line_chars += 1 + unit_chars;
             }
         }
         if !line.is_empty() {
             found.push(format!("{prefix}{line}"));
             prefix = rest;
+            prefix_chars = rest_chars;
         }
     }
     found
@@ -122,7 +134,8 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
     let mut starts = BTreeSet::new();
     for &Span { start, .. } in unit.sentences.get(1..).unwrap_or(&[]) {
         let Place { line: number, offset: column } = unit.place(start)?;
-        let index = numbers.iter().position(|&n| n == number)?;
+        // The numbers of a run are consecutive.
+        let index = number.checked_sub(numbers[0]).filter(|&index| index < numbers.len())?;
         let Some(at) = (offsets[index] + column).checked_sub(columns[index]).filter(|&v| v > 0) else {
             continue;
         };
@@ -135,7 +148,7 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
         {
             at -= before.len_utf8();
         }
-        if (split || offsets.contains(&at)) && at > 0 {
+        if (split || offsets.binary_search(&at).is_ok()) && at > 0 {
             starts.insert(at);
         }
     }
@@ -171,5 +184,20 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
         Some(new)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrap_counts_the_characters_of_a_line_and_starts_each_start_on_a_new_line() {
+        let text = "Café one two three.";
+        assert_eq!(wrap(text, &[], "// ", "// ", 12), ["// Café one", "// two", "// three."]);
+        assert_eq!(wrap(text, &[], "// ", "// ", 13), ["// Café one", "// two three."]);
+        assert_eq!(wrap(text, &[], "// ", "// ", 14), ["// Café one", "// two three."]);
+        assert_eq!(wrap(text, &[], "// ", "// ", 15), ["// Café one two", "// three."]);
+        assert_eq!(wrap(text, &[9], "# ", "#  ", 80), ["# Café one", "#  two three."]);
     }
 }
