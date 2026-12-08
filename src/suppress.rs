@@ -2,6 +2,8 @@
 //! Parses `tersely:` suppression directives and settles findings against them.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::fmt;
+use std::ops::RangeInclusive;
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -11,7 +13,40 @@ use crate::diagnostic::Finding;
 use crate::rules::{is_suppressible, make_finding};
 use crate::text::has_words;
 
-const DIRECTIVE_KINDS: &[&str] = &["ignore", "ignore-next-line", "ignore-file", "off", "on"];
+/// The word after `tersely:`.
+/// A `Directive` never holds `On`, which only closes an `Off`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DirectiveKind {
+    Ignore,
+    IgnoreNextLine,
+    IgnoreFile,
+    Off,
+    On,
+}
+
+impl DirectiveKind {
+    const ALL: [Self; 5] = [Self::Ignore, Self::IgnoreNextLine, Self::IgnoreFile, Self::Off, Self::On];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Ignore => "ignore",
+            Self::IgnoreNextLine => "ignore-next-line",
+            Self::IgnoreFile => "ignore-file",
+            Self::Off => "off",
+            Self::On => "on",
+        }
+    }
+
+    fn parse(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == word)
+    }
+}
+
+impl fmt::Display for DirectiveKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
 
 fn directive_start_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -25,13 +60,13 @@ fn directive_form_regex() -> &'static Regex {
     })
 }
 
-/// Valid suppression directive with the line numbers it covers.
+/// Valid suppression directive with the line numbers it covers, or the whole file when `covers` is `None`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Directive {
     pub(crate) line: usize,
-    pub(crate) kind: String,
+    pub(crate) kind: DirectiveKind,
     pub(crate) rules: BTreeSet<String>,
-    pub(crate) covers: Option<HashSet<usize>>,
+    pub(crate) covers: Option<RangeInclusive<usize>>,
 }
 
 /// Returns the sorted line numbers of comments that start with a `tersely:` directive.
@@ -46,17 +81,19 @@ pub(crate) fn directive_lines(comments: &BTreeMap<usize, Comment>) -> Vec<usize>
 
 /// Validates the directive in `text` and returns an error message if it is invalid.
 pub(crate) fn directive_error(text: &str) -> Option<String> {
-    let unknown = || format!("an unknown Tersely directive: use {}", DIRECTIVE_KINDS.join(", "));
+    let unknown = || {
+        let names: Vec<&str> = DirectiveKind::ALL.iter().map(|kind| kind.name()).collect();
+        format!("an unknown Tersely directive: use {}", names.join(", "))
+    };
     let Some(form) = directive_form_regex().captures(text) else {
         return Some(unknown());
     };
-    let kind = form.name("kind").map_or("", |m| m.as_str());
-    if !DIRECTIVE_KINDS.contains(&kind) {
+    let Some(kind) = DirectiveKind::parse(form.name("kind").map_or("", |m| m.as_str())) else {
         return Some(unknown());
-    }
+    };
     let rules = form.name("rules").map(|m| m.as_str());
     let reason = form.name("reason").map_or("", |m| m.as_str());
-    if kind == "on" {
+    if kind == DirectiveKind::On {
         if rules.is_some() || !reason.trim().is_empty() {
             return Some("tersely: on takes no rule list and no reason".to_string());
         }
@@ -101,27 +138,20 @@ pub(crate) fn suppressions(comments: &BTreeMap<usize, Comment>, lines: &[usize])
         let Some(form) = directive_form_regex().captures(text) else {
             continue;
         };
-        let kind = form.name("kind").map_or("", |m| m.as_str());
+        let Some(kind) = DirectiveKind::parse(form.name("kind").map_or("", |m| m.as_str())) else {
+            continue;
+        };
         let rules_str = form.name("rules").map_or("", |m| m.as_str());
-        let names: BTreeSet<String> = rules_str.split(',').map(|item| item.trim().to_string()).collect();
-        match kind {
-            "ignore" => found.push(Directive {
-                line: number,
-                kind: "ignore".to_string(),
-                rules: names,
-                covers: Some(HashSet::from([number])),
-            }),
-            "ignore-next-line" => found.push(Directive {
-                line: number,
-                kind: "ignore-next-line".to_string(),
-                rules: names,
-                covers: Some(HashSet::from([number + 1])),
-            }),
-            "ignore-file" => {
-                found.push(Directive { line: number, kind: "ignore-file".to_string(), rules: names, covers: None });
+        let rules: BTreeSet<String> = rules_str.split(',').map(|item| item.trim().to_string()).collect();
+        let (line, covers) = match kind {
+            DirectiveKind::Ignore => (number, Some(number..=number)),
+            DirectiveKind::IgnoreNextLine => (number, Some(number + 1..=number + 1)),
+            DirectiveKind::IgnoreFile => (number, None),
+            DirectiveKind::Off => {
+                open_offs.push((number, rules));
+                continue;
             }
-            "off" => open_offs.push((number, names)),
-            _ => {
+            DirectiveKind::On => {
                 if open_offs.is_empty() {
                     problems.push(make_finding(
                         number,
@@ -131,16 +161,18 @@ pub(crate) fn suppressions(comments: &BTreeMap<usize, Comment>, lines: &[usize])
                         1,
                     ));
                 }
-                for (start, off_names) in open_offs.drain(..) {
+                for (start, off_rules) in open_offs.drain(..) {
                     found.push(Directive {
                         line: start,
-                        kind: "off".to_string(),
-                        rules: off_names,
-                        covers: Some((start..=number).collect()),
+                        kind: DirectiveKind::Off,
+                        rules: off_rules,
+                        covers: Some(start..=number),
                     });
                 }
+                continue;
             }
-        }
+        };
+        found.push(Directive { line, kind, rules, covers });
     }
     for (start, _) in open_offs {
         problems.push(make_finding(
