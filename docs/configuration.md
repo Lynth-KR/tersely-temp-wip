@@ -110,8 +110,9 @@ Tersely reads the text as `go/ast` does (`CommentGroup.Text`), and then as `Pars
   A paragraph with one other line is prose.
 - The name in a doc link such as `[Client]` or `[http.Client]` is code.
 - A `# Heading` is a heading.
-  So is a line that stands alone between blank lines, starts with a capital letter and ends in a letter or a digit.
-  It holds none of `;:!?`.
+  So is a line that stands alone between blank lines, with an unindented line after the second one.
+  It starts with a capital letter and ends in a letter or a digit.
+  It holds none of the symbols that `isOldHeading` lists, such as `;`, `:`, `!` and `?`.
 - `CommentGroup.Text` keeps the lines of a `/* */` comment as they are.
   Text can follow `/*` on its line, and the comment can have more lines.
   Then the first line starts with a space that the other lines lack, so it is code.

@@ -7,7 +7,7 @@
 //! `read_go` gives each row the role of the span that holds it.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
@@ -568,30 +568,54 @@ fn identifier(text: &str) -> Option<&str> {
     Some(&text[..end])
 }
 
-/// Returns the name that a declaration line declares: `Name` in `func Name(`, `func (recv) Name(`, `type Name`,
-/// `var Name` and `const Name`.
-fn declared_name(line: &str) -> Option<&str> {
-    let (keyword, rest) = line.split_once([' ', '\t'])?;
-    let mut rest = rest.trim_start();
-    match keyword {
-        "func" => {
-            if rest.starts_with('(') {
-                let mut depth = 0usize;
-                let close = rest.char_indices().find(|&(_, ch)| {
-                    depth = match ch {
-                        '(' => depth + 1,
-                        ')' => depth.saturating_sub(1),
-                        _ => depth,
-                    };
-                    depth == 0
-                })?;
-                rest = rest[close.0 + 1..].trim_start();
-            }
-        }
-        "type" | "var" | "const" => {}
-        _ => return None,
+/// Returns the names that the declarations of the Go source `text` declare, by the line where each starts (from 0).
+/// A declaration is a function, a method, a type, a variable or a constant, in a group or not.
+/// A field of a struct and a method of an interface are declarations too.
+/// These are the nodes of `go/ast` that have a `Doc` comment, and a parameter is none of them.
+/// The first node that starts on a line wins, so `type T struct{ F int }` declares `T`.
+fn declared_names(text: &str) -> HashMap<usize, Vec<String>> {
+    let mut found: HashMap<usize, Vec<String>> = HashMap::new();
+    let mut parser = tree_sitter::Parser::new();
+    if parser.set_language(&tree_sitter_go::LANGUAGE.into()).is_err() {
+        return found;
     }
-    identifier(rest)
+    let Some(tree) = parser.parse(text, None) else {
+        return found;
+    };
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let mut cursor = node.walk();
+        let children: Vec<_> = node.children(&mut cursor).collect();
+        if matches!(
+            node.kind(),
+            "function_declaration"
+                | "method_declaration"
+                | "type_spec"
+                | "type_alias"
+                | "var_spec"
+                | "const_spec"
+                | "field_declaration"
+                | "method_elem"
+        ) {
+            let mut names: Vec<String> = node
+                .children_by_field_name("name", &mut node.walk())
+                .filter(|name| name.kind() != ",")
+                .filter_map(|name| text.get(name.byte_range()))
+                .map(str::to_string)
+                .collect();
+            // An embedded field has the name of its type.
+            if names.is_empty()
+                && node.kind() == "field_declaration"
+                && let Some(embedded) = node.child_by_field_name("type")
+                && let Some(name) = text.get(embedded.byte_range())
+            {
+                names.push(name.trim_start_matches('*').to_string());
+            }
+            found.entry(node.start_position().row).or_insert(names);
+        }
+        stack.extend(children.into_iter().rev());
+    }
+    found
 }
 
 /// Collects `(line, column)` locations where a Go doc comment opens with the name of the declaration after it.
@@ -600,14 +624,17 @@ fn declared_name(line: &str) -> Option<&str> {
 /// `A`, `An` or `The` can come before the name.
 pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>) -> HashSet<(usize, usize)> {
     let mut found = HashSet::new();
+    let declared = declared_names(&lines.join("\n"));
     for block in blocks(lines, comments, Some(Language::Go), Some(DocStyle::default())) {
-        let Some((raw, next)) = doc_comment(lines, &block) else {
+        let Some(raw) = source_lines(lines, &block) else {
             continue;
         };
-        let Some(name) = declared_name(next) else {
+        let group = go_group(&raw);
+        let next = block[0] - 1 + raw.len();
+        let Some(names) = declared.get(&next).filter(|_| !group.trailing_code && !group.open) else {
             continue;
         };
-        let Some(first) = unindent(go_group(&raw).lines).into_iter().next() else {
+        let Some(first) = unindent(group.lines).into_iter().next() else {
             continue;
         };
         let text = first.text.as_str();
@@ -615,8 +642,10 @@ pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>
             ["A ", "An ", "The "].iter().find(|article| text.starts_with(*article)).map_or(0, |article| article.len());
         let after = text[article..].len() - text[article..].trim_start().len();
         for at in [0, article + after].into_iter().take(if article > 0 { 2 } else { 1 }) {
-            if identifier(&text[at..]) == Some(name) {
-                let number = block[first.row];
+            let Some(number) = block.get(first.row).copied() else {
+                continue;
+            };
+            if identifier(&text[at..]).is_some_and(|word| names.iter().any(|name| name == word)) {
                 found.insert((number, char_column(&lines[number - 1], first.offset + at)));
             }
         }
@@ -984,6 +1013,15 @@ mod tests {
             ("// WidgetBox does a thing.\nconst WidgetBox = 1\n", true),
             ("// WidgetBox does a thing.\nfunc Map[K, V any](WidgetBox int) {}\n", false),
             ("// WidgetBox does a thing.\ntype (\n\tWidgetBox int\n)\n", false),
+            ("type (\n\t// WidgetBox does a thing.\n\tWidgetBox int\n)\n", true),
+            ("const (\n\t// WidgetBox does a thing.\n\tWidgetBox = iota\n)\n", true),
+            ("type T struct {\n\t// WidgetBox does a thing.\n\tWidgetBox int\n}\n", true),
+            ("type T struct {\n\t// WidgetBox does a thing.\n\tOther, WidgetBox int\n}\n", true),
+            ("type T struct {\n\t// WidgetBox does a thing.\n\t*WidgetBox\n}\n", true),
+            ("type T interface {\n\t// WidgetBox does a thing.\n\tWidgetBox() int\n}\n", true),
+            ("// WidgetBox does a thing.\nvar Other, WidgetBox int\n", true),
+            ("func f() {\n\t// WidgetBox does a thing.\n\tvar WidgetBox int\n}\n", true),
+            ("func f() {\n\t// WidgetBox does a thing.\n\tWidgetBox()\n}\n", false),
         ];
         for (text, expected) in cases {
             assert_eq!(!names_of(text)?.is_empty(), expected, "{text}");
@@ -992,7 +1030,7 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_that_is_no_doc_comment_names_nothing() -> TestResult {
+    fn a_comment_that_no_declaration_follows_names_nothing() -> TestResult {
         let text = "package a\n\nfunc F() {\n\t// GadgetBox does a thing.\n\tx := GadgetBox\n}\n";
         assert_eq!(names_of(text)?, Vec::<(usize, usize)>::new());
         let separated = "// WidgetBox does a thing.\n\nfunc WidgetBox() {}\n";
