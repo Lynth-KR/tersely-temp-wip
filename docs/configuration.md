@@ -194,10 +194,15 @@ The text inside the elements is prose.
   Write `&lt;` for such a `<`.
 - A `/** */` comment holds the same tags, and Tersely drops the stars that border its lines, as the C# specification does.
 
-In YARD, Tersely reads a block of `#` comments in `.rb` files as a doc comment if a definition follows it.
-The definition starts on the next line, or on the line after a blank line.
-A definition is `def`, `class`, `module`, `attr_*`, `alias`, `alias_method` or a constant.
+In YARD, Tersely reads a block of `#` comments in `.rb` files as a doc comment if YARD documents the statement below it.
+The statement starts on the next line, or on the line after a blank line.
+YARD documents `def` (also after `private`, `protected`, `public`, `module_function`, `private_class_method` and `public_class_method`), `class`, `module`, `attr_*`, `alias`, `alias_method`, a constant, and a class variable.
+It documents a call such as `property :name` if the comment opens with `##` or holds a `@method`, `@attribute`, `@overload`, `@visibility`, `@scope` or `@return` tag.
+`A ||= 1`, `class << self`, `alias $a $b` and `private attr_reader :a` document nothing.
 A block with a directive such as `@!group` or `@!method` is a doc comment too, because YARD runs the directives of every comment.
+A comment whose last line is `#-` is no doc comment.
+Lines of `#` signs of any count (`#`, `##`, `###`) make one block.
+A shebang, an encoding line and a `frozen_string_literal` line at the start of a file are markup, because YARD takes them for no comment.
 Tersely reads any other block as a comment.
 
 - The head of a tag is not prose.
@@ -205,18 +210,26 @@ Tersely reads any other block as a comment.
   The head of `@option` also holds the key (`:key`) and the default (`(true)`).
 - The description after the head is prose, and so are the indented lines below the tag.
   The name after `@see` is not prose.
-- The other tags, such as `@since`, `@author` and `@api`, hold names or values, so they are markup.
+  The text of `@since`, `@author`, `@api` and `@private` is prose, because the templates of YARD show it as text.
+- YARD drops a tag that has an unknown name, or a head that it cannot read (`@return Foo[Bar] text`).
+  It drops a tag whose text is `(see Name)` too.
+  Every row of such a tag is markup, and so is a docstring that opens with `(see Name)`.
   A tag of the project (see `line-tags` and `paragraph-tags`) goes to the rules of comments instead.
-- The body of `@example` and of `@!parse` is code, and the title of `@example` is markup.
+- The body of `@example` and of `@!parse` is code, and the title of `@example` is prose.
 - The first line of `@overload`, `@!attribute`, `@!method` and `@!macro` is markup, and the indented body below it is a docstring of its own.
 - Tersely reads a link `{Name}` as code, and `{Name text}` as its text.
+  `\{Name}` and `!{Name}` are text.
   It reads a word between plus signs (`+code+`) as code.
-- YARD reads RDoc unless `.yardopts` sets another markup.
-  So a block after a blank line that has more indent than the text around it is code.
-  A list item or a tag keeps its own indent.
-  The indent is one space or more, where Markdown asks for four.
-  A Markdown project that indents a paragraph by one to three spaces gets that paragraph as code.
-  A fenced block is code too.
+- YARD reads RDoc unless `.yardopts` sets another markup, and Tersely reads RDoc.
+  A line that starts right of the paragraph or the list item above it is code, even without a blank line before it.
+  YARD strips the first line of a docstring and not the lines below it.
+  So a docstring with one space of indent on every line has code from its second line.
+  A tag loses the indent of its first line below the tag, so a deeper line of its description is code.
+  A list item (`*`, `-`, `1.`, `a.`, `[label]` or `label::`) sets the indent of its text.
+  A tab is text, not an indent.
+  There is no fenced code: a fence is text.
+  Tersely does not read `.yardopts`, so a Markdown project (`--markup markdown`) gets a fenced block as text.
+  It also gets a paragraph with one to three spaces of indent as code.
 
 In Lua, the project names its style with `lua-doc-style`: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
 Tersely reads a block of comments in `.lua` files that starts with `---` by that style, and reads any other block as a comment.
@@ -286,7 +299,7 @@ Everything else is as in `"ldoc"`, but LDoc then hands each text to its Markdown
   The formatter reads that fence.
 
 In these formats, Tersely reads the tags of the project (`line-tags` and `paragraph-tags`) on top of the format.
-In a tag of LuaCATS and YARD, a fenced block is code too.
+In a tag of LuaCATS, a fenced block is code too.
 
 In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hh` and `.hxx` files that start with `///`, `//!`, `/**` or `/*!`:
 
