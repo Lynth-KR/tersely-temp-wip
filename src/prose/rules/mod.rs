@@ -5,12 +5,14 @@
 //! regular expressions.
 //! The rule `Terms` comes from the `[terms]` of the configuration.
 //! The expressions run on `fancy-regex`.
-//! A rule compiles once for the process, and `Terms` once for each table of terms.
+//! A rule compiles once for the process, at the first unit that it reads, and `Terms` once for each table of terms.
 //!
 //! The classes of Rust differ from RE2, on which the first versions of the rules ran.
 //! By default `\w`, `\d`, `\s` and `\b` read Unicode, and `(?i)` folds the case of every script.
 //! A rule with `ascii = true` reads ASCII as RE2 did.
 //! It compiles in a tenth of the time, and it finds a phrase that a Korean particle follows, such as `leave out을`.
+//! With `ignore_case`, such a rule reads the text and its expressions in lowercase ASCII.
+//! That compiles in half the time of expressions that fold the case.
 //! A rule that needs a Unicode class, a bare `.` or a negated class keeps Unicode.
 //! A rule is right when its examples pass, and an example shows each difference that matters.
 
@@ -66,8 +68,9 @@ struct Slot {
 impl Slot {
     /// Returns the rule, which compiles on the first call.
     ///
-    /// The files are embedded, and a test compiles each of them.
-    /// A file that fails here is a defect of the binary, and it stops the run, as a rule that is silently off would.
+    /// The binary embeds the files, and a test compiles each of them.
+    /// A file that fails here is a defect of the binary, and the run stops, because a rule that is silently off hides
+    /// findings.
     #[expect(clippy::expect_used, reason = "an embedded rule that does not compile is a defect that a test rules out")]
     fn rule(&self) -> &Rule {
         self.rule.get_or_init(|| {
@@ -119,8 +122,8 @@ pub(crate) struct Rules {
 impl Rules {
     /// Returns the rules for `terms`, the `[terms]` table that maps each term to the names that the project replaces.
     ///
-    /// The rules of the files compile once for the process, each at the first unit that it reads, and the rule `Terms`
-    /// once for each table.
+    /// Each rule of the files compiles once for the process, at the first unit that it reads.
+    /// The rule `Terms` compiles once for each table.
     pub(crate) fn new(terms: &TermsTable) -> Result<Self> {
         let mut cache = TERMS_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
         let terms = if let Some(rule) = cache.get(terms) {
@@ -281,6 +284,52 @@ mod tests {
             walk(&root.join(name), &mut lines)?;
         }
         Ok(lines)
+    }
+
+    #[test]
+    fn lowercase_text_and_expressions_find_what_the_folding_expressions_find() -> TestResult {
+        let definitions = definitions()?;
+        let mut texts = documentation_lines()?;
+        for definition in definitions {
+            for example in definition.examples.positive.iter().chain(&definition.examples.negative) {
+                texts.push(read_example(example).1);
+                texts.push(format!("THEN {} Then {}.", example.to_uppercase(), example));
+            }
+        }
+        assert!(texts.len() > 3000);
+        let ranges = |regex: &fancy_regex::Regex, text: &str| -> Vec<(usize, usize)> {
+            regex
+                .find_iter(text)
+                .filter_map(std::result::Result::ok)
+                .map(|found| (found.start(), found.end()))
+                .collect()
+        };
+        for definition in definitions.iter().filter(|definition| definition.raw.ignore_case && definition.raw.ascii) {
+            let exceptions = (!definition.raw.exceptions.is_empty())
+                .then(|| format!(r"\b(?:{})\b", definition.raw.exceptions.join("|")));
+            for pattern in definition.raw.tokens.iter().chain(&exceptions) {
+                let folding = build(pattern, true, true, true)?;
+                let lowercase = build(&engine::lowercase_pattern(pattern), false, true, true)?;
+                for text in &texts {
+                    assert_eq!(
+                        ranges(&folding, text),
+                        ranges(&lowercase, &text.to_ascii_lowercase()),
+                        "{}: {pattern:?} in {text:?}",
+                        definition.name
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn lowercasing_an_expression_keeps_escapes_group_names_and_flags() {
+        let lowered = engine::lowercase_pattern;
+        assert_eq!(lowered(r"\bThis\s+(?P<Participle>\w+)\S\W"), r"\bthis\s+(?P<Participle>\w+)\S\W");
+        assert_eq!(lowered(r"(?<name>A)(?<!B)(?<=C)(?=D)(?!E)"), r"(?<name>a)(?<!b)(?<=c)(?=d)(?!e)");
+        assert_eq!(lowered(r"(?U:A)(?-i:B)\p{Lu}\x{4A}[A-Z]"), r"(?U:a)(?-i:b)\p{Lu}\x{4A}[a-z]");
+        assert_eq!(lowered("É\\"), "É\\");
     }
 
     #[test]

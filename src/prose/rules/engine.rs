@@ -49,9 +49,52 @@ pub(super) struct Rule {
     pub(super) kind: Kind,
     pub(super) reads: Reads,
     pub(super) message: String,
+    /// Whether the rule reads the text in lowercase ASCII, because its case folds for ASCII only.
+    folds: bool,
     tokens: Vec<Token>,
     /// A match that holds a word of this expression is not a finding.
     exception: Option<Regex>,
+}
+
+/// Returns `pattern` with its ASCII letters in lowercase, except the letters that an escape, a group name or a flag
+/// spells.
+///
+/// With `ascii` the case folds for ASCII only.
+/// So a rule that ignores the case reads the text in lowercase ASCII and its expressions in lowercase.
+/// `str::to_ascii_lowercase` keeps the places of the bytes.
+/// An expression that folds its own case compiles into several times the automata of one that does not.
+pub(super) fn lowercase_pattern(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut rest = pattern;
+    while let Some(ch) = rest.chars().next() {
+        // The bytes of `rest` up to the end of what a spelling keeps as written.
+        let verbatim = if ch == '\\' {
+            let escaped = rest[1..].chars().next().map_or(0, char::len_utf8);
+            let spelled = 1 + escaped;
+            let (kind, after) = (rest[1..].chars().next(), &rest[spelled..]);
+            match kind {
+                Some('p' | 'P' | 'x' | 'u' | 'U') if after.starts_with('{') => after.find('}'),
+                Some('k' | 'g') if after.starts_with('<') => after.find('>'),
+                _ => None,
+            }
+            .map_or(spelled, |end| spelled + end + 1)
+        } else if rest.starts_with("(?P<")
+            || (rest.starts_with("(?<") && !rest.starts_with("(?<=") && !rest.starts_with("(?<!"))
+        {
+            rest.find('>').map_or(rest.len(), |end| end + 1)
+        } else if let Some(flags) = rest.strip_prefix("(?") {
+            // The flags of `(?i)`, `(?-i:...)` and the like.
+            let flag_len = flags.find(|c: char| !(c.is_ascii_alphabetic() || c == '-')).unwrap_or(flags.len());
+            if flags[flag_len..].starts_with([':', ')']) { 2 + flag_len } else { 2 }
+        } else {
+            out.push(ch.to_ascii_lowercase());
+            rest = &rest[ch.len_utf8()..];
+            continue;
+        };
+        out.push_str(&rest[..verbatim]);
+        rest = &rest[verbatim..];
+    }
+    out
 }
 
 /// Builds a regular expression with the flags of a rule.
@@ -82,10 +125,12 @@ impl Rule {
         if raw.kind == Kind::Existence && !raw.classes.is_empty() {
             return Err(fail("an existence rule has no word classes".to_string()));
         }
+        let folds = raw.ignore_case && raw.ascii;
+        let spell = |pattern: &str| if folds { lowercase_pattern(pattern) } else { pattern.to_string() };
         let mut tokens = Vec::new();
         let mut used = Vec::new();
         for pattern in &raw.tokens {
-            let regex = build(pattern, raw.ignore_case, raw.ascii, seek).map_err(wrap)?;
+            let regex = build(&spell(pattern), raw.ignore_case && !folds, raw.ascii, seek).map_err(wrap)?;
             let mut classes = Vec::new();
             for group in regex.capture_names().flatten() {
                 if let Some(class) = raw.classes.get(group) {
@@ -102,8 +147,13 @@ impl Rule {
             None
         } else {
             Some(
-                build(&format!(r"\b(?:{})\b", raw.exceptions.join("|")), raw.ignore_case, raw.ascii, seek)
-                    .map_err(wrap)?,
+                build(
+                    &spell(&format!(r"\b(?:{})\b", raw.exceptions.join("|"))),
+                    raw.ignore_case && !folds,
+                    raw.ascii,
+                    seek,
+                )
+                .map_err(wrap)?,
             )
         };
         Ok(Self {
@@ -111,6 +161,7 @@ impl Rule {
             severity: raw.level,
             kind: raw.kind,
             reads: raw.scope.unwrap_or(Reads::Default),
+            folds,
             message: raw.message.clone(),
             tokens,
             exception,
@@ -124,6 +175,13 @@ impl Rule {
     /// with `|`.
     /// A match that holds an exception is no finding, and it still covers its text.
     pub(super) fn find(&self, text: &str) -> Vec<(usize, usize)> {
+        let lower;
+        let text = if self.folds {
+            lower = text.to_ascii_lowercase();
+            &lower
+        } else {
+            text
+        };
         let mut found = Vec::new();
         // The next match of each token from `pos` on: `None` before the first search, `Some(None)` after the last.
         let mut next: Vec<Option<Option<(usize, usize)>>> = vec![None; self.tokens.len()];
