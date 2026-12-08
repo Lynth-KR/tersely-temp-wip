@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# Header templating: the listicle shapes generated docs fall into.
+kind = "existence"
+description = "A heading of a template."
+message = "Templated header: '%s'. Say what the section actually covers."
+level = "suggestion"
+scope = "heading"
+ignore_case = true
+tokens = [
+  '^Why\s+.+\s+Matters',
+  '^Understanding\s+.+',
+  '^Demystifying\b',
+  '^Unlocking\b',
+  '^Unleashing\b',
+  '^Mastering\b',
+  '^A\s+Deep\s+Dive',
+  '^The\s+Ultimate\s+Guide',
+  '^Everything\s+You\s+Need\s+to\s+Know',
+  '^\d+\s+(?:Reasons|Ways|Tips|Things)\b',
+  '\bBest\s+Practices\b',
+  '\bKey\s+Takeaways\b',
+  '^The\s+.+\s+Behind\b',
+]
+
+[examples]
+positive = [
+  "## Why Caching Matters",
+  "## Mastering Font Merging",
+]
+negative = [
+  "## Cache Eviction Policy",
+  "## Merging Two Fonts",
+]

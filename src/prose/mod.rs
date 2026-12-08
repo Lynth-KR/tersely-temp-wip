@@ -6,6 +6,7 @@
 
 pub(crate) mod markdown;
 pub(crate) mod rst;
+pub(crate) mod rules;
 mod scope;
 pub(crate) mod sentences;
 mod source;

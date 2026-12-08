@@ -162,7 +162,7 @@ fn ports() -> TestResult<Vec<Port>> {
 fn ported_licenses() -> TestResult<String> {
     let mut text = format!(
         "\n{SEPARATOR}\n\nPorted code\n\n\
-         Tersely ports the code, the rules and the tables of the doc tools below.\n\
+         Tersely ports the code, the rules, the tables and the word lists of the tools below.\n\
          Each section names the tool, its version, the files that Tersely ports, the files of Tersely that hold the port,\n\
          and the license of the tool.\n"
     );

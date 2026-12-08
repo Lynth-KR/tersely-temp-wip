@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# Hedges that let a sentence assert nothing while sounding careful.
+kind = "existence"
+description = "A hedge, such as arguably."
+message = "Hedge: '%s'. If the code shows when the claim holds, state that condition. If the claim always holds, cut the hedge. Otherwise keep it, because it says how often the claim holds."
+level = "suggestion"
+ignore_case = true
+tokens = [
+  '\bit\s+could\s+be\s+argued\b',
+  '\bsome\s+(?:might|would|may)\s+(?:say|argue)\b',
+  '\bgenerally\s+speaking\b',
+  '\bin\s+many\s+ways\b',
+  '\bto\s+some\s+extent\b',
+  '\bmore\s+often\s+than\s+not\b',
+  '\bcan\s+be\s+seen\s+as\b',
+  '\barguably\b',
+  '\bin\s+most\s+cases\b',
+  '\bfor\s+the\s+most\s+part\b',
+  '\bshould\s+probably\b',
+  '\bwe\s+(?:may|might)\s+want\s+to\b',
+  '\bit\s+might\s+make\s+sense\s+to\b',
+  '\bconsider\s+whether\b',
+  '\bin\s+theory\b',
+  '\bideally,',
+]
+
+[examples]
+positive = [
+  "Generally speaking, this path is faster.",
+  "Ideally, the buffer stays small.",
+]
+negative = [
+  "This path runs in constant time.",
+  "Keep the buffer under 4 KB.",
+]
