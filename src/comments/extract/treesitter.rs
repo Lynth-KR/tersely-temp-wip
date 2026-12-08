@@ -210,7 +210,7 @@ struct Placement<'a> {
     raw: &'a str,
     row: usize,
     after_code: bool,
-    /// The character column of the node when code comes before it on its line, and 0 otherwise.
+    /// The byte offset of the node in its line when code comes before it, and 0 otherwise.
     column: usize,
 }
 
@@ -218,9 +218,9 @@ struct Placement<'a> {
 fn placement<'a>(raw_text: &'a str, lines: &[&str], node: Node<'_>) -> Placement<'a> {
     let row = node.start_position().row;
     let line_bytes = lines.get(row).map_or(&[][..], |s| s.as_bytes());
-    let prefix = String::from_utf8_lossy(&line_bytes[..node.start_position().column.min(line_bytes.len())]);
-    let after_code = !prefix.trim().is_empty();
-    let column = if after_code { prefix.chars().count() } else { 0 };
+    let start = node.start_position().column.min(line_bytes.len());
+    let after_code = !String::from_utf8_lossy(&line_bytes[..start]).trim().is_empty();
+    let column = if after_code { start } else { 0 };
     Placement { raw: raw_text.trim_end_matches(['\r', '\n']), row, after_code, column }
 }
 
@@ -279,10 +279,7 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
     for (_, str_node) in python_docstring_statements(root, src) {
         let start_row = str_node.start_position().row;
         let end_row = str_node.end_position().row;
-        let col_bytes = str_node.start_position().column;
-        let line_bytes = lines.get(start_row).map_or(&[][..], |s| s.as_bytes());
-        let prefix = String::from_utf8_lossy(&line_bytes[..col_bytes.min(line_bytes.len())]);
-        let col_offset = prefix.chars().count();
+        let col_offset = str_node.start_position().column;
         for number in (start_row + 1)..=(end_row + 1) {
             if let Some(&line) = lines.get(number - 1) {
                 let spaces = line.chars().take_while(|&c| c == ' ').count();

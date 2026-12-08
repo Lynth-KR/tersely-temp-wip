@@ -6,20 +6,19 @@ use std::collections::BTreeMap;
 use crate::comments::extract::Comment;
 use crate::document::places_of;
 use crate::ignores::{blank, compile_ignore_patterns, mask};
-use crate::text::byte_of_char;
 
-/// Maps each byte of `text` to the 0-based character column in `line` of its character, searching from column `begin`.
+/// Maps each byte of `text` to the 0-based character column in `line` of its character.
+/// The search starts at the byte `begin` of `line`.
 pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<usize>> {
     if text.is_empty() {
         return Vec::new();
     }
-    let begin_byte = byte_of_char(line, begin);
-    if let Some(rel) = line[begin_byte..].find(text) {
-        return places_of(text, begin + line[begin_byte..begin_byte + rel].chars().count());
+    if let Some(rel) = line[begin..].find(text) {
+        return places_of(text, line[..begin + rel].chars().count());
     }
     let mut columns = vec![None; text.len()];
-    let mut pos_char = begin;
-    let mut pos_byte = begin_byte;
+    let mut pos_char = line[..begin].chars().count();
+    let mut pos_byte = begin;
     let mut word_start: Option<usize> = None;
 
     let mut match_word = |at: usize, word: &str| {

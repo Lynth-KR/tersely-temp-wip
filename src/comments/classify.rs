@@ -12,8 +12,8 @@ use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
 use crate::comments::ignores::align;
 use crate::document::{Piece, Segment, places_of};
 use crate::text::{
-    BLOCK_MARKERS, TagKind, Tags, blank_spans, byte_of_char, directive_find_first, directive_find_ranges,
-    directive_match_start, directive_strip_all, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
+    BLOCK_MARKERS, TagKind, Tags, blank_spans, directive_find_first, directive_find_ranges, directive_match_start,
+    directive_strip_all, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
 };
 
 /// Why the classifier skips a comment line from prose checks.
@@ -48,8 +48,7 @@ fn code_after_close(lines: &[String], number: usize, column: usize) -> bool {
     let Some(first) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
-    let col_byte = byte_of_char(first, column);
-    let mut rest: &str = &first[col_byte..];
+    let mut rest: &str = &first[column..];
     for line in lines.get(number..).unwrap_or(&[]) {
         if rest.contains("*/") {
             break;
@@ -84,8 +83,7 @@ fn tool_label(lines: &[String], number: usize, comment: &Reading<'_>) -> bool {
     let Some(line) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
-    let col_byte = byte_of_char(line, comment.column);
-    let code = &line[..col_byte];
+    let code = &line[..comment.column];
     if is_tool_marker(comment.text) || CLOSING_CODE_RE.is_match(code) {
         return true;
     }
@@ -213,8 +211,7 @@ fn still_open(lines: &[String], number: usize, comment: &Comment) -> bool {
     let Some(line) = number.checked_sub(1).and_then(|i| lines.get(i)) else {
         return false;
     };
-    let start_byte = byte_of_char(line, comment.column + 2);
-    !line[start_byte..].contains("*/")
+    !line.get(comment.column + 2..).unwrap_or_default().contains("*/")
 }
 
 /// Groups consecutive comment lines into blocks according to markers and joining rules.

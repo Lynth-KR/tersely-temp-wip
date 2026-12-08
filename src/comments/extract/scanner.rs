@@ -86,7 +86,7 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
                 if (line_marker != "#" || after_blank) && (line_marker != "%" || !escaped) {
                     if parts.is_empty() && !continued && !line[..at].trim().is_empty() {
                         after_code = true;
-                        column = line[..at].chars().count();
+                        column = at;
                     }
                     if matches!(line_marker, "//" | "#" | "%") {
                         let (m, body) = split_line_comment(&line[at..], line_marker);
@@ -102,7 +102,7 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
             if let Some(&opener) = syntax.blocks.iter().find(|&&(open, _)| line[at..].starts_with(open)) {
                 if parts.is_empty() && !continued && !line[..at].trim().is_empty() && !after_code {
                     after_code = true;
-                    column = line[..at].chars().count();
+                    column = at;
                 }
                 let open_at = at;
                 block = Some(opener);

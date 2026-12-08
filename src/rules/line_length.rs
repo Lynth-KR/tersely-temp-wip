@@ -5,7 +5,7 @@ use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Input, Rule};
-use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, MARKERS, UNIT_RE, byte_of_char};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, MARKERS, UNIT_RE};
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
@@ -82,12 +82,14 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         if line_chars <= width {
             continue;
         }
-        let start_chars =
-            if comment.after_code { comment.column } else { line_chars - line.trim_start().chars().count() };
+        let start_byte = if comment.after_code { comment.column } else { line.len() - line.trim_start().len() };
+        let Some((lead, rest)) = line.split_at_checked(start_byte) else {
+            continue;
+        };
+        let start_chars = lead.chars().count();
         if start_chars >= width {
             continue;
         }
-        let rest = &line[byte_of_char(line, start_chars)..];
         let Some(Crossing { words, index }) = crossing_word(rest, start_chars, width) else {
             continue;
         };

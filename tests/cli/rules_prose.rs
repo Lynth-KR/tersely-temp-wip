@@ -274,6 +274,14 @@ fn a_comment_after_code_is_reported_only_if_the_comment_crosses_the_width() -> T
 }
 
 #[test]
+fn a_comment_after_non_ascii_code_starts_at_its_character_column() -> TestResult {
+    // The comment starts at the character 27 and at the byte 47 of its line, and the width is 40.
+    let line = format!("x = \"{}\"  # {}\n", "\u{e9}".repeat(20), "ab ".repeat(20));
+    assert_eq!(long(&line, "a.py", "line-length = 40\n")?.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn a_span_in_backticks_is_one_unit() -> TestResult {
     let span = "`Ordered<IndexSet<cMachine, cPeriod>, cMachine>`.";
     let first_word = span.split_whitespace().next().ok_or("empty span")?;

@@ -27,6 +27,7 @@ pub(crate) struct Comment {
     pub(crate) marker: String,
     pub(crate) code: bool,
     pub(crate) after_code: bool,
+    /// The byte offset in the source line where the comment starts when code comes before it, and 0 otherwise.
     pub(crate) column: usize,
 }
 
@@ -194,7 +195,7 @@ mod tests {
         let svelte = "<script>\nconst s = \"café\"; // Label.\n</script>\n<!-- Html note. -->\n";
         let svelte_found = comments_of("App.svelte", svelte).ok_or("missing Svelte comments")?;
         assert!(svelte_found[&2].after_code);
-        assert_eq!(svelte_found[&2].column, 18);
+        assert_eq!(svelte_found[&2].column, 19);
         assert_eq!(svelte_found[&2].text, "Label.");
         assert_eq!(svelte_found[&4].marker, "<!--");
         assert_eq!(svelte_found[&4].text, "Html note.");
@@ -281,7 +282,7 @@ mod tests {
         assert_eq!(comments_of("a.py", "def broken(:\n    # ok\n"), Some(BTreeMap::new()));
         let cpp = comments_of("a.cpp", "const char* s = \"café\"; // Note.\n").ok_or("missing C++ comments")?;
         assert!(cpp[&1].after_code);
-        assert_eq!(cpp[&1].column, 24);
+        assert_eq!(cpp[&1].column, 25);
         Ok(())
     }
 

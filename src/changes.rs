@@ -88,8 +88,7 @@ pub(crate) fn code_lines(path: &str, text: &str) -> Option<Vec<(usize, String)>>
             if !comment.after_code {
                 continue;
             }
-            let byte = line.char_indices().nth(comment.column).map_or(line.len(), |(idx, _)| idx);
-            &line[..byte]
+            &line[..comment.column.min(line.len())]
         } else {
             line
         };
