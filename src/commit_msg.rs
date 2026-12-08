@@ -29,7 +29,7 @@ fn is_known_trailer_key(key: &str, extra: &HashSet<String>) -> bool {
     lowered.ends_with("-by") || DEFAULT_TRAILER_KEYS.contains(&lowered.as_str()) || extra.contains(&lowered)
 }
 
-fn strip_trailers(lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
+fn strip_trailers(mut lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
     let Some(last_empty) = lines.iter().rposition(String::is_empty) else {
         return lines;
     };
@@ -50,19 +50,25 @@ fn strip_trailers(lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
     if from < lines.len() {
         entries.push(&lines[from..]);
     }
-    let mut rest = lines[..start].to_vec();
+    let mut remove = vec![false; lines.len()];
+    let mut at = start;
     for entry in entries {
         let unfolded = entry.iter().map(|part| part.trim()).collect::<Vec<_>>().join(" ");
         let key = entry[0].split_once(':').map_or(entry[0].as_str(), |(k, _)| k);
-        let is_trailer = trailers.contains(&unfolded) && is_known_trailer_key(key, extra);
-        if !is_trailer {
-            rest.extend(entry.iter().cloned());
+        if trailers.contains(&unfolded) && is_known_trailer_key(key, extra) {
+            remove[at..at + entry.len()].fill(true);
         }
+        at += entry.len();
     }
-    while rest.last().is_some_and(|line| line.trim().is_empty()) {
-        rest.pop();
+    let mut index = 0;
+    lines.retain(|_| {
+        index += 1;
+        !remove[index - 1]
+    });
+    while lines.last().is_some_and(|line| line.trim().is_empty()) {
+        lines.pop();
     }
-    rest
+    lines
 }
 
 /// The lines of a commit message that Tersely checks.
