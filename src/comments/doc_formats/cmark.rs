@@ -60,7 +60,8 @@ pub(crate) enum Tool {
     /// `mkMarkdownOptions` in `MarkdownParser.scala` starts from the CommonMark profile and adds the extensions.
     /// `WikiCodeBlockParser` makes `{{{` a fenced block, and the reader of Scaladoc takes those rows before the parse.
     Scaladoc,
-    /// The tool is `markdown-it`, which JSDoc reads with its `markdown` plugin and `TypeDoc` reads in its default theme.
+    /// The tool is `markdown-it`.
+    /// JSDoc reads with it in its `markdown` plugin, and `TypeDoc` reads with it in its default theme.
     /// `getParseFunction` in `lib/jsdoc/util/markdown.js` of JSDoc passes `html: true`.
     /// `setupParser` in `src/lib/output/themes/MarkedPlugin.tsx` of `TypeDoc` passes `html: true` and `linkify: true`.
     /// The `default` preset of `markdown-it` has CommonMark, tables and strikethrough, and it has no task list.
