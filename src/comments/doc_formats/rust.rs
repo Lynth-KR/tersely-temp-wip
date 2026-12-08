@@ -87,9 +87,7 @@ mod tests {
 
     #[test]
     fn honors_project_tags_in_indented_blocks() {
-        let mut tags = Tags::default();
-        tags.paragraph.insert("note".to_string());
-        tags.paragraph.insert("Safety:".to_string());
+        let tags = Tags::new([], ["note", "Safety:"]);
         let mut rows = vec![
             row(1, "Does a thing."),
             row(2, ""),

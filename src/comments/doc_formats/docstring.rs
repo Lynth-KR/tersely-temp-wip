@@ -724,7 +724,7 @@ impl DocFormat for Docstring {
     }
 
     fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle) {
-        read_docstring(rows, style.docstring, |text| tag_of(text, tags).0.is_some());
+        read_docstring(rows, style.docstring, |text| tag_of(text, tags).is_some());
     }
 
     fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {

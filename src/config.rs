@@ -116,10 +116,7 @@ impl Config {
 
     /// Returns project line and paragraph tags as hash sets.
     pub(crate) fn tags(&self) -> Tags {
-        Tags {
-            line: self.line_tags.iter().cloned().collect(),
-            paragraph: self.paragraph_tags.iter().cloned().collect(),
-        }
+        Tags::new(self.line_tags.iter().cloned(), self.paragraph_tags.iter().cloned())
     }
 
     /// Reports whether `rule` applies to `path` under `select`, `ignore`, and `per-file-ignores`.

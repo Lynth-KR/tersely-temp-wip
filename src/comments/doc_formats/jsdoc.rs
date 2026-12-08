@@ -3,7 +3,7 @@
 
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{Tags, match_tag};
+use crate::text::{DocTag, Tags, match_tag};
 
 #[derive(Clone, Copy)]
 struct Head {
@@ -144,11 +144,11 @@ pub(crate) fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
             }
             in_example = false;
         }
-        let Some((sigil, name, found_end)) = match_tag(&rows[index].text) else {
+        let Some(DocTag { sigil, name, end: found_end }) = match_tag(&rows[index].text) else {
             continue;
         };
         in_example = name == "example";
-        if sigil != '@' || tags.line.contains(&name) {
+        if sigil != '@' || tags.is_line(name) {
             continue;
         }
         let mut count = 1usize;
@@ -164,10 +164,10 @@ pub(crate) fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
             for later in &rows[index + 1..index + count] {
                 texts.push(&later.text);
             }
-            head_end(&texts, &name)
+            head_end(&texts, name)
         };
         let Some((line, column)) = end else {
-            if !tags.paragraph.contains(&name) {
+            if !tags.is_paragraph(name) {
                 rows[index].decide(Role::Markup, 0, false, true);
             }
             continue;
@@ -273,9 +273,7 @@ mod tests {
 
     #[test]
     fn respects_project_line_and_paragraph_tags() {
-        let mut tags = Tags::default();
-        tags.line.insert("customLine".to_string());
-        tags.paragraph.insert("contract".to_string());
+        let tags = Tags::new(["customLine"], ["contract"]);
         let mut rows = vec![row(1, "@customLine value"), row(2, "@contract The invariant."), row(3, "@since 1.0")];
         read_jsdoc(&mut rows, &tags);
         assert_eq!(rows[0].role, None);

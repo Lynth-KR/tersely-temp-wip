@@ -337,10 +337,7 @@ pub(crate) mod testing {
 
     /// Returns the tags of a project from its line tags and its paragraph tags.
     pub(crate) fn tags_of(line: &[&str], paragraph: &[&str]) -> Tags {
-        Tags {
-            line: line.iter().map(ToString::to_string).collect(),
-            paragraph: paragraph.iter().map(ToString::to_string).collect(),
-        }
+        Tags::new(line.iter().copied(), paragraph.iter().copied())
     }
 
     /// Classifies the comments of `text` as the file `name` under `tags`.

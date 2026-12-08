@@ -9,7 +9,7 @@ use crate::comments::doc_formats::{
     DocFormat, DocStyle, LuaDocStyle, Role, Row, byte_to_char_idx, mark_continuation, mark_head,
 };
 use crate::comments::extract::Language;
-use crate::text::{Tags, match_tag};
+use crate::text::{DocTag, Tags, match_tag};
 
 fn is_named(name: &str) -> bool {
     matches!(name, "param" | "field" | "string" | "number" | "int" | "bool" | "func" | "tab" | "thread")
@@ -71,8 +71,8 @@ fn tag_match(row: &Row) -> Option<(String, usize)> {
     if row.role.is_some() {
         return None;
     }
-    let (sigil, name, end) = match_tag(&row.text)?;
-    (sigil == '@').then_some((name, end))
+    let DocTag { sigil, name, end } = match_tag(&row.text)?;
+    (sigil == '@').then_some((name.to_string(), end))
 }
 
 /// Classifies each row of an LDoc comment as prose, markup, or code.
@@ -87,7 +87,7 @@ pub(crate) fn read_ldoc(rows: &mut [Row], tags: &Tags) {
         while end < rows.len() && tag_match(&rows[end]).is_none() {
             end += 1;
         }
-        if tags.line.contains(&name) || tags.paragraph.contains(&name) {
+        if tags.contains(&name) {
             index = end;
             continue;
         }
@@ -268,10 +268,7 @@ mod tests {
     }
 
     fn tags(line: &[&str], paragraph: &[&str]) -> Tags {
-        Tags {
-            line: line.iter().map(ToString::to_string).collect(),
-            paragraph: paragraph.iter().map(ToString::to_string).collect(),
-        }
+        Tags::new(line.iter().copied(), paragraph.iter().copied())
     }
 
     fn owned(items: &[&str]) -> Vec<String> {

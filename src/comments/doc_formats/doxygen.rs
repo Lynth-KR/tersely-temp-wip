@@ -13,7 +13,7 @@ use crate::comments::doc_formats::inline::{
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{Tags, match_tag};
+use crate::text::{DocTag, Tags, match_tag};
 
 const INLINE_COMMANDS: &[&str] = &["a", "b", "c", "cite", "e", "em", "emoji", "link", "endlink", "n", "p", "ref"];
 
@@ -234,16 +234,16 @@ pub(crate) fn read_doxygen(rows: &mut [Row], tags: &Tags) {
 }
 
 fn read_command(row: &mut Row, tags: &Tags) {
-    let Some((sigil, name, end)) = match_tag(&row.text) else {
+    let Some(DocTag { sigil, name, end }) = match_tag(&row.text) else {
         return;
     };
-    if tags.line.contains(&name) || tags.paragraph.contains(&name) || INLINE_COMMANDS.contains(&name.as_str()) {
+    if tags.contains(name) || INLINE_COMMANDS.contains(&name) {
         return;
     }
-    if let Some(words) = prose_command_words(&name) {
+    if let Some(words) = prose_command_words(name) {
         let start = head_end(&row.text, end, words);
         row.decide(Role::Prose, start, true, true);
-    } else if line_commands().contains(name.as_str()) || sigil == '@' {
+    } else if line_commands().contains(name) || sigil == '@' {
         row.decide(Role::Markup, 0, false, true);
     }
 }
@@ -579,10 +579,7 @@ pub(crate) mod fixtures {
 
     /// Returns the project tags of a configuration: the line tags and the paragraph tags.
     pub(crate) fn tags(line: &[&str], paragraph: &[&str]) -> Tags {
-        Tags {
-            line: line.iter().map(ToString::to_string).collect(),
-            paragraph: paragraph.iter().map(ToString::to_string).collect(),
-        }
+        Tags::new(line.iter().copied(), paragraph.iter().copied())
     }
 
     /// Returns the classified comments of the file `name`.

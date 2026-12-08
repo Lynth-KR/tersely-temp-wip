@@ -287,7 +287,7 @@ fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
 fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags: &Tags, code: &mut MarkdownCode<'_>) {
     let name = found.name.as_str();
     let directive = found.has_bang || is_old_directive(name);
-    if tags.line.contains(name) || tags.paragraph.contains(name) {
+    if tags.contains(name) {
         return;
     }
     if directive && name == "parse" && found.has_bang {
@@ -523,10 +523,7 @@ mod tests {
     }
 
     fn tags(line: &[&str], paragraph: &[&str]) -> Tags {
-        Tags {
-            line: line.iter().map(ToString::to_string).collect(),
-            paragraph: paragraph.iter().map(ToString::to_string).collect(),
-        }
+        Tags::new(line.iter().copied(), paragraph.iter().copied())
     }
 
     fn owned(items: &[&str]) -> Vec<String> {

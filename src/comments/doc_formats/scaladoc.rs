@@ -12,7 +12,7 @@ use crate::comments::doc_formats::inline::{
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, javadoc, splice};
 use crate::comments::extract::Language;
-use crate::text::{Tags, match_tag};
+use crate::text::{DocTag, Tags, match_tag};
 
 fn prose_tag_words(name: &str) -> Option<usize> {
     match name {
@@ -90,9 +90,10 @@ pub(crate) fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
                 continue;
             }
         }
-        if let Some((sigil, name, end)) = match_tag(&row.text)
+        if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)
             && sigil == '@'
         {
+            let name = name.to_string();
             read_tag(row, &name, end, tags);
         } else if let Some(title) = title_re().captures(row.text.as_str()).ok().flatten()
             && let (Some(eq), Some(text_match)) = (title.get(1), title.name("text"))
@@ -112,7 +113,7 @@ pub(crate) fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
 }
 
 fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
-    if tags.line.contains(name) || tags.paragraph.contains(name) {
+    if tags.contains(name) {
         return;
     }
     if let Some(words) = prose_tag_words(name) {

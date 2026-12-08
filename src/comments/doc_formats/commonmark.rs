@@ -36,13 +36,7 @@ pub(crate) fn unindent(rows: &mut [Row]) {
 
 /// Reports whether a tag or label of the project starts `text`.
 pub(crate) fn project_tag(text: &str, tags: &Tags) -> bool {
-    if label_of(text, tags).0.is_some() {
-        return true;
-    }
-    if let Some((_, name, _)) = match_tag(text) {
-        return tags.line.contains(&name) || tags.paragraph.contains(&name);
-    }
-    false
+    label_of(text, tags).is_some() || match_tag(text).is_some_and(|tag| tags.contains(tag.name))
 }
 
 /// Computes the column width of leading spaces and tabs up to the first text character.

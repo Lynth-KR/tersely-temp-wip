@@ -12,7 +12,7 @@ use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
 use crate::comments::ignores::align;
 use crate::document::{Piece, Segment, byte_spans_to_char};
 use crate::text::{
-    BLOCK_MARKERS, Tags, blank_spans, directive_find_ranges, directive_match_start, directive_strip_all,
+    BLOCK_MARKERS, TagKind, Tags, blank_spans, directive_find_ranges, directive_match_start, directive_strip_all,
     directive_strip_first, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
 };
 
@@ -87,6 +87,14 @@ fn tool_label(lines: &[String], number: usize, comment: &Comment) -> bool {
         return true;
     }
     comment.marker.starts_with("/*") && code_after_close(lines, number, comment.column)
+}
+
+/// Returns the kind of tag that starts `text`, and the text after the tag or all of `text` when no tag starts it.
+fn tag_parts<'a>(text: &'a str, tags: &Tags) -> (Option<TagKind>, &'a str) {
+    match tag_of(text, tags) {
+        Some((kind, rest)) => (Some(kind), rest),
+        None => (None, text),
+    }
 }
 
 /// Returns line numbers of doc comments whose format reader classifies code itself.
@@ -324,7 +332,7 @@ struct RowAnalysis {
     text: String,
     columns: Vec<Option<usize>>,
     reason: Option<NotProseReason>,
-    kind: Option<&'static str>,
+    kind: Option<TagKind>,
     rest_owned: Option<String>,
     rest_offset_chars: usize,
 }
@@ -368,7 +376,7 @@ fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> 
     }
 
     let mut reason;
-    let mut kind: Option<&'static str> = None;
+    let mut kind: Option<TagKind> = None;
     let mut rest_owned: Option<String> = None;
     let mut rest_offset_chars = 0usize;
 
@@ -393,19 +401,19 @@ fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> 
             }
         }
         if reason.is_none() {
-            let (tag_kind, tag_rest) = tag_of(&text, ctx.tags);
+            let (tag_kind, tag_rest) = tag_parts(&text, ctx.tags);
             kind = tag_kind;
             if kind.is_none() && row.role.is_none() && directive_match_start(text.trim_start()) {
-                kind = Some("paragraph");
+                kind = Some(TagKind::Paragraph);
                 let stripped =
                     directive_strip_first(text.trim_start()).trim_start_matches([' ', '#', ':', '-']).to_string();
                 rest_offset_chars = text.chars().count().saturating_sub(stripped.chars().count());
                 rest_owned = Some(stripped);
-            } else if kind == Some("paragraph") {
+            } else if kind == Some(TagKind::Paragraph) {
                 rest_offset_chars = text.chars().count().saturating_sub(tag_rest.chars().count());
                 rest_owned = Some(tag_rest.to_string());
             }
-            if kind == Some("line") {
+            if kind == Some(TagKind::Line) {
                 reason = Some(NotProseReason::LineTag);
             }
         }
@@ -445,7 +453,7 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         let mut begin = row.begin;
         let mut tagged = row.tagged;
         let mut inside = row.start > 0;
-        if analysis.kind == Some("paragraph") || tagged {
+        if analysis.kind == Some(TagKind::Paragraph) || tagged {
             in_item = is_list_item(&text);
             in_tag = true;
         } else if !text.trim().is_empty() && indent_of(&text) == 0 {
@@ -454,7 +462,7 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
             in_tag = in_tag && !item;
         }
 
-        if analysis.kind == Some("paragraph")
+        if analysis.kind == Some(TagKind::Paragraph)
             && let Some(new_text) = analysis.rest_owned
         {
             text = new_text;
@@ -533,20 +541,20 @@ pub(crate) fn classify(
                 close_plain(&mut segment, &mut result);
                 continue;
             }
-            let (mut kind, tag_rest) = tag_of(&text, tags);
+            let (mut kind, tag_rest) = tag_parts(&text, tags);
             let mut rest_owned: Option<String> = None;
             let mut rest_offset_chars = 0usize;
             if kind.is_none() && directive_match_start(text.trim_start()) {
-                kind = Some("paragraph");
+                kind = Some(TagKind::Paragraph);
                 let stripped =
                     directive_strip_first(text.trim_start()).trim_start_matches([' ', '#', ':', '-']).to_string();
                 rest_offset_chars = text.chars().count().saturating_sub(stripped.chars().count());
                 rest_owned = Some(stripped);
-            } else if kind == Some("paragraph") {
+            } else if kind == Some(TagKind::Paragraph) {
                 rest_offset_chars = text.chars().count().saturating_sub(tag_rest.chars().count());
                 rest_owned = Some(tag_rest.to_string());
             }
-            if kind == Some("line") {
+            if kind == Some(TagKind::Line) {
                 result.not_prose.insert(number, NotProseReason::LineTag);
                 in_item = false;
                 in_tag = false;
@@ -556,9 +564,9 @@ pub(crate) fn classify(
             if !text.trim().is_empty() && indent_of(&text) == 0 {
                 let item = is_list_item(&text);
                 in_item = item || (in_item && kind.is_none());
-                in_tag = kind == Some("paragraph") || (in_tag && !item);
+                in_tag = kind == Some(TagKind::Paragraph) || (in_tag && !item);
             }
-            if kind == Some("paragraph")
+            if kind == Some(TagKind::Paragraph)
                 && let Some(new_text) = rest_owned
             {
                 close_plain(&mut segment, &mut result);
@@ -567,8 +575,8 @@ pub(crate) fn classify(
             }
             let seg = segment.get_or_insert_with(|| Segment {
                 pieces: Vec::new(),
-                tagged: kind == Some("paragraph"),
-                tag_line: if kind == Some("paragraph") && text.trim().is_empty() { Some(number) } else { None },
+                tagged: kind == Some(TagKind::Paragraph),
+                tag_line: if kind == Some(TagKind::Paragraph) && text.trim().is_empty() { Some(number) } else { None },
             });
             seg.pieces.push(Piece { line: number, text: blank_directives(&text), columns });
         }

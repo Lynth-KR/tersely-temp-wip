@@ -441,7 +441,7 @@ pub(crate) fn read_luacats(rows: &mut [Row], tags: &Tags) {
             continue;
         }
         if let Some((name, ann_end)) = match_annotation(&rows[index]) {
-            let project_tag = tags.line.contains(&name) || tags.paragraph.contains(&name);
+            let project_tag = tags.contains(&name);
             if !is_known_annotation(&name) {
                 if !project_tag {
                     rows[index].decide(Role::Markup, 0, false, true);
@@ -645,10 +645,7 @@ mod tests {
     }
 
     fn tags(line: &[&str], paragraph: &[&str]) -> Tags {
-        Tags {
-            line: line.iter().map(ToString::to_string).collect(),
-            paragraph: paragraph.iter().map(ToString::to_string).collect(),
-        }
+        Tags::new(line.iter().copied(), paragraph.iter().copied())
     }
 
     fn owned(items: &[&str]) -> Vec<String> {

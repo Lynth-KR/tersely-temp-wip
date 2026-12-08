@@ -18,11 +18,79 @@ pub(crate) const BLOCK_MARKERS: &[&str] = &["\"\"\"", "/*", "/**", "/*!", "--[["
 pub(crate) const MARKERS: &[&str] =
     &["//", "///", "//!", "#", "--", "---", "*", "/*", "/**", "/*!", "--[[", "<!--", "\"\"\"", ";", ";;", "%"];
 
+/// How a project tag treats the text after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TagKind {
+    /// The tag and the rest of its line are not prose.
+    Line,
+    /// The tag starts a paragraph of prose.
+    Paragraph,
+}
+
 /// Project tags and labels read across all comment formats and Markdown.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tags {
-    pub(crate) line: HashSet<String>,
-    pub(crate) paragraph: HashSet<String>,
+    line: HashSet<String>,
+    paragraph: HashSet<String>,
+    labels: Vec<(String, TagKind)>,
+}
+
+impl Tags {
+    /// Builds the tags from the names of line tags and paragraph tags, and orders the labels once.
+    pub(crate) fn new<L, P, S>(line: L, paragraph: P) -> Self
+    where
+        L: IntoIterator<Item = S>,
+        P: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let line: HashSet<String> = line.into_iter().map(Into::into).collect();
+        let paragraph: HashSet<String> = paragraph.into_iter().map(Into::into).collect();
+        let mut labels: Vec<(String, TagKind)> = line
+            .iter()
+            .map(|tag| (tag, TagKind::Line))
+            .chain(paragraph.iter().map(|tag| (tag, TagKind::Paragraph)))
+            .filter(|(tag, _)| tag.ends_with(':'))
+            .map(|(tag, kind)| (tag.clone(), kind))
+            .collect();
+        labels.sort_unstable_by(|a, b| {
+            a.0.cmp(&b.0).then_with(|| (a.1 == TagKind::Paragraph).cmp(&(b.1 == TagKind::Paragraph)))
+        });
+        labels.dedup_by(|later, first| later.0 == first.0);
+        Self { line, paragraph, labels }
+    }
+
+    /// Returns the kind of the tag `name`, and a line tag wins over a paragraph tag of the same name.
+    pub(crate) fn kind_of(&self, name: &str) -> Option<TagKind> {
+        if self.line.contains(name) {
+            Some(TagKind::Line)
+        } else if self.paragraph.contains(name) {
+            Some(TagKind::Paragraph)
+        } else {
+            None
+        }
+    }
+
+    /// Reports whether `name` is a line tag or a paragraph tag.
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.kind_of(name).is_some()
+    }
+
+    /// Reports whether `name` is a line tag.
+    pub(crate) fn is_line(&self, name: &str) -> bool {
+        self.line.contains(name)
+    }
+
+    /// Reports whether `name` is a paragraph tag.
+    pub(crate) fn is_paragraph(&self, name: &str) -> bool {
+        self.paragraph.contains(name)
+    }
+}
+
+/// A doc tag such as `@param` or `\brief` in a row, with the text that it borrows.
+pub(crate) struct DocTag<'a> {
+    pub(crate) sigil: char,
+    pub(crate) name: &'a str,
+    pub(crate) end: usize,
 }
 
 fn license_re() -> &'static Regex {
@@ -210,55 +278,41 @@ pub(crate) fn directive_find_first(text: &str) -> Option<(usize, usize)> {
     }
 }
 
-/// Matches a doc tag such as `@param` or `\brief` and returns `(prefix_char, name, byte_end)`.
-pub(crate) fn match_tag(text: &str) -> Option<(char, String, usize)> {
+/// Matches a doc tag such as `@param` or `\brief` at the start of `text`.
+pub(crate) fn match_tag(text: &str) -> Option<DocTag<'_>> {
     let caps = tag_re().captures(text)?;
-    let prefix = caps.get(1)?.as_str().chars().next()?;
-    let name = caps.get(2)?.as_str().to_string();
+    let sigil = caps.get(1)?.as_str().chars().next()?;
+    let name = caps.get(2)?.as_str();
     let end = caps.get(3).or_else(|| caps.get(2))?.end();
-    Some((prefix, name, end))
+    Some(DocTag { sigil, name, end })
 }
 
-/// Returns the kind of project label (`"line"` or `"paragraph"`) starting `text` and the text after it.
-pub(crate) fn label_of<'a>(text: &'a str, tags: &Tags) -> (Option<&'static str>, &'a str) {
+/// Returns the kind of project label starting `text` and the text after it.
+pub(crate) fn label_of<'a>(text: &'a str, tags: &Tags) -> Option<(TagKind, &'a str)> {
     let stripped = text.trim_start();
-    let mut labels: Vec<&str> =
-        tags.line.iter().chain(tags.paragraph.iter()).map(String::as_str).filter(|tag| tag.ends_with(':')).collect();
-    labels.sort_unstable();
-    labels.dedup();
-    for label in labels {
-        if let Some(after) = stripped.strip_prefix(label)
+    for (label, kind) in &tags.labels {
+        if let Some(after) = stripped.strip_prefix(label.as_str())
             && (after.is_empty() || after.starts_with(' ') || after.starts_with('\t'))
         {
-            let kind = if tags.line.contains(label) { "line" } else { "paragraph" };
-            return (Some(kind), after.trim_start());
+            return Some((*kind, after.trim_start()));
         }
     }
-    (None, text)
+    None
 }
 
-/// Returns the kind of tag (`"line"` or `"paragraph"`) starting `text` and the text after it.
-pub(crate) fn tag_of<'a>(text: &'a str, tags: &Tags) -> (Option<&'static str>, &'a str) {
-    let (kind, rest) = label_of(text, tags);
-    if kind.is_some() {
-        return (kind, rest);
+/// Returns the kind of tag starting `text` and the text after it.
+pub(crate) fn tag_of<'a>(text: &'a str, tags: &Tags) -> Option<(TagKind, &'a str)> {
+    if let Some(found) = label_of(text, tags) {
+        return Some(found);
     }
     let stripped = text.trim_start();
     if let Some(caps) = annotation_re().captures(stripped)
         && let Some(found) = caps.get(1)
     {
-        return (Some("paragraph"), stripped[found.end()..].trim_start());
+        return Some((TagKind::Paragraph, stripped[found.end()..].trim_start()));
     }
-    let Some((_, name, end)) = match_tag(text) else {
-        return (None, text);
-    };
-    if tags.line.contains(&name) {
-        (Some("line"), text[end..].trim_start())
-    } else if tags.paragraph.contains(&name) {
-        (Some("paragraph"), text[end..].trim_start())
-    } else {
-        (None, text)
-    }
+    let tag = match_tag(text)?;
+    Some((tags.kind_of(tag.name)?, text[tag.end..].trim_start()))
 }
 
 /// Reports whether `text` holds at least three alphabetic words of two or more letters.
@@ -272,16 +326,22 @@ mod tests {
 
     #[test]
     fn tags_and_labels_parse_configured_markers() {
-        let tags = Tags {
-            line: HashSet::from(["see".to_string(), "Guide:".to_string()]),
-            paragraph: HashSet::from(["contract".to_string(), "cause:".to_string()]),
-        };
-        assert_eq!(label_of("  Guide: docs/a.md", &tags), (Some("line"), "docs/a.md"));
-        assert_eq!(label_of("  Cause: wrong case", &tags), (None, "  Cause: wrong case"));
-        assert_eq!(tag_of("  TODO(bob): fix it", &tags), (Some("paragraph"), "fix it"));
-        assert_eq!(tag_of("  @see foo", &tags), (Some("line"), "foo"));
-        assert_eq!(tag_of("  \\contract x", &tags), (Some("paragraph"), "x"));
-        assert_eq!(match_tag("  @param[in] x"), Some(('@', "param".to_string(), 12)));
+        let tags = Tags::new(["see", "Guide:"], ["contract", "cause:"]);
+        assert_eq!(label_of("  Guide: docs/a.md", &tags), Some((TagKind::Line, "docs/a.md")));
+        assert_eq!(label_of("  Cause: wrong case", &tags), None);
+        assert_eq!(tag_of("  TODO(bob): fix it", &tags), Some((TagKind::Paragraph, "fix it")));
+        assert_eq!(tag_of("  @see foo", &tags), Some((TagKind::Line, "foo")));
+        assert_eq!(tag_of("  \\contract x", &tags), Some((TagKind::Paragraph, "x")));
+        let tag = match_tag("  @param[in] x").map(|tag| (tag.sigil, tag.name, tag.end));
+        assert_eq!(tag, Some(('@', "param", 12)));
+    }
+
+    #[test]
+    fn the_labels_are_tried_in_sorted_order_and_a_line_label_wins_a_tie() {
+        let tags = Tags::new(["a: b:", "dup:"], ["a:", "dup:"]);
+        assert_eq!(label_of("a: b: x", &tags), Some((TagKind::Paragraph, "b: x")));
+        assert_eq!(label_of("a: y", &tags), Some((TagKind::Paragraph, "y")));
+        assert_eq!(label_of("dup: z", &tags), Some((TagKind::Line, "z")));
     }
 
     #[test]

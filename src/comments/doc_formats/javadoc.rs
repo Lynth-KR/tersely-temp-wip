@@ -12,7 +12,7 @@ use crate::comments::doc_formats::inline::{
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{Tags, match_tag, span_ranges};
+use crate::text::{DocTag, Tags, match_tag, span_ranges};
 
 const TAG_OF_HTML: &str = concat!(
     r"</?(?:a|abbr|b|big|blockquote|br|caption|center|cite|code|dd|del|dfn|div|dl|dt|em|font|",
@@ -135,9 +135,10 @@ pub(crate) fn read_javadoc(rows: &mut [Row], tags: &Tags) {
         if row.text.trim().is_empty() {
             continue;
         }
-        if let Some((sigil, name, end)) = match_tag(&row.text)
+        if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)
             && sigil == '@'
         {
+            let name = name.to_string();
             read_tag(row, &name, end, tags);
         } else if is_table_start(&row.text) || is_heading_start(&row.text) || is_only_html(&row.text) {
             row.decide(Role::Markup, 0, false, false);
@@ -173,9 +174,10 @@ pub(crate) fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
                 continue;
             }
         }
-        if let Some((sigil, name, end)) = match_tag(&row.text)
+        if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)
             && sigil == '@'
         {
+            let name = name.to_string();
             read_tag(row, &name, end, tags);
         } else if is_only_html(&row.text) {
             row.decide(Role::Markup, 0, false, false);
@@ -186,7 +188,7 @@ pub(crate) fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
 }
 
 fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
-    if tags.line.contains(name) || tags.paragraph.contains(name) {
+    if tags.contains(name) {
         return;
     }
     let Some(words) = prose_tag_words(name) else {

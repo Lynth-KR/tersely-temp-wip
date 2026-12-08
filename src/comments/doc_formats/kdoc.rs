@@ -9,7 +9,7 @@ use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{Edit, head_end, outside_spans};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{Tags, match_tag};
+use crate::text::{DocTag, Tags, match_tag};
 
 fn prose_tag_words(name: &str) -> Option<usize> {
     match name {
@@ -40,13 +40,13 @@ pub(crate) fn read_kdoc(rows: &mut [Row], tags: &Tags) {
         if row.blank() {
             continue;
         }
-        let Some((sigil, name, found_end)) = match_tag(&row.text) else {
+        let Some(DocTag { sigil, name, end: found_end }) = match_tag(&row.text) else {
             continue;
         };
-        if sigil != '@' || tags.line.contains(&name) || tags.paragraph.contains(&name) {
+        if sigil != '@' || tags.contains(name) {
             continue;
         }
-        let Some(base_words) = prose_tag_words(&name) else {
+        let Some(base_words) = prose_tag_words(name) else {
             row.decide(Role::Markup, 0, false, true);
             continue;
         };
@@ -151,8 +151,7 @@ mod tests {
 
     #[test]
     fn leaves_project_tags_to_comment_layer() {
-        let mut tags = Tags::default();
-        tags.paragraph.insert("contract".to_string());
+        let tags = Tags::new([], ["contract"]);
         let mut rows = vec![row(1, "@contract Holds always.")];
         read_kdoc(&mut rows, &tags);
         assert_eq!(rows[0].role, None);

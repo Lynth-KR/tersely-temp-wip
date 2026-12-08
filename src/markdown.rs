@@ -15,7 +15,7 @@ use crate::diagnostic::{Finding, Severity};
 use crate::document::{Piece, Segment, Unit, View, byte_spans_to_char, markdown_segment};
 use crate::ignores::{blank, compile_ignore_patterns, mask};
 use crate::paths::fnmatchcase;
-use crate::text::{Tags, label_of};
+use crate::text::{TagKind, Tags, label_of};
 
 const MARKDOWN_GLOBS: &[&str] = &["*.md", "*.markdown"];
 
@@ -162,10 +162,12 @@ pub(crate) fn segment_of_file(
         blanked(&joined, block_ignores, token_ignores).split('\n').map(str::to_string).collect();
     let mut segment = markdown_segment(&clean_lines);
     for piece in &mut segment.pieces {
-        let (kind, rest) = label_of(&piece.text, tags);
-        if kind == Some("line") {
+        let Some((kind, rest)) = label_of(&piece.text, tags) else {
+            continue;
+        };
+        if kind == TagKind::Line {
             *piece = Piece { line: piece.line, text: String::new(), columns: Vec::new() };
-        } else if kind == Some("paragraph") {
+        } else {
             let rest_owned = rest.to_string();
             let trimmed = piece.text.trim_start();
             let indent_bytes = piece.text.len() - trimmed.len();
@@ -289,8 +291,7 @@ mod tests {
 
     #[test]
     fn segment_of_file_handles_unicode_token_ignores_and_labels() {
-        let tags =
-            Tags { paragraph: HashSet::from(["cause:".to_string()]), line: HashSet::from(["Guide:".to_string()]) };
+        let tags = Tags::new(["Guide:"], ["cause:"]);
         let token_ignores = vec![r"\bMathOpt\b".to_string()];
         let lines =
             vec!["\u{00a0}cause: café.".to_string(), "Guide: docs/a.md".to_string(), "Café MathOpt text.".to_string()];
