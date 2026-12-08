@@ -50,5 +50,9 @@ RUN set -eux; cd /opt/src/swift-docc; \
     fi; \
     swift package show-dependencies >> /opt/src/PINS.txt 2>&1 || true; \
     rm -rf .build; cat /opt/docc-source.txt
+# docroles reads the doc comments the way DocC does, with the internal types of SwiftDocC: a debug build keeps them visible.
+COPY docroles /opt/src/docroles
+RUN set -eux; cd /opt/src/docroles; cp Package.manifest Package.swift; swift build 2>&1 | tail -5; \
+    install -m755 .build/debug/docroles /usr/local/bin/docroles; rm -rf .build
 COPY smoke.sh /usr/local/bin/smoke.sh
 WORKDIR /work

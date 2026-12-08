@@ -1,0 +1,23 @@
+// swift-tools-version:6.1
+import PackageDescription
+
+// The package builds in debug mode against the swift-docc and swift-markdown checkouts beside it.
+// Debug mode keeps the internal types of SwiftDocC visible to `@testable import`.
+let package = Package(
+    name: "docroles",
+    platforms: [.macOS(.v13)],
+    dependencies: [
+        .package(path: "../swift-docc"),
+        .package(path: "../swift-markdown"),
+    ],
+    targets: [
+        .executableTarget(
+            name: "docroles",
+            dependencies: [
+                .product(name: "SwiftDocC", package: "swift-docc"),
+                .product(name: "Markdown", package: "swift-markdown"),
+            ],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+    ]
+)

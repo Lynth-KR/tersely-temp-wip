@@ -35,3 +35,6 @@ docc convert Tiny.docc --fallback-display-name Tiny --fallback-bundle-identifier
 ls out/data/documentation 2>/dev/null
 python3 -c 'import json;print(json.dumps(json.load(open("out/data/documentation/tiny.json")),indent=1))' | head -60
 grep -q 'Overview paragraph' out/data/documentation/tiny.json && echo "SMOKE OK docc"
+echo "== docroles"
+printf '%s\n' '{"id":1,"lines":["Adds two numbers.","","- Returns: the sum"]}' | docroles | tee docroles.out
+grep -q '"why":"head"' docroles.out && echo "SMOKE OK docroles"

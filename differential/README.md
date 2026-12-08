@@ -132,5 +132,6 @@ It writes the logs to `$DIFFERENTIAL_OUT/containers`.
 | Format | Tool | Corpus | Result |
 |---|---|---|---|
 | Go doc | `go/doc/comment` of Go 1.27.4 | the standard library of Go 1.27.4 and generated files | `go/README.md` |
+| Swift doc | the compiler, swift-markdown and `DocC` of the snapshot 2026-12-01-a | swift-argument-parser 1.8.2, swift-collections 1.3.0 and generated files | `swift/README.md` |
 
 The README of each format holds its results.

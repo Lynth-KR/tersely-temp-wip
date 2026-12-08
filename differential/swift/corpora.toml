@@ -1,0 +1,16 @@
+# swift-argument-parser, which the port used.
+# Its comments are `///` lines with callouts, asides and code.
+[[corpus]]
+name = "swift-argument-parser"
+url = "https://github.com/apple/swift-argument-parser/archive/refs/tags/1.8.2.tar.gz"
+version = "1.8.2"
+sha256 = "62bb12fb84d07d7f9ebbbbae205d32f941bcfecdcebdd09889f6e7f7f96f04ac"
+root = "swift-argument-parser-1.8.2"
+
+# swift-collections has many doc comments with lists, code, asides and `- Complexity:` callouts.
+[[corpus]]
+name = "swift-collections"
+url = "https://github.com/apple/swift-collections/archive/refs/tags/1.3.0.tar.gz"
+version = "1.3.0"
+sha256 = "eb6aaacd1a6662172ab139e916d697791f56f67ea4ef5fcc0a1d658329a69552"
+root = "swift-collections-1.3.0"

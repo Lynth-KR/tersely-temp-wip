@@ -18,7 +18,7 @@ containers/build.sh doxygen 1.18.0
 | Image | Pinned versions |
 |---|---|
 | `doxygen:1.18.0` | Doxygen 1.18.0, the official Linux tarball |
-| `swift:2026-12-01-a` | the Swift snapshot `swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a`, swift-markdown and swift-docc built from source, and the pins in `/opt/src/PINS.txt` |
+| `swift:2026-12-01-a` | the Swift snapshot `swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a`, swift-markdown and swift-docc built from source, the helpers `mdparse` and `docroles`, and the pins in `/opt/src/PINS.txt` |
 | `lua:ldoc-e1dff24-luals-a58fc7b` | Lua 5.4.6, `luarocks` 3.8.0, LDoc `e1dff24`, penlight 1.15.0-1, markdown 0.34-1, lunamark 0.6.0-1, lpeg 1.1.0-2, `lua-language-server` `a58fc7b` built with `luamake` |
 | `jvm:jdk21-scala3.11.0-RC1-20261208-7cb8343-scala2.13.18` | `openjdk` 21, coursier 2.1.24, Scala 3 scaladoc `3.11.0-RC1-bin-20261208-7cb8343-NIGHTLY`, Scala 2.13.18 scaladoc |
 | `node:22.23.5-jsdoc4.0.5-typedoc0.28.20` | Node 22.23.5, jsdoc 4.0.5, typedoc 0.28.20, TypeScript 6.0.3 |
@@ -51,6 +51,7 @@ The tag of an image is the version that its format README names.
 |---|---|---|---|
 | Doxygen | `GENERATE_XML=YES` and `XML_PROGRAMLISTING=YES` in the Doxyfile, then `doxygen Doxyfile` and `xml/<file>_8cpp.xml` | `<para>`, `<programlisting>` and `<parameterlist>` in `<detaileddescription>`, and `<location line=...>` | the lines of a comment: only the line of the declaration. Spaces in code are `<sp/>`. |
 | swift-markdown | `mdparse < body.md` (`Document(parsing:).debugDescription(options: .printSourceLocations)`) | line and column ranges for each node, as in `Paragraph @1:1-1:18` | it reads the body without the `///` markers, so the columns differ from the file. The caller removes the leading indent. |
+| Swift compiler and `DocC` | `swift package dump-symbol-graph --minimum-access-level private` for a package, `swiftc -emit-symbol-graph` for files, then `docroles` (`differential/swift/`) | the lines of each doc comment of a symbol graph with their source ranges, and the roles of the lines as `DocC` reads them | comments of no symbol, and declarations that the graph omits: tests, inactive `#if` branches and `unavailable` declarations |
 | `docc` | `docc convert <X>.docc --fallback-display-name X --fallback-bundle-identifier org.example.X --output-path out`, then `out/data/documentation/*.json` | rendered JSON (`abstract`, `primaryContentSections`) | positions. A symbol comment needs a symbol graph (`--additional-symbol-graph-dir`). |
 | LDoc | `ldoc --filter pl.pretty.dump .`, with `format` in `config.ld` | `lineno`, `description`, `summary`, `modifiers` and `params` of each item | JSON: the dump is a Lua table. It has one line for each item and no position for a paragraph. |
 | `lua-language-server` | `mkdir out; lua-language-server --doc=<dir> --doc_out_path=$PWD/out --logpath=<dir>/log --metapath=<dir>/meta`, then `out/doc.json` | `start` and `finish` (line, column), `desc` and `rawdesc` of `defines` and `fields` | `out` must exist first. `desc` is Markdown that the server has changed (`@*param*` and others). |
