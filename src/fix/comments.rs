@@ -11,11 +11,11 @@ use crate::document::Unit;
 use crate::engine::classify_source;
 use crate::error::Result;
 use crate::rules::helpers::LINE_MARKER_RE;
-use crate::text::{blank_spans, directive_find_ranges};
+use crate::text::{LIST_ITEM_RE, blank_spans, directive_find_ranges};
 
 use crate::vale::ValePool;
 
-use super::reflow::{Block, LIST_ITEM_RE, Reflow, Shape, reflow_unit, single_owner_runs};
+use super::reflow::{Block, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
 
 static DOCSTRING_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A(\s*)[rRbBuU]?("""|''')"#));

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::comments::extract::Comment;
+use crate::comments::extract::{Comment, group_runs};
 use crate::document::places_of;
 use crate::ignores::{IgnorePattern, blank, mask};
 
@@ -42,43 +42,18 @@ pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<usize>> 
     columns
 }
 
-fn blocks(comments: &BTreeMap<usize, Comment>) -> Vec<Vec<usize>> {
-    let mut found: Vec<Vec<usize>> = Vec::new();
-    for (&number, comment) in comments {
-        if comment.after_code.is_some() {
-            found.push(vec![number]);
-        } else if let Some(last_block) = found.last_mut()
-            && let Some(&last) = last_block.last()
-            && last + 1 == number
-            && comments[&last].after_code.is_none()
-        {
-            last_block.push(number);
-        } else {
-            found.push(vec![number]);
-        }
-    }
-    found
-}
-
-fn apply_edit(comments: &mut BTreeMap<usize, Comment>, lines: &mut [String], number: usize, new_text: String) {
-    let Some(old_text) = comments.get(&number).map(|c| c.text.clone()) else {
-        return;
-    };
-    if new_text == old_text {
+fn apply_edit(comment: &mut Comment, line: Option<&mut String>, new_text: String) {
+    if new_text == comment.text {
         return;
     }
-    let Some(comment) = comments.get(&number) else {
-        return;
-    };
-    let begin = comment.after_code.unwrap_or(0);
-    if let Some(line) = lines.get_mut(number - 1) {
-        let columns = align(&old_text, line, begin);
+    if let Some(line) = line {
+        let columns = align(&comment.text, line, comment.after_code.unwrap_or(0));
         let mut edited = String::with_capacity(line.len());
         let mut copied = 0;
-        for (at, old_ch) in old_text.char_indices() {
+        for (at, old_ch) in comment.text.char_indices() {
             let end = at + old_ch.len_utf8();
             if let Some(new) = new_text.get(at..end)
-                && new != &old_text[at..end]
+                && new != &comment.text[at..end]
                 && let Some(offset) = columns[at].filter(|&offset| offset >= copied)
                 && line.get(offset..offset + new.len()).is_some()
             {
@@ -90,9 +65,7 @@ fn apply_edit(comments: &mut BTreeMap<usize, Comment>, lines: &mut [String], num
         edited.push_str(&line[copied..]);
         *line = edited;
     }
-    if let Some(comment) = comments.get_mut(&number) {
-        comment.text = new_text;
-    }
+    comment.text = new_text;
 }
 
 /// Blanks `block_ignores` across contiguous comment blocks and masks `token_ignores` within each comment line.
@@ -107,7 +80,10 @@ pub(crate) fn blank_ignored(
     }
 
     if !block_patterns.is_empty() {
-        for block in blocks(comments) {
+        let joins = |_: &Comment, (_, previous): (usize, &Comment), comment: &Comment| {
+            comment.after_code.is_none() && previous.after_code.is_none()
+        };
+        for block in group_runs(comments, joins) {
             let joined: String = block.iter().map(|n| comments[n].text.as_str()).collect::<Vec<_>>().join("\n");
             let mut byte_spans = Vec::new();
             for pat in block_patterns {
@@ -118,24 +94,24 @@ pub(crate) fn blank_ignored(
             }
             let blanked = blank(&joined, &byte_spans);
             for (&number, new_line) in block.iter().zip(blanked.split('\n')) {
-                apply_edit(comments, lines, number, new_line.to_string());
+                if let Some(comment) = comments.get_mut(&number) {
+                    apply_edit(comment, lines.get_mut(number - 1), new_line.to_string());
+                }
             }
         }
     }
 
     if !token_patterns.is_empty() {
-        let numbers: Vec<usize> = comments.keys().copied().collect();
-        for number in numbers {
-            let text = &comments[&number].text;
+        for (&number, comment) in comments.iter_mut() {
             let mut byte_spans = Vec::new();
             for pat in token_patterns {
-                pat.find_ranges(text, &mut byte_spans);
+                pat.find_ranges(&comment.text, &mut byte_spans);
             }
             if byte_spans.is_empty() {
                 continue;
             }
-            let masked = mask(text, &byte_spans);
-            apply_edit(comments, lines, number, masked);
+            let masked = mask(&comment.text, &byte_spans);
+            apply_edit(comment, lines.get_mut(number - 1), masked);
         }
     }
 }

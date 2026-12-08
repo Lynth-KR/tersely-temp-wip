@@ -123,7 +123,7 @@ static CODE_LIKE_RE: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-static LIST_ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"));
+pub(crate) static LIST_ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"));
 
 /// Matches whitespace-delimited words or unsplit backtick code spans.
 pub(crate) static UNIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?:[^\s`]|`[^`]*`?)+"));
@@ -220,24 +220,21 @@ pub(crate) fn directive_match_start(text: &str) -> bool {
     DIRECTIVE_START_RE.is_match(text)
 }
 
+/// Returns the byte range of a directive that `caps` matched, without the text that ends it and that it does not own.
+fn directive_range(caps: &regex::Captures<'_>) -> Option<(usize, usize)> {
+    let whole = caps.get(0)?;
+    let tail = caps.name("tail").map_or(0, |tail| tail.len());
+    Some((whole.start(), whole.end() - tail))
+}
+
 /// Returns UTF-8 byte ranges of all third-party linter directives in `text`.
 pub(crate) fn directive_find_ranges(text: &str) -> Vec<(usize, usize)> {
-    DIRECTIVE_RE
-        .captures_iter(text)
-        .filter_map(|caps| {
-            let whole = caps.get(0)?;
-            let tail = caps.name("tail").map_or(0, |tail| tail.len());
-            Some((whole.start(), whole.end() - tail))
-        })
-        .collect()
+    DIRECTIVE_RE.captures_iter(text).filter_map(|caps| directive_range(&caps)).collect()
 }
 
 /// Returns the UTF-8 byte range of the first third-party linter directive in `text`.
 pub(crate) fn directive_find_first(text: &str) -> Option<(usize, usize)> {
-    let caps = DIRECTIVE_RE.captures(text)?;
-    let whole = caps.get(0)?;
-    let tail = caps.name("tail").map_or(0, |tail| tail.len());
-    Some((whole.start(), whole.end() - tail))
+    directive_range(&DIRECTIVE_RE.captures(text)?)
 }
 
 /// Strips all third-party linter directives from `text`.

@@ -17,7 +17,7 @@ static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\
 
 static VALE_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(<!--\s*)(vale)\b"));
 
-static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
+pub(crate) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
 
 static TRAILING_DIRECTIVE_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"));

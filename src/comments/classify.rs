@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, block_joins, reader_for};
-use crate::comments::extract::{Comment, Language, is_banner, is_c_block};
+use crate::comments::extract::{Comment, Language, group_runs, is_banner, is_c_block};
 use crate::comments::ignores::align;
 use crate::document::{Piece, Segment, Tag, places_of};
 use crate::text::{
@@ -239,30 +239,12 @@ pub(crate) fn blocks(
     language: Option<Language>,
     style: Option<DocStyle>,
 ) -> Vec<Vec<usize>> {
-    let mut found: Vec<Vec<usize>> = Vec::new();
-    for (&number, comment) in comments {
-        let joins = if let Some(last_block) = found.last()
-            && let Some(&last) = last_block.last()
-            && last + 1 == number
-            && let Some(previous) = comments.get(&last)
-        {
-            let first_marker = &comments[&last_block[0]].marker;
-            comment.after_code.is_none()
-                && (previous.marker == comment.marker
-                    || style.is_some_and(|st| block_joins(language, first_marker, &comment.marker, st)))
-                && (previous.after_code.is_none() || still_open(lines, last, previous))
-        } else {
-            false
-        };
-        if joins {
-            if let Some(last_block) = found.last_mut() {
-                last_block.push(number);
-            }
-        } else {
-            found.push(vec![number]);
-        }
-    }
-    found
+    group_runs(comments, |first, (last, previous), comment| {
+        comment.after_code.is_none()
+            && (previous.marker == comment.marker
+                || style.is_some_and(|st| block_joins(language, &first.marker, &comment.marker, st)))
+            && (previous.after_code.is_none() || still_open(lines, last, previous))
+    })
 }
 
 fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<Option<usize>>) {

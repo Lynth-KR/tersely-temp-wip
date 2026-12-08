@@ -31,13 +31,9 @@ pub(super) struct Block<'a> {
     pub(super) raw: &'a [&'a str],
 }
 
-pub(super) static LIST_ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:[-*]|\d+\.)\s"));
-
 pub(super) static BLOCK_START_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(r"\A(?:[-+*](?:[ \t]|\z)|>|#{1,6}(?:[ \t]|\z)|\d{1,9}[.)](?:[ \t]|\z)|[=|<]|`{3}|~{3})")
 });
-
-pub(super) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
 
 /// Returns each unit that a reflow can rewrite as a block of lines, with its line numbers.
 ///

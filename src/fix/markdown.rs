@@ -7,13 +7,13 @@ use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::document::{Place, Unit, View};
 use crate::error::Result;
-use crate::markdown::{directive_comments, inline_directive_lines, lead_free, segment_of_file};
+use crate::markdown::{HARD_BREAK_RE, directive_comments, inline_directive_lines, lead_free, segment_of_file};
 use crate::suppress::suppressions;
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
 
 use crate::vale::ValePool;
 
-use super::reflow::{BLOCK_START_RE, Block, HARD_BREAK_RE, Reflow, Shape, reflow_unit, single_owner_runs};
+use super::reflow::{BLOCK_START_RE, Block, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
 
 fn width_of(config: &Config) -> usize {

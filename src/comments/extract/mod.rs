@@ -60,6 +60,28 @@ impl Comment {
     }
 }
 
+/// Groups the comment lines at consecutive line numbers into runs.
+/// `joins(first, (number, previous), comment)` tells whether `comment` continues a run.
+/// It gets the first comment of the run, and the line number and the comment of its last line.
+pub(crate) fn group_runs(
+    comments: &BTreeMap<usize, Comment>,
+    joins: impl Fn(&Comment, (usize, &Comment), &Comment) -> bool,
+) -> Vec<Vec<usize>> {
+    let mut found: Vec<Vec<usize>> = Vec::new();
+    for (&number, comment) in comments {
+        if let Some(run) = found.last_mut()
+            && let Some(&last) = run.last()
+            && last + 1 == number
+            && joins(&comments[&run[0]], (last, &comments[&last]), comment)
+        {
+            run.push(number);
+        } else {
+            found.push(vec![number]);
+        }
+    }
+    found
+}
+
 /// Returns true when the entire text matches a decorative banner line.
 pub(crate) fn is_banner(text: &str) -> bool {
     let bytes = text.trim().as_bytes();
