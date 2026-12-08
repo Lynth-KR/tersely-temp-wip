@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, Input, Rule};
+use crate::rules::{CheckContext, Rule};
 
 /// Reports standalone `/* ... */` comment blocks on lines of their own in C++ files.
 pub(crate) struct CppLineComment;
@@ -51,7 +51,7 @@ impl Rule for CppLineComment {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let Input::Code(cc) = &ctx.input else {
+        let Some(cc) = ctx.code() else {
             return;
         };
         if cc.language != Some(Language::Cpp) {

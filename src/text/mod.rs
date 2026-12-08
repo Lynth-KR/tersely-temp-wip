@@ -79,6 +79,13 @@ pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
     text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
 }
 
+/// Sorts `items` and drops the repeats.
+pub(crate) fn sorted_unique<T: Ord>(mut items: Vec<T>) -> Vec<T> {
+    items.sort_unstable();
+    items.dedup();
+    items
+}
+
 /// Returns the byte range of the `len_chars` characters of `line` from character `start_char`, or `None` when it is not
 /// inside `line`.
 pub(crate) fn char_range_to_bytes(line: &str, start_char: usize, len_chars: usize) -> Option<(usize, usize)> {
@@ -184,6 +191,11 @@ mod tests {
         assert_eq!(byte_of_char("aé b", 2), 3);
         assert_eq!(byte_of_char("aé b", 4), 5);
         assert_eq!(byte_of_char("aé b", 9), 5);
+    }
+
+    #[test]
+    fn sorted_unique_orders_and_drops_repeats() {
+        assert_eq!(sorted_unique(vec![3, 1, 3, 2, 1]), [1, 2, 3]);
     }
 
     #[test]

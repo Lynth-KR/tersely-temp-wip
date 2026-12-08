@@ -91,6 +91,14 @@ impl CheckContext<'_> {
         matches!(self.input, Input::Markdown { .. })
     }
 
+    /// Returns the comments of the file, or `None` for a Markdown file.
+    pub(crate) fn code(&self) -> Option<&CommentContext<'_>> {
+        match &self.input {
+            Input::Code(code) => Some(code),
+            Input::Markdown { .. } => None,
+        }
+    }
+
     /// Returns the 1-based character column of the byte `offset` in the line `number`.
     /// This is where a place, which counts bytes, becomes the column of a finding.
     pub(crate) fn column(&self, number: usize, offset: usize) -> usize {
@@ -235,15 +243,7 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
         lines.push("Fix: unsafe, with `tersely check --fix --unsafe-fixes`.".to_string());
     }
     if let Some(doc) = builtin.map(Rule::doc) {
-        lines.push(String::new());
-        lines.push("Not this:".to_string());
-        for line in doc.bad.lines() {
-            lines.push(format!("    {line}"));
-        }
-        lines.push("This:".to_string());
-        for line in doc.good.lines() {
-            lines.push(format!("    {line}"));
-        }
+        push_examples(&mut lines, doc.bad.lines(), doc.good.lines());
         lines.push(String::new());
         lines.push(doc.remedy.to_string());
         return format!("{}\n", lines.join("\n"));
@@ -277,22 +277,27 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
             })
             .collect()
     };
-    let bad = examples("positive");
-    let good = examples("negative");
-    if !bad.is_empty() {
+    push_examples(&mut lines, examples("positive"), examples("negative"));
+    format!("{}\n", lines.join("\n"))
+}
+
+/// Appends the "Not this:" lines of `bad` and the "This:" lines of `good`, each part only when it has lines.
+fn push_examples<'a>(
+    lines: &mut Vec<String>,
+    bad: impl IntoIterator<Item = &'a str>,
+    good: impl IntoIterator<Item = &'a str>,
+) {
+    let mut bad = bad.into_iter().peekable();
+    if bad.peek().is_some() {
         lines.push(String::new());
         lines.push("Not this:".to_string());
-        for text in bad {
-            lines.push(format!("    {text}"));
-        }
+        lines.extend(bad.map(|text| format!("    {text}")));
     }
-    if !good.is_empty() {
+    let mut good = good.into_iter().peekable();
+    if good.peek().is_some() {
         lines.push("This:".to_string());
-        for text in good {
-            lines.push(format!("    {text}"));
-        }
+        lines.extend(good.map(|text| format!("    {text}")));
     }
-    format!("{}\n", lines.join("\n"))
 }
 
 /// Returns active built-in check rules filtered by scope and `is_enabled`.
@@ -326,13 +331,6 @@ pub(crate) fn run_rules(ctx: &CheckContext<'_>, enabled: &[&'static dyn Rule]) -
         rule.check(ctx, &mut found);
     }
     found
-}
-
-/// Sorts `items` and drops the repeats.
-pub(crate) fn sorted_unique<T: Ord>(mut items: Vec<T>) -> Vec<T> {
-    items.sort_unstable();
-    items.dedup();
-    items
 }
 
 /// Reports whether checking a file needs Vale prose parsing.
@@ -454,11 +452,6 @@ mod tests {
         for found in run_rules(&ctx, &enabled) {
             assert_ne!(found.line, 0, "{} reports a finding at line 0", found.rule);
         }
-    }
-
-    #[test]
-    fn sorted_unique_orders_and_drops_repeats() {
-        assert_eq!(sorted_unique(vec![3, 1, 3, 2, 1]), [1, 2, 3]);
     }
 
     #[test]

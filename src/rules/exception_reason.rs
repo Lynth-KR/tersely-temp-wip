@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, CommentContext, Input, Rule};
+use crate::rules::{CheckContext, CommentContext, Rule};
 use crate::text::{
     blank_spans, directive_find_first, directive_find_ranges, directive_strip_all, has_words, is_license,
     replace_spans_with_code,
@@ -62,7 +62,7 @@ impl Rule for ExceptionReason {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let Input::Code(cc) = &ctx.input else {
+        let Some(cc) = ctx.code() else {
             return;
         };
         let rust = cc.language == Some(Language::Rust);

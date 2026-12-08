@@ -4,7 +4,7 @@
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
-use crate::rules::{CheckContext, Input, Rule};
+use crate::rules::{CheckContext, Rule};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, UNIT_RE};
 
 /// Comment markers that start a comment line as a standalone token.
@@ -69,7 +69,7 @@ fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) 
 }
 
 fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-    let Input::Code(cc) = &ctx.input else {
+    let Some(cc) = ctx.code() else {
         return;
     };
     let width = ctx.options.line_length;
@@ -157,7 +157,7 @@ mod tests {
     use crate::comments::extract::Comment;
     use crate::comments::extract::Language;
     use crate::document::View;
-    use crate::rules::{CommentContext, RuleOptions, active_rules, run_rules};
+    use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
 
     #[test]
     fn line_length_counts_unicode_columns() {

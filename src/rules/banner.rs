@@ -3,7 +3,8 @@
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, Input, Rule};
+use crate::rules::helpers::report_reason;
+use crate::rules::{CheckContext, Rule};
 
 /// Reports decorative banner lines in code comments.
 pub(crate) struct Banner;
@@ -35,15 +36,8 @@ impl Rule for Banner {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let Input::Code(cc) = &ctx.input else {
-            return;
-        };
         let message =
             "a banner comment: delete the decoration, and keep a title only as a full sentence about the code below";
-        for (&number, &reason) in &cc.classified.not_prose {
-            if reason == NotProseReason::Banner {
-                out.push(self.finding(number, 1, message));
-            }
-        }
+        report_reason(self, ctx, out, NotProseReason::Banner, message);
     }
 }

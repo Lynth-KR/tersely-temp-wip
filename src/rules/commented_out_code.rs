@@ -3,7 +3,8 @@
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, Input, Rule};
+use crate::rules::helpers::report_reason;
+use crate::rules::{CheckContext, Rule};
 
 /// Reports comment lines classified as commented-out code.
 pub(crate) struct CommentedOutCode;
@@ -35,14 +36,7 @@ impl Rule for CommentedOutCode {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let Input::Code(cc) = &ctx.input else {
-            return;
-        };
         let message = "a comment that looks like commented-out code: delete it, or put an example of code in backticks";
-        for (&number, &reason) in &cc.classified.not_prose {
-            if reason == NotProseReason::CommentedCode {
-                out.push(self.finding(number, 1, message));
-            }
-        }
+        report_reason(self, ctx, out, NotProseReason::CommentedCode, message);
     }
 }

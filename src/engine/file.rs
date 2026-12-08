@@ -11,8 +11,9 @@ use crate::config::{Config, RuleFilter};
 use crate::diagnostic::Finding;
 use crate::document::View;
 use crate::markdown;
-use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules, sorted_unique};
+use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules};
 use crate::suppress::{directive_lines, settle, suppressions};
+use crate::text::sorted_unique;
 
 /// Extracted and classified comments for one source file.
 pub(crate) struct Source {

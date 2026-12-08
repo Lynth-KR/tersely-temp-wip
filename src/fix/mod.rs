@@ -18,8 +18,8 @@ use crate::diagnostic::{Finding, source_order};
 use crate::engine::{Reuse, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
-use crate::rules::{is_layout_rule, sorted_unique};
-use crate::text::lines_with_starts;
+use crate::rules::is_layout_rule;
+use crate::text::{lines_with_starts, sorted_unique};
 use crate::vale::ValePool;
 
 use comments::comment_edits;

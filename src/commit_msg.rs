@@ -11,7 +11,8 @@ use crate::diagnostic::{Finding, with_severity};
 use crate::document::markdown_segment;
 use crate::error::Result;
 use crate::git::interpret_trailers;
-use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules, sorted_unique};
+use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules};
+use crate::text::sorted_unique;
 use crate::vale::ValePool;
 
 const SCISSORS_LINE: &str = "# ------------------------ >8 ------------------------";

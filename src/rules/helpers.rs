@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::comments::classify::NotProseReason;
 use crate::diagnostic::Finding;
 use crate::document::{Unit, View};
 use crate::rules::{CheckContext, Rule};
@@ -12,6 +13,24 @@ use crate::rules::{CheckContext, Rule};
 /// Matches the marker of a line comment, such as `//` or `#`.
 pub(crate) static LINE_MARKER_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A(?:/{2,}|//!|#+|-{2,}|;+|%+)\z"));
+
+/// Reports a finding of `rule` with `message` on each line of a code file that is not prose for `reason`.
+pub(crate) fn report_reason(
+    rule: &impl Rule,
+    ctx: &CheckContext<'_>,
+    out: &mut Vec<Finding>,
+    reason: NotProseReason,
+    message: &str,
+) {
+    let Some(cc) = ctx.code() else {
+        return;
+    };
+    for (&number, &found) in &cc.classified.not_prose {
+        if found == reason {
+            out.push(rule.finding(number, 1, message));
+        }
+    }
+}
 
 /// Returns each unit that holds sentences on at least one line, with its index.
 pub(crate) fn sentence_units(view: &View) -> impl Iterator<Item = (usize, &Unit)> {

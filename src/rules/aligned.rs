@@ -3,7 +3,7 @@
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, Input, Rule};
+use crate::rules::{CheckContext, Rule};
 
 /// Reports contiguous runs of indented non-prose comment lines.
 pub(crate) struct Aligned;
@@ -36,7 +36,7 @@ impl Rule for Aligned {
     }
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
-        let Input::Code(cc) = &ctx.input else {
+        let Some(cc) = ctx.code() else {
             return;
         };
         let message = "aligned text, which no rule reads: write prose as sentences or as a list without an indent, put code in a fence, or keep a table between `tersely: off[Aligned] <why it must be a table>` and `tersely: on`";
