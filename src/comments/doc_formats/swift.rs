@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! This module reads Swift markup doc comments (`///` and `/** */`) as `DocC` reads them.
 //!
-//! `source_text` gives the lines as DocC receives them: the compiler cuts the markers, and DocC takes off the indent.
+//! `source_text` gives the lines as `DocC` receives them.
+//! The compiler cuts the markers, and `DocC` takes off the indent.
 //! `DocC` parses the lines of the comment with `BlockDirectiveParser` of swift-markdown.
 //! It extracts the callouts and the parameters with `TaggedListItemExtractor` of swift-docc.
 //! The parser splits the lines into runs of Markdown, block directives (`@Name { }`) and Doxygen commands.
@@ -744,7 +745,8 @@ fn line_parts(lines: &[&str]) -> Option<Vec<Part>> {
 }
 
 /// Returns the bytes that `measureASCIIArt` skips at the start of a line of a block comment.
-/// `indent` is the column of the opening `/**`, which the art repeats as spaces. A line that ends the text has no newline.
+/// `indent` is the column of the opening `/**`, which the art repeats as spaces.
+/// A line that ends the text has no newline.
 fn ascii_art(text: &str, indent: usize, newline: bool) -> usize {
     let Some(rest) = text.strip_prefix(&" ".repeat(indent)) else { return 0 };
     if rest.starts_with(" * ") {
@@ -757,7 +759,8 @@ fn ascii_art(text: &str, indent: usize, newline: bool) -> usize {
 }
 
 /// Returns the parts of the `/** */` comment that starts at the first of `lines`, as `getLineList` gives them.
-/// The last part holds the line of the closing `*/`. It returns `None` when `lines` do not open a comment.
+/// The last part holds the line of the closing `*/`.
+/// It returns `None` when `lines` do not open a comment.
 /// It drops the markers, a first newline, and the art `" * "` of each line when the first line has it.
 fn block_parts(lines: &[&str]) -> Option<Vec<Part>> {
     let open = lines.first()?.len() - lines.first()?.trim_start().len();
@@ -852,7 +855,8 @@ impl DocFormat for SwiftDoc {
         true
     }
 
-    /// Reads the lines as the compiler hands them to `DocC`: `getLineList` cuts the markers, then DocC unindents.
+    /// Reads the lines as the compiler hands them to `DocC`.
+    /// `getLineList` cuts the markers, then `DocC` unindents.
     fn source_text(
         &self,
         lines: &[String],
@@ -868,7 +872,7 @@ impl DocFormat for SwiftDoc {
             let parts = line_parts(&source)?;
             (source, parts)
         } else {
-            // The extractor leaves out a last line that holds only `*/`, and the comment still has it.
+            // The extractor omits a last line that holds only `*/`, and the comment still has it.
             let rest: Vec<&str> = lines.get(block[0] - 1..)?.iter().map(String::as_str).collect();
             let mut parts = block_parts(&rest)?;
             if parts.len() < block.len() {
@@ -1152,7 +1156,7 @@ mod tests {
         // With no art, the least indent goes.
         let plain = "/**\n   a\n    b\n*/\nfunc f() {}\n";
         assert_eq!(texts_of(plain)?, ["", "a", " b"]);
-        // Text on the line of the marker is kept.
+        // The text on the line of the marker stays.
         assert_eq!(texts_of("/** a\n    b */\nfunc f() {}\n")?, ["a", "   b "]);
         Ok(())
     }
