@@ -32,53 +32,27 @@ fn ignore_cache() -> &'static RwLock<HashMap<String, Option<Arc<IgnorePattern>>>
     CACHE.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
-/// Returns cached compiled ignore patterns in the order of `patterns`, skipping invalid expressions.
-pub(crate) fn compile_ignore_patterns(patterns: &[String]) -> Vec<Arc<IgnorePattern>> {
-    if patterns.is_empty() {
-        return Vec::new();
-    }
+/// Returns the cached compiled `pattern`, or `None` when it is not a valid expression.
+fn compiled(pattern: &str) -> Option<Arc<IgnorePattern>> {
     let cache = ignore_cache();
     if let Ok(guard) = cache.read()
-        && patterns.iter().all(|pat| guard.contains_key(pat))
+        && let Some(entry) = guard.get(pattern)
     {
-        return patterns.iter().filter_map(|pat| guard.get(pat).and_then(Clone::clone)).collect();
+        return entry.clone();
     }
-
-    let mut missing = Vec::new();
-    if let Ok(guard) = cache.read() {
-        for pat in patterns {
-            if !guard.contains_key(pat) && !missing.contains(pat) {
-                missing.push(pat.clone());
-            }
-        }
-    }
-    if !missing.is_empty() {
-        let compiled: Vec<(String, Option<Arc<IgnorePattern>>)> = missing
-            .into_iter()
-            .map(|pat| {
-                let entry = IgnorePattern::compile(&pat).map(Arc::new);
-                (pat, entry)
-            })
-            .collect();
-        if let Ok(mut guard) = cache.write() {
-            for (pat, entry) in compiled {
-                guard.entry(pat).or_insert(entry);
-            }
-        }
-    }
-    if let Ok(guard) = cache.read() {
-        patterns.iter().filter_map(|pat| guard.get(pat).and_then(Clone::clone)).collect()
-    } else {
-        patterns.iter().filter_map(|pat| IgnorePattern::compile(pat).map(Arc::new)).collect()
+    let entry = IgnorePattern::compile(pattern).map(Arc::new);
+    match cache.write() {
+        Ok(mut guard) => guard.entry(pattern.to_string()).or_insert(entry).clone(),
+        Err(_) => entry,
     }
 }
 
-/// Replaces every character inside `spans` with a space, keeping newlines intact.
-pub(crate) fn blank(text: &str, spans: &[(usize, usize)]) -> String {
-    if spans.is_empty() {
-        return text.to_string();
-    }
-    let mut chars: Vec<char> = text.chars().collect();
+/// Returns cached compiled ignore patterns in the order of `patterns`, skipping invalid expressions.
+pub(crate) fn compile_ignore_patterns(patterns: &[String]) -> Vec<Arc<IgnorePattern>> {
+    patterns.iter().filter_map(|pattern| compiled(pattern)).collect()
+}
+
+fn blank_chars(chars: &mut [char], spans: &[(usize, usize)]) {
     let total = chars.len();
     for &(start, end) in spans {
         let hi = end.min(total);
@@ -89,6 +63,15 @@ pub(crate) fn blank(text: &str, spans: &[(usize, usize)]) -> String {
             }
         }
     }
+}
+
+/// Replaces every character inside `spans` with a space, keeping newlines intact.
+pub(crate) fn blank(text: &str, spans: &[(usize, usize)]) -> String {
+    if spans.is_empty() {
+        return text.to_string();
+    }
+    let mut chars: Vec<char> = text.chars().collect();
+    blank_chars(&mut chars, spans);
     chars.into_iter().collect()
 }
 
@@ -98,7 +81,8 @@ pub(crate) fn mask(text: &str, spans: &[(usize, usize)]) -> String {
         return text.to_string();
     }
     let orig: Vec<char> = text.chars().collect();
-    let mut chars: Vec<char> = blank(text, spans).chars().collect();
+    let mut chars = orig.clone();
+    blank_chars(&mut chars, spans);
     for &(start, end) in spans {
         let hi = end.min(orig.len());
         let lo = start.min(hi);
