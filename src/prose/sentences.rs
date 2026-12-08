@@ -38,9 +38,10 @@ fn raw(text: &str) -> Vec<Span> {
         .collect()
 }
 
-/// Joins a span to the one before it in three cases.
+/// Joins a span to the one before it in four cases.
 /// No space follows the stop (`os.Exit`).
 /// The span before ends in no stop (a list marker).
+/// The span before ends in an ellipsis after a space, which leaves out words inside a sentence (`<pre> ... </pre>`).
 /// The span begins with a closing bracket, `,` or `;`.
 fn merge(text: &str, spans: Vec<Span>) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::with_capacity(spans.len());
@@ -53,7 +54,9 @@ fn merge(text: &str, spans: Vec<Span>) -> Vec<Span> {
         let before = text[prev.start..prev.end].trim_end_matches(CLOSERS);
         let ends_in_stop = matches!(before.chars().next_back(), Some('.' | '?' | '!' | '\u{2026}'));
         let continues = matches!(text[span.start..].chars().next(), Some(',' | ';' | ')' | ']' | '}'));
-        if glued || !ends_in_stop || continues {
+        let gap = before.strip_suffix("...").or_else(|| before.strip_suffix('\u{2026}'));
+        let omits = gap.is_some_and(|rest| rest.ends_with(char::is_whitespace));
+        if glued || !ends_in_stop || omits || continues {
             prev.end = span.end;
         } else {
             out.push(span);
@@ -151,6 +154,13 @@ mod tests {
     #[test]
     fn a_boundary_after_no_stop_goes() {
         assert_eq!(pieces("The value (1 - s) / s is small."), ["The value (1 - s) / s is small."]);
+    }
+
+    #[test]
+    fn an_ellipsis_after_a_space_ends_no_sentence() {
+        assert_eq!(pieces("******* ... ******** is code."), ["******* ... ******** is code."]);
+        assert_eq!(pieces("Read a \u{2026} Then go."), ["Read a \u{2026} Then go."]);
+        assert_eq!(pieces("It waits... Then it runs."), ["It waits...", "Then it runs."]);
     }
 
     #[test]
