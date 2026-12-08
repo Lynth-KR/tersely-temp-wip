@@ -8,8 +8,8 @@ use std::path::Path;
 use tree_sitter::{Node, Parser};
 
 use crate::comments::extract::{
-    Language, comments_of, first_non_extra_named_child, is_comment_node, is_plain_python_string, language_of,
-    sole_non_extra_named_child, ts_language_for,
+    Language, comments_of, first_non_extra_named_child, is_comment_node, language_of, python_docstring_statements,
+    ts_language_for,
 };
 use crate::difflib::differences;
 use crate::document::splitlines;
@@ -138,30 +138,7 @@ fn first_empty_block_line(root: Node<'_>) -> Option<usize> {
 }
 
 fn collect_python_docstring_stmts(root: Node<'_>, src: &[u8]) -> HashSet<usize> {
-    let mut docstrings = HashSet::new();
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        let first_stmt = match node.kind() {
-            "module" => first_non_extra_named_child(node),
-            "class_definition" | "function_definition" => {
-                node.child_by_field_name("body").and_then(first_non_extra_named_child)
-            }
-            _ => None,
-        };
-        if let Some(first) = first_stmt
-            && first.kind() == "expression_statement"
-            && let Some(str_node) = sole_non_extra_named_child(first)
-            && is_plain_python_string(str_node, src)
-        {
-            docstrings.insert(first.id());
-        }
-        let mut cursor = node.walk();
-        let children: Vec<Node<'_>> = node.named_children(&mut cursor).filter(|child| !child.is_extra()).collect();
-        for child in children.into_iter().rev() {
-            stack.push(child);
-        }
-    }
-    docstrings
+    python_docstring_statements(root, src).into_iter().map(|(statement, _)| statement.id()).collect()
 }
 
 fn resolve_pending_exits(out: &mut [LineToken], pending_exits: &mut Vec<usize>, line: usize) {

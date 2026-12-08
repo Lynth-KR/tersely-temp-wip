@@ -137,7 +137,7 @@ pub(crate) fn first_non_extra_named_child(node: Node<'_>) -> Option<Node<'_>> {
     node.named_children(&mut cursor).find(|child| !child.is_extra())
 }
 
-pub(crate) fn sole_non_extra_named_child(node: Node<'_>) -> Option<Node<'_>> {
+fn sole_non_extra_named_child(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     let mut iter = node.named_children(&mut cursor).filter(|child| !child.is_extra());
     let first = iter.next()?;
@@ -147,7 +147,7 @@ pub(crate) fn sole_non_extra_named_child(node: Node<'_>) -> Option<Node<'_>> {
     Some(first)
 }
 
-pub(crate) fn is_plain_python_string(node: Node<'_>, src: &[u8]) -> bool {
+fn is_plain_python_string(node: Node<'_>, src: &[u8]) -> bool {
     match node.kind() {
         "string" => {
             let mut cursor = node.walk();
@@ -215,33 +215,30 @@ fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> BTreeSet<usiz
     found
 }
 
-pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
-    let mut found = BTreeMap::new();
-    let src = text.as_bytes();
-    let entry = ts_entry_of(Language::Python);
-    let Some(tree) = parse_tree(Language::Python, &entry.language, src) else {
-        return found;
-    };
-    let root = tree.root_node();
-    if root.has_error() {
-        return found;
-    }
-    let lines = splitlines(text);
-    for node in comment_nodes(root, entry.query.as_ref(), src) {
-        let raw_cow = String::from_utf8_lossy(&src[node.start_byte()..node.end_byte()]);
-        let raw = raw_cow.trim_end_matches(['\r', '\n']);
-        let start_row = node.start_position().row;
-        let col_bytes = node.start_position().column;
-        let line_bytes = lines.get(start_row).map_or(&[][..], |s| s.as_bytes());
-        let prefix_bytes = &line_bytes[..col_bytes.min(line_bytes.len())];
-        let prefix = String::from_utf8_lossy(prefix_bytes);
-        let after_code = !prefix.trim().is_empty();
-        let column = if after_code { prefix.chars().count() } else { 0 };
-        let (marker, text_part) = split_line_comment(raw, "#");
-        found.insert(start_row + 1, Comment { text: text_part, marker, code: false, after_code, column });
-    }
-    mark_script_metadata(&lines, &mut found);
-    let quote_re = docstring_quotes_regex();
+/// The source text of a comment node and where it sits.
+struct Placement<'a> {
+    /// The text of the node without its line ending.
+    raw: &'a str,
+    row: usize,
+    after_code: bool,
+    /// The character column of the node when code comes before it on its line, and 0 otherwise.
+    column: usize,
+}
+
+/// Returns the text of `node` and its place on a line of `lines`, with `raw_text` as the owner of the text.
+fn placement<'a>(raw_text: &'a str, lines: &[&str], node: Node<'_>) -> Placement<'a> {
+    let row = node.start_position().row;
+    let line_bytes = lines.get(row).map_or(&[][..], |s| s.as_bytes());
+    let prefix = String::from_utf8_lossy(&line_bytes[..node.start_position().column.min(line_bytes.len())]);
+    let after_code = !prefix.trim().is_empty();
+    let column = if after_code { prefix.chars().count() } else { 0 };
+    Placement { raw: raw_text.trim_end_matches(['\r', '\n']), row, after_code, column }
+}
+
+/// Returns each docstring of a Python tree as its statement and its string node.
+/// A docstring is the first statement of a module, a class or a function when it is a plain string.
+pub(crate) fn python_docstring_statements<'t>(root: Node<'t>, src: &[u8]) -> Vec<(Node<'t>, Node<'t>)> {
+    let mut found = Vec::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
         let first_stmt = match node.kind() {
@@ -256,34 +253,63 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
             && let Some(str_node) = sole_non_extra_named_child(first)
             && is_plain_python_string(str_node, src)
         {
-            let start_row = str_node.start_position().row;
-            let end_row = str_node.end_position().row;
-            let col_bytes = str_node.start_position().column;
-            let line_bytes = lines.get(start_row).map_or(&[][..], |s| s.as_bytes());
-            let prefix = String::from_utf8_lossy(&line_bytes[..col_bytes.min(line_bytes.len())]);
-            let col_offset = prefix.chars().count();
-            for number in (start_row + 1)..=(end_row + 1) {
-                if let Some(&line) = lines.get(number - 1) {
-                    let spaces = line.chars().take_while(|&c| c == ' ').count();
-                    let indent = col_offset.min(spaces);
-                    let cleaned = quote_re.replace_all(&line[indent..], "");
-                    found.insert(
-                        number,
-                        Comment {
-                            text: cleaned.trim_end().to_string(),
-                            marker: DOCSTRING.to_string(),
-                            code: false,
-                            after_code: false,
-                            column: 0,
-                        },
-                    );
-                }
-            }
+            found.push((first, str_node));
         }
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).filter(|child| !child.is_extra()).collect();
         for child in children.into_iter().rev() {
             stack.push(child);
+        }
+    }
+    found
+}
+
+pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
+    let mut found = BTreeMap::new();
+    let src = text.as_bytes();
+    let entry = ts_entry_of(Language::Python);
+    let Some(tree) = parse_tree(Language::Python, &entry.language, src) else {
+        return found;
+    };
+    let root = tree.root_node();
+    if root.has_error() {
+        return found;
+    }
+    let lines = splitlines(text);
+    for node in comment_nodes(root, entry.query.as_ref(), src) {
+        let raw_text = String::from_utf8_lossy(&src[node.start_byte()..node.end_byte()]);
+        let place = placement(&raw_text, &lines, node);
+        let (marker, text_part) = split_line_comment(place.raw, "#");
+        found.insert(
+            place.row + 1,
+            Comment { text: text_part, marker, code: false, after_code: place.after_code, column: place.column },
+        );
+    }
+    mark_script_metadata(&lines, &mut found);
+    let quote_re = docstring_quotes_regex();
+    for (_, str_node) in python_docstring_statements(root, src) {
+        let start_row = str_node.start_position().row;
+        let end_row = str_node.end_position().row;
+        let col_bytes = str_node.start_position().column;
+        let line_bytes = lines.get(start_row).map_or(&[][..], |s| s.as_bytes());
+        let prefix = String::from_utf8_lossy(&line_bytes[..col_bytes.min(line_bytes.len())]);
+        let col_offset = prefix.chars().count();
+        for number in (start_row + 1)..=(end_row + 1) {
+            if let Some(&line) = lines.get(number - 1) {
+                let spaces = line.chars().take_while(|&c| c == ' ').count();
+                let indent = col_offset.min(spaces);
+                let cleaned = quote_re.replace_all(&line[indent..], "");
+                found.insert(
+                    number,
+                    Comment {
+                        text: cleaned.trim_end().to_string(),
+                        marker: DOCSTRING.to_string(),
+                        code: false,
+                        after_code: false,
+                        column: 0,
+                    },
+                );
+            }
         }
     }
     found
@@ -304,19 +330,12 @@ pub(super) fn treesitter_comments(text: &str, lang: Language) -> BTreeMap<usize,
     }
     let src_lines = splitlines(text);
     for node in nodes {
-        let raw_cow = String::from_utf8_lossy(&src[node.start_byte()..node.end_byte()]);
-        let raw = raw_cow.trim_end_matches(['\r', '\n']);
-        let start_row = node.start_position().row;
-        let col_bytes = node.start_position().column;
-        let line_bytes = src_lines.get(start_row).map_or(&[][..], |s| s.as_bytes());
-        let prefix_bytes = &line_bytes[..col_bytes.min(line_bytes.len())];
-        let prefix = String::from_utf8_lossy(prefix_bytes);
-        let after_code = !prefix.trim().is_empty();
-        let column = prefix.chars().count();
-        let (marker, parts) = strip_comment_delimiters(raw);
+        let raw_text = String::from_utf8_lossy(&src[node.start_byte()..node.end_byte()]);
+        let place = placement(&raw_text, &src_lines, node);
+        let (marker, parts) = strip_comment_delimiters(place.raw);
         for (offset, part) in parts.into_iter().enumerate() {
-            let line_no = start_row + 1 + offset;
-            let is_after_code = offset == 0 && after_code;
+            let line_no = place.row + 1 + offset;
+            let is_after_code = offset == 0 && place.after_code;
             match found.entry(line_no) {
                 Entry::Occupied(mut slot) => {
                     let prev = slot.get_mut();
@@ -331,7 +350,7 @@ pub(super) fn treesitter_comments(text: &str, lang: Language) -> BTreeMap<usize,
                         marker: marker.clone(),
                         code: false,
                         after_code: is_after_code,
-                        column: if is_after_code { column } else { 0 },
+                        column: if is_after_code { place.column } else { 0 },
                     });
                 }
             }

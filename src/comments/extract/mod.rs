@@ -13,9 +13,7 @@ use scanner::scan;
 use treesitter::{python_comments, treesitter_comments};
 
 pub(crate) use languages::{Language, language_of, readable, ts_language_for};
-pub(crate) use treesitter::{
-    first_non_extra_named_child, is_comment_node, is_plain_python_string, sole_non_extra_named_child,
-};
+pub(crate) use treesitter::{first_non_extra_named_child, is_comment_node, python_docstring_statements};
 
 /// Marker assigned to Python docstring lines.
 pub(crate) const DOCSTRING: &str = "\"\"\"";
