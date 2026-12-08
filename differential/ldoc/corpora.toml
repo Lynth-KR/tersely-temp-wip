@@ -1,0 +1,14 @@
+# Penlight, the corpus that the port of the reader used, and the sources of LDoc.
+[[corpus]]
+name = "penlight"
+url = "https://github.com/lunarmodules/Penlight/archive/refs/tags/1.15.0.tar.gz"
+version = "1.15.0"
+sha256 = "b7a2c3e65799a649d29e9927a337f99cca2a5fc46367a0ce101435be74e53b39"
+root = "Penlight-1.15.0"
+
+[[corpus]]
+name = "ldoc"
+url = "https://github.com/lunarmodules/ldoc/archive/e1dff24e1c519c96bbf95647c9aeac2dfb3b9ae0.tar.gz"
+version = "e1dff24"
+sha256 = "b64aa066e8d49c8e90cb14d8d5baa4d0e8810939a745e99e676ee72573404aa6"
+root = "ldoc-e1dff24e1c519c96bbf95647c9aeac2dfb3b9ae0"
