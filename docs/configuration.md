@@ -293,24 +293,26 @@ The extensions are the tables, strikethrough and task lists of the GFM flavor of
 - A link definition is markup, and an indented line that is no code is prose.
   A line that starts with `>>>` or `$ ` is prose.
 
-In Scaladoc, Tersely reads the `/**` comments of `.scala` files.
-Scala 2 reads wiki syntax, and Scala 3 reads Markdown by default (`-comment-syntax`).
-Tersely reads what both read the same way, and code in either syntax is code.
+In Scaladoc, Tersely reads the `/**` comments of `.scala` files as Scala 3 Scaladoc reads them with its default syntax, Markdown (`-comment-syntax`).
+The wiki syntax of Scala 2 is read where Markdown reads it the same way.
 
-- A block tag that starts a line is markup.
+- A block tag that starts a line, at any indent, is markup, except in code.
   The text after `@see`, `@return`, `@note`, `@example`, `@todo`, `@deprecated`, `@constructor` and `@shortDescription` is prose.
   In `@see [[Name]] to do it instead.`, the name of the link is code.
   The first word after `@param`, `@tparam`, `@throws` and `@groupdesc` is markup.
   It names the parameter, the type, the exception or the group, and the text after it is prose.
   The line of any other block tag, such as `@since`, `@author`, `@define`, `@usecase` and `@group`, is markup.
+- The body before the first tag and the text of each tag are read as Markdown on their own.
+  The empty lines of a tag are no paragraph break.
+- The tool removes the star and two blanks after it from each line, so code indented by four spaces needs six blanks after the star.
 - `{{{ }}}`, `<pre>`, fenced code, code indented by four spaces after a blank line, `{@code}` and `{@literal}` are code.
-  Markdown reads a line indented by four spaces as code, and the wiki syntax reads it as text.
-  Tersely reads it as code in both syntaxes.
+- A link definition, `[name]: address`, is markup.
 - The name in `[[Name]]` and in `{@link Name}` is code.
   The text of `[[Name text]]` is prose.
 - A variable of `@define`, such as `$coll` or `${coll}`, is code.
-- A title of the wiki syntax, `= Title =`, is a heading.
-- A line of HTML that holds no text is markup, and `<p>` and `<li>` start a new paragraph.
+- A title of the wiki syntax, `= Title =`, is text, because Markdown has no such title.
+- The tool drops an HTML tag that it does not keep, such as `<ul>`, and writes a paragraph break for `<p>`, `<div>`, `<li>` and the headings.
+  A line that holds no text after them is markup.
 
 In every style of a Python docstring, as in the reStructuredText that the doc tools read:
 

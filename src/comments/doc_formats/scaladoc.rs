@@ -48,9 +48,45 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
 /// The tags that `HTML_TAG_RE` finds at the start of a row when `Cleaner.cleanHtml` of Scala 3 Scaladoc replaces them.
 /// `SafeHtml.TagNames` in `SafeHtml.scala` lists the tags that stay.
 const SAFE_TAGS: &[&str] = &[
-    "a", "abbr", "address", "area", "blockquote", "br", "b", "caption", "cite", "code", "col", "colgroup", "dd", "del",
-    "dfn", "em", "hr", "img", "ins", "i", "kbd", "label", "legend", "pre", "q", "samp", "small", "span", "strong",
-    "sub", "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "var",
+    "a",
+    "abbr",
+    "address",
+    "area",
+    "blockquote",
+    "br",
+    "b",
+    "caption",
+    "cite",
+    "code",
+    "col",
+    "colgroup",
+    "dd",
+    "del",
+    "dfn",
+    "em",
+    "hr",
+    "img",
+    "ins",
+    "i",
+    "kbd",
+    "label",
+    "legend",
+    "pre",
+    "q",
+    "samp",
+    "small",
+    "span",
+    "strong",
+    "sub",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "var",
 ];
 
 static HTML_TAG_RE: LazyLock<Regex> =
@@ -178,11 +214,8 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
 /// Gives the rows of one part the roles that the Markdown parser of Scala 3 Scaladoc gives them.
 /// `MarkdownParser.parseToMarkdown` uses flexmark with the CommonMark profile, tables, task lists, and strikethrough.
 fn read_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
-    let lines: Vec<Row> = part
-        .lines
-        .iter()
-        .map(|(index, text)| Row::new(rows[*index].number, text.clone(), Vec::new(), "/**"))
-        .collect();
+    let lines: Vec<Row> =
+        part.lines.iter().map(|(index, text)| Row::new(rows[*index].number, text.clone(), Vec::new(), "/**")).collect();
     let roles = body_roles(&lines, Tool::Swift);
     for ((index, _), role) in part.lines.iter().zip(roles) {
         let row = &mut rows[*index];
@@ -455,7 +488,10 @@ mod tests {
 
         #[test]
         fn a_link_definition_is_markup() -> TestResult {
-            check(&["Does a thing.", "", "[a]: http://example.com/a", "", "Then more."], &["Does a thing.", "Then more."])
+            check(
+                &["Does a thing.", "", "[a]: http://example.com/a", "", "Then more."],
+                &["Does a thing.", "Then more."],
+            )
         }
 
         #[test]
