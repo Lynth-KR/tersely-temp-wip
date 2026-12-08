@@ -4,6 +4,7 @@
 mod ffi;
 mod protocol;
 mod styles;
+mod view;
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -11,13 +12,14 @@ use std::path::{Path, PathBuf};
 
 use crate::assets::{TERMS, vale_alias};
 use crate::diagnostic::Finding;
-use crate::document::{Segment, View, view_of};
+use crate::document::{Segment, View};
 use crate::error::{Error, Result};
 use crate::text::{byte_of_char, char_column};
 
 use ffi::{RawSession, read_once, structure_once};
-use protocol::{encode_inputs, parse_vale_docs};
+use protocol::{RawValeAlert, encode_inputs, parse_vale_docs};
 use styles::stage_vale_config;
+use view::view_of;
 
 pub(crate) use protocol::ValeDoc;
 pub(crate) use styles::prepare_vale_styles;
@@ -63,8 +65,8 @@ impl ValeSession {
         }
         let text_refs: Vec<&str> = order.iter().map(|(_, text)| text.as_str()).collect();
         let docs = self.read_batch(&text_refs)?;
-        for ((segment, _), doc) in order.iter().zip(docs.iter()) {
-            view_of(segment, &doc.prose, &mut view);
+        for ((segment, _), doc) in order.iter().zip(docs) {
+            view_of(segment, doc, &mut view);
         }
         view.sort_units();
         Ok(view)
@@ -182,24 +184,25 @@ fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
 /// Adds the prose of `doc` to `view` and the alerts of `doc` to `alerts`, for `segment`.
 pub(crate) fn absorb(
     segment: &Segment,
-    doc: &ValeDoc,
+    mut doc: ValeDoc,
     terms: &BTreeMap<String, Vec<String>>,
     lines: &[String],
     view: &mut View,
     alerts: &mut Vec<Finding>,
 ) {
-    view_of(segment, &doc.prose, view);
-    alerts.extend(alert_findings(segment, doc, terms, lines));
+    let read = std::mem::take(&mut doc.alerts);
+    view_of(segment, doc, view);
+    alerts.extend(alert_findings(segment, &read, terms, lines));
 }
 
 fn alert_findings(
     segment: &Segment,
-    read: &ValeDoc,
+    read: &[RawValeAlert],
     terms: &BTreeMap<String, Vec<String>>,
     lines: &[String],
 ) -> Vec<Finding> {
     let mut found = Vec::new();
-    for alert in &read.alerts {
+    for alert in read {
         let Some(raw_rule) = alert.check.strip_prefix("Tersely.") else {
             continue;
         };
@@ -267,7 +270,7 @@ pub(crate) fn read_prose(
     let mut views: BTreeMap<String, View> = segments.keys().map(|p| (p.clone(), View::default())).collect();
     let mut alerts: BTreeMap<String, Vec<Finding>> = segments.keys().map(|p| (p.clone(), Vec::new())).collect();
 
-    for ((path, segment, _), doc) in order.iter().zip(docs.iter()) {
+    for ((path, segment, _), doc) in order.iter().zip(docs) {
         if let Some(view) = views.get_mut(*path)
             && let Some(list) = alerts.get_mut(*path)
         {
@@ -284,8 +287,7 @@ pub(crate) fn read_prose(
 mod tests {
     use super::*;
     use crate::diagnostic::Severity;
-    use crate::document::{Piece, ProseDoc, markdown_segment, places_of};
-    use protocol::RawValeAlert;
+    use crate::document::{Piece, markdown_segment, places_of};
     use std::error::Error as StdError;
 
     #[test]
@@ -296,7 +298,7 @@ mod tests {
 
         let docs = run_vale(&styles, &["Note that the parser should handle it."], &BTreeMap::new())?;
         assert_eq!(docs.len(), 1);
-        assert_eq!(docs[0].prose.blocks.len(), 1);
+        assert_eq!(docs[0].blocks.len(), 1);
         assert!(docs[0].alerts.iter().any(|a| a.check == "Tersely.Ceremony"));
         Ok(())
     }
@@ -338,7 +340,6 @@ mod tests {
             tag_line: None,
         };
         let doc = ValeDoc {
-            prose: ProseDoc::default(),
             alerts: vec![RawValeAlert {
                 check: "Tersely.CodeName".to_string(),
                 severity: Severity::Suggestion,
@@ -347,8 +348,9 @@ mod tests {
                 matched: "VA_ARGS".to_string(),
                 message: "Put 'VA_ARGS' in backticks.".to_string(),
             }],
+            ..ValeDoc::default()
         };
-        let found = alert_findings(&seg, &doc, &BTreeMap::new(), &[line.to_string()]);
+        let found = alert_findings(&seg, &doc.alerts, &BTreeMap::new(), &[line.to_string()]);
         assert_eq!(found[0].column, 5);
         assert_eq!(found[0].length, 11);
         assert_eq!(found[0].message, "Put '__VA_ARGS__' in backticks.");
@@ -363,7 +365,6 @@ mod tests {
             tag_line: None,
         };
         let doc = ValeDoc {
-            prose: ProseDoc::default(),
             alerts: vec![RawValeAlert {
                 check: "Tersely.Ceremony".to_string(),
                 severity: Severity::Suggestion,
@@ -372,8 +373,9 @@ mod tests {
                 matched: "audit".to_string(),
                 message: "m".to_string(),
             }],
+            ..ValeDoc::default()
         };
-        let found = alert_findings(&seg, &doc, &BTreeMap::new(), &[line.to_string()]);
+        let found = alert_findings(&seg, &doc.alerts, &BTreeMap::new(), &[line.to_string()]);
         assert_eq!((found[0].line, found[0].column, found[0].length), (1, 5, 5));
     }
 
@@ -390,9 +392,9 @@ mod tests {
 
         assert_eq!(first.len(), want.len());
         for (got_doc, want_doc) in first.iter().zip(want.iter()) {
-            assert_eq!(got_doc.prose.blocks.len(), want_doc.prose.blocks.len());
+            assert_eq!(got_doc.blocks.len(), want_doc.blocks.len());
             assert_eq!(got_doc.alerts.len(), want_doc.alerts.len());
-            for (g, w) in got_doc.prose.blocks.iter().zip(want_doc.prose.blocks.iter()) {
+            for (g, w) in got_doc.blocks.iter().zip(want_doc.blocks.iter()) {
                 assert_eq!(g.text, w.text);
                 assert_eq!(g.sentences, w.sentences);
                 assert_eq!(g.map, w.map);
