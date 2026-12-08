@@ -105,23 +105,12 @@ def body_of(text: str) -> str:
     return re.sub(r"^\s*-+", "", text)
 
 
-def indent_of(text: str) -> int:
-    """Returns the width of the indent of the line after the dashes, with a tab as four columns."""
-    body = body_of(text).replace("\t", "    ")
-    return len(body) - len(body.lstrip())
-
-
 def run_start(lines: list[str], line: int) -> int:
     """Returns the index of the first line of the run of comment lines that holds the line."""
     start = line - 1
     while start > 0 and COMMENT.match(lines[start - 1]):
         start -= 1
     return start
-
-
-def after_fence(lines: list[str], line: int) -> bool:
-    """Reports whether a fence of three backticks lies at the line or before it in its comment."""
-    return any(body_of(text).strip().startswith("```") for text in lines[run_start(lines, line) : line])
 
 
 def joined_start(lines: list[str], line: int) -> bool:
@@ -248,36 +237,12 @@ def excuses(
     def banner_comment(oracle: OracleRow, row, rows) -> bool:
         return row is not None and row["format"] == "comment" and starts_with_banner(split[oracle.path], oracle.line)
 
-    def fenced(oracle: OracleRow, row, rows) -> bool:
-        return (
-            row is not None
-            and oracle.role == "prose"
-            and effective_role(row) == "code"
-            and after_fence(split[oracle.path], oracle.line)
-        )
-
     def first_line(oracle: OracleRow, row, rows) -> bool:
         return (
             row is not None
             and oracle.role == "prose"
             and effective_role(row) == "code"
             and joined_start(split[oracle.path], oracle.line)
-        )
-
-    def indented(oracle: OracleRow, row, rows) -> bool:
-        return (
-            row is not None
-            and oracle.role == "code"
-            and effective_role(row) == "prose"
-            and indent_of(split[oracle.path][oracle.line - 1]) >= 4
-        )
-
-    def reverse_indent(oracle: OracleRow, row, rows) -> bool:
-        return (
-            row is not None
-            and oracle.role == "prose"
-            and effective_role(row) == "code"
-            and indent_of(split[oracle.path][oracle.line - 1]) >= 4
         )
 
     found = [
@@ -314,34 +279,25 @@ def excuses(
         ),
     ]
     if style == "ldoc-markdown":
-        found.append(Excuse("body_roles gives an HTML block no role, and <pre> is one", html_block))
+        found.append(
+            Excuse(
+                "the page shows a <pre> element in a paragraph as code, and the port of markdown.lua protects an HTML"
+                " block only at the first column (the same defect as open defect 3)",
+                html_block,
+            )
+        )
     if name_defects:
         if style == "ldoc":
             found.append(
                 Excuse("open defect 3: the text of the format `plain` is HTML, and a <pre> block is code", html_block)
             )
         if style == "ldoc-markdown":
-            found += [
+            found.append(
                 Excuse(
-                    "open defect 4: the processors markdown and lunamark of LDoc read no fence of backticks as code,"
-                    " and the lines after it in the comment differ too",
-                    fenced,
-                ),
-                Excuse(
-                    "open defect 7: a line with an indent of four columns is code in CommonMark, where the processor"
-                    " markdown of LDoc reads a continuation, as after the line `- - -`",
-                    reverse_indent,
-                ),
-                Excuse(
-                    "open defect 6: LDoc strips the summary, so an indent on the first line of a comment makes no code",
+                    "open defect 4: LDoc strips the summary, so an indent on the first line of a comment makes no code",
                     first_line,
-                ),
-                Excuse(
-                    "open defect 5: the processor markdown of LDoc reads a line with an indent of four columns as"
-                    " code also right after a line of text",
-                    indented,
-                ),
-            ]
+                )
+            )
         found += [
             Excuse("open defect 1: Tersely reads no `--[[--` block as an LDoc comment", block_comment),
             Excuse("open defect 2: a comment that opens with a banner of dashes is no LDoc comment", banner_comment),

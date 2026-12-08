@@ -91,14 +91,6 @@ class ExcuseTest(unittest.TestCase):
         self.assertTrue(excuses.starts_with_banner(["------", "--- Text"], 2))
         self.assertFalse(excuses.starts_with_banner(["--- Text", "-- more"], 2))
 
-    def test_the_indent_counts_a_tab_as_four_columns(self):
-        self.assertEqual([excuses.indent_of(text) for text in ("--  a", "--\ta", "-- a")], [2, 4, 1])
-
-    def test_a_fence_after_which_a_comment_differs(self):
-        lines = ["--- First", "-- ```", "-- x"]
-        self.assertTrue(excuses.after_fence(lines, 3))
-        self.assertFalse(excuses.after_fence(lines, 1))
-
     def test_the_indent_is_lost_at_the_start_of_a_text(self):
         # LDoc strips the summary and the value of a bare tag.
         self.assertTrue(excuses.joined_start(["---   First", "-- more"], 1))
