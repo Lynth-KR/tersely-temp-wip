@@ -24,12 +24,10 @@ fn type_prefix_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r"\A[A-Za-z][A-Za-z0-9_-]{1,15}(?:\([^)]+\))?!?:\s*"))
 }
 
+/// Reports whether `key` names a trailer that Git conventions or the lowercase keys of `extra` know.
 fn is_known_trailer_key(key: &str, extra: &HashSet<String>) -> bool {
     let lowered = key.trim().to_lowercase();
-    lowered.ends_with("-by")
-        || DEFAULT_TRAILER_KEYS.contains(&lowered.as_str())
-        || extra.contains(&lowered)
-        || extra.iter().any(|item| item.trim().to_lowercase() == lowered)
+    lowered.ends_with("-by") || DEFAULT_TRAILER_KEYS.contains(&lowered.as_str()) || extra.contains(&lowered)
 }
 
 fn strip_trailers(lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
@@ -41,15 +39,17 @@ fn strip_trailers(lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
         return lines;
     }
     let start = last_empty + 1;
-    let mut entries: Vec<Vec<String>> = Vec::new();
-    for line in &lines[start..] {
-        if (line.starts_with(' ') || line.starts_with('\t'))
-            && let Some(last) = entries.last_mut()
-        {
-            last.push(line.clone());
-        } else {
-            entries.push(vec![line.clone()]);
+    let mut entries: Vec<&[String]> = Vec::new();
+    let mut from = start;
+    for (offset, line) in lines[start..].iter().enumerate() {
+        let index = start + offset;
+        if index > from && !(line.starts_with(' ') || line.starts_with('\t')) {
+            entries.push(&lines[from..index]);
+            from = index;
         }
+    }
+    if from < lines.len() {
+        entries.push(&lines[from..]);
     }
     let mut rest = lines[..start].to_vec();
     for entry in entries {
@@ -57,7 +57,7 @@ fn strip_trailers(lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
         let key = entry[0].split_once(':').map_or(entry[0].as_str(), |(k, _)| k);
         let is_trailer = trailers.contains(&unfolded) && is_known_trailer_key(key, extra);
         if !is_trailer {
-            rest.extend(entry);
+            rest.extend(entry.iter().cloned());
         }
     }
     while rest.last().is_some_and(|line| line.trim().is_empty()) {
