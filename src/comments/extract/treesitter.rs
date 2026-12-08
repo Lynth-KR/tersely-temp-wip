@@ -166,11 +166,12 @@ fn is_plain_python_string(node: Node<'_>, src: &[u8]) -> bool {
     }
 }
 
-/// Returns the indexes in `nodes` of the lead comment of `target`: the comments right above it, with no blank line.
-/// A comment group is lead comment when it ends on the line before the token and starts no later than the line
-/// after the comment before it, and a comment that follows code on its line is no part of the group
-/// (`consumeCommentGroup` and `next` in `go/parser/parser.go`).
-/// A comment on the line of the token before it ends the group on that line, so the token has no lead comment.
+/// Returns the indexes in `nodes` of the lead comment of `target`.
+/// This is the group of comments that ends on the line before it.
+/// Each comment of the group starts no later than the line after the comment before it.
+/// A comment that follows code on its line is no part of the group.
+/// This follows `consumeCommentGroup` and `next` in `go/parser/parser.go`.
+/// A comment on the line of `target`, before it, ends the group on that line, so `target` has no lead comment.
 fn lead_comments(nodes: &[Node<'_>], src: &[u8], target: Node<'_>) -> Vec<usize> {
     let mut found = Vec::new();
     let mut line = target.start_position().row;

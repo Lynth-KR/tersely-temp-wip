@@ -94,30 +94,37 @@ The first line loses its indent, because dartdoc trims the text.
   The body of `{@tool}` and of `{@inject-html}` is code, and the parser does not read it.
 - The name in a reference such as `[Client.send]` is code.
 
-In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a package clause, an import or a top-level declaration follows it right away.
+In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a declaration follows it right away.
+The declaration is a package clause, an import or a top-level declaration.
 A `//` comment and a `/* */` comment on adjacent lines are one doc comment.
 Tersely reads the text as `go/ast` does (`CommentGroup.Text`), and then as `Parser.Parse` does:
 
 - A directive line such as `//go:noinline` is markup, and it is no text of the comment.
 - Tersely removes the indent of spaces and tabs that all lines share.
   An indented span is then a list if it starts with a bullet or a number, and code otherwise, with any indent.
-- A line that ends in `{` or `\` and is followed by indented lines is the first line of code, and so is a `}` after code.
+- A line that ends in `{` or `\`, with indented lines after it, is the first line of code.
+  A `}` after code joins it.
   Unindented list items that an indented line follows are one list.
 - A paragraph of link definitions, such as `[Text]: https://example.com`, is markup.
   The schemes are `file`, `ftp`, `gopher`, `http`, `https`, `mailto` and `nntp`.
   A paragraph with one other line is prose.
 - The name in a doc link such as `[Client]` or `[http.Client]` is code.
-- A `# Heading` is a heading, and so is a line that stands alone between blank lines, starts with a capital letter, ends in a letter or a digit and holds none of `;:!?`.
+- A `# Heading` is a heading.
+  So is a line that stands alone between blank lines, starts with a capital letter and ends in a letter or a digit.
+  It holds none of `;:!?`.
 - `CommentGroup.Text` keeps the lines of a `/* */` comment as they are.
-  When text follows `/*` on its line and the comment has more lines, the first line starts with a space that the other lines lack, so it is code.
+  Text can follow `/*` on its line, and the comment can have more lines.
+  Then the first line starts with a space that the other lines lack, so it is code.
   Tersely drops the stars that border the lines, and reads the lines that remain.
 
-The name that opens a Go doc comment is no finding of `CodeName`, as Go asks for it, when the declaration on the next line declares that name.
+The name that opens a Go doc comment is no finding of `CodeName` when the declaration on the next line declares that name.
 
-In a Go file that ends in `_test.go`, the last comment in the body of an example function (`func ExampleName()`) is code when its text starts with `Output:` or `Unordered output:`, in any case.
+In a Go file that ends in `_test.go`, the last comment in the body of an example function (`func ExampleName()`) can be the output.
+It is code when its text starts with `Output:` or `Unordered output:`, in any case.
 
 In a cgo file, the comment right above `import "C"` is code.
-It is the comment of the import, or the comment of the declaration when it is the only import and has no comment of its own.
+It is the comment of the import.
+It is the comment of the declaration instead when the import is the only one and has no comment of its own.
 
 In Swift markup, Tersely reads the comment as `DocC` reads it.
 It cuts the markers as the Swift compiler does and takes the least indent off the lines.

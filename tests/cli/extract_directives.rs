@@ -153,7 +153,7 @@ fn a_line_comment_that_a_backslash_continues_is_one_comment_on_each_line() -> Te
 fn comment_nodes_of_each_language_are_found() -> TestResult {
     let cases = [
         ("a.rs", "// This should trigger.\n/// This should trigger.\n/* This should trigger. */\nfn f() {}\n", 3),
-        ("a.go", "// This should trigger.\n/* This should trigger. */\npackage a\n", 2),
+        ("a.go", "// This should trigger.\n\n/* This should trigger. */\npackage a\n", 2),
         ("a.java", "// This should trigger.\n/* This should trigger. */\nclass A {}\n", 2),
         ("a.kt", "// This should trigger.\n/* This should trigger. */\nclass A\n", 2),
         ("a.swift", "// This should trigger.\n/* This should trigger. */\nlet x = 1\n", 2),

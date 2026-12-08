@@ -20,10 +20,10 @@ use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::text::{Tags, char_column};
 
-/// The next line of a doc comment starts with one of these keywords at column zero.
-/// `go/printer` `intersperseComments` takes a comment in the first column as a doc comment when the token after it is
-/// not an identifier, and `go/parser` `consumeCommentGroup` takes it as the lead comment of the next token.
-/// `import` is one of these tokens.
+/// The line after a doc comment starts with one of these keywords at column zero.
+/// `go/printer` (`intersperseComments`) takes a comment in the first column as a doc comment.
+/// The token after it must not be an identifier, and `import` is none.
+/// `go/parser` (`consumeCommentGroup`) takes the comment as the lead comment of that token.
 static DECLARATION_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A(?:package|import|func|type|var|const)\b"));
 
@@ -33,7 +33,7 @@ static DOC_LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     )
 });
 
-/// This is `outputPrefix` of `go/doc/example.go`, with `[[:space:]]` written out.
+/// This is `outputPrefix` of `go/doc/example.go`, with the class `[[:space:]]` spelled as its characters.
 static GO_OUTPUT_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"(?i)\A[ \t\n\x0b\x0c\r]*(?:unordered )?output:"));
 
@@ -41,7 +41,8 @@ static GO_OUTPUT_RE: LazyLock<Regex> =
 /// Such a character is a letter (`L`), a decimal digit (`Nd`) or `_`, as the Go specification defines it.
 static IDENTIFIER_CHAR_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[\p{L}\p{Nd}_]\z"));
 
-/// These patterns are the `unicode.IsUpper`, `IsLetter` and `IsDigit` tests of `isOldHeading` in `go/doc/comment/parse.go`.
+/// These patterns are the tests `unicode.IsUpper`, `IsLetter` and `IsDigit` of `isOldHeading`.
+/// The function is in `go/doc/comment/parse.go`.
 static UPPER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\p{Lu}\z"));
 static LETTER_OR_DIGIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[\p{L}\p{Nd}]\z"));
 static LETTER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\p{L}\z"));
@@ -76,7 +77,7 @@ struct GoLine {
     text: String,
 }
 
-/// This is the text of a group of adjacent comments, as `go/ast` `CommentGroup.Text` gives it before the blank lines go.
+/// This is the text of a comment group, as `go/ast` `CommentGroup.Text` gives it before it drops blank lines.
 struct GoGroup {
     lines: Vec<GoLine>,
     /// These are the source lines of the directives that `Text` drops.
@@ -91,10 +92,11 @@ fn strip_trailing_whitespace(text: &str) -> &str {
     text.trim_end_matches([' ', '\t', '\n', '\r'])
 }
 
-/// Cuts the comments out of `raw`, the source lines of one comment group, and returns their text.
-/// This follows `CommentGroup.Text` in `go/ast/ast.go`:
-/// a `//` comment loses its marker and one space, or goes if it is a directive,
-/// a `/* */` comment loses its two delimiters and keeps its other characters, and each line loses trailing whitespace.
+/// Returns the text of `raw`, the source lines of one comment group.
+/// This follows `CommentGroup.Text` in `go/ast/ast.go`.
+/// A `//` comment loses its marker and one space, and a directive is no text.
+/// A `/* */` comment loses its two delimiters and keeps its other characters.
+/// Each line loses its trailing whitespace.
 fn go_group(raw: &[&str]) -> GoGroup {
     let mut group = GoGroup { lines: Vec::new(), directives: Vec::new(), trailing_code: false, open: false };
     let (mut row, mut at) = (0, 0);
@@ -128,10 +130,10 @@ fn go_group(raw: &[&str]) -> GoGroup {
                 end_row += 1;
                 from = 0;
             };
-            for index in row..=end_row {
+            for (index, line) in raw.iter().enumerate().take(end_row + 1).skip(row) {
                 let first = if index == row { start + 2 } else { 0 };
-                let last = if index == end_row { closing.unwrap_or(raw[index].len()) } else { raw[index].len() };
-                let text = raw[index].get(first..last).unwrap_or_default();
+                let last = if index == end_row { closing.unwrap_or(line.len()) } else { line.len() };
+                let text = line.get(first..last).unwrap_or_default();
                 group.lines.push(GoLine {
                     row: index,
                     offset: first,
@@ -200,7 +202,8 @@ fn indented(line: &str) -> bool {
     line.starts_with([' ', '\t'])
 }
 
-/// Splits a line that starts with a list marker into the marker (a number, or an empty string for a bullet) and the rest.
+/// Splits a line that starts with a list marker into the marker and the rest.
+/// The marker is a number, or an empty string for a bullet.
 /// This follows `listMarker` in `go/doc/comment/parse.go`.
 fn list_marker(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
@@ -294,9 +297,11 @@ struct Span {
     kind: Kind,
 }
 
-/// Cuts the lines of a doc comment into spans of code, lists, headings and paragraphs, with the recovery of mistakes.
-/// This is `parseSpans` in `go/doc/comment/parse.go`: an indented line starts code or a list, an unindented list or
-/// a line that ends in `{` or `\` before indented lines is taken as indented, and `}` joins the code before it.
+/// Cuts the lines of a doc comment into spans of code, lists, headings and paragraphs.
+/// This is `parseSpans` in `go/doc/comment/parse.go`, with its recovery of mistakes.
+/// An indented line starts code or a list.
+/// An unindented list, or a line that ends in `{` or `\` before indented lines, counts as indented.
+/// A `}` joins the code before it.
 fn parse_spans(lines: &[&str]) -> Vec<Span> {
     let mut spans = Vec::new();
     let mut force_indent = 0;
@@ -380,27 +385,28 @@ thread_local! {
 
 /// Returns the source lines of the rows of a block, and the source byte where the text of each row starts.
 /// `GoDoc::matches` has stored the source of the block.
-/// `Row` keeps no source line, and `go/ast` reads the source text of the comments, which extraction changes
-/// (it trims the first line of a `/* */` comment and removes its indent and its stars).
-/// A row with no stored source is read as a `//` comment line with one space after its marker.
+/// A `Row` keeps no source line, and extraction changes the text of a `/* */` comment.
+/// It trims the first line, and it removes the indent and the stars of the other lines.
+/// A row with no stored source gets the text of a `//` comment line with one space after its marker.
 fn source_of(rows: &[Row]) -> (Vec<String>, Vec<usize>) {
     let stored = BLOCK.with(|cell| {
         cell.borrow().as_ref().filter(|(numbers, _)| numbers.iter().eq(rows.iter().map(|row| &row.number))).cloned()
     });
     match stored {
         Some((_, raw)) => {
-            let starts =
-                rows.iter().map(|row| row.columns.first().copied().flatten().map_or(0, |at| at as usize)).collect();
+            let starts = rows
+                .iter()
+                .map(|row| row.columns.first().copied().flatten().and_then(|at| usize::try_from(at).ok()).unwrap_or(0))
+                .collect();
             (raw, starts)
         }
         None => (rows.iter().map(|row| format!("// {}", row.text)).collect(), vec![3; rows.len()]),
     }
 }
 
-/// Removes the common indent from the rows, finds the spans that `go/doc/comment` finds, and gives each row its role.
-/// `Parse` cuts the text of the whole group, so a row and a line of the text can differ:
-/// the extraction of a `/* */` comment has already removed some leading characters of a row, and `read_go` cuts
-/// only what is left of the indent.
+/// Removes the shared indent from the rows, finds the spans, and gives each row the role of its span.
+/// `Parse` cuts the text of the whole group, so a row and a line of the text can differ.
+/// Extraction has removed leading characters of a `/* */` row, so `read_go` cuts only what remains of the indent.
 fn read_go(rows: &mut [Row]) {
     let (raw, starts) = source_of(rows);
     let raw: Vec<&str> = raw.iter().map(String::as_str).collect();
@@ -433,7 +439,7 @@ fn read_go(rows: &mut [Row]) {
                 }
                 // `list` in `go/doc/comment/parse.go` makes a paragraph of the lines of an item between blank lines.
                 let mut chunk: Vec<(usize, &str)> = Vec::new();
-                let numbered = list_marker(&texts[span.start]).is_some_and(|(number, _)| !number.is_empty());
+                let numbered = list_marker(texts[span.start]).is_some_and(|(number, _)| !number.is_empty());
                 let flush = |chunk: &mut Vec<(usize, &str)>, rows: &mut [Row]| {
                     if chunk.iter().all(|(_, text)| is_link_definition(text)) {
                         for &(row, _) in chunk.iter() {
@@ -490,8 +496,8 @@ fn is_test(name: &str, prefix: &str) -> bool {
 }
 
 /// Returns the first and the last line (from 1) of the body of each example function in the Go source `text`.
-/// An example function is a function, not a method, whose name `isTest` accepts as `Example`, with no parameter and no
-/// result and with a body, as `Examples` in `go/doc/example.go` requires.
+/// `Examples` in `go/doc/example.go` takes a function, not a method, with a body, no parameter and no result.
+/// Its name must be one that `isTest` accepts for `Example`.
 fn example_bodies(text: &str) -> Vec<(usize, usize)> {
     let mut parser = tree_sitter::Parser::new();
     if parser.set_language(&tree_sitter_go::LANGUAGE.into()).is_err() {
@@ -518,10 +524,11 @@ fn example_bodies(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// Marks the expected output of the example functions of a Go test file as code.
-/// `Examples` in `go/doc/example.go` takes the last comment group in the body of an example function, and its text is
-/// the output when it starts with `Output:` or `Unordered output:`, in any case (`exampleOutput`, `lastComment`).
-/// A comment group is a run of comment lines with no code between them (`consumeCommentGroup` in `go/parser`);
-/// a comment after code on its line is a group of its own.
+/// `Examples` in `go/doc/example.go` takes the last comment group in the body of an example function.
+/// Its text is the output when it starts with `Output:` or `Unordered output:`, in any case.
+/// That is `exampleOutput` and `lastComment`.
+/// A comment group is a run of adjacent comment lines (`consumeCommentGroup` in `go/parser`).
+/// A comment after code on its line is a group of its own.
 pub(crate) fn mark_example_output(text: &str, comments: &mut BTreeMap<usize, Comment>) {
     let lines: Vec<String> = text.lines().map(str::to_string).collect();
     for (open, close) in example_bodies(text) {
@@ -587,9 +594,10 @@ fn declared_name(line: &str) -> Option<&str> {
     identifier(rest)
 }
 
-/// Collects `(line, column)` locations where a Go doc comment opens with the name of the declaration that follows it.
-/// A doc comment is no rule of `go/doc/comment`; this follows the style rule of go.dev/doc/comment: the comment of a
-/// declaration starts with the name that the declaration declares, which can follow `A`, `An` or `The`.
+/// Collects `(line, column)` locations where a Go doc comment opens with the name of the declaration after it.
+/// `go/doc/comment` has no such rule, so this follows go.dev/doc/comment.
+/// The comment of a declaration starts with the name that the declaration declares.
+/// `A`, `An` or `The` can come before the name.
 pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>) -> HashSet<(usize, usize)> {
     let mut found = HashSet::new();
     for block in blocks(lines, comments, Some(Language::Go), Some(DocStyle::default())) {
@@ -768,8 +776,8 @@ mod tests {
 
     #[test]
     fn line_and_block_comments_on_adjacent_lines_are_one_doc_comment() -> TestResult {
-        // `consumeCommentGroup` in `go/parser/parser.go` joins them; `CommentGroup.Text` keeps the space that follows
-        // `/*`, so the second line is indented and code.
+        // `consumeCommentGroup` in `go/parser/parser.go` joins them.
+        // `CommentGroup.Text` keeps the space that follows `/*`, so the second line is indented and code.
         let text = "// A thing.\n/* More. */\nfunc F() {}\n";
         assert_eq!(not_prose_of(text)?, BTreeMap::from([(2, NotProseReason::Code)]));
         assert_eq!(prose_of("a.go", text, &Tags::default())?, ["A thing."]);
@@ -785,7 +793,7 @@ mod tests {
         // A space after the marker makes it text.
         let group = go_group(&["// Fn draws a thing.", "// go:noinline"]);
         assert_eq!(group.lines.len(), 2);
-        assert!(group.directives.is_empty());
+        assert_eq!(group.directives, Vec::<usize>::new());
         Ok(())
     }
 
@@ -821,7 +829,7 @@ mod tests {
 
     #[test]
     fn a_heading_without_the_hash_is_a_heading() -> TestResult {
-        // `isOldHeading` in `go/doc/comment/parse.go`; `comment.Printer` writes `# Heading`.
+        // `isOldHeading` in `go/doc/comment/parse.go` finds it, and `comment.Printer` writes `# Heading`.
         let text = "// Fn draws.\n//\n// Heading\n//\n// Body text here.\nfunc Fn() {}\n";
         assert_eq!(segments_of(text)?, ["Fn draws.\n\n# Heading\n\nBody text here."]);
         let not_heading = "// Fn draws.\n//\n// Heading.\n//\n// Body text here.\nfunc Fn() {}\n";
@@ -831,7 +839,7 @@ mod tests {
 
     #[test]
     fn unindented_code_that_follows_a_line_ending_in_a_brace_is_code() -> TestResult {
-        // `parseSpans`: the unindented line ends in `{`, the next line is indented, and `}` joins the code.
+        // In `parseSpans`, the unindented line ends in `{`, the next line is indented, and `}` joins the code.
         let text = "// Example:\n// func main() {\n//\tx()\n// }\nfunc F() {}\n";
         assert_eq!(
             not_prose_of(text)?,
@@ -891,7 +899,7 @@ mod tests {
 
     #[test]
     fn spans_follow_go_doc_comment_testdata() {
-        // Inputs of `go/doc/comment/testdata`: `head.txt`, `code3.txt`, `list3.txt`, `list6.txt`.
+        // These are inputs of `head.txt`, `code3.txt`, `list3.txt` and `list6.txt` in `go/doc/comment/testdata`.
         assert_eq!(
             spans_of(&[
                 "Some text.",
@@ -986,9 +994,9 @@ mod tests {
     #[test]
     fn a_comment_that_is_no_doc_comment_names_nothing() -> TestResult {
         let text = "package a\n\nfunc F() {\n\t// GadgetBox does a thing.\n\tx := GadgetBox\n}\n";
-        assert!(names_of(text)?.is_empty());
+        assert_eq!(names_of(text)?, Vec::<(usize, usize)>::new());
         let separated = "// WidgetBox does a thing.\n\nfunc WidgetBox() {}\n";
-        assert!(names_of(separated)?.is_empty());
+        assert_eq!(names_of(separated)?, Vec::<(usize, usize)>::new());
         Ok(())
     }
 
@@ -1023,13 +1031,13 @@ mod tests {
     fn only_the_last_comment_of_an_example_body_is_its_output() -> TestResult {
         // `exampleOutput` reads `lastComment`, and it takes the group when its text starts with the prefix.
         let before = "func ExampleF() {\n\t// Output:\n\t// one\n\tf()\n\t// A note.\n}\n";
-        assert!(output_lines(before)?.is_empty());
+        assert_eq!(output_lines(before)?, Vec::<usize>::new());
         let note = "func ExampleF() {\n\t// A note.\n\t// Output:\n\t// one\n}\n";
-        assert!(output_lines(note)?.is_empty());
+        assert_eq!(output_lines(note)?, Vec::<usize>::new());
         let trailing = "func ExampleF() {\n\tf() // Output: x\n}\n";
-        assert!(output_lines(trailing)?.is_empty());
+        assert_eq!(output_lines(trailing)?, Vec::<usize>::new());
         let separate = "func ExampleF() {\n\t// Output:\n\t// one\n\n\t// two\n}\n";
-        assert!(output_lines(separate)?.is_empty());
+        assert_eq!(output_lines(separate)?, Vec::<usize>::new());
         Ok(())
     }
 
@@ -1037,7 +1045,7 @@ mod tests {
     fn a_comment_outside_an_example_function_is_no_output() -> TestResult {
         for header in ["func TestF(t *testing.T)", "func Example_f(x int)", "func (T) ExampleF()", "func Examplef()"] {
             let text = format!("{header} {{\n\t// Output:\n\t// one\n}}\n");
-            assert!(output_lines(&text)?.is_empty(), "{header}");
+            assert_eq!(output_lines(&text)?, Vec::<usize>::new());
         }
         for header in ["func Example()", "func Example_f()", "func ExampleF_g()", "func ExampleF2()"] {
             let text = format!("{header} {{\n\t// Output:\n\t// one\n}}\n");
@@ -1146,8 +1154,8 @@ mod tests {
 
     #[test]
     fn the_stars_of_a_block_comment_are_text_and_no_indent() -> TestResult {
-        // `CommentGroup.Text` keeps the stars, so after the shared space every line is unindented, and `more code`
-        // is part of the paragraph.
+        // `CommentGroup.Text` keeps the stars, so after the shared space every line is unindented.
+        // Then `more code` is part of the paragraph.
         let text = "/*\n * Fn draws a thing.\n *\n *    more code\n */\nfunc Fn() {}\n";
         assert_eq!(prose_of("a.go", text, &Tags::default())?, ["Fn draws a thing.\n\nmore code"]);
         Ok(())
