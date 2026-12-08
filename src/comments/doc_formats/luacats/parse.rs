@@ -225,7 +225,7 @@ struct Parser<'a> {
 
 type Place = (usize, usize);
 
-impl<'a> Parser<'a> {
+impl Parser<'_> {
     /// Ports `parseTokens`.
     fn parse_tokens(&mut self, row: usize, from: usize, until: Option<usize>) {
         self.flush();
@@ -677,31 +677,144 @@ impl<'a> Parser<'a> {
         count > 0
     }
 
-    /// Ports the `case`s of `docSwitch`.
-    fn tag(&mut self, name: &str) -> bool {
-        match name {
-            "class" => {
-                self.parse_doc_attr();
-                if self.parse_name().is_none() {
-                    return false;
-                }
-                self.parse_signs();
-                if !self.eat(":") {
-                    return true;
-                }
-                loop {
-                    let is_name = self.parse_name().is_some();
-                    if !is_name && !self.parse_table() && !self.parse_tuple() {
-                        return true;
-                    }
-                    if is_name {
-                        self.parse_type_unit_sign();
-                    }
-                    if !self.eat(",") {
-                        return true;
-                    }
+    /// Ports the `case` `class` of `docSwitch`.
+    fn tag_class(&mut self) -> bool {
+        self.parse_doc_attr();
+        if self.parse_name().is_none() {
+            return false;
+        }
+        self.parse_signs();
+        if !self.eat(":") {
+            return true;
+        }
+        loop {
+            let is_name = self.parse_name().is_some();
+            if !is_name && !self.parse_table() && !self.parse_tuple() {
+                return true;
+            }
+            if is_name {
+                self.parse_type_unit_sign();
+            }
+            if !self.eat(",") {
+                return true;
+            }
+        }
+    }
+
+    /// Ports the `case` `return` of `docSwitch`.
+    fn tag_return(&mut self) -> bool {
+        let mut count = 0;
+        loop {
+            let dots = self.symbol("...");
+            if !self.parse_type() {
+                break;
+            }
+            self.eat("?");
+            if !dots && self.parse_name().is_none() {
+                self.parse_dots();
+            }
+            count += 1;
+            if !self.eat(",") {
+                break;
+            }
+        }
+        count > 0
+    }
+
+    /// Ports the `case` `field` of `docSwitch`.
+    fn tag_field(&mut self) -> bool {
+        self.attempt(|parser| {
+            let Some(token) = parser.next_token() else {
+                return false;
+            };
+            if token.kind != Kind::Name
+                || !matches!(token.text.as_str(), "public" | "protected" | "private" | "package")
+            {
+                return false;
+            }
+            let second = parser.peek(1).map(|token| token.kind);
+            let third = parser.peek(2);
+            !(second == Some(Kind::Name) && third.is_none())
+        });
+        if self.parse_name().is_none() && !self.parse_index_field() {
+            return false;
+        }
+        self.eat("?");
+        self.parse_type()
+    }
+
+    /// Ports the `case` `version` of `docSwitch`.
+    fn tag_version(&mut self) -> bool {
+        let mut versions = 0;
+        while let Some(mut token) = self.next_token() {
+            if token.kind == Kind::Symbol {
+                let Some(after) = self.next_token() else {
+                    break;
+                };
+                token = after;
+            }
+            if token.kind != Kind::Name {
+                break;
+            }
+            versions += 1;
+            if !self.eat(",") {
+                break;
+            }
+        }
+        versions > 0
+    }
+
+    /// Ports the `case` `cast` of `docSwitch`.
+    fn tag_cast(&mut self) -> bool {
+        if self.parse_name().is_none() {
+            return true;
+        }
+        loop {
+            if !self.eat("+") {
+                self.eat("-");
+            }
+            if !self.eat("?") {
+                self.parse_type();
+            }
+            if !self.eat(",") {
+                return true;
+            }
+        }
+    }
+
+    /// Ports the `case` `operator` of `docSwitch`.
+    fn tag_operator(&mut self) -> bool {
+        if self.parse_name().is_none() {
+            return false;
+        }
+        if self.eat("(") && !self.eat(")") {
+            self.parse_type();
+            self.symbol_or_error(")");
+        }
+        self.symbol_or_error(":");
+        self.parse_type();
+        true
+    }
+
+    /// Ports the `case` `diagnostic` of `docSwitch`.
+    fn tag_diagnostic(&mut self) -> bool {
+        if self.next_token().is_none_or(|token| token.kind != Kind::Name) {
+            return false;
+        }
+        if self.eat(":") {
+            loop {
+                if self.parse_name().is_none() || !self.eat(",") {
+                    break;
                 }
             }
+        }
+        true
+    }
+
+    /// Ports the other `case`s of `docSwitch`.
+    fn tag(&mut self, name: &str) -> bool {
+        match name {
+            "class" => self.tag_class(),
             "type" => {
                 if !self.parse_type() {
                     return false;
@@ -727,44 +840,8 @@ impl<'a> Parser<'a> {
                 self.parse_type();
                 true
             }
-            "return" => {
-                let mut count = 0;
-                loop {
-                    let dots = self.symbol("...");
-                    if !self.parse_type() {
-                        break;
-                    }
-                    self.eat("?");
-                    if !dots && self.parse_name().is_none() {
-                        self.parse_dots();
-                    }
-                    count += 1;
-                    if !self.eat(",") {
-                        break;
-                    }
-                }
-                count > 0
-            }
-            "field" => {
-                self.attempt(|parser| {
-                    let Some(token) = parser.next_token() else {
-                        return false;
-                    };
-                    if token.kind != Kind::Name
-                        || !matches!(token.text.as_str(), "public" | "protected" | "private" | "package")
-                    {
-                        return false;
-                    }
-                    let second = parser.peek(1).map(|token| token.kind);
-                    let third = parser.peek(2);
-                    !(second == Some(Kind::Name) && third.is_none())
-                });
-                if self.parse_name().is_none() && !self.parse_index_field() {
-                    return false;
-                }
-                self.eat("?");
-                self.parse_type()
-            }
+            "return" => self.tag_return(),
+            "field" => self.tag_field(),
             "generic" => loop {
                 if self.parse_name().is_none() {
                     return false;
@@ -791,39 +868,9 @@ impl<'a> Parser<'a> {
                 self.parse_name();
                 true
             }
-            "version" => {
-                let mut versions = 0;
-                while let Some(mut token) = self.next_token() {
-                    if token.kind == Kind::Symbol {
-                        let Some(after) = self.next_token() else {
-                            break;
-                        };
-                        token = after;
-                    }
-                    if token.kind != Kind::Name {
-                        break;
-                    }
-                    versions += 1;
-                    if !self.eat(",") {
-                        break;
-                    }
-                }
-                versions > 0
-            }
+            "version" => self.tag_version(),
             "see" => self.parse_name().is_some(),
-            "diagnostic" => {
-                if self.next_token().is_none_or(|token| token.kind != Kind::Name) {
-                    return false;
-                }
-                if self.eat(":") {
-                    loop {
-                        if self.parse_name().is_none() || !self.eat(",") {
-                            break;
-                        }
-                    }
-                }
-                true
-            }
+            "diagnostic" => self.tag_diagnostic(),
             "module" => {
                 if self.peek(1).is_some_and(|token| token.kind == Kind::Str) {
                     self.next_token();
@@ -834,34 +881,8 @@ impl<'a> Parser<'a> {
                 self.parse_type();
                 true
             }
-            "cast" => {
-                if self.parse_name().is_none() {
-                    return true;
-                }
-                loop {
-                    if !self.eat("+") {
-                        self.eat("-");
-                    }
-                    if !self.eat("?") {
-                        self.parse_type();
-                    }
-                    if !self.eat(",") {
-                        return true;
-                    }
-                }
-            }
-            "operator" => {
-                if self.parse_name().is_none() {
-                    return false;
-                }
-                if self.eat("(") && !self.eat(")") {
-                    self.parse_type();
-                    self.symbol_or_error(")");
-                }
-                self.symbol_or_error(":");
-                self.parse_type();
-                true
-            }
+            "cast" => self.tag_cast(),
+            "operator" => self.tag_operator(),
             "enum" => {
                 self.parse_doc_attr();
                 self.parse_name().is_some()
@@ -900,7 +921,11 @@ pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Opt
                 whole = !lines[row][token.end..].trim().is_empty();
                 whole
             } else {
-                parser.tag(&name)
+                let ok = parser.tag(&name);
+                // `see` and `version` take a reference and a version. LuaLS shows the text after them as a comment,
+                // but Tersely reads a tag whose value is a reference, a version or a name as markup (ADR 22).
+                whole = ok && matches!(name.as_str(), "see" | "version");
+                ok
             }
         }
         _ => false,
@@ -932,7 +957,7 @@ pub(super) fn tail_start(line: &str, from: usize) -> usize {
     } else {
         begin
     };
-    let body = line[begin..].trim_end_matches(|ch: char| ch.is_ascii() && is_lua_space(ch as u8));
+    let body = line[begin..].trim_end_matches(|ch: char| u8::try_from(ch).is_ok_and(is_lua_space));
     // A tail that is one string literal loses its quotes: `compile(comment, 'String')`.
     let first = body.as_bytes().first().copied();
     if matches!(first, Some(b'"' | b'\'')) && quoted_end(body, 0) == body.len() && body.len() > 1 {

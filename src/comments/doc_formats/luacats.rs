@@ -577,7 +577,9 @@ mod tests {
         Ok(())
     }
 
-    fn roles_of(text: &str) -> Result<Vec<(usize, Option<NotProseReason>)>, Box<dyn std::error::Error>> {
+    type Roles = Vec<(usize, Option<NotProseReason>)>;
+
+    fn roles_of(text: &str) -> Result<Roles, Box<dyn std::error::Error>> {
         let classified = read(text, &Tags::default(), DocStyle::default())?;
         let count = text.lines().count();
         Ok((1..=count).map(|number| (number, classified.not_prose.get(&number).copied())).collect())
@@ -587,22 +589,23 @@ mod tests {
     const CODE: Option<NotProseReason> = Some(NotProseReason::Code);
 
     #[test]
-    fn the_head_is_what_the_parser_of_luals_consumes() {
+    fn the_head_is_what_the_parser_of_luals_consumes() -> TestResult {
         // `convertTokens` reads the name as a `name` token, which holds `.`, `*` and `-`, so `param.x` has no `docSwitch` case.
         let lines = vec!["-@param.x number The x.".to_string()];
-        let parsed = parse::annotation(&lines, &[1], 0).expect("an annotation");
+        let parsed = parse::annotation(&lines, &[1], 0).ok_or("an annotation")?;
         assert!(!parsed.ok);
         // `docSwitch` case `param` returns nil without a name, and `buildLuaDoc` then makes a plain comment of the line.
         let lines = vec!["-@param".to_string()];
-        assert!(!parse::annotation(&lines, &[1], 0).expect("an annotation").ok);
+        assert!(!parse::annotation(&lines, &[1], 0).ok_or("an annotation")?.ok);
         let lines = vec!["-@field x".to_string()];
-        assert!(!parse::annotation(&lines, &[1], 0).expect("an annotation").ok);
+        assert!(!parse::annotation(&lines, &[1], 0).ok_or("an annotation")?.ok);
         // `headPos` is `^%-%s*@`: a text that does not start with one dash and `@` is no annotation.
         assert!(parse::annotation(&["--@param x number".to_string()], &[1], 0).is_none());
+        Ok(())
     }
 
     #[test]
-    fn the_tail_comment_loses_the_mark_that_trim_tail_comment_removes() {
+    fn the_tail_comment_loses_the_mark_that_trim_tail_comment_removes() -> TestResult {
         // `trimTailComment` in `script/parser/luadoc.lua` removes one `@`, `#` or `--`, and the quotes of a string.
         let cases = [
             ("@param x number @The x.", "The x."),
@@ -615,7 +618,6 @@ mod tests {
             ("@type string The x.", "The x."),
             ("@class Foo<T> The class.", "The class."),
             ("@meta mymod The file.", "The file."),
-            ("@see foo The foo.", "The foo."),
             ("@enum (key) Kind The kinds.", "The kinds."),
             ("@deprecated Use g.", "Use g."),
             ("@alias Mode 'r'|'w' The mode.", "The mode."),
@@ -631,56 +633,58 @@ mod tests {
         ];
         for (head, want) in cases {
             let line = format!("-{head}");
-            let parsed = parse::annotation(std::slice::from_ref(&line), &[1], 0).expect("an annotation");
+            let parsed = parse::annotation(std::slice::from_ref(&line), &[1], 0).ok_or("an annotation")?;
             assert!(parsed.ok, "{head}");
-            let end = parsed.ends[0].expect("an end");
+            let end = parsed.ends[0].ok_or("an end")?;
             let start = parse::tail_start(&line, end);
             assert_eq!(&line[start..], want, "{head}");
         }
+        Ok(())
     }
 
     #[test]
-    fn a_type_in_brackets_takes_the_next_comment_lines() {
+    fn a_tag_with_a_reference_or_a_version_is_markup_to_its_end() -> TestResult {
+        // This is the rule of Tersely (ADR 22): LuaLS shows the text after `@see` as a comment.
+        let text = doc("@see foo The foo.\n@version >5.1 For Lua.");
+        assert_eq!(roles_of(&text)?, [(1, None), (2, MARKUP), (3, MARKUP), (4, None)]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_type_in_brackets_takes_the_next_comment_lines() -> TestResult {
         // `slideToNextLine` takes the next line when the tokens end, and stops at a line that starts an annotation.
         let text = doc("@param opts {\n  id: number,\n  names: string[],\n} The options.\n@return string");
         assert_eq!(
-            roles_of(&text).expect("roles"),
+            roles_of(&text)?,
             [(1, None), (2, MARKUP), (3, MARKUP), (4, MARKUP), (5, None), (6, MARKUP), (7, None)]
         );
         // The text after the type on the last line is the tail comment that the original drops, and it stays prose.
-        assert_eq!(
-            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
-            owned(&["Does a thing.", "The options."])
-        );
+        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The options."]));
         // `fun(` takes its arguments from the next line too.
         let text = doc("@param cb fun(\n  a: integer,\n  b: string,\n): boolean The callback.");
-        assert_eq!(
-            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
-            owned(&["Does a thing.", "The callback."])
-        );
+        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The callback."]));
         // An annotation line stops the slide, so the table stays open and the line is read as an annotation.
         let text = doc("@param opts {\n@return string # The text.");
-        assert_eq!(
-            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
-            owned(&["Does a thing.", "The text."])
-        );
+        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The text."]));
+        Ok(())
     }
 
     #[test]
-    fn a_value_line_follows_any_type_after_plain_lines() {
+    fn a_value_line_follows_any_type_after_plain_lines() -> TestResult {
         // `pushResume` in `parseType` reads the `---|` lines after the type of every annotation, and skips plain
         // lines between them.
         let text = doc("@param mode string\n| 'r' # Read.\nA word.\n| 'w' # Write.");
         assert_eq!(
-            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
+            prose_of(&text, &Tags::default(), DocStyle::default())?,
             owned(&["Does a thing.", "Read.\nA word.", "Write."])
         );
         // A line of pipes after a plain line that no type precedes is no value.
         let text = doc("A word.\n| 'w' # Write.");
         assert_eq!(
-            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
+            prose_of(&text, &Tags::default(), DocStyle::default())?,
             owned(&["Does a thing.\nA word.\n| 'w' # Write."])
         );
+        Ok(())
     }
 
     #[test]
@@ -696,19 +700,21 @@ mod tests {
     }
 
     #[test]
-    fn four_spaces_after_the_dashes_are_code_because_luals_cuts_one_dash_only() {
+    fn four_spaces_after_the_dashes_are_code_because_luals_cuts_one_dash_only() -> TestResult {
         // `normalizeComment` in `script/core/hover/description.lua` removes the third dash and no space.
         let text = "--- Does it.\n---\n---    code\n---@param x number\n";
-        assert_eq!(roles_of(text).expect("roles"), [(1, None), (2, None), (3, CODE), (4, MARKUP)]);
+        assert_eq!(roles_of(text)?, [(1, None), (2, None), (3, CODE), (4, MARKUP)]);
+        Ok(())
     }
 
     #[test]
-    fn a_line_after_a_tag_with_a_tail_comment_starts_a_new_block_of_the_description() {
+    fn a_line_after_a_tag_with_a_tail_comment_starts_a_new_block_of_the_description() -> TestResult {
         // `markdown:string` puts a blank line after a line that starts with `@`.
         let text = "--- Does it.\n---@param x number The x.\n---    code\nfunction f(x) end\n";
-        assert_eq!(roles_of(text).expect("roles"), [(1, None), (2, None), (3, CODE), (4, None)]);
+        assert_eq!(roles_of(text)?, [(1, None), (2, None), (3, CODE), (4, None)]);
         // With no tail comment the line is no `@*param*` entry, so the paragraph goes on.
         let text = "--- Does it.\n---@param x number\n---    code\nfunction f(x) end\n";
-        assert_eq!(roles_of(text).expect("roles"), [(1, None), (2, MARKUP), (3, None), (4, None)]);
+        assert_eq!(roles_of(text)?, [(1, None), (2, MARKUP), (3, None), (4, None)]);
+        Ok(())
     }
 }
