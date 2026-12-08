@@ -86,35 +86,31 @@ impl ServerState {
         text: String,
         version: i32,
     ) -> (Vec<Diagnostic>, Option<String>) {
-        let Some(path) = uri_to_path(&uri) else {
-            self.documents.insert(uri, OpenDocument { text, version, findings: Vec::new() });
-            return (Vec::new(), None);
+        let (findings, warning) = match self.check(&uri, &text) {
+            Ok(findings) => (findings, None),
+            Err(err) => (Vec::new(), Some(err.to_string())),
+        };
+        let diagnostics = if findings.is_empty() {
+            Vec::new()
+        } else {
+            let index = LineIndex::new(&text);
+            findings.iter().map(|f| finding_to_diagnostic(&text, &index, f, self.encoding)).collect()
+        };
+        self.documents.insert(uri, OpenDocument { text, version, findings });
+        (diagnostics, warning)
+    }
+
+    fn check(&mut self, uri: &Uri, text: &str) -> Result<Vec<Finding>> {
+        let Some(path) = uri_to_path(uri) else {
+            return Ok(Vec::new());
         };
         let key = key_of(&self.root, &resolve_path(&path));
-        let settings = match self.resolver.for_path(&key) {
-            Ok(cfg) => cfg,
-            Err(err) => {
-                self.documents.insert(uri, OpenDocument { text, version, findings: Vec::new() });
-                return (Vec::new(), Some(err.to_string()));
-            }
-        };
-        let mut filtered = match check_text(&key, &text, &settings, &mut self.vale) {
-            Ok(items) => items,
-            Err(err) => {
-                self.documents.insert(uri, OpenDocument { text, version, findings: Vec::new() });
-                return (Vec::new(), Some(err.to_string()));
-            }
-        };
-
-        baseline::apply_file(&mut filtered, self.baseline_table.get(&key));
+        let settings = self.resolver.for_path(&key)?;
+        let mut findings = check_text(&key, text, &settings, &mut self.vale)?;
+        baseline::apply_file(&mut findings, self.baseline_table.get(&key));
         let floor = settings.min_severity;
-        filtered.retain(|f| f.severity >= floor);
-
-        let index = LineIndex::new(&text);
-        let diagnostics: Vec<Diagnostic> =
-            filtered.iter().map(|f| finding_to_diagnostic(&text, &index, f, self.encoding)).collect();
-        self.documents.insert(uri, OpenDocument { text, version, findings: filtered });
-        (diagnostics, None)
+        findings.retain(|f| f.severity >= floor);
+        Ok(findings)
     }
 
     /// Re-runs checks on an already open document identified by `uri`.

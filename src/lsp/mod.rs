@@ -27,7 +27,7 @@ use crate::paths::resolve_path;
 
 use convert::FIX_ALL_KIND;
 use position::{PositionEncoding, uri_to_path};
-use state::ServerState;
+use state::{ReloadOutcome, ServerState};
 
 const ERR_METHOD_NOT_FOUND: i32 = -32601;
 const ERR_INVALID_PARAMS: i32 = -32602;
@@ -93,6 +93,29 @@ fn publish_diagnostics(connection: &Connection, uri: Uri, diagnostics: Vec<Diagn
     send_message(connection, notification.into());
 }
 
+/// Logs the warning of a check, then publishes its diagnostics of the document at `version`.
+fn publish_checked(
+    connection: &Connection,
+    uri: Uri,
+    version: i32,
+    (diagnostics, warning): (Vec<Diagnostic>, Option<String>),
+) {
+    if let Some(msg) = warning {
+        send_log(connection, MessageType::WARNING, msg);
+    }
+    publish_diagnostics(connection, uri, diagnostics, Some(version));
+}
+
+/// Logs the warnings of a reload, then publishes the diagnostics of each open document.
+fn publish_reload(connection: &Connection, reloaded: ReloadOutcome) {
+    for msg in reloaded.warnings {
+        send_log(connection, MessageType::WARNING, msg);
+    }
+    for (uri, version, diagnostics) in reloaded.updates {
+        publish_diagnostics(connection, uri, diagnostics, Some(version));
+    }
+}
+
 fn register_watched_files(connection: &Connection) {
     let watchers = [".tersely.toml", "pyproject.toml", "tersely-suppressions.json"]
         .into_iter()
@@ -153,11 +176,8 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
         DidOpenTextDocument::METHOD => {
             if let Ok(params) = not.extract::<lsp_types::DidOpenTextDocumentParams>(DidOpenTextDocument::METHOD) {
                 let doc = params.text_document;
-                let (diags, warning) = state.check_and_store(doc.uri.clone(), doc.text, doc.version);
-                if let Some(msg) = warning {
-                    send_log(connection, MessageType::WARNING, msg);
-                }
-                publish_diagnostics(connection, doc.uri, diags, Some(doc.version));
+                let checked = state.check_and_store(doc.uri.clone(), doc.text, doc.version);
+                publish_checked(connection, doc.uri, doc.version, checked);
             }
         }
         DidChangeTextDocument::METHOD => {
@@ -166,36 +186,21 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
             {
                 let uri = params.text_document.uri;
                 let version = params.text_document.version;
-                let (diags, warning) = state.check_and_store(uri.clone(), change.text, version);
-                if let Some(msg) = warning {
-                    send_log(connection, MessageType::WARNING, msg);
-                }
-                publish_diagnostics(connection, uri, diags, Some(version));
+                let checked = state.check_and_store(uri.clone(), change.text, version);
+                publish_checked(connection, uri, version, checked);
             }
         }
         DidSaveTextDocument::METHOD => {
             if let Ok(params) = not.extract::<lsp_types::DidSaveTextDocumentParams>(DidSaveTextDocument::METHOD) {
                 let uri = params.text_document.uri;
                 if state.is_config_or_baseline(&uri) {
-                    let reloaded = state.reload_workspace();
-                    for msg in reloaded.warnings {
-                        send_log(connection, MessageType::WARNING, msg);
-                    }
-                    for (doc_uri, version, diags) in reloaded.updates {
-                        publish_diagnostics(connection, doc_uri, diags, Some(version));
-                    }
+                    publish_reload(connection, state.reload_workspace());
                 } else if let Some(text) = params.text {
                     let version = state.document_version(&uri).unwrap_or(0);
-                    let (diags, warning) = state.check_and_store(uri.clone(), text, version);
-                    if let Some(msg) = warning {
-                        send_log(connection, MessageType::WARNING, msg);
-                    }
-                    publish_diagnostics(connection, uri, diags, Some(version));
+                    let checked = state.check_and_store(uri.clone(), text, version);
+                    publish_checked(connection, uri, version, checked);
                 } else if let Some((version, diags, warning)) = state.recheck_open(&uri) {
-                    if let Some(msg) = warning {
-                        send_log(connection, MessageType::WARNING, msg);
-                    }
-                    publish_diagnostics(connection, uri, diags, Some(version));
+                    publish_checked(connection, uri, version, (diags, warning));
                 }
             }
         }
@@ -210,13 +215,7 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
             if let Ok(params) = not.extract::<lsp_types::DidChangeWatchedFilesParams>(DidChangeWatchedFiles::METHOD)
                 && params.changes.iter().any(|ev| state.is_config_or_baseline(&ev.uri))
             {
-                let reloaded = state.reload_workspace();
-                for msg in reloaded.warnings {
-                    send_log(connection, MessageType::WARNING, msg);
-                }
-                for (doc_uri, version, diags) in reloaded.updates {
-                    publish_diagnostics(connection, doc_uri, diags, Some(version));
-                }
+                publish_reload(connection, state.reload_workspace());
             }
         }
         _ => {}
