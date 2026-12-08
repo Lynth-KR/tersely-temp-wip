@@ -12,8 +12,8 @@ use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
 use crate::comments::ignores::align;
 use crate::document::{Piece, Segment, byte_spans_to_char};
 use crate::text::{
-    BLOCK_MARKERS, TagKind, Tags, blank_spans, directive_find_ranges, directive_match_start, directive_strip_all,
-    directive_strip_first, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
+    BLOCK_MARKERS, TagKind, Tags, blank_spans, byte_of_char, directive_find_ranges, directive_match_start,
+    directive_strip_all, directive_strip_first, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
 };
 
 /// Why the classifier skips a comment line from prose checks.
@@ -37,13 +37,6 @@ pub(crate) struct Classified {
     pub(crate) not_prose: BTreeMap<usize, NotProseReason>,
 }
 
-fn byte_of_char(text: &str, char_idx: usize) -> usize {
-    if char_idx == 0 {
-        return 0;
-    }
-    text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
-}
-
 fn closing_code_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:\}[\s;,)]*|#\s*(?:endif|else)\b.*)\z"))
@@ -63,7 +56,7 @@ fn code_after_close(lines: &[String], number: usize, column: usize) -> bool {
     let Some(first) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
-    let col_byte = first.char_indices().nth(column).map_or(first.len(), |(b, _)| b);
+    let col_byte = byte_of_char(first, column);
     let mut rest: &str = &first[col_byte..];
     for line in lines.get(number..).unwrap_or(&[]) {
         if rest.contains("*/") {
@@ -78,7 +71,7 @@ fn tool_label(lines: &[String], number: usize, comment: &Comment) -> bool {
     let Some(line) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
-    let col_byte = line.char_indices().nth(comment.column).map_or(line.len(), |(b, _)| b);
+    let col_byte = byte_of_char(line, comment.column);
     let code = &line[..col_byte];
     if is_tool_marker(&comment.text) || closing_code_re().is_match(code) {
         return true;

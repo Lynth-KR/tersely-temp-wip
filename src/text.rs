@@ -197,6 +197,14 @@ fn words_alpha_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r"[A-Za-z]{2,}"))
 }
 
+/// Returns the UTF-8 byte offset of character `char_idx` in `text`, or the length of `text` past its last character.
+pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
+    if char_idx == 0 {
+        return 0;
+    }
+    text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
+}
+
 /// Returns UTF-8 byte `(start, end)` ranges of inline backtick spans in `text`.
 pub(crate) fn span_ranges(text: &str) -> Vec<(usize, usize)> {
     span_re().find_iter(text).map(|m| (m.start(), m.end())).collect()
@@ -334,6 +342,14 @@ mod tests {
         assert_eq!(tag_of("  \\contract x", &tags), Some((TagKind::Paragraph, "x")));
         let tag = match_tag("  @param[in] x").map(|tag| (tag.sigil, tag.name, tag.end));
         assert_eq!(tag, Some(('@', "param", 12)));
+    }
+
+    #[test]
+    fn byte_of_char_counts_characters_and_stops_at_the_end() {
+        assert_eq!(byte_of_char("aé b", 0), 0);
+        assert_eq!(byte_of_char("aé b", 2), 3);
+        assert_eq!(byte_of_char("aé b", 4), 5);
+        assert_eq!(byte_of_char("aé b", 9), 5);
     }
 
     #[test]

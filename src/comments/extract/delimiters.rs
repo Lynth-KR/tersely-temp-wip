@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::document::splitlines;
+use crate::text::byte_of_char;
 
 use super::{BANNER_RUN, is_banner};
 
@@ -48,13 +49,6 @@ pub(super) fn split_line_comment(raw: &str, base: &str) -> (String, String) {
     }
     let rest = &raw[run_bytes..];
     (raw[..run_bytes].to_string(), rest.strip_prefix(' ').unwrap_or(rest).to_string())
-}
-
-fn byte_of_char(text: &str, char_idx: usize) -> usize {
-    if char_idx == 0 {
-        return 0;
-    }
-    text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
 }
 
 fn indent_chars(line: &str) -> usize {

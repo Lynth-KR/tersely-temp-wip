@@ -6,13 +6,7 @@ use std::collections::BTreeMap;
 use crate::comments::extract::Comment;
 use crate::document::byte_spans_to_char;
 use crate::ignores::{blank, compile_ignore_patterns, mask};
-
-fn byte_of_char(text: &str, char_idx: usize) -> usize {
-    if char_idx == 0 {
-        return 0;
-    }
-    text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
-}
+use crate::text::byte_of_char;
 
 /// Maps each character of `text` to its 0-based character column in `line` starting from `begin`.
 pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<usize>> {
