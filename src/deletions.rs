@@ -15,17 +15,15 @@ use crate::comments::classify::blocks;
 use crate::comments::extract::{comments_of, language_of};
 use crate::config::{Config, Resolver};
 use crate::error::{Error, Result};
-use crate::git::git;
+use crate::git::{git, show_texts};
 
 /// One comment block of an old file that a new version modifies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ChangedBlock {
     pub(crate) first: usize,
     pub(crate) lines: Vec<String>,
-    pub(crate) touched: HashSet<usize>,
-    pub(crate) new: Vec<String>,
     pub(crate) old_text: String,
-    pub(crate) new_text: String,
+    pub(crate) tree: PerTree,
 }
 
 /// One comment block of the base commit and its replacement in each changing worktree.
@@ -51,18 +49,19 @@ static WORD_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[A-
 static SENTENCE_END_REGEX: LazyLock<FancyRegex> = LazyLock::new(|| crate::compile_fancy_regex(r"(?<=[.!?])\s+"));
 
 /// Returns each comment block of `old` that `new` alters, using `kind` and `config`.
-pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) -> Vec<ChangedBlock> {
-    let Some(comments) = comments_of(kind, old) else {
-        return Vec::new();
-    };
+///
+/// It returns `None` when Tersely reads no comments of `old`, and no block when it reads none of `new`.
+fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) -> Option<Vec<ChangedBlock>> {
+    let comments = comments_of(kind, old)?;
     let Some(new_comments) = comments_of(kind, new) else {
-        return Vec::new();
+        return Some(Vec::new());
     };
     let lines: Vec<String> = old.lines().map(str::to_string).collect();
-    let new_lines: Vec<String> = new.lines().map(str::to_string).collect();
+    let line_views: Vec<&str> = old.lines().collect();
+    let new_lines: Vec<&str> = new.lines().collect();
     let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
-    let mut touched: HashSet<usize> = HashSet::new();
-    for op in capture_diff_slices(Algorithm::RawMyers, &lines, &new_lines) {
+    let mut touched: Vec<usize> = Vec::new();
+    for op in capture_diff_slices(Algorithm::RawMyers, &line_views, &new_lines) {
         let (tag, old_range, new_range) = op.as_tag_tuple();
         if tag == DiffTag::Equal {
             for (i, j) in old_range.zip(new_range) {
@@ -72,18 +71,23 @@ pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) 
             touched.extend(old_range);
         } else {
             if let Some(prev) = old_range.start.checked_sub(1) {
-                touched.insert(prev);
+                touched.push(prev);
             }
-            touched.insert(old_range.start);
+            touched.push(old_range.start);
         }
     }
+    touched.sort_unstable();
+    touched.dedup();
 
     let mut found = Vec::new();
     for block in blocks(&lines, &comments, language_of(kind), Some(config.doc_style())) {
         let start = block[0] - 1;
         let end = block[block.len() - 1] - 1;
-        let own: HashSet<usize> =
-            touched.iter().copied().filter(|&idx| start <= idx && idx <= end).map(|idx| idx - start).collect();
+        let own: HashSet<usize> = touched[touched.partition_point(|&idx| idx < start)..]
+            .iter()
+            .take_while(|&&idx| idx <= end)
+            .map(|&idx| idx - start)
+            .collect();
         if own.is_empty() {
             continue;
         }
@@ -99,13 +103,15 @@ pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) 
         found.push(ChangedBlock {
             first: block[0],
             lines: lines[start..=end].to_vec(),
-            touched: own,
-            new: new_lines.get(new_start..new_end).unwrap_or(&[]).to_vec(),
             old_text,
-            new_text,
+            tree: PerTree {
+                touched: own,
+                new: new_lines.get(new_start..new_end).unwrap_or(&[]).iter().map(|line| (*line).to_string()).collect(),
+                new_text,
+            },
         });
     }
-    found
+    Some(found)
 }
 
 /// Collects changed comment blocks and unreadable modified paths across `worktrees` against `base`.
@@ -116,30 +122,26 @@ pub(crate) fn collect(base: &str, worktrees: &[(char, PathBuf)]) -> Result<(Vec<
     for (label, folder) in worktrees {
         let mut resolver = Resolver::new(folder.clone(), None);
         let diff_out = git(folder, &["diff", "--name-only", "-z", base])?;
-        for path in diff_out.split('\0').filter(|path| !path.is_empty()) {
+        let files: Vec<&str> =
+            diff_out.split('\0').filter(|path| !path.is_empty() && folder.join(path).is_file()).collect();
+        for (path, old) in files.iter().zip(show_texts(folder, base, &files)?) {
             let file = folder.join(path);
-            if !file.is_file() {
-                continue;
-            }
             let config = resolver.for_path(path)?;
-            let old = git(folder, &["show", &format!("{base}:{path}")])?;
             let new_src = fs::read_to_string(&file).map_err(|err| Error::path_io(&file, err))?;
             let kind = config.kind(path);
-            let found = changed_blocks(&old, &new_src, &kind, &config);
-            if comments_of(&kind, &old).is_none() {
-                unread.insert(path.to_string());
-            }
+            let Some(found) = changed_blocks(&old, &new_src, &kind, &config) else {
+                unread.insert((*path).to_string());
+                continue;
+            };
             for block in found {
-                let change = changes.entry((path.to_string(), block.first)).or_insert_with(|| Change {
-                    path: path.to_string(),
+                let change = changes.entry(((*path).to_string(), block.first)).or_insert_with(|| Change {
+                    path: (*path).to_string(),
                     first: block.first,
                     old: block.lines,
                     old_text: block.old_text,
                     per_tree: BTreeMap::new(),
                 });
-                change
-                    .per_tree
-                    .insert(*label, PerTree { touched: block.touched, new: block.new, new_text: block.new_text });
+                change.per_tree.insert(*label, block.tree);
             }
         }
     }
@@ -148,7 +150,7 @@ pub(crate) fn collect(base: &str, worktrees: &[(char, PathBuf)]) -> Result<(Vec<
 }
 
 /// Returns each word in `new` absent from `old`, ignoring case and keeping first spellings.
-pub(crate) fn new_words(old: &[String], new: &[String]) -> Vec<String> {
+fn new_words(old: &[String], new: &[String]) -> Vec<String> {
     let re = &*WORD_REGEX;
     let mut known: HashSet<String> = HashSet::new();
     for line in old {
@@ -171,7 +173,7 @@ pub(crate) fn new_words(old: &[String], new: &[String]) -> Vec<String> {
 }
 
 /// Splits comment `text` into sentences with collapsed whitespace.
-pub(crate) fn sentences(text: &str) -> Vec<String> {
+fn sentences(text: &str) -> Vec<String> {
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
         return Vec::new();
@@ -194,7 +196,7 @@ pub(crate) fn sentences(text: &str) -> Vec<String> {
 }
 
 /// Returns each sentence in `new` absent verbatim from `old`, preserving first appearance order.
-pub(crate) fn changed_sentences(old: &str, new: &str) -> Vec<String> {
+fn changed_sentences(old: &str, new: &str) -> Vec<String> {
     let known: HashSet<String> = sentences(old).into_iter().collect();
     let mut seen: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
@@ -296,37 +298,43 @@ mod tests {
         "concept A = true;\n",
     );
 
+    fn changed(old: &str, new: &str, kind: &str, config: &Config) -> Vec<ChangedBlock> {
+        changed_blocks(old, new, kind, config).unwrap_or_default()
+    }
+
     #[test]
     fn changed_blocks_handles_deletions_rewrites_and_docstrings() {
         let cfg = Config::default();
         let trimmed = CPP.replace("// The chain so far.\n", "");
         assert_eq!(
-            changed_blocks(CPP, &trimmed, "a.hpp", &cfg),
+            changed(CPP, &trimmed, "a.hpp", &cfg),
             vec![ChangedBlock {
                 first: 1,
                 lines: vec!["// The chain so far.".to_string(), "// Have lists its columns.".to_string(),],
-                touched: HashSet::from([0]),
-                new: vec!["// Have lists its columns.".to_string()],
                 old_text: "The chain so far. Have lists its columns.".to_string(),
-                new_text: "Have lists its columns.".to_string(),
+                tree: PerTree {
+                    touched: HashSet::from([0]),
+                    new: vec!["// Have lists its columns.".to_string()],
+                    new_text: "Have lists its columns.".to_string(),
+                },
             }]
         );
 
         let rewritten = CPP.replace("such ends", "non-integer ends");
-        let found = changed_blocks(CPP, &rewritten, "a.hpp", &cfg);
+        let found = changed(CPP, &rewritten, "a.hpp", &cfg);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].first, 8);
-        assert_eq!(found[0].touched, HashSet::from([1]));
-        assert_eq!(found[0].new[1], "// The functions that take non-integer ends match exactly.");
+        assert_eq!(found[0].tree.touched, HashSet::from([1]));
+        assert_eq!(found[0].tree.new[1], "// The functions that take non-integer ends match exactly.");
 
         let py_old = "def f():\n    \"\"\"Returns one.\n\n    The caller needs it.\n    \"\"\"\n    return 1\n";
         let py_new = "def f():\n    \"\"\"The caller needs it.\n    \"\"\"\n    return 1\n";
-        let py_found = changed_blocks(py_old, py_new, "a.py", &cfg);
+        let py_found = changed(py_old, py_new, "a.py", &cfg);
         assert_eq!(py_found.len(), 1);
-        assert_eq!(py_found[0].new, vec!["    \"\"\"The caller needs it.", "    \"\"\""]);
-        assert_eq!(py_found[0].new_text, "The caller needs it. ");
+        assert_eq!(py_found[0].tree.new, vec!["    \"\"\"The caller needs it.", "    \"\"\""]);
+        assert_eq!(py_found[0].tree.new_text, "The caller needs it. ");
 
-        assert_eq!(changed_blocks("a\n", "b\n", "a.unknown", &cfg), Vec::new());
+        assert_eq!(changed_blocks("a\n", "b\n", "a.unknown", &cfg), None);
     }
 
     #[test]
@@ -408,21 +416,21 @@ mod tests {
     fn a_deleted_block_has_no_new_lines() {
         let new =
             CPP.replace("// Ends that are not integers.\n// The functions that take such ends match exactly.\n", "");
-        let found = changed_blocks(CPP, &new, "a.hpp", &Config::default());
-        assert_eq!(found.iter().map(|block| block.new.clone()).collect::<Vec<_>>(), vec![Vec::<String>::new()]);
+        let found = changed(CPP, &new, "a.hpp", &Config::default());
+        assert_eq!(found.iter().map(|block| block.tree.new.clone()).collect::<Vec<_>>(), vec![Vec::<String>::new()]);
     }
 
     #[test]
     fn a_removed_line_touches_the_blocks_around_it_and_keeps_the_others_untouched() {
         let old = "// A.\n// B.\nint x;\n// C.\n";
         let kept = old.replace("// B.\n", "");
-        let found = changed_blocks(old, &kept, "a.hpp", &Config::default());
+        let found = changed(old, &kept, "a.hpp", &Config::default());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].first, 1);
-        assert_eq!(found[0].touched, HashSet::from([1]));
+        assert_eq!(found[0].tree.touched, HashSet::from([1]));
         let inserted = old.replace("int x;\n", "int x;\nint y;\n");
-        let found = changed_blocks(old, &inserted, "a.hpp", &Config::default());
+        let found = changed(old, &inserted, "a.hpp", &Config::default());
         assert_eq!(found.iter().map(|block| block.first).collect::<Vec<_>>(), vec![4]);
-        assert_eq!(changed_blocks(old, old, "a.hpp", &Config::default()).len(), 0);
+        assert_eq!(changed(old, old, "a.hpp", &Config::default()).len(), 0);
     }
 }

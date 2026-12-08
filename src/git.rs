@@ -131,6 +131,80 @@ pub(crate) fn head_changes(root: &Path, paths: &[String]) -> Result<HeadChanges>
     Ok(HeadChanges { tracked, untracked })
 }
 
+/// Returns the text of each of `paths` at `rev` through one `git cat-file --batch` process.
+///
+/// A path that has no blob at `rev`, or a blob that is not UTF-8, gives `None`.
+pub(crate) fn show_many(root: &Path, rev: &str, paths: &[&str]) -> Result<Vec<Option<String>>> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let batched: Vec<usize> = (0..paths.len()).filter(|&index| !paths[index].contains('\n')).collect();
+    let mut requests = String::new();
+    for &index in &batched {
+        requests.push_str(rev);
+        requests.push(':');
+        requests.push_str(paths[index]);
+        requests.push('\n');
+    }
+    let mut child = Command::new("git")
+        .args(["cat-file", "--batch"])
+        .current_dir(root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|err| Error::git(format!("git failed: {err}")))?;
+    let mut stdin = child.stdin.take().ok_or_else(|| Error::git("git cat-file has no standard input"))?;
+    let writer = std::thread::spawn(move || stdin.write_all(requests.as_bytes()));
+    let output = child.wait_with_output().map_err(|err| Error::git(format!("git failed: {err}")))?;
+    let _ = writer.join();
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(Error::git(format!("git cat-file --batch failed: {}", stderr.trim())));
+    }
+
+    let mut texts: Vec<Option<String>> = vec![None; paths.len()];
+    let mut rest = output.stdout.as_slice();
+    for &index in &batched {
+        let Some(end) = rest.iter().position(|&byte| byte == b'\n') else {
+            break;
+        };
+        let header = String::from_utf8_lossy(&rest[..end]);
+        rest = &rest[end + 1..];
+        let mut fields = header.rsplitn(3, ' ');
+        let (Some(size), Some(kind)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        let Ok(size) = size.parse::<usize>() else {
+            continue;
+        };
+        let (body, after) = rest.split_at(size.min(rest.len()));
+        rest = after.strip_prefix(b"\n").unwrap_or(after);
+        if kind == "blob" {
+            texts[index] = String::from_utf8(body.to_vec()).ok();
+        }
+    }
+    for (index, path) in paths.iter().enumerate() {
+        if path.contains('\n') {
+            texts[index] = git(root, &["show", &format!("{rev}:{path}")]).ok();
+        }
+    }
+    Ok(texts)
+}
+
+/// Returns the text of each of `paths` at `rev`, or the error of `git show` for the first that is not text.
+pub(crate) fn show_texts(root: &Path, rev: &str, paths: &[&str]) -> Result<Vec<String>> {
+    let found = show_many(root, rev, paths)?;
+    paths
+        .iter()
+        .zip(found)
+        .map(|(path, text)| match text {
+            Some(text) => Ok(text),
+            None => git(root, &["show", &format!("{rev}:{path}")]),
+        })
+        .collect()
+}
+
 /// Parses Git trailers from commit message `lines` via `git interpret-trailers`.
 pub(crate) fn interpret_trailers(lines: &[String]) -> HashSet<String> {
     let Ok(mut child) = Command::new("git")
@@ -178,6 +252,37 @@ mod tests {
         let changes = head_changes(root, &[])?;
         assert_eq!(changes.tracked.len(), 1);
         assert_eq!(git_files(root, &[])?.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn show_many_reads_blobs_in_one_process_and_maps_the_rest_to_none()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        git(root, &["init", "-q"])?;
+        git(root, &["config", "user.name", "t"])?;
+        git(root, &["config", "user.email", "t@t"])?;
+        fs::write(root.join("a.txt"), "one\ntwo\n")?;
+        fs::write(root.join("empty.txt"), "")?;
+        fs::write(root.join("bad.bin"), b"\xff\xfe")?;
+        fs::write(root.join("a\nb.txt"), "newline\n")?;
+        git(root, &["add", "."])?;
+        git(root, &["commit", "-qm", "base"])?;
+        let found = show_many(root, "HEAD", &["a.txt", "gone.txt", "empty.txt", "bad.bin", "a\nb.txt", "a.txt"])?;
+        assert_eq!(
+            found,
+            vec![
+                Some("one\ntwo\n".to_string()),
+                None,
+                Some(String::new()),
+                None,
+                Some("newline\n".to_string()),
+                Some("one\ntwo\n".to_string()),
+            ]
+        );
+        assert!(show_texts(root, "HEAD", &["a.txt", "gone.txt"]).is_err());
+        assert_eq!(show_texts(root, "HEAD", &["a.txt"])?, vec!["one\ntwo\n".to_string()]);
         Ok(())
     }
 }

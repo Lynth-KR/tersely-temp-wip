@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Structure-comparison check verifying that Markdown changes edit only prose.
 
-use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
-use crate::git::{HeadChange, HeadChanges, git, head_changes};
+use crate::git::{HeadChange, HeadChanges, head_changes, show_texts};
 use crate::markdown;
 use crate::text::differences;
 use crate::vale::run_vale_structure;
@@ -36,11 +35,18 @@ pub(crate) fn shapes(texts: &[&str]) -> Result<Vec<Vec<(usize, String)>>> {
         .collect())
 }
 
+/// A modified Markdown file with its text at `HEAD` and in the working tree.
+struct Pair {
+    path: String,
+    old: String,
+    new: String,
+}
+
 /// Reports working-tree Markdown edits against `HEAD` that alter document structure.
 pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChange>> {
     let HeadChanges { tracked, untracked } = head_changes(root, paths)?;
     let mut out: Vec<HeadChange> = Vec::new();
-    let mut pairs: Vec<(String, String, String)> = Vec::new();
+    let mut modified: Vec<String> = Vec::new();
 
     for (path, status) in tracked {
         if !markdown::is_markdown(&path) {
@@ -48,19 +54,24 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<Hea
         }
         if let Some(message) = status.whole_file_message() {
             out.push(HeadChange::new(path, 1, message));
-            continue;
+        } else {
+            modified.push(path);
         }
-        let old = git(root, &["show", &format!("HEAD:{path}")])?;
-        let new = fs::read_to_string(root.join(&path)).map_err(|err| Error::io(&path, err))?;
-        pairs.push((path, old, new));
     }
     out.extend(untracked.into_iter().filter(|path| markdown::is_markdown(path)).map(HeadChange::untracked));
 
+    let names: Vec<&str> = modified.iter().map(String::as_str).collect();
+    let mut pairs: Vec<Pair> = Vec::with_capacity(modified.len());
+    for (path, old) in modified.iter().zip(show_texts(root, "HEAD", &names)?) {
+        let new = fs::read_to_string(root.join(path)).map_err(|err| Error::io(path, err))?;
+        pairs.push(Pair { path: path.clone(), old, new });
+    }
+
     if !pairs.is_empty() {
         let mut texts: Vec<&str> = Vec::with_capacity(pairs.len() * 2);
-        for (_, old, new) in &pairs {
-            texts.push(old.as_str());
-            texts.push(new.as_str());
+        for pair in &pairs {
+            texts.push(pair.old.as_str());
+            texts.push(pair.new.as_str());
         }
         let found = shapes(&texts)?;
         if found.len() != pairs.len() * 2 {
@@ -70,15 +81,11 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<Hea
                 pairs.len() * 2
             )));
         }
-        for (index, (path, _, _)) in pairs.iter().enumerate() {
-            let old = &found[2 * index];
-            let new = &found[2 * index + 1];
-            let mut seen = HashSet::new();
-            for line in differences(old, new) {
-                if seen.insert(line) {
-                    out.push(HeadChange::new(path.as_str(), line, EDITS));
-                }
-            }
+        for (index, pair) in pairs.iter().enumerate() {
+            let mut lines = differences(&found[2 * index], &found[2 * index + 1]);
+            lines.sort_unstable();
+            lines.dedup();
+            out.extend(lines.into_iter().map(|line| HeadChange::new(pair.path.as_str(), line, EDITS)));
         }
     }
 
@@ -89,6 +96,7 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<Hea
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::git;
 
     #[test]
     fn shapes_detects_prose_preservation_and_structural_edits() -> std::result::Result<(), Box<dyn std::error::Error>> {

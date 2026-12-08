@@ -5,81 +5,18 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Node, Parser, Tree};
 
 use crate::comments::extract::{
     Language, comments_of, first_non_extra_named_child, is_comment_node, language_of, python_docstring_statements,
     ts_language_for,
 };
 use crate::error::Result;
-use crate::git::{HeadChange, HeadChanges, git, head_changes};
+use crate::git::{HeadChange, HeadChanges, head_changes, show_many};
 use crate::text::differences;
 
-/// Decodes C-style quoting produced by git around paths with quotes, backslashes, or control bytes.
-#[cfg(test)]
-fn unquote_c(quoted: &str) -> String {
-    let chars: Vec<char> = quoted.chars().collect();
-    if chars.len() < 2 {
-        return String::new();
-    }
-    let mut out = Vec::new();
-    let mut at = 1usize;
-    let end = chars.len() - 1;
-    while at < end {
-        let ch = chars[at];
-        if ch != '\\' {
-            let mut buf = [0u8; 4];
-            out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
-            at += 1;
-        } else if at + 1 < end && ('0'..='7').contains(&chars[at + 1]) {
-            let mut value = 0u32;
-            let mut count = 0usize;
-            while count < 3
-                && at + 1 + count < end
-                && let Some(digit) = chars[at + 1 + count].to_digit(8)
-            {
-                value = value * 8 + digit;
-                count += 1;
-            }
-            if let Ok(byte) = u8::try_from(value & 0xFF) {
-                out.push(byte);
-            }
-            at += 1 + count;
-        } else if at + 1 < end {
-            let byte = match chars[at + 1] {
-                'a' => 7,
-                'b' => 8,
-                'f' => 12,
-                'n' => 10,
-                'r' => 13,
-                't' => 9,
-                'v' => 11,
-                '\\' => 92,
-                '"' => 34,
-                other => u8::try_from(u32::from(other) & 0xFF).unwrap_or_default(),
-            };
-            out.push(byte);
-            at += 2;
-        } else {
-            break;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// Extracts the new path from a `+++` diff header, returning `None` when no `b/` prefix exists.
-#[cfg(test)]
-fn diff_path(header: &str) -> Option<String> {
-    let decoded = if header.starts_with('"') {
-        unquote_c(header)
-    } else {
-        header.strip_suffix('\t').unwrap_or(header).to_string()
-    };
-    decoded.strip_prefix("b/").map(str::to_string)
-}
-
 /// Returns non-empty code lines of `text` with comments stripped as 1-based `(line, text)` pairs.
-pub(crate) fn code_lines(path: &str, text: &str) -> Option<Vec<(usize, String)>> {
+fn code_lines<'a>(path: &str, text: &'a str) -> Option<Vec<(usize, &'a str)>> {
     let found = comments_of(path, text)?;
     let mut lines = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -94,7 +31,7 @@ pub(crate) fn code_lines(path: &str, text: &str) -> Option<Vec<(usize, String)>>
         };
         let code = prefix.trim_end();
         if !code.is_empty() {
-            lines.push((number, code.to_string()));
+            lines.push((number, code));
         }
     }
     Some(lines)
@@ -139,18 +76,18 @@ fn collect_python_docstring_stmts(root: Node<'_>, src: &[u8]) -> HashSet<usize> 
     python_docstring_statements(root, src).into_iter().map(|(statement, _)| statement.id()).collect()
 }
 
-fn resolve_pending_exits(out: &mut [LineToken], pending_exits: &mut Vec<usize>, line: usize) {
+fn resolve_pending_exits(out: &mut [Token<'_>], pending_exits: &mut Vec<usize>, line: usize) {
     for idx in pending_exits.drain(..) {
         out[idx].0 = line;
     }
 }
 
-fn emit_python_tokens(
-    node: Node<'_>,
-    src: &[u8],
+fn emit_python_tokens<'a>(
+    node: Node<'a>,
+    src: &'a [u8],
     docstrings: &HashSet<usize>,
     pending_exits: &mut Vec<usize>,
-    out: &mut Vec<LineToken>,
+    out: &mut Vec<Token<'a>>,
 ) {
     if is_comment_node(node) || docstrings.contains(&node.id()) {
         return;
@@ -158,19 +95,19 @@ fn emit_python_tokens(
     if node.kind() == "block" {
         let enter_line = node.start_position().row + 1;
         resolve_pending_exits(out, pending_exits, enter_line);
-        out.push((enter_line, ("<BLOCK_ENTER>".to_string(), Vec::new())));
+        out.push((enter_line, ("<BLOCK_ENTER>", &[])));
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
             emit_python_tokens(child, src, docstrings, pending_exits, out);
         }
         pending_exits.push(out.len());
-        out.push((node.end_position().row + 1, ("<BLOCK_EXIT>".to_string(), Vec::new())));
+        out.push((node.end_position().row + 1, ("<BLOCK_EXIT>", &[])));
         return;
     }
     if node.kind() != "module" && node.child_count() == 0 {
         let line = node.start_position().row + 1;
         resolve_pending_exits(out, pending_exits, line);
-        out.push((line, (node.kind().to_string(), src[node.start_byte()..node.end_byte()].to_vec())));
+        out.push(leaf_token(node, src));
         return;
     }
     let mut cursor = node.walk();
@@ -179,19 +116,28 @@ fn emit_python_tokens(
     }
 }
 
-/// One non-comment Python token paired with its raw source bytes and line number.
-pub(crate) type LineToken = (usize, (String, Vec<u8>));
+/// One non-comment leaf of a syntax tree: its line number, its node kind and its source bytes.
+type Token<'a> = (usize, (&'a str, &'a [u8]));
 
-/// Tokenizes Python `text` via `tree-sitter-python`, omitting comments and docstrings.
-pub(crate) fn python_tokens(text: &str) -> std::result::Result<Vec<LineToken>, usize> {
+fn leaf_token<'a>(node: Node<'a>, src: &'a [u8]) -> Token<'a> {
+    (node.start_position().row + 1, (node.kind(), &src[node.start_byte()..node.end_byte()]))
+}
+
+/// Parses `text` with the grammar of `lang`.
+fn parse(text: &str, lang: Language) -> Option<Tree> {
     let mut parser = Parser::new();
-    if parser.set_language(ts_language_for(Language::Python)).is_err() {
-        return Err(1);
-    }
-    let src = text.as_bytes();
-    let Some(tree) = parser.parse(src, None) else {
+    parser.set_language(ts_language_for(lang)).ok()?;
+    parser.parse(text, None)
+}
+
+/// Tokenizes Python `text` from its `tree`, omitting comments and docstrings.
+///
+/// A missing tree, a syntax error and an empty block give the line of the first problem.
+fn python_tokens<'a>(tree: Option<&'a Tree>, text: &'a str) -> std::result::Result<Vec<Token<'a>>, usize> {
+    let Some(tree) = tree else {
         return Err(1);
     };
+    let src = text.as_bytes();
     let root = tree.root_node();
     if root.has_error() {
         return Err(first_syntax_error_line(root));
@@ -208,16 +154,12 @@ pub(crate) fn python_tokens(text: &str) -> std::result::Result<Vec<LineToken>, u
     Ok(out)
 }
 
-/// Returns leaf tokens of `text` parsed with grammar `lang`, omitting comment nodes.
-pub(crate) fn treesitter_tokens(text: &str, lang: Language) -> Vec<(usize, (String, Vec<u8>))> {
-    let mut parser = Parser::new();
-    if parser.set_language(ts_language_for(lang)).is_err() {
-        return Vec::new();
-    }
-    let src = text.as_bytes();
-    let Some(tree) = parser.parse(src, None) else {
+/// Returns the leaf tokens of `tree`, omitting comment nodes.
+fn treesitter_tokens<'a>(tree: Option<&'a Tree>, text: &'a str) -> Vec<Token<'a>> {
+    let Some(tree) = tree else {
         return Vec::new();
     };
+    let src = text.as_bytes();
     let mut out = Vec::new();
     let mut stack = vec![tree.root_node()];
     while let Some(node) = stack.pop() {
@@ -225,10 +167,7 @@ pub(crate) fn treesitter_tokens(text: &str, lang: Language) -> Vec<(usize, (Stri
             continue;
         }
         if node.child_count() == 0 {
-            out.push((
-                node.start_position().row + 1,
-                (node.kind().to_string(), src[node.start_byte()..node.end_byte()].to_vec()),
-            ));
+            out.push(leaf_token(node, src));
         } else {
             let count = node.child_count();
             for i in (0..count).rev() {
@@ -242,47 +181,54 @@ pub(crate) fn treesitter_tokens(text: &str, lang: Language) -> Vec<(usize, (Stri
 }
 
 /// Reports lines where `new` alters code rather than only comments relative to `old`.
-pub(crate) fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, String)> {
+fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, &'static str)> {
     let edits = "the change edits code, not only comments";
     let language = language_of(path);
     if language == Some(Language::Python) {
-        if let Ok(old_tokens) = python_tokens(old) {
-            return match python_tokens(new) {
-                Ok(new_tokens) => {
-                    differences(&old_tokens, &new_tokens).into_iter().map(|line| (line, edits.to_string())).collect()
-                }
-                Err(err_line) => vec![(err_line.max(1), "Python cannot parse the file after the change".to_string())],
+        let old_tree = parse(old, Language::Python);
+        if let Ok(old_tokens) = python_tokens(old_tree.as_ref(), old) {
+            let new_tree = parse(new, Language::Python);
+            return match python_tokens(new_tree.as_ref(), new) {
+                Ok(new_tokens) => differences(&old_tokens, &new_tokens).into_iter().map(|line| (line, edits)).collect(),
+                Err(err_line) => vec![(err_line.max(1), "Python cannot parse the file after the change")],
             };
         }
     } else if let Some(lang) = language {
-        let old_tokens = treesitter_tokens(old, lang);
-        let new_tokens = treesitter_tokens(new, lang);
-        return differences(&old_tokens, &new_tokens).into_iter().map(|line| (line, edits.to_string())).collect();
+        let (old_tree, new_tree) = (parse(old, lang), parse(new, lang));
+        let old_tokens = treesitter_tokens(old_tree.as_ref(), old);
+        let new_tokens = treesitter_tokens(new_tree.as_ref(), new);
+        return differences(&old_tokens, &new_tokens).into_iter().map(|line| (line, edits)).collect();
     }
     let (Some(old_lines), Some(new_lines)) = (code_lines(path, old), code_lines(path, new)) else {
-        return vec![(1, "Tersely does not read the comments of this kind of file".to_string())];
+        return vec![(1, "Tersely does not read the comments of this kind of file")];
     };
-    differences(&old_lines, &new_lines).into_iter().map(|line| (line, edits.to_string())).collect()
+    differences(&old_lines, &new_lines).into_iter().map(|line| (line, edits)).collect()
 }
 
 /// Checks working-tree edits against `HEAD` and reports non-comment changes.
 pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChange>> {
+    const UNREADABLE: &str = "the file is not text that Tersely reads";
     let HeadChanges { tracked, untracked } = head_changes(root, paths)?;
     let mut out: Vec<HeadChange> = Vec::new();
+    let mut modified: Vec<String> = Vec::new();
     for (path, status) in tracked {
         if let Some(message) = status.whole_file_message() {
             out.push(HeadChange::new(path, 1, message));
-            continue;
+        } else {
+            modified.push(path);
         }
-        let Ok(old) = git(root, &["show", &format!("HEAD:{path}")]) else {
-            out.push(HeadChange::new(path, 1, "the file is not text that Tersely reads"));
+    }
+    let names: Vec<&str> = modified.iter().map(String::as_str).collect();
+    for (path, old) in modified.iter().zip(show_many(root, "HEAD", &names)?) {
+        let Some(old) = old else {
+            out.push(HeadChange::new(path.as_str(), 1, UNREADABLE));
             continue;
         };
-        let Ok(new) = fs::read_to_string(root.join(&path)) else {
-            out.push(HeadChange::new(path, 1, "the file is not text that Tersely reads"));
+        let Ok(new) = fs::read_to_string(root.join(path)) else {
+            out.push(HeadChange::new(path.as_str(), 1, UNREADABLE));
             continue;
         };
-        for (line, message) in code_differences(&path, &old, &new) {
+        for (line, message) in code_differences(path, &old, &new) {
             out.push(HeadChange::new(path.as_str(), line, message));
         }
     }
@@ -294,22 +240,14 @@ pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChan
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::has_head;
-
-    #[test]
-    fn diff_path_unquotes_c_escapes_and_strips_tab() {
-        assert_eq!(diff_path("b/a b.py\t"), Some("a b.py".to_string()));
-        assert_eq!(diff_path("\"b/a\\\"b.py\""), Some("a\"b.py".to_string()));
-        assert_eq!(diff_path("\"b/\\303\\251.py\""), Some("\u{00e9}.py".to_string()));
-        assert_eq!(diff_path("/dev/null"), None);
-    }
+    use crate::git::{git, has_head};
 
     #[test]
     fn code_differences_handles_python_c_and_fallback_files() {
         assert_eq!(code_differences("a.c", "/* Old. */ int x = 1;\n", "/* New. */ int x = 1;\n"), Vec::new());
         assert_eq!(
             code_differences("a.c", "/* Old. */ int x = 1;\n", "/* Old. */ int x = 2;\n"),
-            vec![(1, "the change edits code, not only comments".to_string())]
+            vec![(1, "the change edits code, not only comments")]
         );
         assert_eq!(
             code_differences("a.py", "def f(): \"\"\"Doc.\"\"\"\n", "def f(): \"\"\"Other.\"\"\"\n"),
@@ -317,7 +255,7 @@ mod tests {
         );
         assert_eq!(
             code_differences("a.py", "def f(): \"\"\"Doc.\"\"\"\n", "def g(): \"\"\"Doc.\"\"\"\n"),
-            vec![(1, "the change edits code, not only comments".to_string())]
+            vec![(1, "the change edits code, not only comments")]
         );
         assert_eq!(
             code_differences("a.py", "def f():\n    \"A\" \"B\"\n    return 1\n", "def f():\n    return 1\n"),
@@ -329,18 +267,18 @@ mod tests {
         assert_eq!(code_differences("a.toml", "# Old.\nkey = 1\n", "# New.\nkey = 1\n"), Vec::new());
         assert_eq!(
             code_differences("a.toml", "# Old.\nkey = 1\n", "# Old.\nkey = 2\n"),
-            vec![(2, "the change edits code, not only comments".to_string())]
+            vec![(2, "the change edits code, not only comments")]
         );
         assert_eq!(
             code_differences("notes.txt", "a\n", "b\n"),
-            vec![(1, "Tersely does not read the comments of this kind of file".to_string())]
+            vec![(1, "Tersely does not read the comments of this kind of file")]
         );
     }
 
     #[test]
     fn code_lines_handles_unicode_columns() -> std::result::Result<(), Box<dyn std::error::Error>> {
         let lines = code_lines("a.toml", "k = \"café\" # Label.\n# Full comment.\n").ok_or("missing TOML comments")?;
-        assert_eq!(lines, vec![(1, "k = \"café\"".to_string())]);
+        assert_eq!(lines, vec![(1, "k = \"café\"")]);
         Ok(())
     }
 
