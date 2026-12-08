@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Implements the `tersely init` subcommand installing Claude skills and agents.
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -22,51 +23,66 @@ fn lookup_ai_file(key: &str) -> Option<&'static str> {
     AI_FILES.iter().find(|&&(path, _)| path == key).map(|&(_, content)| content)
 }
 
-/// Replaces each `{{include:NAME}}` line in `template` using embedded `AI_FILES` up to 10 rounds.
-pub(crate) fn expand_includes(template: &str) -> Result<String> {
-    expand_includes_from(template, lookup_ai_file)
-}
+/// The deepest nesting of includes that a template can have.
+const MAX_INCLUDE_DEPTH: usize = 9;
 
 /// Replaces each include line of `template` with the text that `lookup` returns for its `shared/` or folder key.
-fn expand_includes_from<'a>(template: &str, lookup: impl Fn(&str) -> Option<&'a str>) -> Result<String> {
-    let re = &*INCLUDE_RE;
-    let mut current = template.to_string();
-    for _ in 0..10 {
-        let mut missing: Option<String> = None;
-        let expanded = re
-            .replace_all(&current, |caps: &regex::Captures<'_>| {
-                let name = &caps[1];
-                let key = if name.contains('/') { format!("{name}.md") } else { format!("shared/{name}.md") };
-                if let Some(content) = lookup(&key) {
-                    content.to_string()
-                } else {
-                    if missing.is_none() {
-                        missing = Some(key);
-                    }
-                    caps[0].to_string()
-                }
-            })
-            .into_owned();
-        if let Some(key) = missing {
-            return Err(Error::template(format!("missing included template: {key}")));
-        }
-        if expanded == current {
-            return Ok(expanded);
-        }
-        current = expanded;
-    }
-    Err(Error::template("the includes of a template nest more than 10 times"))
+///
+/// The included text can hold include lines itself, down to `MAX_INCLUDE_DEPTH` levels.
+fn expand_includes<'a>(template: &str, lookup: &impl Fn(&str) -> Option<&'a str>) -> Result<String> {
+    expand_level(template, lookup, 1)
 }
 
-fn write_if_missing(dest: &Path, content: &str, force: bool) -> Result<&'static str> {
+fn expand_level<'a>(template: &str, lookup: &impl Fn(&str) -> Option<&'a str>, depth: usize) -> Result<String> {
+    let mut failure: Option<Error> = None;
+    let expanded = INCLUDE_RE.replace_all(template, |caps: &regex::Captures<'_>| {
+        if failure.is_some() {
+            return String::new();
+        }
+        let name = &caps[1];
+        let key = if name.contains('/') { format!("{name}.md") } else { format!("shared/{name}.md") };
+        let result = match lookup(&key) {
+            None => Err(Error::template(format!("missing included template: {key}"))),
+            Some(_) if depth > MAX_INCLUDE_DEPTH => {
+                Err(Error::template("the includes of a template nest more than 10 times"))
+            }
+            Some(content) => expand_level(content, lookup, depth + 1),
+        };
+        result.unwrap_or_else(|err| {
+            failure = Some(err);
+            String::new()
+        })
+    });
+    match failure {
+        Some(err) => Err(err),
+        None => Ok(expanded.into_owned()),
+    }
+}
+
+/// How `write_if_missing` left a file.
+enum Written {
+    Written,
+    Skipped,
+}
+
+impl fmt::Display for Written {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Written => "written",
+            Self::Skipped => "skipped (exists)",
+        })
+    }
+}
+
+fn write_if_missing(dest: &Path, content: &str, force: bool) -> Result<Written> {
     if dest.exists() && !force {
-        return Ok("skipped (exists)");
+        return Ok(Written::Skipped);
     }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|err| Error::io(format!("failed to create {}", parent.display()), err))?;
     }
     fs::write(dest, content.as_bytes()).map_err(|err| Error::io(format!("failed to write {}", dest.display()), err))?;
-    Ok("written")
+    Ok(Written::Written)
 }
 
 /// Installs embedded Claude skills and agents into `dir` under `.claude`.
@@ -95,7 +111,7 @@ fn install(dir: &Path, force: bool) -> Result<ExitStatus> {
     }
 
     for (rel, raw) in installs {
-        let content = expand_includes(raw)?;
+        let content = expand_includes(raw, &lookup_ai_file)?;
         let status = write_if_missing(&root.join(&rel), &content, force)?;
         println!("{}: {status}", rel.display());
     }
@@ -119,11 +135,13 @@ mod tests {
     fn expand_includes_resolves_all_skills_and_agents() -> std::result::Result<(), Box<dyn std::error::Error>> {
         for &(rel, raw) in AI_FILES {
             if rel.starts_with("skills/") || rel.starts_with("agents/") {
-                let expanded = expand_includes(raw)?;
+                let expanded = expand_includes(raw, &lookup_ai_file)?;
                 assert!(!expanded.contains("{{"), "{rel} left an unexpanded include");
             }
         }
-        let err = expand_includes("{{include:no_such_template}}\n").err().ok_or("expected missing template error")?;
+        let err = expand_includes("{{include:no_such_template}}\n", &lookup_ai_file)
+            .err()
+            .ok_or("expected missing template error")?;
         assert!(matches!(&err, Error::Template(msg) if msg.contains("no_such_template")), "{err}");
         Ok(())
     }
@@ -167,7 +185,7 @@ mod tests {
         for &(rel, raw) in AI_FILES {
             if rel.starts_with("skills/") && rel.ends_with("/SKILL.md") {
                 skills += 1;
-                let text = expand_includes(raw)?;
+                let text = expand_includes(raw, &lookup_ai_file)?;
                 assert!(!text.contains("{{"), "{rel}");
                 assert!(text.contains("A rewrite keeps the meaning of the old text."), "{rel}");
                 assert!(text.contains("ORCA_CLI_COMMAND"), "{rel}");
@@ -182,7 +200,36 @@ mod tests {
     {
         let files = [("documents/judge.md", "judge\n{{include:inner}}\n"), ("shared/inner.md", "inner")];
         let lookup = |key: &str| files.iter().find(|&&(path, _)| path == key).map(|&(_, content)| content);
-        assert_eq!(expand_includes_from("{{include:documents/judge}}\n", lookup)?, "judge\ninner");
+        assert_eq!(expand_includes("{{include:documents/judge}}\n", &lookup)?, "judge\ninner");
+        Ok(())
+    }
+
+    #[test]
+    fn a_template_that_includes_itself_fails_and_a_nest_of_nine_levels_expands()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let looping = |key: &str| (key == "shared/loop.md").then_some("{{include:loop}}\n");
+        let err = expand_includes("{{include:loop}}\n", &looping).err().ok_or("expected a nesting error")?;
+        assert!(matches!(&err, Error::Template(msg) if msg.contains("nest more than 10")), "{err}");
+
+        let chain = |key: &str| {
+            let level: usize = key.strip_prefix("shared/l")?.strip_suffix(".md")?.parse().ok()?;
+            Some(if level < 9 {
+                [
+                    "{{include:l1}}\n",
+                    "{{include:l2}}\n",
+                    "{{include:l3}}\n",
+                    "{{include:l4}}\n",
+                    "{{include:l5}}\n",
+                    "{{include:l6}}\n",
+                    "{{include:l7}}\n",
+                    "{{include:l8}}\n",
+                    "{{include:l9}}\n",
+                ][level]
+            } else {
+                "end"
+            })
+        };
+        assert_eq!(expand_includes("{{include:l1}}\n", &chain)?, "end");
         Ok(())
     }
 }
