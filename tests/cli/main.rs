@@ -4,6 +4,8 @@
 mod check;
 mod common;
 mod config_ignores;
+#[cfg(unix)]
+mod discovery_links;
 mod extract_directives;
 mod fix;
 mod formats_c_family;

@@ -56,6 +56,7 @@ pub(crate) fn shown_path(root: &Path, key: &str) -> String {
     relative_posix(&root.join(key), &resolve_path(&cwd))
 }
 
+/// Walks `dir` without entering a symbolic link to a folder, so the files match those of `git ls-files`.
 fn walk_non_dot(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     let mut folders = Vec::new();
     let mut files = Vec::new();
@@ -64,11 +65,12 @@ fn walk_non_dot(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
         let path = entry.path();
-        if path.is_dir() {
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
             if !name_str.starts_with('.') {
                 folders.push((name_str.into_owned(), path));
             }
-        } else if path.is_file() {
+        } else if kind.is_file() || (kind.is_symlink() && path.is_file()) {
             files.push((name_str.into_owned(), path));
         }
     }

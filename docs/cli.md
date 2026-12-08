@@ -15,6 +15,7 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   - Without a path, it checks the current folder.
   - In a git repository, a folder yields the files that git tracks or lists as new.
     Outside one, a folder yields the files under it, except those in a folder whose name starts with a dot.
+    Tersely does not enter a symbolic link to a folder.
     A folder yields only the files that `exclude` does not name and that Tersely reads.
   - `check` checks a file that you name, even if git ignores it or it is outside the repository.
     If `exclude` names it, or Tersely does not read its kind, `check` skips it and prints a note.
