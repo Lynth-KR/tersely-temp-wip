@@ -441,9 +441,10 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
     let mut cut = false;
     let mut in_item = false;
     let mut in_tag = false;
+    let plain = ctx.format.is_plain();
 
     for row in &rows {
-        if row.blank() {
+        if row.blank() && !plain {
             in_item = false;
             in_tag = false;
             if segment.is_some() {
@@ -465,7 +466,11 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         let mut begin = row.begin;
         let mut tagged = row.tagged;
         let mut inside = row.start > 0;
-        if analysis.kind == Some(TagKind::Paragraph) || tagged {
+        if row.blank() {
+            in_item = false;
+            in_tag = false;
+        }
+        if (analysis.kind == Some(TagKind::Paragraph) || tagged) && !(plain && indent_of(&text) > 0) {
             in_item = is_list_item(&text);
             in_tag = true;
         } else if !text.trim().is_empty() && indent_of(&text) == 0 {
@@ -511,12 +516,27 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
     close_rows(&mut segment, &mut blanks, ctx.format.dedent(), cut, result);
 }
 
-fn close_plain(segment: &mut Option<Segment>, result: &mut Classified) {
-    if let Some(seg) = segment.take()
-        && seg.pieces.iter().any(|p| !p.text.trim().is_empty())
-    {
-        result.segments.push(seg);
+/// The reader of the comments that no doc format claims: it decides no row and cleans no text.
+struct PlainComment;
+
+impl DocFormat for PlainComment {
+    fn languages(&self) -> &'static [Language] {
+        &[]
     }
+
+    fn markers(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn own_code(&self) -> bool {
+        false
+    }
+
+    fn is_plain(&self) -> bool {
+        true
+    }
+
+    fn read(&self, _rows: &mut [Row], _tags: &Tags, _style: DocStyle) {}
 }
 
 /// Classifies the comments of a file into prose `Segment` values and `not_prose` line reasons.
@@ -532,64 +552,9 @@ pub(crate) fn classify(
     let lines = &SourceLines::new(lines);
     for block in blocks(lines, comments, language, Some(style)) {
         let first_marker = &comments[&block[0]].marker;
-        if let Some(format) = reader_for(language, first_marker, style, lines, &block) {
-            let ctx = RowContext { lines, comments, directives, tags, format, style };
-            classify_rows(&ctx, &block, &mut result);
-            continue;
-        }
-        let mut segment: Option<Segment> = None;
-        let mut in_item = false;
-        let mut in_tag = false;
-
-        for number in block {
-            let comment = &comments[&number];
-            let (mut text, mut columns) = text_of(lines, number, comment);
-            let mut reason = reason_of(lines, number, &Reading::from(comment), directives);
-            let indent = indent_of(&text);
-            if reason.is_none() && indent > 0 && comment.after_code.is_none() {
-                let continues = (in_item && indent >= 2) || in_tag;
-                if !continues {
-                    reason = Some(NotProseReason::Aligned);
-                }
-            }
-            if reason.is_some() || text.trim().is_empty() {
-                in_item = false;
-                in_tag = false;
-            }
-            if let Some(found_reason) = reason {
-                result.not_prose.insert(number, found_reason);
-                close_plain(&mut segment, &mut result);
-                continue;
-            }
-            let split = split_tag(&text, tags, true);
-            let kind = split.as_ref().map(|found| found.kind);
-            if kind == Some(TagKind::Line) {
-                result.not_prose.insert(number, NotProseReason::LineTag);
-                in_item = false;
-                in_tag = false;
-                close_plain(&mut segment, &mut result);
-                continue;
-            }
-            if !text.trim().is_empty() && indent_of(&text) == 0 {
-                let item = is_list_item(&text);
-                in_item = item || (in_item && kind.is_none());
-                in_tag = kind == Some(TagKind::Paragraph) || (in_tag && !item);
-            }
-            if let Some(split) = split.filter(|found| found.kind == TagKind::Paragraph) {
-                close_plain(&mut segment, &mut result);
-                let rest_byte = split.rest_byte(&text);
-                let new_text = split.rest.to_string();
-                text = new_text;
-                columns = columns[rest_byte..].to_vec();
-            }
-            let seg = segment.get_or_insert_with(|| Segment {
-                pieces: Vec::new(),
-                tag: tag_of_segment(kind == Some(TagKind::Paragraph), &text, number),
-            });
-            let (text, columns) = blank_directives(text, columns);
-            seg.pieces.push(Piece { line: number, text, columns });
-        }
-        close_plain(&mut segment, &mut result);
+        let format = reader_for(language, first_marker, style, lines, &block).unwrap_or(&PlainComment);
+        let ctx = RowContext { lines, comments, directives, tags, format, style };
+        classify_rows(&ctx, &block, &mut result);
     }
     result
 }

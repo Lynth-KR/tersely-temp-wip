@@ -214,6 +214,12 @@ pub(crate) trait DocFormat: Sync {
         true
     }
 
+    /// Reports whether this is the default format of the comments that no reader claims.
+    /// Such a comment keeps its blank rows in its segment, and starts a tag state only at the margin.
+    fn is_plain(&self) -> bool {
+        false
+    }
+
     /// Reports whether a line with `marker` joins a block that opened with `first`.
     fn joins(&self, _first: &str, _marker: &str, _style: DocStyle) -> bool {
         false
