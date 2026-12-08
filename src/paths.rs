@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Matches path globs, maps extensions, and normalizes paths.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
@@ -106,17 +107,14 @@ pub(crate) fn matches(path: &str, patterns: &[String]) -> bool {
 }
 
 /// Maps the extension of `path` using `extensions` when present.
-pub(crate) fn kind_path(path: &str, extensions: &BTreeMap<String, String>) -> String {
-    if extensions.is_empty() {
-        return path.to_string();
-    }
+pub(crate) fn kind_path<'a>(path: &'a str, extensions: &BTreeMap<String, String>) -> Cow<'a, str> {
     if let Some((stem, suffix)) = path.rsplit_once('.')
         && !suffix.contains('/')
         && let Some(mapped) = extensions.get(suffix)
     {
-        return format!("{stem}.{mapped}");
+        return Cow::Owned(format!("{stem}.{mapped}"));
     }
-    path.to_string()
+    Cow::Borrowed(path)
 }
 
 /// Resolves symlinks on the longest existing prefix of `path` and normalizes remaining components.

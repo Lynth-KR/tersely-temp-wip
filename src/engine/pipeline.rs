@@ -67,7 +67,7 @@ fn prepare_candidates(
         .into_iter()
         .filter(|path| !matches(path, &settings.exclude))
         .filter_map(|path| {
-            let kind = settings.kind(&path);
+            let kind = settings.kind(&path).into_owned();
             let is_md = markdown::is_markdown(&kind);
             if !is_md && !readable(&kind) {
                 return None;

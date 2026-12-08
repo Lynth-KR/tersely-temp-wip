@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Project configuration loading, inheritance, and validation.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -96,7 +97,7 @@ impl Default for Config {
 
 impl Config {
     /// Returns the path that determines the file kind after applying `extensions`.
-    pub(crate) fn kind(&self, path: &str) -> String {
+    pub(crate) fn kind<'a>(&self, path: &'a str) -> Cow<'a, str> {
         kind_path(path, &self.extensions)
     }
 
