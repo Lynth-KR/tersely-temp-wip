@@ -65,10 +65,10 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: i
             continue;
         }
         let mut body = Vec::with_capacity(raw.len());
-        body.push(raw[0][head.len()..].to_string());
+        body.push(&raw[0][head.len()..]);
         for line in &raw[1..] {
             let prefix_end = line.floor_char_boundary(rest_len);
-            body.push(line[prefix_end..].to_string());
+            body.push(&line[prefix_end..]);
         }
         let split = !numbers.iter().any(|&n| joined_only(n));
         let shape = Shape { head, rest, body, suffix: String::new() };

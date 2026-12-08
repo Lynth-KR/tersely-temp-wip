@@ -20,23 +20,23 @@ use super::{Edit, ReflowContext};
 
 static DOCSTRING_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A(\s*)[rRbBuU]?("""|''')"#));
 
-fn line_comment_shape(raw: &[&str], marker: &str) -> Option<Shape> {
+fn line_comment_shape<'a>(raw: &[&'a str], marker: &str) -> Option<Shape<'a>> {
     let pos = raw[0].find(marker)?;
     let lead = format!("{}{} ", &raw[0][..pos], marker);
     let after_lead = raw[0].strip_prefix(&lead)?;
     let mark = LIST_ITEM_RE.find(after_lead).map_or("", |m| m.as_str());
     let rest = format!("{lead}{}", " ".repeat(mark.chars().count()));
-    let mut body = vec![after_lead[mark.len()..].to_string()];
-    for line in &raw[1..] {
+    let mut body = vec![&after_lead[mark.len()..]];
+    for &line in &raw[1..] {
         if let Some(after) = line.strip_prefix(&rest)
             && !after.starts_with(' ')
         {
-            body.push(after.to_string());
+            body.push(after);
         } else if !mark.is_empty()
             && let Some(after) = line.strip_prefix(&lead)
             && !after.starts_with(' ')
         {
-            body.push(after.to_string());
+            body.push(after);
         } else {
             return None;
         }
@@ -44,7 +44,7 @@ fn line_comment_shape(raw: &[&str], marker: &str) -> Option<Shape> {
     Some(Shape { head: format!("{lead}{mark}"), rest, body, suffix: String::new() })
 }
 
-fn docstring_shape(raw: &[&str]) -> Option<Shape> {
+fn docstring_shape<'a>(raw: &[&'a str]) -> Option<Shape<'a>> {
     let opening = DOCSTRING_OPEN_RE.captures(raw[0]);
     let indent_bytes = raw[0].len() - raw[0].trim_start().len();
     let indent = &raw[0][..indent_bytes];
@@ -58,19 +58,19 @@ fn docstring_shape(raw: &[&str]) -> Option<Shape> {
     } else {
         indent
     };
-    let mut body = vec![raw[0][first.len()..].to_string()];
-    for line in &raw[1..] {
+    let mut body = vec![&raw[0][first.len()..]];
+    for &line in &raw[1..] {
         let after = line.strip_prefix(rest)?;
         if after.starts_with(' ') {
             return None;
         }
-        body.push(after.to_string());
+        body.push(after);
     }
     let quote = opening.as_ref().and_then(|caps| caps.get(2)).map_or("\"\"\"", |m| m.as_str());
     let mut suffix = String::new();
     let last_trimmed = body.last()?.trim_end();
     if last_trimmed.ends_with(quote) && (body.len() > 1 || opening.is_none() || !last_trimmed.is_empty()) {
-        let stripped = last_trimmed.strip_suffix(quote)?.to_string();
+        let stripped = last_trimmed.strip_suffix(quote)?;
         if let Some(last) = body.last_mut() {
             *last = stripped;
         }
@@ -82,7 +82,7 @@ fn docstring_shape(raw: &[&str]) -> Option<Shape> {
     Some(Shape { head: first.to_string(), rest: rest.to_string(), body, suffix })
 }
 
-fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> Option<Shape> {
+fn placed_shape<'a>(raw: &[&'a str], unit: &Unit, numbers: &[usize], marker: &str) -> Option<Shape<'a>> {
     let col_bytes: Vec<usize> =
         raw.iter().zip(numbers).map(|(line, &n)| line.floor_char_boundary(unit.first_offset(n))).collect();
     let head = raw[0][..col_bytes[0]].to_string();
@@ -115,13 +115,13 @@ fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> O
     if !matches!(suffix.trim(), "" | "*/") {
         return None;
     }
-    let mut body: Vec<String> = raw.iter().zip(&col_bytes).map(|(line, &b)| line[b..].to_string()).collect();
+    let mut body: Vec<&str> = raw.iter().zip(&col_bytes).map(|(line, &b)| &line[b..]).collect();
     let last_col_byte = *col_bytes.last()?;
     if end_byte < last_col_byte {
         return None;
     }
     body.pop();
-    body.push(last_line[last_col_byte..end_byte].to_string());
+    body.push(&last_line[last_col_byte..end_byte]);
     Some(Shape { head, rest, body, suffix })
 }
 

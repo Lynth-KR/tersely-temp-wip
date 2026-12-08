@@ -10,10 +10,10 @@ use crate::document::{Place, Span, Unit};
 use crate::text::UNIT_RE;
 
 /// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
-pub(super) struct Shape {
+pub(super) struct Shape<'a> {
     pub(super) head: String,
     pub(super) rest: String,
-    pub(super) body: Vec<String>,
+    pub(super) body: Vec<&'a str>,
     pub(super) suffix: String,
 }
 
@@ -103,7 +103,7 @@ fn wrap(text: &str, starts: &[usize], first: &str, rest: &str, width: usize) -> 
 }
 
 /// Reflows one sentence-holding `Unit` into wrapped lines under `width`, preserving prefixes and suffix.
-pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: bool) -> Option<Vec<String>> {
+pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape<'_>, width: usize, split: bool) -> Option<Vec<String>> {
     let Block { unit, numbers, raw } = *block;
     let Shape { head, rest, body, suffix } = shape;
     if body.is_empty() || body.iter().any(|part| part.trim().is_empty()) {
