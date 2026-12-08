@@ -6,8 +6,8 @@
   Do not edit them by hand: `UPDATE_GENERATED=1 cargo test --test sync` writes them, and `cargo test` checks them.
 - `.claude-plugin/marketplace.json` lists the plugin of this repository.
   It holds no version, so the `version` of `plugin.json` is the only one.
-- `vale/Tersely/` holds the Vale style rules, and `vale/cases.json` holds the examples of each rule.
-  A rule of Tersely in Rust has no Vale rule file, so each rule has one implementation.
+- `src/prose/rules/files/` holds the TOML files of the rules of prose, and each file holds the examples of its rule.
+  A rule of Tersely in Rust has no such file, so each rule has one implementation.
 - Tersely is one binary in Rust (`src/`).
   `src/lib.rs` lists the modules by layer, and `tests/architecture.rs` keeps each module to the modules of lower layers.
   `src/cli/` holds the commands and the output formats, `config.rs` the settings, and `lsp/` the language server.
@@ -28,17 +28,21 @@
     `comrak`, a port of cmark-gfm, parses Swift, and `pulldown-cmark` parses the other formats that read Markdown.
     `yard.rs` reads YARD, `ldoc.rs` reads LDoc on the port of `markdown.lua` in `ldoc/markdown_lua.rs`, and `luacats.rs` reads LuaCATS.
     The hidden command `tersely debug roles <path>...` prints each comment row as a JSON line.
-    A line holds the role and the prose start that the reader gives, and the text that goes to Vale.
+    A line holds the role and the prose start that the reader gives, and the Markdown that the reader of Markdown gets.
     The command is not in `--help`, and its output can change in any release.
-  - `engine/` gives the prose of each comment block and each Markdown file to Vale as Markdown documents, in one call.
-    `vale/` calls the patched Vale, which the build links into the binary.
-    Vale returns the blocks that it reads, the sentences of each block, the lists and the Vale alerts.
-  - `document.rs` turns each block into a unit, whose characters keep their source places.
+  - `prose/` reads the prose of each comment block and each Markdown file as units.
+    A `Format` is the trait of a reader of prose, and two formats implement it.
+    `markdown.rs` reads Markdown with `comrak`.
+    `rst.rs` reads a reStructuredText file through the docstring reader, and then through `markdown.rs`.
+    `sentences.rs` splits a unit into sentences with `sentencex` and five corrections of its boundaries.
+    `rules/` runs the rules of prose on a unit, and `check.rs` turns each match into a finding at its source place.
+    The rules `PassiveVoice` and `PassiveGet` read the participles of `participles.txt`.
+    `tools/participles/` writes that file from the dictionary of Harper, and `participle-corrections.txt` holds the corrections of Tersely.
+  - `engine/` runs the reading and the rules for each file, in parallel.
+  - `document.rs` holds the unit of a block, whose characters keep their source places.
   - `rules/` holds the rules of Tersely, one file for each, which read the units, and `markdown.rs` applies the rules of prose to Markdown files.
   - `fix/` holds the edits of `--fix`.
-- `vendor/vale` is the submodule of Vale, and stays as it is.
-  `vale-patch/` holds the files that Tersely adds to Vale, and `vale-patch/vale.patch` the lines that it changes.
-  `build.rs` patches a copy of Vale, builds it with Go as a static library, and puts the Vale rules, `vale/cases.json` and `ai/` into the binary.
+- `build.rs` puts `ai/` into the binary, and the TOML files of the rules are `include_str!` of `src/prose/rules/`.
   The wheel of each platform holds the binary, and maturin builds it (`pyproject.toml`).
 - The rules of prose apply to comments and to Markdown alike, and a test shows both.
   `Aligned`, `Banner`, `CommentedOutCode`, `CppLineComment` and `ExceptionReason` are about comments in code, so they apply to comments only.
@@ -46,4 +50,3 @@
   - No rule reads text that is not prose.
   - The same prose gets the same findings in each kind of comment and in Markdown.
 - Run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test` before committing.
-  A change to `vale-patch/` also runs the Go tests of the patch, as `CONTRIBUTING.md` shows.

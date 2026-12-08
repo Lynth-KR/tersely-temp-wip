@@ -1,7 +1,7 @@
 # Rules
 
 `tersely check` prints each finding with the ID of its rule.
-`tersely rules` prints the rules of Tersely below and the Vale rules, with their severities.
+`tersely rules` prints the rules of Tersely below and the rules of prose, with their severities.
 
 ## Rules of Tersely
 
@@ -36,7 +36,7 @@ If a project does not want that form, Tersely does not suit the project.
 | `Suppression` | An invalid Tersely directive. Nothing can suppress this rule |
 | `UnusedSuppression` | A rule of a Tersely directive that suppresses no finding. It is a `warning` by default |
 
-## Vale rules
+## Rules of prose
 
 The level of a rule file is the default severity of the rule.
 `severity` in the configuration changes it (see [Severity and exit status](cli.md#severity-and-exit-status)).
@@ -69,7 +69,7 @@ The level of a rule file is the default severity of the rule.
 
 ## How Tersely reads prose
 
-Tersely decides once which text is prose, and every rule of Tersely and of Vale reads that decision.
+Tersely decides once which text is prose, and every rule reads that decision.
 
 - In a code file, Tersely reads the comments, the doc comments and the docstrings.
   A comment line is not prose if it holds code, a Tersely directive, a linter exception alone, or a license line.
@@ -82,23 +82,27 @@ Tersely decides once which text is prose, and every rule of Tersely and of Vale 
   An indent marks no code, because no tool renders a comment as Markdown, and prose in an indent escapes every rule.
   A doc comment of a supported format is the exception: its format decides what is code.
 - Tersely reads a doc comment by its format: see [Doc comment formats](configuration.md#doc-comment-formats).
-- Tersely gives the prose of each comment block, and each Markdown file, to Vale as a Markdown document.
-  The binary of Tersely holds a build of Vale, which reads each document and returns its blocks, the sentences of each block and its lists.
-  Every rule of Tersely and of Vale reads these blocks, so all of them read the same text with the same structure.
-- Code, math such as `$x_1$` and URLs are not prose, and Vale fills them with `*` in a block.
-  Vale drops the address of a link, the delimiters of emphasis and HTML from a block.
+- Tersely reads the prose of each comment block, and each Markdown file, as Markdown, with `comrak`, a port of `cmark-gfm`.
+  A reStructuredText file first passes the reader of Sphinx docstrings, which decides its prose, and then the same reader of Markdown.
+  The reader returns the blocks, the sentences of each block and its lists.
+  A block is a paragraph, a list item, a quote, a heading or a table cell.
+  The alt text of an image and each value of the front matter are blocks too.
+  Every rule reads these blocks, so all of them read the same text with the same structure.
+- Code, math such as `$x_1$` and URLs are not prose, and Tersely fills them with `*` in a block.
+  Tersely drops the address of a link, the delimiters of emphasis and HTML from a block.
   The text in double quotes is prose, so put an example phrase in backticks.
   In front matter, each string value, such as `title` or `description`, is prose, and the keys are not.
-  Vale reads a pair of angle brackets as HTML, so in `Vec<T> is generic` it reads `Vec` and `is generic` as two blocks.
-- Vale reads a Markdown file as standard Markdown, so it reads a line of another dialect as a paragraph.
+  A pair of angle brackets that looks like a tag is HTML, so Tersely drops `<T>` from the text of `Vec<T> is generic`.
+- Tersely reads a Markdown file as CommonMark with the extensions of GFM: tables, strikethrough, autolinks and task lists.
+  So it reads a line of another dialect as a paragraph.
   An example is the first line of an admonition of mkdocs, such as `!!! note "Read this first"`.
   Name such lines in `token-ignores`, such as `'^[!?]{3}\+? .*'` for the admonitions of mkdocs.
-- The rules of sentences read paragraphs, list items and quotes, with the sentences as Vale splits them.
-  Vale does not end a sentence after a name such as `problem.rs.`, nor after a number such as `1.00.`.
+- The rules of sentences read paragraphs, list items and quotes, with the sentences as Tersely splits them.
+  Tersely does not end a sentence after a name such as `problem.rs.`, nor after a number such as `1.00.`.
   It does not end a sentence after `et al.`, `ch.`, `cf.` and `vs.` either.
   So `LineBreak` and its fix also end a sentence at a line that ends with `.`, `?` or `!`.
   They skip a paragraph that does not end with a stop, which `Sentence` reports.
   A list continues the paragraph right before it.
 - Each character of a block keeps its place in the source, so a finding has the path, the line and the column of the source.
-  The rule ID of a Vale rule is its name without the prefix `Tersely.`, such as `PhrasalVerbs`.
+  The rule ID of a rule of prose is the name of its file, such as `PhrasalVerbs`.
 - `tersely check` does not read a `.vale.ini` of the repository.

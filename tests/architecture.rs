@@ -482,25 +482,21 @@ fn has_standalone_token(text: &str, token: &str) -> bool {
 }
 
 #[test]
-fn unsafe_code_is_isolated_to_vale_ffi() -> Result<(), Box<dyn Error>> {
+fn no_file_holds_unsafe_code() -> Result<(), Box<dyn Error>> {
     let root = src_root();
     let mut files = Vec::new();
     collect_rs_files(&root, &mut files)?;
     files.sort();
-    let allowed = Path::new("vale").join("ffi.rs");
     let mut offenders = Vec::new();
     for path in files {
         let rel = path.strip_prefix(&root)?;
-        if rel == allowed {
-            continue;
-        }
         let source = fs::read_to_string(&path)?;
         let stripped = strip_rust_comments_and_literals(&source);
         if has_standalone_token(&stripped, "unsafe") || has_standalone_token(&stripped, "unsafe_code") {
             offenders.push(rel.display().to_string());
         }
     }
-    assert!(offenders.is_empty(), "unexpected unsafe code outside vale/ffi.rs: {}", offenders.join(", "));
+    assert!(offenders.is_empty(), "unexpected unsafe code: {}", offenders.join(", "));
     Ok(())
 }
 
@@ -528,12 +524,10 @@ fn git_subprocess_is_isolated_to_git_module() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn document_has_no_vale_or_serde_dependency() -> Result<(), Box<dyn Error>> {
+fn document_has_no_serde_dependency() -> Result<(), Box<dyn Error>> {
     let source = fs::read_to_string(src_root().join("document.rs"))?;
     let stripped = strip_rust_comments_and_literals(&source);
-    for forbidden in ["serde", "ValeDoc", "ValeBlock", "ValeList", "RawValeAlert"] {
-        assert!(!has_standalone_token(&stripped, forbidden), "document.rs should not depend on `{forbidden}`");
-    }
+    assert!(!has_standalone_token(&stripped, "serde"), "document.rs should not depend on `serde`");
     Ok(())
 }
 
@@ -575,7 +569,6 @@ fn cli_layer_delegates_check_msg_to_domain_layer() -> Result<(), Box<dyn Error>>
     let stripped = strip_rust_comments_and_literals(&source);
     assert!(stripped.contains("crate::commit_msg"), "cli/check_msg.rs must delegate to crate::commit_msg");
     assert!(!stripped.contains("crate::rules"), "cli/check_msg.rs must not evaluate rules directly");
-    assert!(!has_standalone_token(&stripped, "ValePool"), "cli/check_msg.rs must not call Vale directly");
     Ok(())
 }
 
@@ -666,7 +659,7 @@ fn the_raw_git_path_does_not_match_another_function_of_the_git_module() {
 }
 
 #[test]
-fn cli_layer_delegates_vale_fix_diff_and_rule_docs_to_domain_layers() -> Result<(), Box<dyn Error>> {
+fn cli_layer_delegates_fix_diff_and_rule_docs_to_domain_layers() -> Result<(), Box<dyn Error>> {
     let root = src_root();
     let mut files = Vec::new();
     collect_rs_files(&root.join("cli"), &mut files)?;
@@ -675,12 +668,6 @@ fn cli_layer_delegates_vale_fix_diff_and_rule_docs_to_domain_layers() -> Result<
         let rel = path.strip_prefix(&root)?;
         let source = fs::read_to_string(&path)?;
         let stripped = strip_rust_comments_and_literals(&source);
-        let targets = extract_crate_targets(&stripped);
-        assert!(
-            !targets.iter().any(|(_, target)| target == "vale"),
-            "{} must not depend on crate::vale",
-            rel.display()
-        );
         assert!(
             !has_standalone_token(&stripped, "git::git") && !has_standalone_call(&stripped, "git"),
             "{} must not call raw git::git directly",
@@ -689,8 +676,6 @@ fn cli_layer_delegates_vale_fix_diff_and_rule_docs_to_domain_layers() -> Result<
     }
 
     let check_src = strip_rust_comments_and_literals(&fs::read_to_string(root.join("cli/check.rs"))?);
-    let check_targets = extract_crate_targets(&check_src);
-    assert!(!check_targets.iter().any(|(_, target)| target == "vale"), "cli/check.rs must delegate Vale calls");
     assert!(!has_standalone_token(&check_src, "FIX_ROUNDS"), "cli/check.rs must not own fix convergence loops");
 
     let rules_src = strip_rust_comments_and_literals(&fs::read_to_string(root.join("cli/rules.rs"))?);

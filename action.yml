@@ -1,5 +1,5 @@
 name: tersely
-description: Run tersely structural comment checks and Vale rules. Use the action at a release tag.
+description: Run tersely structural comment checks and prose rules. Use the action at a release tag.
 
 inputs:
   min-severity:

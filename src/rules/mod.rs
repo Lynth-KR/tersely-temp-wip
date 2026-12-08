@@ -133,7 +133,7 @@ pub(crate) trait Rule: Sync {
     /// Returns whether this rule applies to all prose, code comments only, or meta directives.
     fn scope(&self) -> RuleScope;
 
-    /// Returns whether running this rule requires Vale prose parsing.
+    /// Returns whether running this rule needs a `View` of the prose.
     fn prose_need(&self) -> ProseNeed;
 
     /// Reports whether suppression directives can silence findings of this rule.
@@ -362,7 +362,8 @@ where
         ProseNeed::Always => true,
         ProseNeed::MarkdownOnly => is_markdown,
     });
-    // `directive_comments` reads the directives of a Markdown file from `view.html`, which the reading of the prose fills.
+    // `directive_comments` reads the directives of a Markdown file from `view.html`, which only a read of the prose
+    // fills.
     use_directives || any_pattern || any_prose
 }
 

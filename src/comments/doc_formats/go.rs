@@ -445,7 +445,7 @@ fn read_go(rows: &mut [Row]) {
                     // A line of another whitespace than spaces and tabs is text, and it is no indent.
                     let lead = rows[row].text.len() - rows[row].text.trim_start_matches([' ', '\t']).len();
                     if span.kind == Kind::OldHeading {
-                        // `comment.Printer` writes an old heading as `# Heading`, which is how Vale reads a heading.
+                        // `comment.Printer` writes an old heading as `# Heading`, which Markdown reads as a heading.
                         rows[row].trim_leading(lead);
                         rows[row].text.insert_str(0, "# ");
                         rows[row].columns.splice(0..0, [None, None]);

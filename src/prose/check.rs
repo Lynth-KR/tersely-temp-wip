@@ -20,8 +20,8 @@ pub(crate) fn findings(view: &View, lines: &[String], rules: &Rules) -> Vec<Find
     found
 }
 
-/// Returns the finding of `matched` at the source place of its first byte, or `None` when no byte of the unit from
-/// there has a place.
+/// Returns the finding of `matched` at the source place of its first byte.
+/// It is `None` when no byte of the unit from there has a place.
 fn finding_of(unit: &Unit, matched: RuleMatch, lines: &[String]) -> Option<Finding> {
     let place = unit.place(matched.span.start)?;
     let line = place.line();

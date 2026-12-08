@@ -36,7 +36,7 @@ pub(crate) enum RuleScope {
     Meta,
 }
 
-/// This enum tells whether a built-in rule requires Vale prose parsing (`View`).
+/// This enum tells whether a built-in rule needs a `View` of the prose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProseNeed {
     Never,
@@ -60,7 +60,7 @@ pub(crate) struct RuleDoc {
     pub(crate) remedy: &'static str,
 }
 
-/// This struct is a single finding that a built-in rule or a Vale rule reports.
+/// This struct is a single finding that a built-in rule or a rule of prose reports.
 /// The order of the fields is the order of the findings, so sorting and tie-breaks stay deterministic.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Finding {

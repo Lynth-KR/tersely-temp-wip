@@ -383,7 +383,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
     /// Napoleon generates the label of a rubric that it makes of a section header.
     /// Then the title is the text of the row.
     /// A section header of napoleon that ends with a colon loses it, as the label of the rubric has none.
-    /// The tool renders a title as text, and Vale reads the heading as a heading, not as a sentence.
+    /// The tool renders a title as text, and the reader of Markdown reads the heading as a heading, not as a sentence.
     fn heading(&mut self, line: &Line, from: usize) {
         let Some(row) = line.row.and_then(|at| self.rows.get_mut(at)) else {
             return;

@@ -220,7 +220,7 @@ fn a_block_is_the_comment_lines_that_follow_each_other() -> TestResult {
 
 #[test]
 fn a_token_ignore_takes_no_place_of_another_block_of_code() -> TestResult {
-    // Vale places a list item that holds only code by a search for its mask, a run of `*` as long as the code.
+    // The reader places a list item that holds only code by its mask, a run of `*` as long as the code.
     // A mask of `*` in the source takes that place, and the item of the list becomes a sentence without a stop.
     let text = concat!(
         "# These variables choose what runs:\n# - `DREAMOR_TESTS`\n#   - It lists the kinds.\n",

@@ -317,7 +317,7 @@ fn read_markdown_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
     }
 }
 
-/// Makes the row continue the text of its tag, without an indent that Vale reads as code.
+/// Makes the row continue the text of its tag, without an indent that the reader of Markdown reads as code.
 fn continue_tag(row: &mut Row) {
     row.tag_continuation();
     if indent_of(&row.text) >= 4 {
@@ -347,7 +347,7 @@ fn read_wiki_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
         } else if part.tag {
             continue_tag(row);
         } else if indent_of(&row.text) > 0 {
-            // The wiki gives the indent no meaning, and Vale reads four columns as code.
+            // The wiki gives the indent no meaning, and the reader of Markdown reads four columns as code.
             row.prose();
             if indent_of(&row.text) >= 4 {
                 row.start = indent_of(&row.text);

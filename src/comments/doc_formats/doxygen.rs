@@ -272,7 +272,7 @@ impl Reading<'_> {
     }
 }
 
-/// Puts `# ` before the title that starts at `start`, as the heading of Markdown that Vale reads.
+/// Puts `# ` before the title that starts at `start`, as the heading of Markdown that the reader of Markdown reads.
 fn heading(row: &mut Row, start: usize, level: u8) {
     let hashes = format!("{} ", "#".repeat(usize::from(level)));
     row.text.insert_str(start, &hashes);
@@ -403,7 +403,7 @@ fn word_after(text: &str, at: usize) -> Option<(usize, usize)> {
     (end > start).then_some((start, end))
 }
 
-/// Cleans the text of one row for Vale.
+/// Cleans the text of one row for the reader of Markdown.
 /// It unescapes the escapes of the lexer, and it rewrites the words of the inline commands and the verbatim spans.
 fn clean_doxygen(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut lexer = Lexer::new(text);

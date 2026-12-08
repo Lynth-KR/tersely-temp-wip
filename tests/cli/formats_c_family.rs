@@ -3,7 +3,7 @@
 
 use crate::common::{TestResult, git_init, parse_findings, run_check, write_file};
 
-/// The rules of the structural checks, which run without the prose rules of Vale.
+/// The rules of the structural checks, which run without the rules of prose.
 const STRUCTURAL_RULES: &[&str] = &[
     "Aligned",
     "Ascii",

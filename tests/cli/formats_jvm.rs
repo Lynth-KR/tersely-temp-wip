@@ -12,7 +12,7 @@ fn block(style: &str, lines: &[&str]) -> String {
     format!("{style}\n{body} */\n")
 }
 
-/// The built-in rules, which check the structure of the comments and need no Vale alert.
+/// The built-in rules, which check the structure of the comments and need no rule of prose.
 const STRUCTURAL_RULES: &str = "select = [\"Aligned\", \"Ascii\", \"Banner\", \"British\", \"CommentedOutCode\", \
     \"CppLineComment\", \"ExceptionReason\", \"Fragment\", \"LineBreak\", \"LineLength\", \"Modals\", \
     \"OneSentencePerLine\", \"Semicolon\", \"Sentence\", \"SentenceLength\", \"Terms\", \

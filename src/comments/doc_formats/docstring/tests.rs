@@ -193,7 +193,7 @@ fn roles(style: DocstringStyle, rows: &[&str]) -> Vec<String> {
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// Returns the text that Vale gets for the comments of a Python file, as the pipeline reads it in `style`.
+/// Returns the text that the reader gets for the comments of a Python file, as the pipeline reads it in `style`.
 fn prose(text: &str, style: DocstringStyle) -> Result<String, Box<dyn std::error::Error>> {
     let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
     let comments = comments_of("a.py", text).ok_or("missing python comments")?;

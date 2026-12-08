@@ -10,7 +10,7 @@ use regex::Regex;
 
 use crate::error::{Error, Result};
 
-/// A piece is one line of a document passed to Vale, with the 0-based byte offset in the source line of each byte.
+/// A piece is one line of a document that a format reads, with the 0-based byte offset in the source line of each byte.
 /// Every byte of a character holds the offset of that character, so `columns.len() == text.len()`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Piece {
@@ -36,7 +36,7 @@ impl Tag {
     }
 }
 
-/// A segment is a run of lines that Tersely sends to Vale as one Markdown document.
+/// A segment is a run of lines that Tersely reads as one Markdown document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Segment {
     pub(crate) pieces: Vec<Piece>,
@@ -187,7 +187,7 @@ pub(crate) enum Scope {
     FrontMatter,
 }
 
-/// A unit is a block of prose that Vale returns, with source places and sentence byte spans.
+/// A unit is a block of prose that a format reads, with source places and sentence byte spans.
 ///
 /// `places` holds one place for each byte of `text`, and every byte of a character holds the place of that character.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -325,7 +325,7 @@ pub(crate) struct ProseList {
     pub(crate) items: Vec<usize>,
 }
 
-/// A view is the prose of a file as Vale parses it.
+/// A view is the prose of a file as its format reads it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct View {
     pub(crate) units: Vec<Unit>,
@@ -371,7 +371,7 @@ pub(crate) fn places_of(text: &str, first: usize) -> Vec<Option<u32>> {
 
 /// Converts Markdown source lines into a single `Segment`, and an owned line moves into its piece.
 ///
-/// Vale ends a line at a lone `\r`, so each lone `\r` becomes a space, which keeps the columns.
+/// The reader of Markdown ends a line at a lone `\r`, so each lone `\r` becomes a space, which keeps the columns.
 pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = S>) -> Segment {
     let pieces = lines
         .into_iter()

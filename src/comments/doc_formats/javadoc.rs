@@ -4,7 +4,7 @@
 //! The grammar `tree-sitter-javadoc` reads the tags of the comment, and the rules of HTML (`html.rs`) read the text
 //! that the grammar leaves.
 //! The reader gives each byte of the comment one of four kinds: prose, code, markup and the syntax of an inline tag.
-//! The kinds of the bytes of a row decide its role, where its prose starts, and the text that goes to Vale.
+//! The kinds of the bytes of a row decide its role, where its prose starts, and the text that the reader gets.
 //! The documentation of the standard doclet, "Documentation Comment Specification for the Standard Doclet", names the
 //! tags and the escape sequences.
 
@@ -681,7 +681,7 @@ fn extent(text: &str) -> Option<(usize, usize)> {
     (!trimmed.is_empty()).then(|| (text.len() - text.trim_start().len(), text.trim_end().len()))
 }
 
-/// How a byte of a row goes into the text that Vale reads.
+/// How a byte of a row goes into the text that the reader of Markdown reads.
 #[derive(PartialEq)]
 enum Class {
     Keep,
@@ -690,7 +690,7 @@ enum Class {
 }
 
 impl Analysis {
-    /// Decides the role of `row`, where its prose starts, and the text that Vale reads.
+    /// Decides the role of `row`, where its prose starts, and the text that the reader of Markdown reads.
     fn apply(&self, feed: &Feed, info: RowInfo, row: &mut Row, index: usize) {
         let Some((first, last)) = extent(&row.text) else {
             return;

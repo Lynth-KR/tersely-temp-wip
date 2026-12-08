@@ -594,7 +594,7 @@ A folder below the root can hold its own configuration, as in ruff:
   If the list is empty, which is the default, every rule applies.
   A project can bring in the rules one at a time with it.
 - `ignore` is a list of rule IDs that do not apply to any file.
-  The IDs are the structural rules and the Vale rules (see [Rules](rules.md)).
+  The IDs are the structural rules and the rules of prose (see [Rules](rules.md)).
   `Suppression` cannot be in the list.
 - `severity` is a table from a rule ID to a severity: `suggestion`, `warning` or `error`.
   It replaces the default severity of the rule (see [Severity and exit status](cli.md#severity-and-exit-status)).
@@ -661,7 +661,7 @@ A folder below the root can hold its own configuration, as in ruff:
   A match of `token-ignores` that text follows on its line becomes a code span of the same length, such as `` `_____` ``, instead.
   So the words after it keep their place in the sentence, and a match at the head of a line does not indent the line.
   This happens before any check runs.
-  So neither the structural checks nor Vale see the text, and the positions of the other findings stay the same.
+  So neither the structural checks nor the rules of prose see the text, and the positions of the other findings stay the same.
   A fix writes the text of the file, so the text of each match stays as it is.
   See [Skip a license notice](#skip-a-license-notice).
 - `terms` is a table from a term of the project to a list of other names of the same thing.

@@ -90,7 +90,7 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   The last line counts the blocks with such sentences for each worktree.
   The code around a block stays the same in a deletion, so it marks where the new block starts and ends.
   It lists each changed file whose comments Tersely does not read, because only `git diff` shows it.
-- `check-msg` checks a commit message file with the Vale rules.
+- `check-msg` checks a commit message file with the rules of prose.
   It ignores lines that start with `#`, the text after a scissors line, and a type prefix such as `fix:` on the first line.
   In the last paragraph, it skips a line if git reports the line as a trailer and the key is in the list below.
   The rules check a line such as `Reason: this should never happen.`, because `Reason` is not in the list.
@@ -153,7 +153,7 @@ Notes and errors go to standard error.
 Each rule has a severity: `suggestion`, `warning` or `error`.
 
 - A structural rule is an `error`.
-  A Vale rule has the level of its rule file (see [Vale rules](rules.md#vale-rules)).
+  A rule of prose has the level of its rule file (see [Rules of prose](rules.md#rules-of-prose)).
 - `severity` in the configuration changes the severity of a rule (see [Configuration](configuration.md#settings)).
 - The output shows the findings of the severity `min-severity` and above.
   `min-severity` of the configuration sets it, `--min-severity` overrides it, and the default is `warning`.
@@ -163,7 +163,7 @@ Each rule has a severity: `suggestion`, `warning` or `error`.
 - They exit 2 in these cases:
   - A path, the configuration or the command line is wrong.
   - The version of Tersely does not meet `required-version` of the configuration.
-  - Vale fails.
+  - A rule of prose does not compile.
   - The suppressions file is not valid, or it records more errors than remain (see [Suppressions file](#suppressions-file)).
   - A path that you name does not exist.
 - Otherwise, they exit 0.
@@ -237,7 +237,7 @@ On a line that ends with a hard line break, the two spaces or the backslash come
 - `off[Rule, Rule] <reason>` suppresses the rules from its line to the line of the next `on`.
 - `on` closes each open `off`.
 - `ignore-file[Rule, Rule] <reason>` suppresses the rules in the whole file, wherever the directive is.
-- The rule list can name each structural rule and each Vale rule.
+- The rule list can name each structural rule and each rule of prose.
 - A directive needs a rule list and a reason of at least three words.
   No form disables every rule.
 - An empty rule list, an unknown rule and a missing reason are `Suppression` findings.

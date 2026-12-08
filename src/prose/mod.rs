@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! This module turns a source of prose into the units, the lists and the HTML spans that the rules read, and runs
-//! the rules of prose on them.
+//! This module turns a source of prose into the units, the lists and the HTML spans that the rules read.
+//! It also runs the rules of prose on them.
 //!
 //! Each format of a document implements `Format`.
 //! A unit that a format makes holds no sentences yet: `read_segments` fills them.

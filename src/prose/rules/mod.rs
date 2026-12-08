@@ -7,7 +7,7 @@
 //! The expressions run on `fancy-regex`.
 //! A rule compiles once for the process, and `Terms` once for each table of terms.
 //!
-//! The classes of Rust differ from the RE2 mode of Vale, which the first versions of the rules ran on.
+//! The classes of Rust differ from RE2, on which the first versions of the rules ran.
 //! `\w`, `\d`, `\s` and `\b` read Unicode, and `(?i)` folds the case of every script.
 //! A rule is right when its examples pass, and an example shows each difference that matters.
 
@@ -474,7 +474,7 @@ mod tests {
     }
 
     #[test]
-    fn the_classes_of_rust_read_unicode_where_the_classes_of_vale_read_ascii() -> TestResult {
+    fn the_classes_of_rust_read_unicode_where_the_classes_of_re2_read_ascii() -> TestResult {
         let rules = plain()?;
         let text = "The naïven’t user and\u{a0}/\u{a0}or a café.";
         let found = rules.check(text, Scope::Paragraph, &whole(text));

@@ -430,7 +430,7 @@ fn apply(rows: &mut [Row], lines: &[Line], tagged: bool, syntax: Syntax) {
             Some(rdoc::Mark::Syntax) if tagged => row.tag_markup(),
             Some(rdoc::Mark::Syntax) => row.markup(),
             Some(rdoc::Mark::Heading(start)) if line.head => row.prose_from(skip + start, true),
-            // ADR 22 of Tersely: a title that the tool renders is prose, and Vale reads it as a Markdown heading.
+            // ADR 22 of Tersely: a title that the tool renders is prose, and Markdown reads it as a heading.
             Some(rdoc::Mark::Heading(start)) => {
                 retitle(row, skip + start);
                 if tagged {
@@ -531,7 +531,7 @@ fn read_described(rows: &mut [Row], base: usize, tag: &TagPiece, shape: Shape, s
     apply(rows, &lines, true, syntax);
 }
 
-/// Makes the text of `row` from byte `from` a Markdown heading, so that Vale reads a rendered title as a heading.
+/// Makes the text of `row` from byte `from` a Markdown heading, so that a rendered title reads as a heading.
 /// The title of `@example` starts after the name of the tag, because `example.erb` shows it as text.
 fn retitle(row: &mut Row, from: usize) {
     let rest = row.text[from..].trim_start_matches(is_space);

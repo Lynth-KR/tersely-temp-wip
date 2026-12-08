@@ -46,9 +46,9 @@ fn each_row_of_a_go_doc_comment_has_its_role() -> TestResult {
     assert_eq!(first["role"], Value::Null);
     assert_eq!(first["source"], "// Package x does things.");
     assert_eq!(first["text"], "Package x does things.");
-    assert_eq!(first["vale"], "Package x does things.");
+    assert_eq!(first["markdown"], "Package x does things.");
     assert_eq!(row_at(&rows, 3)?["role"], "code");
-    assert_eq!(row_at(&rows, 3)?["vale"], Value::Null);
+    assert_eq!(row_at(&rows, 3)?["markdown"], Value::Null);
     assert_eq!(row_at(&rows, 5)?["role"], "markup");
     Ok(())
 }
@@ -74,7 +74,7 @@ fn the_prose_of_a_tag_starts_after_its_head_in_characters() -> TestResult {
     assert_eq!(tag["format"], "Doxygen");
     assert_eq!(tag["role"], "prose");
     assert_eq!(tag["start"], 13);
-    assert_eq!(tag["vale"], "the first");
+    assert_eq!(tag["markdown"], "the first");
     Ok(())
 }
 
@@ -84,10 +84,10 @@ const DOCSTRING: &str = "def f(a):\n    \"\"\"Sum a.\n\n    Args:\n        a: fi
 fn a_style_changes_where_the_prose_of_a_docstring_starts() -> TestResult {
     let google = rows_of(&[("a.py", DOCSTRING)], None, &["a.py"])?;
     assert_eq!(row_at(&google, 5)?["start"], 12);
-    assert_eq!(row_at(&google, 5)?["vale"], "first");
+    assert_eq!(row_at(&google, 5)?["markdown"], "first");
     let sphinx = rows_of(&[("a.py", DOCSTRING)], Some("docstring-style = \"sphinx\"\n"), &["a.py"])?;
     assert_eq!(row_at(&sphinx, 5)?["start"], 5);
-    assert_eq!(row_at(&sphinx, 5)?["vale"], "a: first");
+    assert_eq!(row_at(&sphinx, 5)?["markdown"], "a: first");
     Ok(())
 }
 

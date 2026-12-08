@@ -38,8 +38,8 @@ struct RoleRow<'a> {
     source: &'a str,
     /// This is the text that the reader gives.
     text: &'a str,
-    /// This is the text of the row in the document that Vale reads, or `null` when the row is not in it.
-    vale: Option<&'a str>,
+    /// This is the text of the row in the Markdown that the reader gets, or `null` when the row is not in it.
+    markdown: Option<&'a str>,
 }
 
 const fn role_name(role: Role) -> &'static str {
@@ -86,7 +86,7 @@ pub fn cmd_debug_roles(paths: &[String], config: &ConfigArgs) -> CommandResult {
             source.language,
             settings.doc_style(),
         );
-        let vale: HashMap<usize, &str> = source
+        let markdown: HashMap<usize, &str> = source
             .classified
             .segments
             .iter()
@@ -113,7 +113,7 @@ pub fn cmd_debug_roles(paths: &[String], config: &ConfigArgs) -> CommandResult {
                 start,
                 source: line,
                 text: &row.text,
-                vale: vale.get(&row.number).copied(),
+                markdown: markdown.get(&row.number).copied(),
             };
             let json = serde_json::to_string(&entry)
                 .map_err(|err| Error::config(format!("failed to format a row as JSON: {err}")))?;

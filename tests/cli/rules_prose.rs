@@ -4,7 +4,7 @@
 use crate::common::{ParsedFinding, TestResult, git_init, parse_findings, run_check, run_cli, write_file};
 
 /// The structural rules, which the checks of these tests cover.
-/// The Vale rules are not part of them.
+/// The rules of prose are not part of them.
 const STRUCTURAL: &[&str] = &[
     "Modals",
     "Semicolon",
@@ -214,11 +214,11 @@ fn each_fix_that_needs_a_fact_asks_for_it_if_the_code_does_not_show_it() -> Test
         let hit = found.iter().find(|f| f.rule == "Modals").ok_or(format!("no Modals finding for {modal}"))?;
         messages.push((modal.to_string(), hit.message.clone()));
     }
-    let vale_text =
+    let prose_text =
         "x = 1\n# Return the appropriate handler.\n# It is a stub for various reasons.\n# Use a or b, and/or c.\n";
-    let vale = scan_all("a.py", vale_text, "")?;
+    let prose = scan_all("a.py", prose_text, "")?;
     for rule in ["EmptyQualifiers", "VagueReasons", "Ambiguity"] {
-        let hit = vale.iter().find(|f| f.rule == rule).ok_or(format!("no {rule} finding: {vale:?}"))?;
+        let hit = prose.iter().find(|f| f.rule == rule).ok_or(format!("no {rule} finding: {prose:?}"))?;
         messages.push((rule.to_string(), hit.message.clone()));
     }
     let attribute = ["#[", "allow", "(dead_code)]\nfn f() {}\n"].concat();
@@ -436,7 +436,7 @@ fn a_line_that_a_tool_reads_is_not_a_sentence() -> TestResult {
 
 #[test]
 fn a_line_that_ends_with_a_stop_ends_a_sentence_for_the_layout() -> TestResult {
-    // Vale reads `problem.rs. A stretch` as one sentence, and the layout must not join the two lines.
+    // `problem.rs. A stretch` is one sentence, and the layout must not join the two lines.
     let text = "x = 1\n# The bound is in src/fit/problem.rs.\n# A stretch is narrow.\n";
     assert_eq!(problems("a.py", text, "")?, no_problems());
     assert_eq!(problems("a.py", "x = 1\n# The bound is\n# in a file.\n", "")?.len(), 1);

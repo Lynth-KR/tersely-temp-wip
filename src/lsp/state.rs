@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The state of the LSP server manages the open buffers and the configuration cache.
-//! It also manages the suppression tables and the Vale pool.
+//! It also manages the suppression tables.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

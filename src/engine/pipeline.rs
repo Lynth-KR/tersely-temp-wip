@@ -53,7 +53,7 @@ pub(crate) struct Checked {
     pub(crate) reuse: HashMap<String, Reuse>,
 }
 
-/// This struct is a file after Tersely read and classified it, before the prose is read and the rules run.
+/// This struct is a file after Tersely read and classified it, before Tersely reads the prose and runs the rules.
 struct ParsedFile<'a> {
     path: String,
     /// `filter` selects the rules that apply to the path.

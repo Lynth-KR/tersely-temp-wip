@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! This module computes and applies safe layout edits and unsafe term replacements .
+//! This module computes and applies safe layout edits and unsafe term replacements.
 
 mod comments;
 mod markdown;

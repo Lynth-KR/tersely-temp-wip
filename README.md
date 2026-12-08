@@ -9,7 +9,7 @@ Tersely checks technical English for terse, unambiguous text in documents, code 
 The [principles](https://github.com/Lynth-KR/tersely/blob/main/docs/principles.md) say what a comment holds and why, and each part of Tersely serves them.
 Tersely has five parts:
 
-- The **Vale rules** in `vale/Tersely/` are 21 rules for phrasal verbs, passive voice, contractions, ambiguity, names of code, and the habits of generated text.
+- The **rules of prose** in `src/prose/rules/files/` are 22 rules for phrasal verbs, passive voice, contractions, ambiguity, names of code, and the habits of generated text.
 - **`tersely check`** is the linter.
   It checks the comments of code files and the Markdown files under one configuration.
   Each finding has a rule ID and a severity, and a directive can suppress it.
@@ -17,7 +17,7 @@ Tersely has five parts:
   `tersely-review` reviews the comments of a change right before its commit, and `tersely-audit` audits the comments of existing code with you.
   `tersely-doc-review` and `tersely-doc-audit` do the same for Markdown documents.
 - The **pre-commit hook** blocks a commit while an error remains in its files.
-- **`tersely check-msg`** checks a commit message with the Vale rules.
+- **`tersely check-msg`** checks a commit message with the rules of prose.
 
 To bring Tersely into a project, follow the [guide](https://github.com/Lynth-KR/tersely/blob/main/docs/guide.md).
 
@@ -27,8 +27,8 @@ To bring Tersely into a project, follow the [guide](https://github.com/Lynth-KR/
 - git, for `git interpret-trailers` in `check-msg`, and for the worktrees of `tersely-review`.
   In a git repository, `tersely check` also takes the files of a folder from git, so `.gitignore` applies.
 - A wheel of Tersely for your platform: Linux (glibc), macOS 13 or later, or Windows, on x86-64 or ARM64.
-  The wheel holds one binary, which holds Vale 3.29.0, so you install nothing else.
-  On another platform, pip builds Tersely from the sdist, which needs Rust and Go.
+  The wheel holds one binary, so you install nothing else.
+  On another platform, pip builds Tersely from the sdist, which needs Rust.
 
 ## Which setup to use
 
@@ -86,7 +86,7 @@ repos:
         stages: [commit-msg]
 ```
 
-The hooks live in their own repository, which installs the wheel of Tersely from PyPI, so a hook needs no Rust and no Go.
+The hooks live in their own repository, which installs the wheel of Tersely from PyPI, so a hook needs no Rust.
 Install both hook types:
 
 ```sh
