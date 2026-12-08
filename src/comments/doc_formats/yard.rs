@@ -15,31 +15,51 @@ use crate::text::Tags;
 const TYPES_OPEN: &str = "[({<";
 const TYPES_CLOSE: &str = ">})]";
 
-fn is_types_and_name(name: &str) -> bool {
-    matches!(name, "param" | "attr" | "attr_reader" | "attr_writer" | "yieldparam")
+/// The kind of a YARD tag name, which sets how the reader treats the rows of the tag.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    /// A tag with types and a name: `param`, `attr` and the like.
+    TypesAndName,
+    /// A tag with types: `return`, `raise` and the like.
+    Types,
+    /// A tag whose text follows at once: `note`, `todo` and the like.
+    Text,
+    Option,
+    See,
+    /// The directive `parse`, whose body is code.
+    Parse,
+    Example,
+    /// A tag that holds nested tags: `attribute`, `macro` and `method`.
+    Nested,
+    Overload,
+    /// A directive with no body: `group`, `scope` and the like.
+    Line,
 }
 
-fn is_types(name: &str) -> bool {
-    matches!(name, "return" | "raise" | "yield" | "yieldreturn")
+impl Shape {
+    fn of(name: &str) -> Option<Self> {
+        match name {
+            "param" | "attr" | "attr_reader" | "attr_writer" | "yieldparam" => Some(Self::TypesAndName),
+            "return" | "raise" | "yield" | "yieldreturn" => Some(Self::Types),
+            "abstract" | "deprecated" | "note" | "todo" => Some(Self::Text),
+            "option" => Some(Self::Option),
+            "see" => Some(Self::See),
+            "parse" => Some(Self::Parse),
+            "example" => Some(Self::Example),
+            "attribute" | "macro" | "method" => Some(Self::Nested),
+            "overload" => Some(Self::Overload),
+            "endgroup" | "group" | "scope" | "visibility" => Some(Self::Line),
+            _ => None,
+        }
+    }
+
+    /// Reports whether the tag is a directive without the `!` that marks a directive.
+    fn is_old_directive(self) -> bool {
+        matches!(self, Self::Nested | Self::Line)
+    }
 }
 
-fn is_text(name: &str) -> bool {
-    matches!(name, "abstract" | "deprecated" | "note" | "todo")
-}
-
-fn is_nested(name: &str) -> bool {
-    matches!(name, "attribute" | "macro" | "method" | "overload")
-}
-
-fn is_line_directive(name: &str) -> bool {
-    matches!(name, "endgroup" | "group" | "scope" | "visibility")
-}
-
-fn is_old_directive(name: &str) -> bool {
-    matches!(name, "attribute" | "endgroup" | "group" | "macro" | "method" | "scope" | "visibility")
-}
-
-static META_RE: LazyLock<FancyRegex> = LazyLock::new(|| crate::compile_fancy_regex(r"\A@(!)?((?:\w\.?)+)(?=\s|\z)"));
+static META_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A@(!)?((?:\w\.?)+)"));
 
 static LINK_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"\{(?!\})([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
@@ -167,19 +187,14 @@ fn option_head(text: &str) -> usize {
     offset + start
 }
 
-fn head_offset(name: &str, text: &str) -> Option<usize> {
-    if is_types_and_name(name) {
-        types_head(text, true)
-    } else if is_types(name) {
-        types_head(text, false)
-    } else if name == "option" {
-        Some(option_head(text))
-    } else if name == "see" {
-        Some(skip_spaces(text, skip_word(text, 0)))
-    } else if is_text(name) {
-        Some(skip_spaces(text, 0))
-    } else {
-        None
+fn head_offset(shape: Option<Shape>, text: &str) -> Option<usize> {
+    match shape? {
+        Shape::TypesAndName => types_head(text, true),
+        Shape::Types => types_head(text, false),
+        Shape::Option => Some(option_head(text)),
+        Shape::See => Some(skip_spaces(text, skip_word(text, 0))),
+        Shape::Text => Some(skip_spaces(text, 0)),
+        _ => None,
     }
 }
 
@@ -208,25 +223,36 @@ fn tag_extent(rows: &[Row], index: usize, base: usize) -> usize {
 
 struct MetaMatch {
     has_bang: bool,
-    name: String,
+    /// Whether a tag of the project has this name, so that the reader leaves the rows of the tag alone.
+    project: bool,
+    shape: Option<Shape>,
     end: usize,
 }
 
-fn match_meta(row: &Row, base: usize) -> Option<MetaMatch> {
+fn match_meta(row: &Row, base: usize, tags: &Tags) -> Option<MetaMatch> {
     if row.blank() || row.indent() != base || row.role.is_some() {
         return None;
     }
-    let caps = META_RE.captures(&row.text[base..]).ok()??;
+    let rest = &row.text[base..];
+    let caps = META_RE.captures(rest)?;
     let m = caps.get(0)?;
-    let name = caps.get(2)?.as_str().to_string();
-    Some(MetaMatch { has_bang: caps.get(1).is_some(), name, end: base + m.end() })
+    if !rest[m.end()..].is_empty() && !rest[m.end()..].starts_with(char::is_whitespace) {
+        return None;
+    }
+    let name = caps.get(2)?.as_str();
+    Some(MetaMatch {
+        has_bang: caps.get(1).is_some(),
+        project: tags.contains(name),
+        shape: Shape::of(name),
+        end: base + m.end(),
+    })
 }
 
 fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
     let mut code = MarkdownCode::plain().indent(1).margin_from_first_row();
     let mut index = 0usize;
     while index < rows.len() {
-        let Some(found) = match_meta(&rows[index], base) else {
+        let Some(found) = match_meta(&rows[index], base, tags) else {
             if rows[index].role.is_some() {
                 code.settle(&rows[index]);
             } else if code.reads(&rows[index], true) {
@@ -243,46 +269,47 @@ fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
 }
 
 fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags: &Tags, code: &mut MarkdownCode<'_>) {
-    let name = found.name.as_str();
-    let directive = found.has_bang || is_old_directive(name);
-    if tags.contains(name) {
+    if found.project {
         return;
     }
-    if directive && name == "parse" && found.has_bang {
-        for later in &mut rows[index..end] {
-            later.code();
+    let directive = found.has_bang || found.shape.is_some_and(Shape::is_old_directive);
+    match found.shape {
+        Some(Shape::Parse) if found.has_bang => {
+            for later in &mut rows[index..end] {
+                later.code();
+            }
         }
-    } else if name == "example" && !directive {
-        rows[index].tag_markup();
-        for later in &mut rows[index + 1..end] {
-            later.code();
-        }
-    } else if is_nested(name) || is_line_directive(name) {
-        if !(directive || name == "overload") {
+        Some(Shape::Example) if !directive => {
             rows[index].tag_markup();
-            return;
+            for later in &mut rows[index + 1..end] {
+                later.code();
+            }
         }
-        rows[index].tag_markup();
-        if is_nested(name)
-            && let Some(sub_base) = rows[index + 1..end].iter().filter(|later| !later.blank()).map(Row::indent).min()
-        {
-            read_region(&mut rows[index + 1..end], sub_base, tags);
-        }
-    } else if !directive {
-        let first = rows[index].text[found.end..].trim_start_matches([' ', '\t']);
-        let tag_end = rows[index].text.len() - first.len();
-        let typed = is_types(name) || is_types_and_name(name);
-        let found_head = mark_head(rows, index, end, tag_end, |text| match head_offset(name, text) {
-            None if typed => Some(0),
-            offset => offset,
-        });
-        if found_head {
-            mark_continuation(&mut rows[index + 1..end], Some(code));
-        } else {
+        Some(shape @ (Shape::Nested | Shape::Overload | Shape::Line)) => {
             rows[index].tag_markup();
+            if shape != Shape::Line
+                && (directive || shape == Shape::Overload)
+                && let Some(sub_base) =
+                    rows[index + 1..end].iter().filter(|later| !later.blank()).map(Row::indent).min()
+            {
+                read_region(&mut rows[index + 1..end], sub_base, tags);
+            }
         }
-    } else {
-        rows[index].tag_markup();
+        shape if !directive => {
+            let first = rows[index].text[found.end..].trim_start_matches([' ', '\t']);
+            let tag_end = rows[index].text.len() - first.len();
+            let typed = matches!(shape, Some(Shape::Types | Shape::TypesAndName));
+            let found_head = mark_head(rows, index, end, tag_end, |text| match head_offset(shape, text) {
+                None if typed => Some(0),
+                offset => offset,
+            });
+            if found_head {
+                mark_continuation(&mut rows[index + 1..end], Some(code));
+            } else {
+                rows[index].tag_markup();
+            }
+        }
+        _ => rows[index].tag_markup(),
     }
 }
 
@@ -735,5 +762,16 @@ mod tests {
         // The quote on the first row closes nothing, and `'a]'` on the next row holds a bracket that is no closer.
         let text = "[Foo, '\n 'a]' x] n";
         assert_eq!(scan_types(text, TYPES_OPEN, TYPES_CLOSE), Some((false, text.find("] n").map_or(0, |at| at + 1))));
+    }
+
+    #[test]
+    fn a_tag_name_ends_at_a_space_or_at_the_end_of_the_row() {
+        let tags = Tags::default();
+        let end_of = |text: &str| match_meta(&row(1, text), 0, &tags).map(|found| found.end);
+        assert_eq!(end_of("@param x"), Some(6));
+        assert_eq!(end_of("@param"), Some(6));
+        assert_eq!(end_of("@a.b.c x"), Some(6));
+        assert_eq!(end_of("@a..b x"), None);
+        assert_eq!(end_of("@param: x"), None);
     }
 }
