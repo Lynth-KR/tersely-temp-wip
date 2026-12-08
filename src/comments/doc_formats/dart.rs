@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::read_commonmark;
 use crate::comments::doc_formats::inline::{Edit, backtick_ends};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -24,7 +24,7 @@ static BODY_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"
 static BODY_END_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@end-(?:tool|inject-html)\}"));
 
 /// Wraps each Dart code reference in backticks while keeping source column mappings aligned.
-fn clean_dart(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_dart(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     backtick_ends(text, columns, REFERENCE_RE.find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
@@ -53,7 +53,10 @@ fn read_dart(rows: &mut [Row], tags: &Tags) {
                 }
                 edit.drop(end);
             }
-            (row.text, row.columns) = edit.done();
+            if let Some((text, columns)) = edit.done() {
+                row.text = text;
+                row.columns = columns;
+            }
         }
     };
     read_commonmark(rows, tags, Some(&mut visit));
@@ -75,8 +78,8 @@ impl DocFormat for DartDoc {
         read_dart(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_dart(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_dart(text, columns)
     }
 }
 
@@ -86,6 +89,7 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::NotProseReason;
+    use crate::comments::doc_formats::testing::applied;
     use crate::comments::doc_formats::testing::{TestResult, prose_of, read, reasons_of};
     use crate::document::Segment;
     use crate::document::places_of;
@@ -99,7 +103,7 @@ mod tests {
     fn clean_dart_keeps_the_columns_of_unicode_text() {
         let text = "See \u{03b1} [x] end.";
         let cols = places_of(text, 0);
-        let (coded, kept_cols) = clean_dart(text, &cols);
+        let (coded, kept_cols) = applied(clean_dart, text, &cols);
         assert_eq!(coded, "See \u{03b1} `x` end.");
         assert_eq!(kept_cols, cols);
     }
@@ -108,7 +112,7 @@ mod tests {
     fn cleans_code_references_and_keeps_markdown_links() {
         let line = "Calls \u{03b1} [url], [Client.send], [new Foo.bar], and [site](https://dart.dev).";
         let cols = places_of(line, 0);
-        let (cleaned, out_cols) = clean_dart(line, &cols);
+        let (cleaned, out_cols) = applied(clean_dart, line, &cols);
         assert_eq!(cleaned, "Calls \u{03b1} `url`, `Client.send`, `new Foo.bar`, and [site](https://dart.dev).");
         assert_eq!(out_cols, cols);
     }

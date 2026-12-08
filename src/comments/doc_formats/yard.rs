@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{Edit, in_span, skip_spaces, skip_word};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, mark_continuation, mark_head};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, mark_continuation, mark_head};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -292,7 +292,7 @@ fn read_yard(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Rewrites YARD `{Name}`, `{Name text}`, and `+code+` inline spans into Markdown spans.
-fn clean_yard(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_yard(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let spans: Vec<(usize, usize)> = SPAN_RE.find_iter(text).map(|m| (m.start(), m.end())).collect();
     // Each edit is a byte range and whether it drops the range or turns its first byte into a backtick.
     let mut edits: Vec<(usize, usize, bool)> = Vec::new();
@@ -381,8 +381,8 @@ impl DocFormat for Yard {
         read_yard(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_yard(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_yard(text, columns)
     }
 }
 
@@ -392,6 +392,7 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
+    use crate::comments::doc_formats::testing::applied;
     use crate::comments::extract::{comments_of, language_of};
     use crate::document::places_of;
 
@@ -440,7 +441,7 @@ mod tests {
     fn cleans_yard_links_and_plus_code_with_unicode_columns() {
         let line = "See \u{03b1} {Client#get} and {Server the \u{03b2} server} or +foo_bar+ or `baz`, 2+3+4.";
         let cols = places_of(line, 0);
-        let (cleaned, out_cols) = clean_yard(line, &cols);
+        let (cleaned, out_cols) = applied(clean_yard, line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `Client#get` and the \u{03b2} server or `foo_bar` or `baz`, 2+3+4.");
         assert_eq!(out_cols.len(), cleaned.len());
     }

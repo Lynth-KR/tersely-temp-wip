@@ -64,6 +64,9 @@ pub(crate) struct DocStyle {
     pub(crate) lua_doc: LuaDocStyle,
 }
 
+/// A line and its columns after an edit, with one place for each byte of the line.
+pub(crate) type Edited = (String, Vec<Option<usize>>);
+
 /// Role of one doc comment line after format classification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -159,7 +162,10 @@ pub(crate) trait DocFormat: Sync {
     fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle);
 
     /// Removes inline markup from the prose in `text` and keeps `columns` aligned with it.
-    fn clean(&self, _text: &mut String, _columns: &mut Vec<Option<usize>>) {}
+    /// It returns `None` when the line needs no change.
+    fn clean(&self, _text: &str, _columns: &[Option<usize>]) -> Option<Edited> {
+        None
+    }
 }
 
 /// Ordered registry of all built-in doc comment format readers.
@@ -271,11 +277,20 @@ pub(crate) mod testing {
     use std::collections::{BTreeMap, HashSet};
 
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
-    use crate::comments::doc_formats::DocStyle;
+    use crate::comments::doc_formats::{DocStyle, Edited};
     use crate::comments::extract::{comments_of, language_of};
     use crate::text::Tags;
 
     pub(crate) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    /// Returns the result of `clean`, or the unchanged line when `clean` returns `None`.
+    pub(crate) fn applied(
+        clean: impl FnOnce(&str, &[Option<usize>]) -> Option<Edited>,
+        text: &str,
+        columns: &[Option<usize>],
+    ) -> Edited {
+        clean(text, columns).unwrap_or_else(|| (text.to_string(), columns.to_vec()))
+    }
 
     /// Returns the tags of a project from its line tags and its paragraph tags.
     pub(crate) fn tags_of(line: &[&str], paragraph: &[&str]) -> Tags {
@@ -377,7 +392,7 @@ mod tests {
         edit.keep(start);
         edit.put("`x`", None);
         edit.drop(start + 3);
-        let (edited, edited_cols) = edit.done();
+        let (edited, edited_cols) = edit.done().unwrap_or_default();
         assert_eq!(edited, "See \u{03b1} `x` end.");
         assert_eq!(edited_cols.len(), edited.len());
         assert_eq!(edited_cols[4..10], [Some(4), Some(4), Some(6), None, None, None]);
@@ -403,14 +418,12 @@ mod tests {
 
         let mut edit = inline::Edit::new(text, &cols);
         edit.keep(after_emoji);
-        let (kept, kept_cols) = edit.done();
-        assert_per_byte(&kept, &kept_cols);
-        assert_eq!(kept, text);
+        assert_eq!(edit.done(), None);
 
         let mut edit = inline::Edit::new(text, &cols);
         edit.keep("\u{e9}".len());
         edit.drop(after_emoji);
-        let (dropped, dropped_cols) = edit.done();
+        let (dropped, dropped_cols) = edit.done().unwrap_or_default();
         assert_per_byte(&dropped, &dropped_cols);
         assert_eq!(dropped, "\u{e9} [x] end");
         assert_eq!(dropped_cols[2], Some(9));
@@ -419,13 +432,13 @@ mod tests {
         edit.keep(emoji);
         edit.put("\u{20ac}\u{1f600}", Some(7));
         edit.drop(after_emoji);
-        let (put, put_cols) = edit.done();
+        let (put, put_cols) = edit.done().unwrap_or_default();
         assert_per_byte(&put, &put_cols);
         assert_eq!(put_cols[emoji..emoji + 7], [Some(7); 7]);
 
         let mut edit = inline::Edit::new(text, &cols);
         edit.swap(emoji, "`");
-        let (swapped, swapped_cols) = edit.done();
+        let (swapped, swapped_cols) = edit.done().unwrap_or_default();
         assert_per_byte(&swapped, &swapped_cols);
         assert_eq!(swapped_cols[emoji], Some(emoji));
         assert_eq!(swapped_cols[emoji + 1], Some(after_emoji));
@@ -434,7 +447,7 @@ mod tests {
         let mut edit = inline::Edit::new(text, &cols);
         edit.keep(start);
         edit.code(start + 1, start + 2, start + 3);
-        let (coded, coded_cols) = edit.done();
+        let (coded, coded_cols) = edit.done().unwrap_or_default();
         assert_per_byte(&coded, &coded_cols);
         assert_eq!(coded, "\u{e9}\u{20ac}\u{1f600} `x` end");
 

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::comments::doc_formats::inline::Edit;
-use crate::comments::doc_formats::{DocFormat, DocStyle, LuaDocStyle, Role, Row, mark_continuation, mark_head};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Role, Row, mark_continuation, mark_head};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
@@ -97,7 +97,7 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Rewrites LDoc `@{name}` and `@{name|text}` cross references into Markdown spans or plain text.
-pub(crate) fn clean_ldoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+pub(crate) fn clean_ldoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     for caps in REFERENCE_RE.captures_iter(text) {
         let Some(m) = caps.get(0) else {
@@ -159,8 +159,8 @@ impl DocFormat for LDoc {
         read_ldoc(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_ldoc(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_ldoc(text, columns)
     }
 }
 
@@ -170,6 +170,7 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
+    use crate::comments::doc_formats::testing::applied;
     use crate::comments::extract::{comments_of, language_of};
     use crate::document::places_of;
 
@@ -209,7 +210,7 @@ mod tests {
     fn cleans_ldoc_cross_references_with_unicode_columns() {
         let line = "See \u{03b1} @{other.thing} or @{other.thing|that \u{03b2} function}.";
         let cols = places_of(line, 0);
-        let (cleaned, out_cols) = clean_ldoc(line, &cols);
+        let (cleaned, out_cols) = applied(clean_ldoc, line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `other.thing` or that \u{03b2} function.");
         assert_eq!(out_cols.len(), cleaned.len());
     }

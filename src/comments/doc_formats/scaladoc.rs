@@ -10,7 +10,7 @@ use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent
 use crate::comments::doc_formats::inline::{
     Closer, Edit, Line, Scanner, apply_spans, decide_tag, outside_spans, outside_spans_plain,
 };
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, javadoc};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, javadoc};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
@@ -108,12 +108,15 @@ fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) 
     edit.drop(text_start);
     edit.keep(text_end);
     edit.drop(row.text.len());
-    (row.text, row.columns) = edit.done();
+    if let Some((text, columns)) = edit.done() {
+        row.text = text;
+        row.columns = columns;
+    }
     row.decide(Role::Prose, 0, false, false);
 }
 
 /// Removes inline tags, HTML markup, wiki links, and `@define` variables from prose.
-fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let mut line = Line::new(text, columns);
     javadoc::clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {
@@ -137,7 +140,7 @@ fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<
                 edit.code(name.start(), name.end(), m.end());
             }
         }
-        Some(edit.done())
+        edit.done()
     });
     line.pass(|text, columns, spans| {
         let found = outside_spans(text, spans, &VARIABLE_RE);
@@ -155,9 +158,9 @@ fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<
             edit.keep(m.start());
             edit.code(var.start(), var.end(), m.end());
         }
-        Some(edit.done())
+        edit.done()
     });
-    line.into_owned()
+    line.into_edited()
 }
 
 /// Format reader for Scala Scaladoc comments.
@@ -176,14 +179,15 @@ impl DocFormat for Scaladoc {
         read_scaladoc(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_scaladoc(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_scaladoc(text, columns)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::comments::doc_formats::testing::applied;
     use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
@@ -228,13 +232,13 @@ mod tests {
     fn cleans_links_variables_and_unicode_columns() {
         let text = "Reads \u{03b1} [[scala.Option]], [[Option the option]], $coll, ${coll}, \\$coll, and `[[Keep]]`.";
         let cols = places_of(text, 0);
-        let (cleaned, out_cols) = clean_scaladoc(text, &cols);
+        let (cleaned, out_cols) = applied(clean_scaladoc, text, &cols);
         assert_eq!(cleaned, "Reads \u{03b1} `scala.Option`, the option, `coll`, `coll`, \\$coll, and `[[Keep]]`.");
         assert_eq!(out_cols.len(), cleaned.len());
 
         let blank_label = "See [[Foo   ]] here.";
         let blank_cols = places_of(blank_label, 0);
-        let (blank_cleaned, blank_out_cols) = clean_scaladoc(blank_label, &blank_cols);
+        let (blank_cleaned, blank_out_cols) = applied(clean_scaladoc, blank_label, &blank_cols);
         assert_eq!(blank_cleaned, "See `Foo` here.");
         assert_eq!(blank_out_cols.len(), blank_cleaned.len());
     }

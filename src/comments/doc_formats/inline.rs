@@ -6,40 +6,62 @@ use std::borrow::Cow;
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 use regex::{Captures as PlainCaptures, Regex as PlainRegex};
 
-use crate::comments::doc_formats::{Role, Row};
+use crate::comments::doc_formats::{Edited, Role, Row};
 use crate::text::span_ranges;
 
 /// Builds a line from slices of existing text and new text while tracking source columns.
+/// The edit copies the line only when the first change comes.
 pub(crate) struct Edit<'a> {
     text: &'a str,
     columns: &'a [Option<usize>],
     out: String,
     kept: Vec<Option<usize>>,
     at: usize,
+    copied: bool,
 }
 
 impl<'a> Edit<'a> {
     /// Starts an edit pass over `text` and its `columns`, which hold one place for each byte of `text`.
     pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
-        Self { text, columns, out: String::with_capacity(text.len()), kept: Vec::with_capacity(columns.len()), at: 0 }
+        Self { text, columns, out: String::new(), kept: Vec::new(), at: 0, copied: false }
+    }
+
+    /// Copies the text and columns before the cursor, which the edit has kept so far, when the first change comes.
+    fn copy_kept(&mut self) {
+        if !self.copied {
+            self.out.reserve(self.text.len());
+            self.out.push_str(&self.text[..self.at]);
+            self.kept.reserve(self.columns.len());
+            self.kept.extend_from_slice(&self.columns[..self.at]);
+            self.copied = true;
+        }
     }
 
     /// Copies text and columns from the cursor up to UTF-8 byte index `end`.
     pub(crate) fn keep(&mut self, end: usize) {
         if end > self.at {
-            self.out.push_str(&self.text[self.at..end]);
-            self.kept.extend_from_slice(&self.columns[self.at..end]);
+            if self.copied {
+                self.out.push_str(&self.text[self.at..end]);
+                self.kept.extend_from_slice(&self.columns[self.at..end]);
+            }
             self.at = end;
         }
     }
 
     /// Discards source text from the cursor up to UTF-8 byte index `end`.
     pub(crate) fn drop(&mut self, end: usize) {
-        self.at = self.at.max(end);
+        if end > self.at {
+            self.copy_kept();
+            self.at = end;
+        }
     }
 
     /// Appends replacement `text` and assigns `column` to each appended byte.
     pub(crate) fn put(&mut self, text: &str, column: Option<usize>) {
+        if text.is_empty() {
+            return;
+        }
+        self.copy_kept();
         self.out.push_str(text);
         self.kept.resize(self.kept.len() + text.len(), column);
     }
@@ -75,10 +97,13 @@ impl<'a> Edit<'a> {
         self.drop(until);
     }
 
-    /// Copies remaining source text and returns the edited line and columns.
-    pub(crate) fn done(mut self) -> (String, Vec<Option<usize>>) {
+    /// Copies remaining source text and returns the edited line and columns, or `None` when nothing changed.
+    pub(crate) fn done(mut self) -> Option<Edited> {
+        if !self.copied {
+            return None;
+        }
         self.keep(self.text.len());
-        (self.out, self.kept)
+        Some((self.out, self.kept))
     }
 }
 
@@ -87,7 +112,7 @@ pub(crate) fn backtick_ends(
     text: &str,
     columns: &[Option<usize>],
     matches: impl IntoIterator<Item = (usize, usize)>,
-) -> (String, Vec<Option<usize>>) {
+) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     for (start, end) in matches {
         edit.swap(start, "`");
@@ -141,7 +166,7 @@ impl<'a> Line<'a> {
     /// A pass returns the edited line, or `None` when it changes nothing.
     pub(crate) fn pass<F>(&mut self, pass: F)
     where
-        F: FnOnce(&str, &[Option<usize>], &[(usize, usize)]) -> Option<(String, Vec<Option<usize>>)>,
+        F: FnOnce(&str, &[Option<usize>], &[(usize, usize)]) -> Option<Edited>,
     {
         let spans = self.spans.get_or_insert_with(|| span_ranges(&self.text));
         if let Some((text, columns)) = pass(&self.text, &self.columns, spans) {
@@ -151,9 +176,12 @@ impl<'a> Line<'a> {
         }
     }
 
-    /// Returns the line and its columns as owned values.
-    pub(crate) fn into_owned(self) -> (String, Vec<Option<usize>>) {
-        (self.text.into_owned(), self.columns.into_owned())
+    /// Returns the line and its columns when a pass changed them, and `None` otherwise.
+    pub(crate) fn into_edited(self) -> Option<Edited> {
+        match (self.text, self.columns) {
+            (Cow::Owned(text), Cow::Owned(columns)) => Some((text, columns)),
+            _ => None,
+        }
     }
 }
 
@@ -335,20 +363,19 @@ pub(crate) fn apply_spans(row: &mut Row, spans: &[Span]) {
         row.role = Some(Role::Code);
         return;
     }
-    let (new_text, new_columns) = {
-        let mut edit = Edit::new(&row.text, &row.columns);
-        for span in spans {
-            edit.keep(span.start);
-            let until = span.end.unwrap_or(row.text.len());
-            match span.inner {
-                None => edit.drop(until),
-                Some((inner_start, inner_end)) => edit.code(inner_start, inner_end, until),
-            }
+    let mut edit = Edit::new(&row.text, &row.columns);
+    for span in spans {
+        edit.keep(span.start);
+        let until = span.end.unwrap_or(row.text.len());
+        match span.inner {
+            None => edit.drop(until),
+            Some((inner_start, inner_end)) => edit.code(inner_start, inner_end, until),
         }
-        edit.done()
-    };
-    row.text = new_text;
-    row.columns = new_columns;
+    }
+    if let Some((text, columns)) = edit.done() {
+        row.text = text;
+        row.columns = columns;
+    }
     if spans[0].start == 0 {
         let lead = row.indent();
         row.trim_leading(lead);
@@ -371,7 +398,7 @@ mod tests {
         edit.keep(cmd_start);
         edit.drop(word_start);
         edit.code(word_start, word_end, word_end);
-        let (out, out_cols) = edit.done();
+        let (out, out_cols) = edit.done().unwrap_or_default();
         assert_eq!(out, "See \u{03b1} `\u{03b2}\u{03b3}`. end");
         assert_eq!(out_cols.len(), out.len());
         assert_eq!(out_cols, [0, 1, 2, 3, 4, 4, 6, 11, 11, 11, 13, 13, 13, 15, 16, 17, 18, 19].map(Some));
@@ -386,5 +413,18 @@ mod tests {
         assert_eq!(&text[start..], "The value.");
         assert_eq!(trim_stop("\u{03b1}.", 0, "\u{03b1}.".len()), "\u{03b1}".len());
         assert_eq!(trim_stop(".", 0, 1), 1);
+    }
+
+    #[test]
+    fn an_edit_that_changes_nothing_gives_no_copy() {
+        let text = "See \u{03b1} [x] end.";
+        let cols = places_of(text, 0);
+        let mut edit = Edit::new(text, &cols);
+        edit.keep(5);
+        edit.drop(5);
+        edit.put("", None);
+        edit.keep(text.len());
+        assert_eq!(edit.done(), None);
+        assert_eq!(backtick_ends(text, &cols, []), None);
     }
 }

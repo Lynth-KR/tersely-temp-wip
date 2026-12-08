@@ -9,7 +9,7 @@ use regex::Regex;
 
 use crate::comments::classify::blocks;
 use crate::comments::doc_formats::inline::backtick_ends;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::text::{Tags, char_column};
@@ -125,7 +125,7 @@ fn is_list(text: &str) -> bool {
 }
 
 /// Wraps each Go doc link in backticks while keeping source column mappings aligned.
-fn clean_go(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_go(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     backtick_ends(text, columns, DOC_LINK_RE.find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
@@ -217,8 +217,8 @@ impl DocFormat for GoDoc {
         read_go(rows);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_go(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_go(text, columns)
     }
 }
 
@@ -226,6 +226,7 @@ impl DocFormat for GoDoc {
 mod tests {
     use super::*;
     use crate::comments::classify::NotProseReason;
+    use crate::comments::doc_formats::testing::applied;
     use crate::comments::doc_formats::testing::{TestResult, prose_of, read, reasons_of};
     use crate::document::Segment;
     use crate::document::places_of;
@@ -284,7 +285,7 @@ mod tests {
     fn cleans_doc_links_and_preserves_prose_links_and_unicode_columns() {
         let line = "See \u{03b1} [Client], [http.Client], [*bufio.Writer], [encoding/json.Marshal], [text], and [Page](https://x).";
         let cols = places_of(line, 0);
-        let (cleaned, out_cols) = clean_go(line, &cols);
+        let (cleaned, out_cols) = applied(clean_go, line, &cols);
         assert_eq!(
             cleaned,
             "See \u{03b1} `Client`, `http.Client`, `*bufio.Writer`, `encoding/json.Marshal`, [text], and [Page](https://x)."

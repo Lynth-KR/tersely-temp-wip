@@ -7,7 +7,7 @@ use fancy_regex::Regex as FancyRegex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{Edit, head_end, outside_spans};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag, span_ranges};
 
@@ -55,7 +55,7 @@ fn read_kdoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Converts KDoc bracket links outside backtick spans into prose text or inline code.
-fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     let spans = span_ranges(text);
     for caps in outside_spans(text, &spans, &LINK_RE) {
@@ -90,14 +90,15 @@ impl DocFormat for KDoc {
         read_kdoc(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_kdoc(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_kdoc(text, columns)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::comments::doc_formats::testing::applied;
     use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
@@ -143,7 +144,7 @@ mod tests {
     fn cleans_kdoc_links_and_keeps_unicode_columns() {
         let line = "Reads \u{03b1} [Reader.read], [the reader][Reader], `[Keep]`, and [page](https://example.org).";
         let cols = places_of(line, 0);
-        let (cleaned, out_cols) = clean_kdoc(line, &cols);
+        let (cleaned, out_cols) = applied(clean_kdoc, line, &cols);
         assert_eq!(cleaned, "Reads \u{03b1} `Reader.read`, the reader, `[Keep]`, and [page](https://example.org).");
         assert_eq!(out_cols.len(), cleaned.len());
     }

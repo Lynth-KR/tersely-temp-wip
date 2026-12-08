@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! This module classifies comment lines into prose segments and non-prose reasons.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
@@ -301,10 +302,11 @@ fn reason_of(
 }
 
 /// Replaces each character of a directive in `text` with a space that keeps the place of that character.
-fn blank_directives(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let ranges = directive_find_ranges(&blank_spans(text));
+/// A text with no directive comes back as it is.
+fn blank_directives(text: String, columns: Vec<Option<usize>>) -> (String, Vec<Option<usize>>) {
+    let ranges = directive_find_ranges(&blank_spans(&text));
     if ranges.is_empty() {
-        return (text.to_string(), columns.to_vec());
+        return (text, columns);
     }
     let mut out = String::with_capacity(text.len());
     let mut kept = Vec::with_capacity(columns.len());
@@ -356,9 +358,9 @@ struct RowContext<'a> {
     style: DocStyle,
 }
 
-struct RowAnalysis {
-    text: String,
-    columns: Vec<Option<usize>>,
+struct RowAnalysis<'a> {
+    text: Cow<'a, str>,
+    columns: Cow<'a, [Option<usize>]>,
     reason: Option<NotProseReason>,
     kind: Option<TagKind>,
     /// The byte offset in `text` where the text after a paragraph tag starts.
@@ -383,13 +385,16 @@ fn build_rows(ctx: &RowContext<'_>, block: &[usize]) -> Vec<Row> {
     rows
 }
 
-fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> RowAnalysis {
+fn analyze_row<'a>(ctx: &RowContext<'_>, row: &'a Row, in_item: bool, in_tag: bool) -> RowAnalysis<'a> {
     let comment = &ctx.comments[&row.number];
     let (prose, places) = row.apply_start();
-    let mut text = prose.to_string();
-    let mut columns = places.to_vec();
-    if !matches!(row.role, Some(Role::Markup | Role::Code)) {
-        ctx.format.clean(&mut text, &mut columns);
+    let mut text = Cow::Borrowed(prose);
+    let mut columns = Cow::Borrowed(places);
+    if !matches!(row.role, Some(Role::Markup | Role::Code))
+        && let Some((cleaned, kept)) = ctx.format.clean(prose, places)
+    {
+        text = Cow::Owned(cleaned);
+        columns = Cow::Owned(kept);
     }
 
     let mut reason;
@@ -470,8 +475,8 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         }
 
         if analysis.kind == Some(TagKind::Paragraph) {
-            text = text[analysis.rest_byte..].to_string();
-            columns = columns[analysis.rest_byte..].to_vec();
+            text = Cow::Owned(text[analysis.rest_byte..].to_string());
+            columns = Cow::Owned(columns[analysis.rest_byte..].to_vec());
             begin = true;
             tagged = true;
             inside = true;
@@ -487,7 +492,7 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         }
         blanks.clear();
         if let Some(seg) = segment.as_mut() {
-            let (text, columns) = blank_directives(&text, &columns);
+            let (text, columns) = blank_directives(text.into_owned(), columns.into_owned());
             seg.pieces.push(Piece { line: row.number, text, columns });
         }
     }
@@ -569,7 +574,7 @@ pub(crate) fn classify(
                 pieces: Vec::new(),
                 tag: tag_of_segment(kind == Some(TagKind::Paragraph), &text, number),
             });
-            let (text, columns) = blank_directives(&text, &columns);
+            let (text, columns) = blank_directives(text, columns);
             seg.pieces.push(Piece { line: number, text, columns });
         }
         close_plain(&mut segment, &mut result);

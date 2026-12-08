@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::comments::doc_formats::inline::Edit;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -67,7 +67,7 @@ fn attribute(attributes: &str, base: usize) -> Option<(usize, usize)> {
     best.map(|(_, place)| place)
 }
 
-fn inline(row: &Row) -> (String, Vec<Option<usize>>) {
+fn inline(row: &Row) -> Option<Edited> {
     let mut edit = Edit::new(&row.text, &row.columns);
     for caps in TAG_RE.captures_iter(&row.text) {
         let (Some(full), Some(name_match), Some(attr_match)) = (caps.get(0), caps.get(2), caps.get(3)) else {
@@ -126,11 +126,14 @@ fn read_csharp(rows: &mut [Row]) {
             .unwrap_or_default();
         let starts = is_description(&name);
         let tagged = is_field(&name);
-        let (text, columns) = inline(row);
-        if text.trim().is_empty() {
+        let edited = inline(row);
+        if edited.as_ref().map_or_else(|| row.blank(), |(text, _)| text.trim().is_empty()) {
             row.decide(Role::Markup, 0, false, tagged);
         } else {
-            (row.text, row.columns) = (text, columns);
+            if let Some((text, columns)) = edited {
+                row.text = text;
+                row.columns = columns;
+            }
             let lead = row.indent();
             row.trim_leading(lead);
             if starts {

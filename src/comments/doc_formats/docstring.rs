@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::unindent;
 use crate::comments::doc_formats::inline::Edit;
-use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Edited, Role, Row};
 use crate::comments::extract::DOCSTRING;
 use crate::comments::extract::Language;
 use crate::text::{Tags, tag_of};
@@ -161,7 +161,7 @@ fn is_section(name: &str) -> bool {
 }
 
 /// Removes `reStructuredText` role prefixes before backtick spans while keeping `columns`.
-fn drop_roles(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn drop_roles(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     for m in ROLE_RE.find_iter(text).flatten() {
         edit.keep(m.start());
@@ -677,8 +677,8 @@ impl DocFormat for Docstring {
         read_docstring(rows, style.docstring, |text| tag_of(text, tags).is_some());
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = drop_roles(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        drop_roles(text, columns)
     }
 }
 
@@ -688,6 +688,7 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::classify;
+    use crate::comments::doc_formats::testing::applied;
     use crate::comments::extract::comments_of;
     use crate::document::places_of;
 
@@ -792,7 +793,7 @@ mod tests {
         assert_eq!(rows[12].role, Some(Role::Code));
 
         let (sliced, sliced_cols) = rows[2].apply_start();
-        let (clean_text, clean_cols) = drop_roles(sliced, sliced_cols);
+        let (clean_text, clean_cols) = applied(drop_roles, sliced, sliced_cols);
         assert_eq!(clean_text, "The `Url` here.");
         assert_eq!(clean_cols.len(), clean_text.len());
     }
@@ -801,7 +802,7 @@ mod tests {
     fn drop_roles_and_dedent_handle_unicode_columns() {
         let line = "\u{03b1} :py:class:`Foo` \u{03b2}";
         let cols = places_of(line, 0);
-        let (clean_text, clean_cols) = drop_roles(line, &cols);
+        let (clean_text, clean_cols) = applied(drop_roles, line, &cols);
         assert_eq!(clean_text, "\u{03b1} `Foo` \u{03b2}");
         assert_eq!(clean_cols.len(), clean_text.len());
 

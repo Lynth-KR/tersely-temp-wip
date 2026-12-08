@@ -11,7 +11,7 @@ use crate::comments::doc_formats::inline::{
     Closer, Edit, Line, Scanner, apply_spans, close_brace, decide_tag, in_span, outside_spans, outside_spans_plain,
     skip_spaces,
 };
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
@@ -187,10 +187,10 @@ fn reference_end(text: &str, start: usize, end: usize) -> usize {
 }
 
 /// Removes inline Javadoc tags and HTML markup from prose while preserving source columns.
-fn clean_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_javadoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let mut line = Line::new(text, columns);
     clean_javadoc_line(&mut line);
-    line.into_owned()
+    line.into_edited()
 }
 
 /// Runs the passes of `clean_javadoc` on `line`, so that Scaladoc and Java Markdown add their own passes.
@@ -201,7 +201,7 @@ pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
         }
         let mut edit = Edit::new(text, columns);
         walk_inline_tags(text, spans, &mut edit, 0, text.len());
-        Some(edit.done())
+        edit.done()
     });
     line.pass(|text, columns, spans| {
         let found = outside_spans(text, spans, &INLINE_CODE_RE);
@@ -216,7 +216,7 @@ pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
             edit.keep(m.start());
             edit.code(inner.start(), inner.end(), m.end());
         }
-        Some(edit.done())
+        edit.done()
     });
     line.pass(|text, columns, spans| {
         let found = outside_spans_plain(text, spans, &HTML_RE);
@@ -231,12 +231,12 @@ pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
             edit.keep(m.start());
             edit.drop(m.end());
         }
-        Some(edit.done())
+        edit.done()
     });
 }
 
 /// Removes inline Javadoc tags, HTML markup, and Markdown reference link brackets from prose.
-fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let mut line = Line::new(text, columns);
     clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {
@@ -260,9 +260,9 @@ fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec
                 edit.drop(m.end());
             }
         }
-        Some(edit.done())
+        edit.done()
     });
-    line.into_owned()
+    line.into_edited()
 }
 
 fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, start: usize, end: usize) {
@@ -340,8 +340,8 @@ impl DocFormat for Javadoc {
         read_javadoc(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_javadoc(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_javadoc(text, columns)
     }
 }
 
@@ -361,14 +361,15 @@ impl DocFormat for JavadocMarkdown {
         read_markdown_javadoc(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_markdown_javadoc(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_markdown_javadoc(text, columns)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::comments::doc_formats::testing::applied;
     use crate::document::places_of;
 
     fn row(number: usize, text: &str, marker: &str) -> Row {
@@ -427,13 +428,13 @@ mod tests {
         let mut rows = vec![Row::new(1, line.to_string(), cols, "/**".to_string())];
         read_javadoc(&mut rows, &tags);
 
-        let (cleaned, out_cols) = clean_javadoc(&rows[0].text, &rows[0].columns);
+        let (cleaned, out_cols) = applied(clean_javadoc, &rows[0].text, &rows[0].columns);
         assert_eq!(cleaned, "Reads \u{03b1} the `map` and `\u{03b2}` here.");
         assert_eq!(out_cols.len(), cleaned.len());
 
         let idx_line = "See {@index \"search term\" desc} and {@docRoot}/x and {@value #MAX}.";
         let idx_cols = places_of(idx_line, 0);
-        let (idx_cleaned, idx_out_cols) = clean_javadoc(idx_line, &idx_cols);
+        let (idx_cleaned, idx_out_cols) = applied(clean_javadoc, idx_line, &idx_cols);
         assert_eq!(idx_cleaned, "See \"search term\" and /x and `#MAX`.");
         assert_eq!(idx_out_cols.len(), idx_cleaned.len());
     }
@@ -458,13 +459,13 @@ mod tests {
         assert_eq!(rows[6].role, Some(Role::Prose));
         assert_eq!(&rows[6].text[rows[6].start..], "The key.");
 
-        let (cleaned, out_cols) = clean_markdown_javadoc(&rows[0].text, &rows[0].columns);
+        let (cleaned, out_cols) = applied(clean_markdown_javadoc, &rows[0].text, &rows[0].columns);
         assert_eq!(cleaned, "Reads `Map#get(Object)` and the list.");
         assert_eq!(out_cols.len(), cleaned.len());
 
         let escaped = r"Reads `[Map]`, \[Map\], [String#copyValueOf(char\[\])], and [a](https://example.org).";
         let esc_cols = places_of(escaped, 0);
-        let (esc_cleaned, esc_out_cols) = clean_markdown_javadoc(escaped, &esc_cols);
+        let (esc_cleaned, esc_out_cols) = applied(clean_markdown_javadoc, escaped, &esc_cols);
         assert_eq!(
             esc_cleaned,
             r"Reads `[Map]`, \[Map\], `String#copyValueOf(char\[\])`, and [a](https://example.org)."

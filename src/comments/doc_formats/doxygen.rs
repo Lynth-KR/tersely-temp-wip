@@ -10,7 +10,7 @@ use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{
     Closer, Edit, Scanner, apply_spans, head_end, outside_spans, skip_spaces, skip_word, trim_stop,
 };
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag, span_ranges};
 
@@ -159,9 +159,9 @@ fn read_command(row: &mut Row, tags: &Tags) {
 }
 
 /// Removes inline Doxygen commands from prose while preserving backtick spans and source columns.
-fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     if !text.contains(['@', '\\']) {
-        return (text.to_string(), columns.to_vec());
+        return None;
     }
     let mut edit = Edit::new(text, columns);
     let spans = span_ranges(text);
@@ -200,14 +200,15 @@ impl DocFormat for Doxygen {
         read_doxygen(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = clean_doxygen(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        clean_doxygen(text, columns)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::comments::doc_formats::testing::applied;
     use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
@@ -259,14 +260,14 @@ mod tests {
         read_doxygen(&mut rows, &tags);
         assert_eq!(rows[3].role, None);
 
-        let cleaned0 = clean_doxygen(&rows[0].text, &rows[0].columns);
+        let cleaned0 = applied(clean_doxygen, &rows[0].text, &rows[0].columns);
         assert_eq!(cleaned0.0, "Uses `x^2` and `name`.");
         assert_eq!(cleaned0.1.len(), cleaned0.0.len());
 
-        let cleaned1 = clean_doxygen(&rows[1].text, &rows[1].columns);
+        let cleaned1 = applied(clean_doxygen, &rows[1].text, &rows[1].columns);
         assert_eq!(cleaned1.0, "See `Reader::read` and `Foo` the foo.");
 
-        let cleaned2 = clean_doxygen(&rows[2].text, &rows[2].columns);
+        let cleaned2 = applied(clean_doxygen, &rows[2].text, &rows[2].columns);
         assert_eq!(cleaned2.0, r"Is bold, italic, `\\c kept`, and \server.");
     }
 
@@ -274,7 +275,7 @@ mod tests {
     fn cleans_unicode_text_with_matching_column_length() {
         let line = "See \u{03b1} \\c \u{03b2} and \\ref \u{03b3}.";
         let cols = places_of(line, 0);
-        let (cleaned, out_cols) = clean_doxygen(line, &cols);
+        let (cleaned, out_cols) = applied(clean_doxygen, line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `\u{03b2}` and `\u{03b3}`.");
         assert_eq!(out_cols.len(), cleaned.len());
     }

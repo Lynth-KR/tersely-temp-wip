@@ -7,7 +7,7 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
-use crate::comments::doc_formats::{DocFormat, DocStyle, LuaDocStyle, Role, Row, mark_head};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Role, Row, mark_head};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -511,8 +511,8 @@ impl DocFormat for LuaCats {
         read_luacats(rows, tags);
     }
 
-    fn clean(&self, text: &mut String, columns: &mut Vec<Option<usize>>) {
-        (*text, *columns) = super::ldoc::clean_ldoc(text, columns);
+    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+        super::ldoc::clean_ldoc(text, columns)
     }
 }
 
