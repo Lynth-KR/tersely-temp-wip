@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::assets::{TERMS, vale_alias};
-use crate::diagnostic::{Finding, Severity};
+use crate::diagnostic::Finding;
 use crate::document::{Segment, View, view_of};
 use crate::error::{Error, Result};
 
@@ -182,9 +182,6 @@ fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
 pub(crate) fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap<String, Vec<String>>) -> Vec<Finding> {
     let mut found = Vec::new();
     for alert in &read.alerts {
-        let Some(sev) = Severity::parse(&alert.severity) else {
-            continue;
-        };
         let Some(raw_rule) = alert.check.strip_prefix("Tersely.") else {
             continue;
         };
@@ -215,7 +212,7 @@ pub(crate) fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap
             .or_else(|| piece.columns.iter().rev().flatten().next().copied())
             .unwrap_or(0);
         let replacement = if rule == TERMS { replacement_of(&matched, terms) } else { None };
-        let mut finding = Finding::new(piece.line, rule, message, sev, col + 1);
+        let mut finding = Finding::new(piece.line, rule, message, alert.severity, col + 1);
         finding.length = matched.chars().count();
         finding.replacement = replacement;
         found.push(finding);
@@ -263,6 +260,7 @@ pub(crate) fn read_prose(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diagnostic::Severity;
     use crate::document::{Piece, ProseDoc, markdown_segment};
     use protocol::RawValeAlert;
     use std::error::Error as StdError;
@@ -322,7 +320,7 @@ mod tests {
             prose: ProseDoc::default(),
             alerts: vec![RawValeAlert {
                 check: "Tersely.CodeName".to_string(),
-                severity: "suggestion".to_string(),
+                severity: Severity::Suggestion,
                 line: 1,
                 span: [7, 13],
                 matched: "VA_ARGS".to_string(),

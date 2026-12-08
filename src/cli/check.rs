@@ -154,26 +154,26 @@ fn report_findings_to(
     config: &Config,
     use_stderr: bool,
 ) -> Result<i32> {
-    let floor = output.min_severity.as_deref().and_then(Severity::parse).unwrap_or(config.min_severity).rank();
-    let mut shown: Vec<&(String, Finding)> = found.iter().filter(|(_, f)| f.severity.rank() >= floor).collect();
+    let floor = output.min_severity.unwrap_or(config.min_severity);
+    let mut shown: Vec<&(String, Finding)> = found.iter().filter(|(_, f)| f.severity >= floor).collect();
     shown.sort_by(|a, b| source_order(a, b));
 
     if let Some(ref out_path) = output.output_file {
         let file = fs::File::create(out_path).map_err(|err| Error::path_io(out_path, err))?;
         let mut writer = io::BufWriter::new(file);
-        write_rendered(&mut writer, &shown, &output.format, output.statistics)
+        write_rendered(&mut writer, &shown, output.format, output.statistics)
             .map_err(|err| Error::path_io(out_path, err))?;
         writer.flush().map_err(|err| Error::path_io(out_path, err))?;
     } else if use_stderr {
         let stderr = io::stderr();
         let mut writer = io::BufWriter::new(stderr.lock());
-        write_rendered(&mut writer, &shown, &output.format, output.statistics)
+        write_rendered(&mut writer, &shown, output.format, output.statistics)
             .map_err(|err| Error::io("failed to write standard error", err))?;
         writer.flush().map_err(|err| Error::io("failed to write standard error", err))?;
     } else {
         let stdout = io::stdout();
         let mut writer = io::BufWriter::new(stdout.lock());
-        write_rendered(&mut writer, &shown, &output.format, output.statistics)
+        write_rendered(&mut writer, &shown, output.format, output.statistics)
             .map_err(|err| Error::io("failed to write standard output", err))?;
         writer.flush().map_err(|err| Error::io("failed to write standard output", err))?;
     }

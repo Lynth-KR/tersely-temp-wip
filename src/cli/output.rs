@@ -5,10 +5,21 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
 use std::io;
 
+use clap::ValueEnum;
 use serde::Serialize;
 
 use crate::diagnostic::{Finding, Severity};
 use crate::rules::rule_description;
+
+/// Output format of `check` and `check-msg`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum OutputFormat {
+    Text,
+    Grouped,
+    Json,
+    Github,
+    Sarif,
+}
 
 fn write_pretty_json<W: io::Write, T: Serialize>(writer: &mut W, value: &T) -> io::Result<()> {
     serde_json::to_writer_pretty(&mut *writer, value).map_err(io::Error::other)?;
@@ -225,14 +236,14 @@ struct StatItem<'a> {
     count: usize,
 }
 
-fn write_statistics<W: io::Write>(writer: &mut W, found: &[&(String, Finding)], form: &str) -> io::Result<()> {
+fn write_statistics<W: io::Write>(writer: &mut W, found: &[&(String, Finding)], form: OutputFormat) -> io::Result<()> {
     let mut counts: HashMap<(&str, Severity), usize> = HashMap::new();
     for &(_, f) in found {
         *counts.entry((&f.rule, f.severity)).or_insert(0) += 1;
     }
     let mut rows: Vec<((&str, Severity), usize)> = counts.into_iter().collect();
-    rows.sort_by_key(|&((rule, sev), count)| (Reverse(count), rule, sev.as_str()));
-    if form == "json" {
+    rows.sort_by_key(|&((rule, sev), count)| (Reverse(count), rule, sev));
+    if form == OutputFormat::Json {
         let items: Vec<StatItem<'_>> =
             rows.into_iter().map(|((rule, sev), count)| StatItem { rule, severity: sev.as_str(), count }).collect();
         return write_pretty_json(writer, &items);
@@ -257,14 +268,14 @@ struct JsonFinding<'a> {
 pub(crate) fn write_rendered<W: io::Write>(
     writer: &mut W,
     found: &[&(String, Finding)],
-    form: &str,
+    form: OutputFormat,
     statistics: bool,
 ) -> io::Result<()> {
     if statistics {
         return write_statistics(writer, found, form);
     }
     match form {
-        "json" => {
+        OutputFormat::Json => {
             let items: Vec<JsonFinding<'_>> = found
                 .iter()
                 .map(|&(path, f)| JsonFinding {
@@ -278,15 +289,15 @@ pub(crate) fn write_rendered<W: io::Write>(
                 .collect();
             write_pretty_json(writer, &items)
         }
-        "sarif" => write_sarif(writer, found, env!("CARGO_PKG_VERSION")),
-        "grouped" => write_grouped(writer, found),
-        "github" => {
+        OutputFormat::Sarif => write_sarif(writer, found, env!("CARGO_PKG_VERSION")),
+        OutputFormat::Grouped => write_grouped(writer, found),
+        OutputFormat::Github => {
             for &(path, finding) in found {
                 writeln!(writer, "{}", format_github(path, finding))?;
             }
             Ok(())
         }
-        _ => {
+        OutputFormat::Text => {
             for &(path, finding) in found {
                 writeln!(
                     writer,
@@ -304,7 +315,7 @@ pub(crate) fn write_rendered<W: io::Write>(
 }
 
 #[cfg(test)]
-pub(crate) fn render_statistics(found: &[(String, Finding)], form: &str) -> String {
+pub(crate) fn render_statistics(found: &[(String, Finding)], form: OutputFormat) -> String {
     let refs: Vec<&(String, Finding)> = found.iter().collect();
     let mut buf = Vec::new();
     let _ = write_rendered(&mut buf, &refs, form, true);
@@ -312,7 +323,7 @@ pub(crate) fn render_statistics(found: &[(String, Finding)], form: &str) -> Stri
 }
 
 #[cfg(test)]
-pub(crate) fn render(found: &[(String, Finding)], form: &str) -> String {
+pub(crate) fn render(found: &[(String, Finding)], form: OutputFormat) -> String {
     let refs: Vec<&(String, Finding)> = found.iter().collect();
     let mut buf = Vec::new();
     let _ = write_rendered(&mut buf, &refs, form, false);
@@ -326,9 +337,9 @@ mod tests {
 
     #[test]
     fn json_output_handles_empty_and_non_ascii_without_escaping() -> Result<(), Box<dyn std::error::Error>> {
-        assert_eq!(render(&[], "json"), "[]\n");
+        assert_eq!(render(&[], OutputFormat::Json), "[]\n");
         let found = vec![("a.md".to_string(), make_finding(1, "Ascii", "café", Some(Severity::Error), 3))];
-        let rendered = render(&found, "json");
+        let rendered = render(&found, OutputFormat::Json);
         assert!(rendered.ends_with('\n'));
         assert!(rendered.contains("café"));
         assert!(!rendered.contains("\\u00e9"));
@@ -354,10 +365,10 @@ mod tests {
             ("b.py".to_string(), stop),
         ];
         assert_eq!(
-            render(&found, "grouped"),
+            render(&found, OutputFormat::Grouped),
             "a.py\n  2:1   error  Sentence  [1]\n  2:6   error  Modals    would\n  14:9  error  Sentence  [1]\n\n  [1] Sentence: no stop\n\nb.py\n  2:1  error  Sentence  no stop\n"
         );
-        assert_eq!(render(&[], "grouped"), "");
+        assert_eq!(render(&[], OutputFormat::Grouped), "");
     }
 
     #[test]
@@ -367,7 +378,7 @@ mod tests {
             ("a.py".to_string(), make_finding(2, "CodeName", "y", Some(Severity::Suggestion), 1)),
             ("a.py".to_string(), make_finding(3, "CodeName", "x", Some(Severity::Warning), 1)),
         ];
-        assert!(!render(&found, "grouped").contains("[1]"));
+        assert!(!render(&found, OutputFormat::Grouped).contains("[1]"));
     }
 
     #[test]
@@ -377,18 +388,18 @@ mod tests {
             ("a:b,c.py".to_string(), make_finding(2, "Semicolon", "line1\n100%", None, 4)),
             ("b.md".to_string(), make_finding(3, "Fragment", "short", Some(Severity::Suggestion), 2)),
         ];
-        let gh = render(&found[2..3], "github");
+        let gh = render(&found[2..3], OutputFormat::Github);
         assert_eq!(gh, "::notice file=b.md,line=3,col=2,title=tersely Fragment::short\n");
         let gh_escaped = format_github("a:b,c.py", &found[0].1);
         assert_eq!(gh_escaped, "::error file=a%3Ab%2Cc.py,line=1,col=4,title=tersely Semicolon::line1%0A100%25");
 
-        let stats = render_statistics(&found, "text");
+        let stats = render_statistics(&found, OutputFormat::Text);
         assert_eq!(stats, "     2  error       Semicolon\n     1  suggestion  Fragment\n");
-        let stats_json: serde_json::Value = serde_json::from_str(&render_statistics(&found, "json"))?;
+        let stats_json: serde_json::Value = serde_json::from_str(&render_statistics(&found, OutputFormat::Json))?;
         assert_eq!(stats_json[0]["rule"], "Semicolon");
         assert_eq!(stats_json[0]["count"], 2);
 
-        let sarif: serde_json::Value = serde_json::from_str(&render(&found[0..1], "sarif"))?;
+        let sarif: serde_json::Value = serde_json::from_str(&render(&found[0..1], OutputFormat::Sarif))?;
         assert_eq!(sarif["version"], "2.1.0");
         assert_eq!(sarif["runs"][0]["tool"]["driver"]["name"], "tersely");
         assert_eq!(sarif["runs"][0]["tool"]["driver"]["rules"][0]["id"], "Semicolon");

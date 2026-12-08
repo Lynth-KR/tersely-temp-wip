@@ -113,8 +113,8 @@ impl ServerState {
             let (kept, _) = baseline::apply(&pairs, &self.baseline_table, &checked);
             filtered = kept.into_iter().map(|(_, f)| f).collect();
         }
-        let floor = settings.min_severity.rank();
-        filtered.retain(|f| f.severity.rank() >= floor);
+        let floor = settings.min_severity;
+        filtered.retain(|f| f.severity >= floor);
 
         let index = LineIndex::new(&text);
         let diagnostics: Vec<Diagnostic> =

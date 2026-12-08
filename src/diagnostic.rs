@@ -4,12 +4,13 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
 
 /// Rule severities ordered from lowest to highest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Severity {
+pub enum Severity {
     Suggestion,
     Warning,
     Error,
@@ -32,15 +33,6 @@ impl Severity {
             "warning" => Some(Severity::Warning),
             "error" => Some(Severity::Error),
             _ => None,
-        }
-    }
-
-    /// Returns the numeric threshold rank used for `--min-severity` filtering.
-    pub(crate) fn rank(self) -> usize {
-        match self {
-            Severity::Suggestion => 0,
-            Severity::Warning => 1,
-            Severity::Error => 2,
         }
     }
 }
@@ -109,7 +101,7 @@ impl Ord for Finding {
             .cmp(&other.line)
             .then_with(|| self.rule.cmp(&other.rule))
             .then_with(|| self.message.cmp(&other.message))
-            .then_with(|| self.severity.as_str().cmp(other.severity.as_str()))
+            .then_with(|| self.severity.cmp(&other.severity))
             .then_with(|| self.column.cmp(&other.column))
             .then_with(|| self.length.cmp(&other.length))
             .then_with(|| self.replacement.cmp(&other.replacement))

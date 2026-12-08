@@ -8,12 +8,15 @@ pub mod init;
 mod output;
 pub mod rules;
 
+pub use output::OutputFormat;
+
 use std::path::PathBuf;
 
 use clap::Args;
 
 pub use crate::config::ConfigArgs;
 use crate::config::{Config, Resolver, project_root};
+use crate::diagnostic::Severity;
 use crate::error::Result;
 use crate::paths::resolve_path;
 
@@ -21,11 +24,11 @@ use crate::paths::resolve_path;
 #[derive(Args, Clone, Debug)]
 pub struct OutputOptions {
     /// Show findings at or above this severity.
-    #[arg(long, value_name = "LEVEL", value_parser = ["suggestion", "warning", "error"])]
-    pub min_severity: Option<String>,
+    #[arg(long, value_name = "LEVEL")]
+    pub min_severity: Option<Severity>,
     /// Output format.
-    #[arg(long, default_value = "text", value_parser = ["text", "grouped", "json", "github", "sarif"])]
-    pub format: String,
+    #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+    pub format: OutputFormat,
     /// Print per-rule finding counts.
     #[arg(long)]
     pub statistics: bool,

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Serializes Vale batch inputs and converts Vale JSON output into `ProseDoc` and `RawValeAlert` values.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::diagnostic::Severity;
 use crate::document::{ProseBlock, ProseDoc, ProseList};
 use crate::error::{Error, Result};
 
@@ -22,8 +23,19 @@ struct RawValeBlock {
 
 #[derive(Deserialize)]
 struct RawValeList {
-    lead: isize,
-    items: Vec<isize>,
+    #[serde(deserialize_with = "block_index")]
+    lead: Option<usize>,
+    #[serde(deserialize_with = "block_indices")]
+    items: Vec<usize>,
+}
+
+// Vale writes -1 for a list without a lead and for an item that does not open with a paragraph.
+fn block_index<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<usize>, D::Error> {
+    Ok(usize::try_from(isize::deserialize(deserializer)?).ok())
+}
+
+fn block_indices<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<usize>, D::Error> {
+    Ok(Vec::<isize>::deserialize(deserializer)?.into_iter().filter_map(|index| usize::try_from(index).ok()).collect())
 }
 
 /// JSON alert entry returned by `tersely-vale`.
@@ -32,7 +44,7 @@ pub(super) struct RawValeAlert {
     #[serde(rename = "Check")]
     pub(super) check: String,
     #[serde(rename = "Severity")]
-    pub(super) severity: String,
+    pub(super) severity: Severity,
     #[serde(rename = "Line")]
     pub(super) line: usize,
     #[serde(rename = "Span")]
@@ -45,8 +57,6 @@ pub(super) struct RawValeAlert {
 
 #[derive(Deserialize)]
 struct RawValeDoc {
-    #[expect(dead_code, reason = "JSON field deserialized from tersely-vale output")]
-    name: String,
     alerts: Vec<RawValeAlert>,
     blocks: Vec<RawValeBlock>,
     lists: Vec<RawValeList>,
@@ -69,14 +79,7 @@ impl From<RawValeDoc> for ValeDoc {
             .into_iter()
             .map(|b| ProseBlock { scope: b.scope, text: b.text, map: b.map, sentences: b.sentences })
             .collect();
-        let lists = raw
-            .lists
-            .into_iter()
-            .map(|l| ProseList {
-                lead: usize::try_from(l.lead).ok(),
-                items: l.items.into_iter().filter_map(|idx| usize::try_from(idx).ok()).collect(),
-            })
-            .collect();
+        let lists = raw.lists.into_iter().map(|l| ProseList { lead: l.lead, items: l.items }).collect();
         Self { prose: ProseDoc { blocks, lists, html: raw.html, inline_html: raw.inline_html }, alerts: raw.alerts }
     }
 }
@@ -96,4 +99,29 @@ pub(super) fn parse_vale_docs(out_bytes: &[u8], expected: usize) -> Result<Vec<V
         return Err(Error::vale(format!("tersely-vale read {} documents of {expected}", raw.len())));
     }
     Ok(raw.into_iter().map(ValeDoc::from).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doc(severity: &str) -> String {
+        format!(
+            r#"[{{"name":"0.md","alerts":[{{"Check":"Tersely.Modals","Severity":"{severity}","Line":1,"Span":[1,2],"Message":"m"}}],
+            "blocks":[],"lists":[{{"ordered":false,"tight":true,"depth":0,"lead":-1,"items":[3,-1,5]}}],"html":[]}}]"#
+        )
+    }
+
+    #[test]
+    fn a_doc_reads_its_severity_and_the_blocks_of_a_list() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let docs = parse_vale_docs(doc("warning").as_bytes(), 1)?;
+        assert_eq!(docs[0].alerts[0].severity, Severity::Warning);
+        assert_eq!(docs[0].prose.lists, [ProseList { lead: None, items: vec![3, 5] }]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_severity_that_vale_does_not_emit_is_an_error() {
+        assert!(parse_vale_docs(doc("critical").as_bytes(), 1).is_err());
+    }
 }
