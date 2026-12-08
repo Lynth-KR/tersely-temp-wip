@@ -10,7 +10,27 @@ use crate::document::Unit;
 use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop};
 use crate::text::unit_re;
 
-pub(super) type Shape = (String, String, Vec<String>, String);
+/// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
+pub(super) struct Shape {
+    pub(super) head: String,
+    pub(super) rest: String,
+    pub(super) body: Vec<String>,
+    pub(super) suffix: String,
+}
+
+/// The new lines for the lines `first..=last` of a file.
+pub(super) struct Reflow {
+    pub(super) first: usize,
+    pub(super) last: usize,
+    pub(super) lines: Vec<String>,
+}
+
+/// A unit with its source lines and the text of each line.
+pub(super) struct Block<'a> {
+    pub(super) unit: &'a Unit,
+    pub(super) numbers: &'a [usize],
+    pub(super) raw: &'a [&'a str],
+}
 
 pub(super) fn list_item_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -99,15 +119,9 @@ fn wrap(text: &str, starts: &[usize], first: &str, rest: &str, width: usize) -> 
 }
 
 /// Reflows one sentence-holding `Unit` into wrapped lines under `width`, preserving prefixes and suffix.
-pub(super) fn reflow_unit(
-    unit: &Unit,
-    numbers: &[usize],
-    raw: &[String],
-    shape: Shape,
-    width: usize,
-    split: bool,
-) -> Option<Vec<String>> {
-    let (head, rest, body, suffix) = shape;
+pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: bool) -> Option<Vec<String>> {
+    let Block { unit, numbers, raw } = *block;
+    let Shape { head, rest, body, suffix } = shape;
     if body.is_empty() || body.iter().any(|part| part.trim().is_empty()) {
         return None;
     }
@@ -179,7 +193,13 @@ pub(super) fn reflow_unit(
     {
         *last = stripped.to_string();
     }
-    if new != raw && unit_tokens(&joined) == unit_tokens(&new_body.join(" ")) { Some(new) } else { None }
+    if !new.iter().map(String::as_str).eq(raw.iter().copied())
+        && unit_tokens(&joined) == unit_tokens(&new_body.join(" "))
+    {
+        Some(new)
+    } else {
+        None
+    }
 }
 
 pub(super) fn char_range_to_bytes(line: &str, start_char: usize, len_chars: usize) -> Option<(usize, usize)> {

@@ -14,7 +14,7 @@ use crate::suppress::suppressions;
 
 use crate::vale::ValePool;
 
-use super::reflow::{block_start_re, hard_break_re, reflow_unit, single_owner_runs};
+use super::reflow::{Block, Reflow, Shape, block_start_re, hard_break_re, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
 
 fn width_of(config: &Config) -> usize {
@@ -40,12 +40,7 @@ fn suppressed_lines(view: &View, lines: &[String], config: &Config, rule: &str) 
     found
 }
 
-fn md_reflow_runs(
-    lines: &[String],
-    units: &[Unit],
-    width: usize,
-    joined_only: &HashSet<usize>,
-) -> Vec<(usize, usize, Vec<String>)> {
+fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &HashSet<usize>) -> Vec<Reflow> {
     let mut found = Vec::new();
     let hard_re = hard_break_re();
     let lead_re = line_lead_re();
@@ -60,11 +55,11 @@ fn md_reflow_runs(
         if last_number > lines.len() {
             continue;
         }
-        let raw: Vec<String> = numbers.iter().map(|&n| lines[n - 1].clone()).collect();
+        let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1].as_str()).collect();
         if raw[..raw.len() - 1].iter().any(|line| hard_re.is_match(line)) {
             continue;
         }
-        let head = lead_re.find(&raw[0]).map_or("", |m| m.as_str()).to_string();
+        let head = lead_re.find(raw[0]).map_or("", |m| m.as_str()).to_string();
         let rest: String = head.chars().map(|c| if c == '>' || c.is_whitespace() { c } else { ' ' }).collect();
         let rest_chars = rest.chars().count();
         let marks = rest.chars().filter(|&c| c == '>').count();
@@ -96,20 +91,32 @@ fn md_reflow_runs(
             body.push(line[prefix_end..].to_string());
         }
         let split = !numbers.iter().any(|n| joined_only.contains(n));
-        if let Some(new) = reflow_unit(unit, &numbers, &raw, (head, rest, body, String::new()), width, split) {
+        let shape = Shape { head, rest, body, suffix: String::new() };
+        if let Some(new) = reflow_unit(&Block { unit, numbers: &numbers, raw: &raw }, shape, width, split) {
             let opens_block = new[1..].iter().any(|line| {
                 let start_byte = char_to_byte_idx(line, rest_chars);
                 block_re.is_match(&line[start_byte..])
             });
             if !opens_block {
-                found.push((numbers[0], last_number, new));
+                found.push(Reflow { first: numbers[0], last: last_number, lines: new });
             }
         }
     }
     found
 }
 
-fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> Vec<(usize, usize, usize, String)> {
+/// A place in a line where a sentence starts, to put on a line of its own.
+struct Split {
+    line: usize,
+    /// The byte where the blank before the sentence starts.
+    space: usize,
+    /// The byte where the sentence starts.
+    start: usize,
+    /// The quote marks and the blanks that lead the new line.
+    marks: String,
+}
+
+fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> Vec<Split> {
     let mut found = Vec::new();
     let lead_re = line_lead_re();
     let block_re = block_start_re();
@@ -143,7 +150,7 @@ fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> V
                 continue;
             }
             let marks: String = lead_str.chars().map(|c| if c == '>' || c.is_whitespace() { c } else { ' ' }).collect();
-            found.push((line_number, space_bytes, at_byte, marks));
+            found.push(Split { line: line_number, space: space_bytes, start: at_byte, marks });
         }
     }
     found
@@ -166,7 +173,9 @@ pub(super) fn markdown_edits(ctx: &ReflowContext<'_>, found: &[Finding], vale: &
         } else {
             (1..=ctx.lines.len()).collect()
         };
-        for (first, last, new) in md_reflow_runs(ctx.lines, &view.units, width_of(ctx.config), &joined_only) {
+        for Reflow { first, last, lines: new } in
+            md_reflow_runs(ctx.lines, &view.units, width_of(ctx.config), &joined_only)
+        {
             let hits_layout = (first..=last).any(|n| ctx.layout.contains(&n));
             let hits_unbroken = (first..=last).any(|n| unbroken.contains(&n));
             if hits_layout && !hits_unbroken && first >= 1 && last <= ctx.lines.len() {
@@ -183,7 +192,7 @@ pub(super) fn markdown_edits(ctx: &ReflowContext<'_>, found: &[Finding], vale: &
         .map(|f| f.line)
         .filter(|n| !reflowed.contains(n) && !kept.contains(n))
         .collect();
-    for (number, space, start, marks) in sentence_splits(ctx.lines, &view.units, &rows) {
+    for Split { line: number, space, start, marks } in sentence_splits(ctx.lines, &view.units, &rows) {
         edits.push(Edit {
             start: ctx.starts[number - 1] + space,
             end: ctx.starts[number - 1] + start,

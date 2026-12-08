@@ -16,7 +16,7 @@ use crate::text::{blank_spans, directive_find_ranges};
 
 use crate::vale::ValePool;
 
-use super::reflow::{Shape, list_item_re, reflow_unit, single_owner_runs};
+use super::reflow::{Block, Reflow, Shape, list_item_re, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};
 
 fn docstring_open_re() -> &'static Regex {
@@ -24,7 +24,7 @@ fn docstring_open_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r#"\A(\s*)[rRbBuU]?("""|''')"#))
 }
 
-fn line_comment_shape(raw: &[String], marker: &str) -> Option<Shape> {
+fn line_comment_shape(raw: &[&str], marker: &str) -> Option<Shape> {
     let pos = raw[0].find(marker)?;
     let lead = format!("{}{} ", &raw[0][..pos], marker);
     let after_lead = raw[0].strip_prefix(&lead)?;
@@ -45,11 +45,11 @@ fn line_comment_shape(raw: &[String], marker: &str) -> Option<Shape> {
             return None;
         }
     }
-    Some((format!("{lead}{mark}"), rest, body, String::new()))
+    Some(Shape { head: format!("{lead}{mark}"), rest, body, suffix: String::new() })
 }
 
-fn docstring_shape(raw: &[String]) -> Option<Shape> {
-    let opening = docstring_open_re().captures(&raw[0]);
+fn docstring_shape(raw: &[&str]) -> Option<Shape> {
+    let opening = docstring_open_re().captures(raw[0]);
     let indent_bytes = raw[0].len() - raw[0].trim_start().len();
     let indent = &raw[0][..indent_bytes];
     let first = match opening.as_ref().and_then(|caps| caps.get(0)) {
@@ -83,10 +83,10 @@ fn docstring_shape(raw: &[String]) -> Option<Shape> {
     if body.concat().contains(quote) {
         return None;
     }
-    Some((first.to_string(), rest.to_string(), body, suffix))
+    Some(Shape { head: first.to_string(), rest: rest.to_string(), body, suffix })
 }
 
-fn placed_shape(raw: &[String], unit: &Unit, numbers: &[usize], marker: &str) -> Option<Shape> {
+fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> Option<Shape> {
     let columns: Vec<usize> = numbers.iter().map(|&n| unit.first_column(n).saturating_sub(1)).collect();
     let col_bytes: Vec<usize> = raw.iter().zip(&columns).map(|(line, &col)| char_to_byte_idx(line, col)).collect();
     let head = raw[0][..col_bytes[0]].to_string();
@@ -127,7 +127,7 @@ fn placed_shape(raw: &[String], unit: &Unit, numbers: &[usize], marker: &str) ->
     }
     body.pop();
     body.push(last_line[last_col_byte..end_byte].to_string());
-    Some((head, rest, body, suffix))
+    Some(Shape { head, rest, body, suffix })
 }
 
 fn comment_reflow_runs(
@@ -136,7 +136,7 @@ fn comment_reflow_runs(
     units: &[Unit],
     width: usize,
     split: bool,
-) -> Vec<(usize, usize, Vec<String>)> {
+) -> Vec<Reflow> {
     let mut found = Vec::new();
     for (unit, numbers) in single_owner_runs(units) {
         let last_number = numbers[numbers.len() - 1];
@@ -152,7 +152,7 @@ fn comment_reflow_runs(
         if last_number > lines.len() {
             continue;
         }
-        let raw: Vec<String> = numbers.iter().map(|&n| lines[n - 1].clone()).collect();
+        let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1].as_str()).collect();
         let shape = if unit.tagged || is_block_marker(&first.marker) {
             placed_shape(&raw, unit, &numbers, &first.marker)
         } else if line_marker_re().is_match(&first.marker) {
@@ -163,9 +163,9 @@ fn comment_reflow_runs(
             None
         };
         if let Some(shape) = shape
-            && let Some(new) = reflow_unit(unit, &numbers, &raw, shape, width, split)
+            && let Some(new) = reflow_unit(&Block { unit, numbers: &numbers, raw: &raw }, shape, width, split)
         {
-            found.push((numbers[0], last_number, new));
+            found.push(Reflow { first: numbers[0], last: last_number, lines: new });
         }
     }
     found
@@ -181,7 +181,7 @@ pub(super) fn comment_edits(ctx: &ReflowContext<'_>, text: &str, vale: &mut Vale
     let split = ctx.config.rule_enabled(ctx.path, "OneSentencePerLine");
     let source_lines: Vec<String> = splitlines(text).into_iter().map(str::to_string).collect();
     let mut edits = Vec::new();
-    for (first, last, new) in
+    for Reflow { first, last, lines: new } in
         comment_reflow_runs(&source_lines, &source.comments, &view.units, ctx.config.line_length, split)
     {
         if first >= 1 && last <= ctx.lines.len() && (first..=last).any(|n| ctx.layout.contains(&n)) {
