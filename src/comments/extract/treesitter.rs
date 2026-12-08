@@ -83,11 +83,9 @@ fn comment_nodes<'t>(root: Node<'t>, query: Option<&Query>, src: &[u8]) -> Vec<N
             captures.sort_by_key(|n| (n.start_byte(), Reverse(n.end_byte())));
             let mut nodes = Vec::new();
             let mut end = 0usize;
-            let mut has_end = false;
             for node in captures {
-                if (!has_end || node.start_byte() >= end) && is_comment_node(node) {
+                if node.start_byte() >= end && is_comment_node(node) {
                     end = node.end_byte();
-                    has_end = true;
                     nodes.push(node);
                 }
             }

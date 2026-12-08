@@ -38,7 +38,7 @@ impl Segment {
 /// A block of prose returned by Vale, with source places and sentence character spans.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Unit {
-    pub(crate) scope: String,
+    holds_sentences: bool,
     pub(crate) text: String,
     pub(crate) places: Vec<Option<(usize, usize)>>,
     pub(crate) sentences: Vec<(usize, usize)>,
@@ -49,8 +49,9 @@ pub(crate) struct Unit {
 }
 
 impl Unit {
+    /// Builds a unit, where `holds_sentences` tells whether its block is text, a list item or a quotation.
     pub(crate) fn new(
-        scope: String,
+        holds_sentences: bool,
         text: String,
         places: Vec<Option<(usize, usize)>>,
         sentences: Vec<(usize, usize)>,
@@ -63,7 +64,7 @@ impl Unit {
             Some(offsets)
         };
         Self {
-            scope,
+            holds_sentences,
             text,
             places,
             sentences,
@@ -92,8 +93,7 @@ impl Unit {
 
     /// Reports whether this block holds sentences (`text`, `text.list`, or `text.blockquote`).
     pub(crate) fn holds_sentences(&self) -> bool {
-        let bare = self.scope.strip_suffix(".md").unwrap_or(&self.scope);
-        matches!(bare, "text" | "text.list" | "text.blockquote")
+        self.holds_sentences
     }
 
     /// Returns the 1-based `(line, column)` of character `index` in `self.text`.
@@ -234,11 +234,10 @@ fn char_places(segment: &Segment) -> Vec<Option<(usize, usize)>> {
 }
 
 /// Builds a `Unit` from one prose block, mapping UTF-8 byte offsets to source char places.
-pub(crate) fn unit_of(
+fn unit_of(
     block: &ProseBlock,
     doc_chars: &[usize],
     doc_places: &[Option<(usize, usize)>],
-    doc_text: &str,
     doc_text_chars: &[char],
 ) -> Unit {
     let chars = byte_chars(&block.text);
@@ -265,14 +264,15 @@ pub(crate) fn unit_of(
 
     place_code(&text_chars, &mut places, &sources, doc_text_chars, doc_places);
     fill_masks(&text_chars, &mut places);
-    let _ = doc_text;
 
     let sentences = block
         .sentences
         .iter()
         .map(|&[start, end]| (chars[start.min(chars.len() - 1)], chars[end.min(chars.len() - 1)]))
         .collect();
-    Unit::new(block.scope.clone(), block.text.clone(), places, sentences)
+    let bare = block.scope.strip_suffix(".md").unwrap_or(&block.scope);
+    let holds_sentences = matches!(bare, "text" | "text.list" | "text.blockquote");
+    Unit::new(holds_sentences, block.text.clone(), places, sentences)
 }
 
 fn closing_of(ch: char) -> Option<char> {
@@ -410,7 +410,7 @@ pub(crate) fn view_of(segment: &Segment, read: &ProseDoc, view: &mut View) {
     }
 
     let mut units: Vec<Unit> =
-        read.blocks.iter().map(|block| unit_of(block, &doc_chars, &doc_places, &text, &text_chars)).collect();
+        read.blocks.iter().map(|block| unit_of(block, &doc_chars, &doc_places, &text_chars)).collect();
     let raw = Arc::new(raw);
     let first_idx = units.iter().position(Unit::holds_sentences);
     for (idx, unit) in units.iter_mut().enumerate() {
@@ -521,10 +521,10 @@ mod tests {
 
     #[test]
     fn char_of_byte_maps_the_start_of_each_character() {
-        let ascii = Unit::new("text".to_string(), "abc".to_string(), Vec::new(), Vec::new());
+        let ascii = Unit::new(true, "abc".to_string(), Vec::new(), Vec::new());
         assert_eq!((0..=3).map(|byte| ascii.char_of_byte(byte)).collect::<Vec<_>>(), [0, 1, 2, 3]);
         let text = "aé€b";
-        let unit = Unit::new("text".to_string(), text.to_string(), Vec::new(), Vec::new());
+        let unit = Unit::new(true, text.to_string(), Vec::new(), Vec::new());
         let starts: Vec<(usize, usize)> =
             text.char_indices().map(|(byte, _)| (byte, unit.char_of_byte(byte))).collect();
         assert_eq!(starts, [(0, 0), (1, 1), (3, 2), (6, 3)]);

@@ -380,7 +380,7 @@ mod tests {
     #[test]
     fn disabled_rules_do_not_run() {
         let mut unit = Unit::new(
-            "text".to_string(),
+            true,
             "This should fail; yes.".to_string(),
             (0..22).map(|c| Some((1, c + 2))).collect(),
             vec![(0, 22)],

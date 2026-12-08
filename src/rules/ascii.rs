@@ -94,7 +94,7 @@ mod tests {
         let text = "Alpha \u{2003} beta.";
         let char_count = text.chars().count();
         let mut unit = Unit::new(
-            "text".to_string(),
+            true,
             text.to_string(),
             vec![
                 Some((1, 0)),
@@ -122,7 +122,7 @@ mod tests {
         let text = "Café should pass; café.";
         let char_count = text.chars().count();
         let mut unit = Unit::new(
-            "text".to_string(),
+            true,
             text.to_string(),
             (0..char_count).map(|c| Some((1, c + 2))).collect(),
             vec![(0, char_count)],

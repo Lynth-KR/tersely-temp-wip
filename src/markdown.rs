@@ -2,10 +2,6 @@
 //! Findings for Markdown files under the prose rules of `tersely`.
 
 use std::collections::{BTreeMap, HashSet};
-#[cfg(test)]
-use std::fs;
-#[cfg(test)]
-use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use regex::Regex;
@@ -225,68 +221,16 @@ pub(crate) fn lines_of_text(text: &str) -> Vec<String> {
     normalized.split('\n').map(str::to_string).collect()
 }
 
-/// Reads and normalizes the lines of one Markdown file from `given` or disk.
-#[cfg(test)]
-pub(crate) fn read_file_lines(
-    root: &Path,
-    path: &str,
-    given: Option<&BTreeMap<String, String>>,
-) -> Option<Vec<String>> {
-    let text = if let Some(in_mem) = given.and_then(|map| map.get(path)) {
-        in_mem.clone()
-    } else {
-        let file = root.join(path);
-        if !file.is_file() {
-            return None;
-        }
-        let bytes = fs::read(&file).ok()?;
-        String::from_utf8_lossy(&bytes).into_owned()
-    };
-    Some(lines_of_text(&text))
-}
-
-/// Reads lines of Markdown files in `paths` from `given` or disk, normalizing line endings to `\n`.
-#[cfg(test)]
-pub(crate) fn read_lines(
-    root: &Path,
-    paths: &[String],
-    extensions: &BTreeMap<String, String>,
-    exclude: &[String],
-    given: Option<&BTreeMap<String, String>>,
-) -> BTreeMap<String, Vec<String>> {
-    let mut texts = BTreeMap::new();
-    let mut sorted_paths: Vec<&String> = paths.iter().collect();
-    sorted_paths.sort();
-    for path in sorted_paths {
-        let kind = crate::paths::kind_path(path, extensions);
-        if !is_markdown(&kind) || crate::paths::matches(path, exclude) {
-            continue;
-        }
-        if let Some(lines) = read_file_lines(root, path, given) {
-            texts.insert(path.clone(), lines);
-        }
-    }
-    texts
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::error::Error;
 
     #[test]
-    fn read_lines_normalizes_crlf_and_preserves_trailing_empty_line() -> Result<(), Box<dyn Error>> {
-        let dir = tempfile::tempdir()?;
-        let file = dir.path().join("a.md");
-        fs::write(&file, "Line one.\r\n\r\nLine two.\r\n")?;
-        let mut given = BTreeMap::new();
-        given.insert("b.md".to_string(), "Line one.\r\n\r\nLine two.\r\n".to_string());
-        let paths = vec!["a.md".to_string(), "b.md".to_string(), "skip.py".to_string()];
-        let out = read_lines(dir.path(), &paths, &BTreeMap::new(), &[], Some(&given));
-        assert_eq!(out["a.md"], vec!["Line one.", "", "Line two.", ""]);
-        assert_eq!(out["b.md"], vec!["Line one.", "", "Line two.", ""]);
-        assert!(!out.contains_key("skip.py"));
-        Ok(())
+    fn lines_of_text_normalizes_line_endings_and_keeps_the_trailing_empty_line() {
+        assert_eq!(lines_of_text("Line one.\r\n\r\nLine two.\r\n"), vec!["Line one.", "", "Line two.", ""]);
+        assert_eq!(lines_of_text("a\rb\nc"), vec!["a", "b", "c"]);
+        assert_eq!(lines_of_text(""), vec![""]);
     }
 
     #[test]
@@ -306,7 +250,6 @@ mod tests {
 
     #[test]
     fn blanked_replaces_vale_comments_and_ignores() {
-        let _ = (blank, mask);
         let block_ignores = vec![r"Skip block\.".to_string()];
         let text = "<!-- vale off -->\nSkip block.\nKeep.";
         let out = blanked(text, &block_ignores, &[]);
@@ -315,12 +258,7 @@ mod tests {
 
     #[test]
     fn lead_free_records_unicode_char_column() -> Result<(), Box<dyn Error>> {
-        let mut unit = Unit::new(
-            "text".to_string(),
-            "Alpha.".to_string(),
-            (0..6).map(|c| Some((1, c + 4))).collect(),
-            vec![(0, 6)],
-        );
+        let mut unit = Unit::new(true, "Alpha.".to_string(), (0..6).map(|c| Some((1, c + 4))).collect(), vec![(0, 6)]);
         let lines = vec!["> - Alpha.".to_string()];
         let mut units = vec![unit];
         lead_free(&mut units, &lines);
