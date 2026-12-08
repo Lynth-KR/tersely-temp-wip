@@ -26,6 +26,15 @@ fn run_fixed(
 }
 
 #[test]
+fn fix_edits_the_bytes_of_the_finding_after_a_lone_carriage_return() -> TestResult {
+    let before = "int a;\rint b;\n// The cache holds one entry. It works.\n// Next one.\n";
+    let expected = "int a;\rint b;\n// The cache holds one entry.\n// It works.\n// Next one.\n";
+    let (_, after) = run_fixed(&[("a.cpp", before)], &["--fix"], None)?;
+    assert_eq!(after["a.cpp"], expected);
+    Ok(())
+}
+
+#[test]
 fn fix_reflows_comments_and_docstrings_and_reports_remaining() -> TestResult {
     let before = concat!(
         "def f():\n",

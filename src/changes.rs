@@ -12,7 +12,6 @@ use crate::comments::extract::{
     ts_language_for,
 };
 use crate::difflib::differences;
-use crate::document::splitlines;
 use crate::error::Result;
 use crate::git::{HeadChange, HeadChanges, git, head_changes};
 
@@ -83,7 +82,7 @@ fn diff_path(header: &str) -> Option<String> {
 pub(crate) fn code_lines(path: &str, text: &str) -> Option<Vec<(usize, String)>> {
     let found = comments_of(path, text)?;
     let mut lines = Vec::new();
-    for (index, line) in splitlines(text).into_iter().enumerate() {
+    for (index, line) in text.lines().enumerate() {
         let number = index + 1;
         let prefix = if let Some(comment) = found.get(&number) {
             if !comment.after_code {

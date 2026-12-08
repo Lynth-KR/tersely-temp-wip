@@ -149,6 +149,17 @@ fn invariant_sentences(root: &Path) -> TestResult<Vec<String>> {
 }
 
 #[test]
+fn a_line_ends_at_a_line_feed_so_a_lone_carriage_return_keeps_the_line_numbers() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    write_file(tmp.path(), "a.cpp", "int a;\rint b;\r\n// The cache holds one entry. It works.\n")?;
+    let run = run_check(tmp.path(), &["a.cpp"])?;
+    let found: Vec<(usize, String)> = parse_findings(&run.stdout)?.into_iter().map(|f| (f.line, f.rule)).collect();
+    assert_eq!(found, [(2, "OneSentencePerLine".to_string())], "{}", run.stdout);
+    Ok(())
+}
+
+#[test]
 fn same_prose_gets_same_findings_across_comment_formats_and_markdown() -> TestResult {
     let texts = invariant_sentences(&repo_root())?;
     let forms: &[(&str, &str, &str, &str, &str)] = &[

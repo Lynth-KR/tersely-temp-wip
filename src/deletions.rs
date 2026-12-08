@@ -14,7 +14,6 @@ use crate::comments::classify::blocks;
 use crate::comments::extract::{comments_of, language_of};
 use crate::config::{Config, Resolver};
 use crate::difflib::{Tag, opcodes};
-use crate::document::splitlines;
 use crate::error::{Error, Result};
 use crate::git::git;
 
@@ -65,8 +64,8 @@ pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) 
     let Some(new_comments) = comments_of(kind, new) else {
         return Vec::new();
     };
-    let lines: Vec<String> = splitlines(old).into_iter().map(str::to_string).collect();
-    let new_lines: Vec<String> = splitlines(new).into_iter().map(str::to_string).collect();
+    let lines: Vec<String> = old.lines().map(str::to_string).collect();
+    let new_lines: Vec<String> = new.lines().map(str::to_string).collect();
     let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
     let mut touched: HashSet<usize> = HashSet::new();
     for op in opcodes(&lines, &new_lines) {
@@ -122,7 +121,7 @@ pub(crate) fn collect(base: &str, worktrees: &[(char, PathBuf)]) -> Result<(Vec<
     for (label, folder) in worktrees {
         let mut resolver = Resolver::new(folder.clone(), None);
         let diff_out = git(folder, &["diff", "--name-only", base])?;
-        for path in splitlines(&diff_out) {
+        for path in diff_out.lines() {
             let file = folder.join(path);
             if !file.is_file() {
                 continue;

@@ -6,8 +6,6 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::document::splitlines;
-
 use super::Comment;
 use super::delimiters::{doc_block_marker, split_line_comment};
 use super::languages::Syntax;
@@ -25,7 +23,7 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
     let mut quote: Option<char> = None;
     let char_re = char_regex();
 
-    for (index, line) in splitlines(text).into_iter().enumerate() {
+    for (index, line) in text.lines().enumerate() {
         let number = index + 1;
         if syntax.one_line_quotes {
             quote = None;

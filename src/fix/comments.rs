@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::char_to_byte_idx;
 use crate::comments::extract::{Comment, comments_of};
-use crate::document::{Unit, splitlines};
+use crate::document::Unit;
 use crate::engine::classify_source;
 use crate::error::Result;
 use crate::rules::helpers::{is_block_marker, line_marker_re};
@@ -179,10 +179,9 @@ pub(super) fn comment_edits(ctx: &ReflowContext<'_>, text: &str, vale: &mut Vale
     let source = classify_source(ctx.kind, text, ctx.config, comments);
     let view = vale.read_view(&source.classified.segments, &BTreeMap::new())?;
     let split = ctx.config.rule_enabled(ctx.path, "OneSentencePerLine");
-    let source_lines: Vec<String> = splitlines(text).into_iter().map(str::to_string).collect();
     let mut edits = Vec::new();
     for Reflow { first, last, lines: new } in
-        comment_reflow_runs(&source_lines, &source.comments, &view.units, ctx.config.line_length, split)
+        comment_reflow_runs(ctx.lines, &source.comments, &view.units, ctx.config.line_length, split)
     {
         if first >= 1 && last <= ctx.lines.len() && (first..=last).any(|n| ctx.layout.contains(&n)) {
             let end = ctx.starts[last - 1] + ctx.lines[last - 1].len();

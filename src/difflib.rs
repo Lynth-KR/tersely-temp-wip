@@ -180,38 +180,6 @@ fn format_range_unified(start: usize, stop: usize) -> String {
     format!("{beginning},{length}")
 }
 
-/// Splits `text` into lines while keeping trailing line breaks.
-pub(crate) fn splitlines_keepends(text: &str) -> Vec<&str> {
-    if text.is_empty() {
-        return Vec::new();
-    }
-    let bytes = text.as_bytes();
-    let mut lines = Vec::new();
-    let mut start = 0usize;
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\r' {
-            if i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
-                i += 2;
-            } else {
-                i += 1;
-            }
-            lines.push(&text[start..i]);
-            start = i;
-        } else if bytes[i] == b'\n' {
-            i += 1;
-            lines.push(&text[start..i]);
-            start = i;
-        } else {
-            i += 1;
-        }
-    }
-    if start < bytes.len() {
-        lines.push(&text[start..]);
-    }
-    lines
-}
-
 /// Formats a unified diff between `a` and `b`.
 pub(crate) fn unified_diff(a: &[&str], b: &[&str], fromfile: &str, tofile: &str) -> String {
     let groups = grouped_opcodes(a, b, 3);
@@ -283,8 +251,8 @@ mod tests {
 
     #[test]
     fn unified_diff_formats_grouped_hunks() {
-        let old = splitlines_keepends("a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n");
-        let new = splitlines_keepends("a\nx\nc\nd\ne\nf\ng\nh\ni\ny\n");
+        let old = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n".split_inclusive('\n').collect::<Vec<_>>();
+        let new = "a\nx\nc\nd\ne\nf\ng\nh\ni\ny\n".split_inclusive('\n').collect::<Vec<_>>();
         let diff = unified_diff(&old, &new, "a/f.txt", "b/f.txt");
         let expected = "\
 --- a/f.txt
@@ -309,7 +277,7 @@ mod tests {
     #[test]
     fn unified_diff_handles_empty_to_nonempty_and_no_trailing_newline() {
         let empty: Vec<&str> = Vec::new();
-        let added = splitlines_keepends("hello");
+        let added = "hello".split_inclusive('\n').collect::<Vec<_>>();
         assert_eq!(unified_diff(&empty, &added, "a/f", "b/f"), "--- a/f\n+++ b/f\n@@ -0,0 +1 @@\n+hello");
     }
 }

@@ -324,7 +324,6 @@ pub(crate) mod testing {
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
     use crate::comments::doc_formats::DocStyle;
     use crate::comments::extract::{comments_of, language_of};
-    use crate::document::splitlines;
     use crate::text::Tags;
 
     pub(crate) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -337,7 +336,7 @@ pub(crate) mod testing {
     /// Classifies the comments of `text` as the file `name` under `tags`.
     pub(crate) fn read(name: &str, text: &str, tags: &Tags) -> TestResult<Classified> {
         let mut comments = comments_of(name, text).ok_or_else(|| format!("no comments in {name}"))?;
-        let lines: Vec<String> = splitlines(text).into_iter().map(str::to_string).collect();
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let language = language_of(name);
         let style = DocStyle::default();
         let own = own_code_lines(&lines, &comments, language, style);

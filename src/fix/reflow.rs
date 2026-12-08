@@ -50,16 +50,6 @@ pub(super) fn hard_break_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r"(?: {2,}|\\)\z"))
 }
 
-pub(super) fn line_starts(text: &str) -> Vec<usize> {
-    let mut starts = vec![0];
-    for (idx, byte) in text.bytes().enumerate() {
-        if byte == b'\n' {
-            starts.push(idx + 1);
-        }
-    }
-    starts
-}
-
 /// Returns each unit that a reflow can rewrite as a block of lines, with its line numbers.
 ///
 /// Such a unit holds sentences, ends with a stop, covers consecutive lines, and shares no line with another unit.

@@ -5,7 +5,6 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::document::splitlines;
 use crate::text::byte_of_char;
 
 use super::{BANNER_RUN, is_banner};
@@ -95,11 +94,11 @@ fn or_blank(mut lines: Vec<String>) -> Vec<String> {
 
 /// Returns the lines of `body` trimmed, and one empty line for an empty body.
 fn trimmed_lines(body: &str) -> Vec<String> {
-    or_blank(splitlines(body).into_iter().map(|line| line.trim().to_string()).collect())
+    or_blank(body.lines().map(|line| line.trim().to_string()).collect())
 }
 
 fn block_lines(body: &str) -> Vec<String> {
-    let raw = splitlines(body);
+    let raw: Vec<&str> = body.lines().collect();
     if raw.is_empty() {
         return Vec::new();
     }
@@ -127,7 +126,7 @@ fn block_lines(body: &str) -> Vec<String> {
 }
 
 fn strip_star_runs(raw: &str, body: &str, lines: &mut [String]) {
-    if let Some(first_raw) = splitlines(body).first() {
+    if let Some(first_raw) = body.lines().next() {
         let first = first_raw.trim();
         if first.starts_with('*') && !first.trim_matches('*').is_empty() && !is_banner(first) {
             lines[0] = first.trim_start_matches('*').trim().to_string();
@@ -144,7 +143,7 @@ fn strip_star_runs(raw: &str, body: &str, lines: &mut [String]) {
 }
 
 fn line_comment_parts(raw: &str, base: &str) -> (String, Vec<String>) {
-    let split = splitlines(raw);
+    let split: Vec<&str> = raw.lines().collect();
     let first = split.first().copied().unwrap_or("");
     let (marker, text) = split_line_comment(first, base);
     let mut parts = vec![text];

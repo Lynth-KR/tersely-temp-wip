@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::config::Config;
 use crate::diagnostic::{Finding, with_severity};
-use crate::document::{markdown_segment, splitlines};
+use crate::document::markdown_segment;
 use crate::error::Result;
 use crate::git::interpret_trailers;
 use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules, sorted_unique};
@@ -69,7 +69,7 @@ fn strip_trailers(lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
 /// Extracts checkable commit message lines, subject index, and stripped prefix character length.
 pub(crate) fn message_lines(raw: &str, extra_trailers: &HashSet<String>) -> (Vec<String>, usize, usize) {
     let mut lines: Vec<String> = Vec::new();
-    for line in splitlines(raw) {
+    for line in raw.lines() {
         if line.starts_with(SCISSORS_LINE) {
             break;
         }

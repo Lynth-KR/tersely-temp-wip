@@ -470,38 +470,6 @@ pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = 
     Segment { pieces, tagged: false, tag_line: None }
 }
 
-/// Splits `text` on line endings without emitting a trailing empty line.
-pub(crate) fn splitlines(text: &str) -> Vec<&str> {
-    if text.is_empty() {
-        return Vec::new();
-    }
-    let bytes = text.as_bytes();
-    let mut lines = Vec::new();
-    let mut start = 0usize;
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\r' {
-            lines.push(&text[start..i]);
-            if i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
-                i += 2;
-            } else {
-                i += 1;
-            }
-            start = i;
-        } else if bytes[i] == b'\n' {
-            lines.push(&text[start..i]);
-            i += 1;
-            start = i;
-        } else {
-            i += 1;
-        }
-    }
-    if start < bytes.len() {
-        lines.push(&text[start..]);
-    }
-    lines
-}
-
 pub(crate) fn sentence_words(text: &str) -> usize {
     static WORD_RE: OnceLock<Regex> = OnceLock::new();
     let re = WORD_RE.get_or_init(|| crate::compile_regex(r"[\p{L}\p{N}_*]"));

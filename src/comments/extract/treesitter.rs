@@ -10,8 +10,6 @@ use std::sync::OnceLock;
 use regex::Regex;
 use tree_sitter::{Language as TsLanguage, Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use crate::document::splitlines;
-
 use super::delimiters::{split_line_comment, strip_comment_delimiters};
 use super::languages::{Language, ts_entry_of};
 use super::{Comment, DOCSTRING};
@@ -275,7 +273,7 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
     if root.has_error() {
         return found;
     }
-    let lines = splitlines(text);
+    let lines: Vec<&str> = text.lines().collect();
     for node in comment_nodes(root, entry.query.as_ref(), src) {
         let raw_text = String::from_utf8_lossy(&src[node.start_byte()..node.end_byte()]);
         let place = placement(&raw_text, &lines, node);
@@ -328,7 +326,7 @@ pub(super) fn treesitter_comments(text: &str, lang: Language) -> BTreeMap<usize,
         let preamble = cgo_preamble(root, &nodes, src);
         nodes.retain(|node| !preamble.contains(&node.start_byte()));
     }
-    let src_lines = splitlines(text);
+    let src_lines: Vec<&str> = text.lines().collect();
     for node in nodes {
         let raw_text = String::from_utf8_lossy(&src[node.start_byte()..node.end_byte()]);
         let place = placement(&raw_text, &src_lines, node);

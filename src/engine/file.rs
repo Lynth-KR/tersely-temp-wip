@@ -9,7 +9,7 @@ use crate::comments::extract::{Comment, Language, language_of};
 use crate::comments::ignores::blank_ignored;
 use crate::config::Config;
 use crate::diagnostic::Finding;
-use crate::document::{View, splitlines};
+use crate::document::View;
 use crate::markdown;
 use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules, sorted_unique};
 use crate::suppress::{directive_lines, settle, suppressions};
@@ -30,7 +30,7 @@ pub(crate) fn classify_source(
     config: &Config,
     mut comments: BTreeMap<usize, Comment>,
 ) -> Source {
-    let mut lines: Vec<String> = splitlines(text).into_iter().map(str::to_string).collect();
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     if kind.ends_with("_test.go") {
         mark_example_output(&mut comments);
     }

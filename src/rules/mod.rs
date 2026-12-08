@@ -8,7 +8,7 @@ use crate::comments::classify::Classified;
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
-use crate::document::{View, splitlines};
+use crate::document::View;
 
 mod aligned;
 mod ascii;
@@ -227,11 +227,11 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
     if let Some(doc) = builtin.map(Rule::doc) {
         lines.push(String::new());
         lines.push("Not this:".to_string());
-        for line in splitlines(&doc.bad) {
+        for line in doc.bad.lines() {
             lines.push(format!("    {line}"));
         }
         lines.push("This:".to_string());
-        for line in splitlines(&doc.good) {
+        for line in doc.good.lines() {
             lines.push(format!("    {line}"));
         }
         lines.push(String::new());
@@ -249,7 +249,7 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
     for &name in &files {
         let target = format!("{name}.yml");
         if let Some(&(_, content)) = VALE_RULE_FILES.iter().find(|&&(file, _)| file == target) {
-            for line in splitlines(content) {
+            for line in content.lines() {
                 if let Some(note_line) = line.strip_prefix("# ")
                     && !note_line.starts_with("SPDX-")
                 {

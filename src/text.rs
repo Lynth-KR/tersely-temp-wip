@@ -17,6 +17,24 @@ pub(crate) const BLOCK_MARKERS: &[&str] = &["\"\"\"", "/*", "/**", "/*!", "--[["
 pub(crate) const MARKERS: &[&str] =
     &["//", "///", "//!", "#", "--", "---", "*", "/*", "/**", "/*!", "--[[", "<!--", "\"\"\"", ";", ";;", "%"];
 
+/// Splits `text` into its lines, with the byte offset where each line starts.
+///
+/// A line ends at `\n`, and a `\r` right before that `\n` belongs to the ending.
+/// A lone `\r` is a character of its line.
+/// This is how git and tree-sitter count lines, so every line number of Tersely follows it.
+pub(crate) fn lines_with_starts(text: &str) -> (Vec<&str>, Vec<usize>) {
+    let mut lines = Vec::new();
+    let mut starts = Vec::new();
+    let mut start = 0;
+    for raw in text.split_inclusive('\n') {
+        starts.push(start);
+        start += raw.len();
+        let line = raw.strip_suffix('\n').map_or(raw, |body| body.strip_suffix('\r').unwrap_or(body));
+        lines.push(line);
+    }
+    (lines, starts)
+}
+
 /// Matches what leads the first line of a Markdown block: indentation, quote marks and a list marker.
 pub(crate) fn line_lead_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -312,6 +330,21 @@ pub(crate) fn has_words(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_ends_at_a_line_feed_and_a_lone_carriage_return_stays() {
+        for text in ["", "a", "a\n", "a\r\nb", "a\rb\nc", "a\r", "\n\n", "a\r\n\r\n"] {
+            let (lines, starts) = lines_with_starts(text);
+            assert_eq!(lines, text.lines().collect::<Vec<_>>(), "{text:?}");
+            assert_eq!(lines.len(), starts.len());
+            for (line, &start) in lines.iter().zip(&starts) {
+                assert!(text[start..].starts_with(line), "{text:?}");
+            }
+        }
+        assert_eq!(lines_with_starts("a\rb\nc"), (vec!["a\rb", "c"], vec![0, 4]));
+        assert_eq!(lines_with_starts("a\r\nb"), (vec!["a", "b"], vec![0, 3]));
+        assert_eq!(lines_with_starts(""), (vec![], vec![]));
+    }
 
     #[test]
     fn tags_and_labels_parse_configured_markers() {

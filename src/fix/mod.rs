@@ -12,16 +12,16 @@ use std::path::Path;
 
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, source_order};
-use crate::difflib::{splitlines_keepends, unified_diff};
+use crate::difflib::unified_diff;
 use crate::engine::{check_text, run_with_pool};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
 use crate::rules::{is_layout_rule, sorted_unique};
+use crate::text::lines_with_starts;
 use crate::vale::ValePool;
 
 use comments::comment_edits;
 use markdown::markdown_edits;
-use reflow::line_starts;
 use terms::unsafe_term_edits;
 
 const FIX_ROUNDS: usize = 10;
@@ -63,9 +63,9 @@ pub(crate) fn edits_of(
     if layout.is_empty() && !unsafe_fixes {
         return Ok(Vec::new());
     }
-    let starts = line_starts(text);
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let lines: Vec<String> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect();
+    let (lines, starts) = lines_with_starts(text);
+    let lines: Vec<String> = lines.into_iter().map(str::to_string).collect();
     let kind = config.kind(path);
     let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
 
@@ -178,8 +178,8 @@ pub(crate) fn fix_text(
 pub(crate) fn format_diff(changed: &BTreeMap<String, (String, String)>) -> String {
     let mut diff = String::new();
     for (path, (old_text, new_text)) in changed {
-        let old_lines = splitlines_keepends(old_text);
-        let new_lines = splitlines_keepends(new_text);
+        let old_lines: Vec<&str> = old_text.split_inclusive('\n').collect();
+        let new_lines: Vec<&str> = new_text.split_inclusive('\n').collect();
         diff.push_str(&unified_diff(&old_lines, &new_lines, &format!("a/{path}"), &format!("b/{path}")));
     }
     diff
@@ -237,7 +237,7 @@ mod tests {
         let mut terms = BTreeMap::new();
         terms.insert("check".to_string(), vec!["audit".to_string()]);
         let cfg = Config { terms, ..Config::default() };
-        let lines: Vec<String> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect();
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let mut segs = BTreeMap::new();
         segs.insert(
             "a.md".to_string(),
@@ -251,8 +251,7 @@ mod tests {
         let after = apply(text, edits);
         assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
 
-        let second_lines: Vec<String> =
-            after.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect();
+        let second_lines: Vec<String> = after.lines().map(str::to_string).collect();
         let mut second_segs = BTreeMap::new();
         second_segs.insert(
             "a.md".to_string(),
