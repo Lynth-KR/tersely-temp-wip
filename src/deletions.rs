@@ -9,11 +9,11 @@ use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
+use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::comments::classify::blocks;
 use crate::comments::extract::{comments_of, language_of};
 use crate::config::{Config, Resolver};
-use crate::difflib::{Tag, opcodes};
 use crate::error::{Error, Result};
 use crate::git::git;
 
@@ -62,18 +62,19 @@ pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) 
     let new_lines: Vec<String> = new.lines().map(str::to_string).collect();
     let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
     let mut touched: HashSet<usize> = HashSet::new();
-    for op in opcodes(&lines, &new_lines) {
-        if op.tag == Tag::Equal {
-            for k in 0..(op.i2 - op.i1) {
-                mapping.insert(op.i1 + k, op.j1 + k);
+    for op in capture_diff_slices(Algorithm::RawMyers, &lines, &new_lines) {
+        let (tag, old_range, new_range) = op.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            for (i, j) in old_range.zip(new_range) {
+                mapping.insert(i, j);
             }
-        } else if op.i2 > op.i1 {
-            touched.extend(op.i1..op.i2);
+        } else if !old_range.is_empty() {
+            touched.extend(old_range);
         } else {
-            if let Some(prev) = op.i1.checked_sub(1) {
+            if let Some(prev) = old_range.start.checked_sub(1) {
                 touched.insert(prev);
             }
-            touched.insert(op.i1);
+            touched.insert(old_range.start);
         }
     }
 
@@ -392,5 +393,19 @@ mod tests {
             CPP.replace("// Ends that are not integers.\n// The functions that take such ends match exactly.\n", "");
         let found = changed_blocks(CPP, &new, "a.hpp", &Config::default());
         assert_eq!(found.iter().map(|block| block.new.clone()).collect::<Vec<_>>(), vec![Vec::<String>::new()]);
+    }
+
+    #[test]
+    fn a_removed_line_touches_the_blocks_around_it_and_keeps_the_others_untouched() {
+        let old = "// A.\n// B.\nint x;\n// C.\n";
+        let kept = old.replace("// B.\n", "");
+        let found = changed_blocks(old, &kept, "a.hpp", &Config::default());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].first, 1);
+        assert_eq!(found[0].touched, HashSet::from([1]));
+        let inserted = old.replace("int x;\n", "int x;\nint y;\n");
+        let found = changed_blocks(old, &inserted, "a.hpp", &Config::default());
+        assert_eq!(found.iter().map(|block| block.first).collect::<Vec<_>>(), vec![4]);
+        assert_eq!(changed_blocks(old, old, "a.hpp", &Config::default()).len(), 0);
     }
 }

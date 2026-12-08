@@ -7,12 +7,14 @@ mod reflow;
 mod terms;
 
 use std::collections::{BTreeMap, HashSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use similar::{Algorithm, TextDiff};
+
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, source_order};
-use crate::difflib::unified_diff;
 use crate::engine::{check_text, run_with_pool};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
@@ -180,7 +182,15 @@ pub(crate) fn format_diff(changed: &BTreeMap<String, (String, String)>) -> Strin
     for (path, (old_text, new_text)) in changed {
         let old_lines: Vec<&str> = old_text.split_inclusive('\n').collect();
         let new_lines: Vec<&str> = new_text.split_inclusive('\n').collect();
-        diff.push_str(&unified_diff(&old_lines, &new_lines, &format!("a/{path}"), &format!("b/{path}")));
+        let text_diff = TextDiff::configure()
+            .algorithm(Algorithm::RawMyers)
+            .newline_terminated(true)
+            .diff_slices(&old_lines, &new_lines);
+        let _ = write!(
+            diff,
+            "{}",
+            text_diff.unified_diff().context_radius(3).header(&format!("a/{path}"), &format!("b/{path}"))
+        );
     }
     diff
 }
@@ -313,5 +323,49 @@ mod tests {
         assert!(diff.contains("+++ b/a.md\n"));
         assert!(diff.contains("+- Run check.\n"));
         Ok(())
+    }
+
+    fn one_diff(old: &str, new: &str) -> String {
+        format_diff(&BTreeMap::from([("f.txt".to_string(), (old.to_string(), new.to_string()))]))
+    }
+
+    #[test]
+    fn format_diff_is_empty_for_equal_texts() {
+        assert_eq!(one_diff("one\ntwo\n", "one\ntwo\n"), "");
+    }
+
+    #[test]
+    fn format_diff_splits_far_changes_into_hunks_with_three_lines_of_context() {
+        let diff = one_diff("a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n", "a\nx\nc\nd\ne\nf\ng\nh\ni\ny\n");
+        let expected = "\
+--- a/f.txt
++++ b/f.txt
+@@ -1,5 +1,5 @@
+ a
+-b
++x
+ c
+ d
+ e
+@@ -7,4 +7,4 @@
+ g
+ h
+ i
+-j
++y
+";
+        assert_eq!(diff, expected);
+    }
+
+    #[test]
+    fn format_diff_handles_empty_old_text_and_a_missing_final_newline() {
+        assert_eq!(
+            one_diff("", "hello"),
+            "--- a/f.txt\n+++ b/f.txt\n@@ -0,0 +1 @@\n+hello\n\\ No newline at end of file\n"
+        );
+        assert_eq!(
+            one_diff("a\n", "a\nb"),
+            "--- a/f.txt\n+++ b/f.txt\n@@ -1 +1,2 @@\n a\n+b\n\\ No newline at end of file\n"
+        );
     }
 }

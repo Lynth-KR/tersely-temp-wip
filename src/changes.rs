@@ -11,9 +11,9 @@ use crate::comments::extract::{
     Language, comments_of, first_non_extra_named_child, is_comment_node, language_of, python_docstring_statements,
     ts_language_for,
 };
-use crate::difflib::differences;
 use crate::error::Result;
 use crate::git::{HeadChange, HeadChanges, git, head_changes};
+use crate::text::differences;
 
 /// Decodes C-style quoting produced by git around paths with quotes, backslashes, or control bytes.
 #[cfg(test)]

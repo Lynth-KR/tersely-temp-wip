@@ -5,9 +5,8 @@
 mod diagnostic;
 mod error;
 
-// Layer 1 holds pure data, path, diff, document, git, ignore, and text primitives.
+// Layer 1 holds pure data, path, document, git, ignore, and text primitives.
 mod assets;
-mod difflib;
 mod document;
 mod git;
 mod ignores;

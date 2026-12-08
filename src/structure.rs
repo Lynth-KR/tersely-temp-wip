@@ -7,10 +7,10 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::difflib::differences;
 use crate::error::{Error, Result};
 use crate::git::{HeadChange, HeadChanges, git, head_changes};
 use crate::markdown;
+use crate::text::differences;
 use crate::vale::run_vale_structure;
 
 /// Diagnostic message emitted when Markdown structure changes.

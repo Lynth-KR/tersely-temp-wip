@@ -10,7 +10,6 @@ const LAYERS: &[(&str, usize)] = &[
     ("diagnostic", 0),
     ("error", 0),
     ("assets", 1),
-    ("difflib", 1),
     ("document", 1),
     ("git", 1),
     ("ignores", 1),
@@ -682,10 +681,7 @@ fn cli_layer_delegates_vale_fix_diff_and_rule_docs_to_domain_layers() -> Result<
 
     let check_src = strip_rust_comments_and_literals(&fs::read_to_string(root.join("cli/check.rs"))?);
     let check_targets = extract_crate_targets(&check_src);
-    assert!(
-        !check_targets.iter().any(|(_, target)| matches!(target.as_str(), "difflib" | "vale")),
-        "cli/check.rs must delegate diff formatting and Vale calls"
-    );
+    assert!(!check_targets.iter().any(|(_, target)| target == "vale"), "cli/check.rs must delegate Vale calls");
     assert!(!has_standalone_token(&check_src, "FIX_ROUNDS"), "cli/check.rs must not own fix convergence loops");
 
     let rules_src = strip_rust_comments_and_literals(&fs::read_to_string(root.join("cli/rules.rs"))?);
