@@ -24,7 +24,7 @@ static BODY_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"
 static BODY_END_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@end-(?:tool|inject-html)\}"));
 
 /// Wraps each Dart code reference in backticks while keeping source column mappings aligned.
-fn clean_dart(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_dart(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     backtick_ends(text, columns, REFERENCE_RE.find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
@@ -78,7 +78,7 @@ impl DocFormat for DartDoc {
         read_dart(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_dart(text, columns)
     }
 }

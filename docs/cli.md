@@ -23,6 +23,7 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   - `-` checks standard input as the file that `--stdin-filename PATH` names.
     The name sets the kind of the text, the globs of the configuration that apply, and the path in the output.
   - It checks every line of these files.
+    A file of 4 GiB or more is an error, because Tersely keeps the place of each byte in 32 bits.
   - `--exclude GLOB` skips the files that the glob names, in addition to `exclude` of the configuration.
   - `--select RULES` checks only these rules, in place of `select` of the configuration.
     `--ignore RULES` adds rules to `ignore` of the configuration.

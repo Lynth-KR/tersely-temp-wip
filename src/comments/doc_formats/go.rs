@@ -128,7 +128,7 @@ fn is_list(text: &str) -> bool {
 }
 
 /// Wraps each Go doc link in backticks while keeping source column mappings aligned.
-fn clean_go(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_go(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     backtick_ends(text, columns, DOC_LINK_RE.find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
@@ -220,7 +220,7 @@ impl DocFormat for GoDoc {
         read_go(rows);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_go(text, columns)
     }
 }

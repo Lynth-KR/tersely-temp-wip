@@ -50,7 +50,7 @@ fn read_kdoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Converts KDoc bracket links outside backtick spans into prose text or inline code.
-fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_kdoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     let spans = span_ranges(text);
     for caps in outside_spans(text, &spans, &LINK_RE) {
@@ -85,7 +85,7 @@ impl DocFormat for KDoc {
         read_kdoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_kdoc(text, columns)
     }
 }

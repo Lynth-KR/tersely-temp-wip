@@ -106,7 +106,7 @@ fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) 
 }
 
 /// Removes inline tags, HTML markup, wiki links, and `@define` variables from prose.
-fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_scaladoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut line = Line::new(text, columns);
     javadoc::clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {
@@ -169,7 +169,7 @@ impl DocFormat for Scaladoc {
         read_scaladoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_scaladoc(text, columns)
     }
 }

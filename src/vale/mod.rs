@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::assets::{CODE_NAME, TERMS, vale_alias, vale_rule_id};
 use crate::diagnostic::Finding;
-use crate::document::{Segment, View};
+use crate::document::{Segment, View, widen};
 use crate::error::{Error, Result};
 use crate::text::{byte_of_char, char_column};
 
@@ -258,7 +258,7 @@ fn alert_findings(
             .get(index..)
             .and_then(|slice| slice.iter().flatten().next().copied())
             .or_else(|| piece.columns.iter().rev().flatten().next().copied())
-            .unwrap_or(0);
+            .map_or(0, widen);
         let replacement = if rule == TERMS { replacement_of(&matched, aliases) } else { None };
         // The column of a finding counts characters, and the place of a byte counts bytes of the source line.
         let column = lines.get(piece.line.wrapping_sub(1)).map_or(col + 1, |line| char_column(line, col));

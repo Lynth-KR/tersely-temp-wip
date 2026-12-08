@@ -55,7 +55,7 @@ impl Rule for SentenceLength {
                     let message = format!(
                         "a sentence of {words} words, more than {MAX_WORDS}: split it into full sentences, each with a verb, or cut the words that add nothing"
                     );
-                    out.push(self.finding(place.line, ctx.column(place.line, place.offset), message));
+                    out.push(self.finding(place.line(), ctx.column(place.line(), place.offset()), message));
                 }
             }
         }

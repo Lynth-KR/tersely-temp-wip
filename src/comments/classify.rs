@@ -248,7 +248,7 @@ pub(crate) fn blocks(
     })
 }
 
-fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<Option<usize>>) {
+fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<Option<u32>>) {
     let line = lines.get(number - 1).map_or("", String::as_str);
     if !comment.is_block() && comment.after_code.is_none() {
         let stripped = line.trim_start();
@@ -303,7 +303,7 @@ fn reason_of(
 
 /// Replaces each character of a directive in `text` with a space that keeps the place of that character.
 /// A text with no directive comes back as it is.
-fn blank_directives(text: String, columns: Vec<Option<usize>>) -> (String, Vec<Option<usize>>) {
+fn blank_directives(text: String, columns: Vec<Option<u32>>) -> (String, Vec<Option<u32>>) {
     let ranges = directive_find_ranges(&blank_spans(&text));
     if ranges.is_empty() {
         return (text, columns);
@@ -360,7 +360,7 @@ struct RowContext<'a> {
 
 struct RowAnalysis<'a> {
     text: Cow<'a, str>,
-    columns: Cow<'a, [Option<usize>]>,
+    columns: Cow<'a, [Option<u32>]>,
     reason: Option<NotProseReason>,
     kind: Option<TagKind>,
     /// The byte offset in `text` where the text after a paragraph tag starts.

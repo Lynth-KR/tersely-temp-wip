@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::document::{Place, ProseList, RawLine, Segment, Span, Unit, View};
+use crate::document::{Place, ProseList, RawLine, Segment, Span, Unit, View, narrow, widen};
 
 use super::protocol::{ProseBlock, ValeDoc};
 
@@ -14,7 +14,7 @@ fn doc_places_of(segment: &Segment) -> Vec<Option<Place>> {
     for (index, piece) in segment.pieces.iter().enumerate() {
         for offset in 0..piece.text.len() {
             let col = piece.columns.get(offset).copied().flatten();
-            found.push(col.map(|c| Place::new(piece.line, c)));
+            found.push(col.map(|c| Place::new(narrow(piece.line), c)));
         }
         if index + 1 < segment.pieces.len() {
             found.push(None);
@@ -123,7 +123,8 @@ fn place_code(
 /// A masked character takes one column after the place before it, and every byte of a character holds its place.
 fn fill_masks(text: &str, places: &mut [Option<Place>]) {
     let bytes = text.as_bytes();
-    let width_before = |at: usize| text.get(..at).and_then(|head| head.chars().next_back()).map_or(1, char::len_utf8);
+    let width_before =
+        |at: usize| narrow(text.get(..at).and_then(|head| head.chars().next_back()).map_or(1, char::len_utf8));
     let mut index = 0usize;
     while index < bytes.len() {
         if places[index].is_some() || bytes[index] == b'\n' {
@@ -155,7 +156,7 @@ fn fill_masks(text: &str, places: &mut [Option<Place>]) {
         let before = if start > 0 { places[start - 1] } else { None };
         let after = if stop < bytes.len() { places[stop] } else { None };
         let masked = text.get(start..stop).unwrap_or_default();
-        let count = masked.chars().count();
+        let count = narrow(masked.chars().count());
         // Each masked character takes one column, whatever its width.
         // The step of a character is `at`, and its offset is `(base + step).saturating_sub(shift)`.
         let target = match (before, after) {
@@ -170,7 +171,7 @@ fn fill_masks(text: &str, places: &mut [Option<Place>]) {
         };
         if let Some((line, base, shift)) = target {
             for (step, (at, ch)) in masked.char_indices().enumerate() {
-                let offset = (base + step).saturating_sub(shift);
+                let offset = (base + narrow(step)).saturating_sub(shift);
                 places[start + at..start + at + ch.len_utf8()].fill(Some(Place::new(line, offset)));
             }
         }
@@ -185,7 +186,7 @@ pub(super) fn view_of(segment: &Segment, read: ValeDoc, view: &mut View) {
     let mut raw = BTreeMap::new();
     for piece in &segment.pieces {
         let first_col = piece.columns.iter().flatten().next().copied().unwrap_or(0);
-        raw.insert(piece.line, RawLine { text: piece.text.clone(), first_offset: first_col });
+        raw.insert(piece.line, RawLine { text: piece.text.clone(), first_offset: widen(first_col) });
     }
 
     let mut units: Vec<Unit> = read.blocks.into_iter().map(|block| unit_of(block, &text, &doc_places)).collect();
@@ -210,7 +211,7 @@ pub(super) fn view_of(segment: &Segment, read: ValeDoc, view: &mut View) {
     let html_of = |start: usize, end: usize| {
         let first = text.floor_char_boundary(start);
         let last = text.floor_char_boundary(end).max(first);
-        let line = doc_places[first..last].iter().flatten().next()?.line;
+        let line = doc_places[first..last].iter().flatten().next()?.line();
         Some((line, text[first..last].to_string()))
     };
     for &[start, end] in &read.html {
@@ -229,6 +230,7 @@ pub(super) fn view_of(segment: &Segment, read: ValeDoc, view: &mut View) {
 mod tests {
     use super::*;
     use crate::document::markdown_segment;
+    use crate::document::narrow;
     use crate::vale::protocol::MapRun;
 
     #[test]
@@ -252,6 +254,6 @@ mod tests {
             assert!(bytes.iter().all(|place| *place == bytes[0]), "{ch:?}: {bytes:?}");
         }
         let end = text.find("end").unwrap_or_default();
-        assert_eq!(unit.place(end), Some(Place::new(1, end)));
+        assert_eq!(unit.place(end), Some(Place::new(1, narrow(end))));
     }
 }

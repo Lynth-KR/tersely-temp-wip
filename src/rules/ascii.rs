@@ -19,13 +19,13 @@ fn written_in_ascii(unit: &Unit, at: usize) -> bool {
     let Some(place) = unit.places().get(at).copied().flatten() else {
         return false;
     };
-    let Some(raw) = unit.raw.get(&place.line) else {
+    let Some(raw) = unit.raw.get(&place.line()) else {
         return false;
     };
-    if place.offset < raw.first_offset {
+    if place.offset() < raw.first_offset {
         return false;
     }
-    let offset = place.offset - raw.first_offset;
+    let offset = place.offset() - raw.first_offset;
     raw.text.get(offset..).and_then(|rest| rest.chars().next()).is_some_and(|ch| ch.is_ascii())
 }
 

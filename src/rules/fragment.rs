@@ -74,7 +74,7 @@ impl Rule for Fragment {
                 };
                 let text = &unit.text[start..end];
                 for message in fragments(text, limit) {
-                    out.push(self.finding(place.line, ctx.column(place.line, place.offset), message));
+                    out.push(self.finding(place.line(), ctx.column(place.line(), place.offset()), message));
                 }
             }
         }

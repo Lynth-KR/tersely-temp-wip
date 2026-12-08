@@ -65,7 +65,7 @@ pub(crate) struct DocStyle {
 }
 
 /// A line and its columns after an edit, with one place for each byte of the line.
-pub(crate) type Edited = (String, Vec<Option<usize>>);
+pub(crate) type Edited = (String, Vec<Option<u32>>);
 
 /// Role of one doc comment line after format classification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +82,7 @@ pub(crate) struct Row {
     pub(crate) text: String,
     /// The source place of each byte of `text`, so `columns.len() == text.len()`.
     /// Every byte of a character holds the place of that character.
-    pub(crate) columns: Vec<Option<usize>>,
+    pub(crate) columns: Vec<Option<u32>>,
     /// Whether the comment marker of the row is `---`, which LuaCATS reads and LDoc does not.
     pub(crate) triple_dash: bool,
     pub(crate) role: Option<Role>,
@@ -94,7 +94,7 @@ pub(crate) struct Row {
 
 impl Row {
     /// Creates a row with default unset role and flags.
-    pub(crate) fn new(number: usize, text: String, columns: Vec<Option<usize>>, marker: &str) -> Self {
+    pub(crate) fn new(number: usize, text: String, columns: Vec<Option<u32>>, marker: &str) -> Self {
         Self { number, text, columns, triple_dash: marker == "---", role: None, start: 0, begin: false, tagged: false }
     }
 
@@ -178,7 +178,7 @@ impl Row {
     }
 
     /// Slices `text` and `columns` from `self.start`.
-    pub(crate) fn apply_start(&self) -> (&str, &[Option<usize>]) {
+    pub(crate) fn apply_start(&self) -> (&str, &[Option<u32>]) {
         let start = self.start.min(self.text.len());
         (&self.text[start..], &self.columns[start..])
     }
@@ -230,7 +230,7 @@ pub(crate) trait DocFormat: Sync {
 
     /// Removes inline markup from the prose in `text` and keeps `columns` aligned with it.
     /// It returns `None` when the line needs no change.
-    fn clean(&self, _text: &str, _columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, _text: &str, _columns: &[Option<u32>]) -> Option<Edited> {
         None
     }
 }
@@ -354,9 +354,9 @@ pub(crate) mod testing {
 
     /// Returns the result of `clean`, or the unchanged line when `clean` returns `None`.
     pub(crate) fn applied(
-        clean: impl FnOnce(&str, &[Option<usize>]) -> Option<Edited>,
+        clean: impl FnOnce(&str, &[Option<u32>]) -> Option<Edited>,
         text: &str,
-        columns: &[Option<usize>],
+        columns: &[Option<u32>],
     ) -> Edited {
         clean(text, columns).unwrap_or_else(|| (text.to_string(), columns.to_vec()))
     }
@@ -407,7 +407,7 @@ mod tests {
     use crate::comments::classify::NotProseReason;
     use crate::comments::extract::{DOCSTRING, comments_of};
     use crate::document::Segment;
-    use crate::document::places_of;
+    use crate::document::{narrow, places_of};
 
     #[test]
     fn row_handles_unicode_columns_and_byte_start() -> Result<(), Box<dyn std::error::Error>> {
@@ -469,7 +469,7 @@ mod tests {
     }
 
     /// Asserts that `columns` holds one place for each byte of `text` and the same place for each byte of a character.
-    fn assert_per_byte(text: &str, columns: &[Option<usize>]) {
+    fn assert_per_byte(text: &str, columns: &[Option<u32>]) {
         assert_eq!(columns.len(), text.len(), "{text:?}");
         for (at, ch) in text.char_indices() {
             let bytes = &columns[at..at + ch.len_utf8()];
@@ -509,8 +509,8 @@ mod tests {
         edit.swap(emoji, "`");
         let (swapped, swapped_cols) = edit.done().unwrap_or_default();
         assert_per_byte(&swapped, &swapped_cols);
-        assert_eq!(swapped_cols[emoji], Some(emoji));
-        assert_eq!(swapped_cols[emoji + 1], Some(after_emoji));
+        assert_eq!(swapped_cols[emoji], Some(narrow(emoji)));
+        assert_eq!(swapped_cols[emoji + 1], Some(narrow(after_emoji)));
 
         let start = text.find("[x]").unwrap_or_default();
         let mut edit = inline::Edit::new(text, &cols);
@@ -526,7 +526,7 @@ mod tests {
         assert_per_byte(&row.text, &row.columns);
         row.trim_leading("\u{e9}\u{20ac}".len());
         assert_per_byte(&row.text, &row.columns);
-        assert_eq!(row.columns[0], Some(2 + emoji));
+        assert_eq!(row.columns[0], Some(narrow(2 + emoji)));
     }
 
     fn ordered(name: &str, text: &str) -> TestResult<Vec<(String, String)>> {

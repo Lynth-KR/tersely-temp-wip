@@ -13,7 +13,7 @@ use rayon::prelude::*;
 use crate::comments::extract::{comments_of, readable};
 use crate::config::{Config, Resolver, RuleFilter};
 use crate::diagnostic::{Finding, PathFinding, with_severity};
-use crate::document::{Segment, View};
+use crate::document::{Segment, View, ensure_placeable};
 use crate::error::Result;
 use crate::markdown;
 use crate::paths::matches;
@@ -105,7 +105,8 @@ fn parse_in_memory<'a>(
     is_markdown: bool,
     text: &str,
     settings: &'a Config,
-) -> Option<ParsedFile<'a>> {
+) -> Result<Option<ParsedFile<'a>>> {
+    ensure_placeable(path, text.len())?;
     let filter = settings.rule_filter(path);
     let needs = file_needs_vale(settings, &filter, is_markdown);
     if is_markdown {
@@ -122,17 +123,19 @@ fn parse_in_memory<'a>(
         } else {
             (None, 0)
         };
-        return Some(ParsedFile {
+        return Ok(Some(ParsedFile {
             path: path.to_string(),
             filter,
             prose_bytes,
             body: Body::Markdown { lines, segment },
-        });
+        }));
     }
-    let comments = comments_of(kind, text)?;
+    let Some(comments) = comments_of(kind, text) else {
+        return Ok(None);
+    };
     let source = classify_source(kind, text, settings, comments);
     let prose_bytes = if needs { source.classified.segments.iter().map(segment_prose_bytes).sum() } else { 0 };
-    Some(ParsedFile { path: path.to_string(), filter, prose_bytes, body: Body::Code { source, needs_vale: needs } })
+    Ok(Some(ParsedFile { path: path.to_string(), filter, prose_bytes, body: Body::Code { source, needs_vale: needs } }))
 }
 
 fn parse_candidate<'a>(
@@ -140,13 +143,15 @@ fn parse_candidate<'a>(
     cand: &Candidate,
     settings: &'a Config,
     texts: &BTreeMap<String, String>,
-) -> Option<ParsedFile<'a>> {
+) -> Result<Option<ParsedFile<'a>>> {
     if let Some(in_mem) = texts.get(&cand.path) {
         return parse_in_memory(&cand.path, &cand.kind, cand.is_markdown, in_mem, settings);
     }
-    let data = fs::read(root.join(&cand.path)).ok()?;
+    let Ok(data) = fs::read(root.join(&cand.path)) else {
+        return Ok(None);
+    };
     if !cand.is_markdown && data.contains(&0) {
-        return None;
+        return Ok(None);
     }
     let text = String::from_utf8_lossy(&data);
     parse_in_memory(&cand.path, &cand.kind, cand.is_markdown, &text, settings)
@@ -277,7 +282,7 @@ pub(crate) fn check_text_for_fix(
     if !is_md && !readable(&kind) {
         return Ok((Vec::new(), None));
     }
-    let Some(parsed) = parse_in_memory(path, &kind, is_md, text, settings) else {
+    let Some(parsed) = parse_in_memory(path, &kind, is_md, text, settings)? else {
         return Ok((Vec::new(), None));
     };
     let mut out = Checked::default();
@@ -300,8 +305,10 @@ fn run_group(
         return Ok(());
     }
     if candidates.len() <= SERIAL_FILES {
-        let batch: Vec<ParsedFile<'_>> =
-            candidates.iter().filter_map(|cand| parse_candidate(root, cand, settings, texts)).collect();
+        let mut batch: Vec<ParsedFile<'_>> = Vec::new();
+        for cand in &candidates {
+            batch.extend(parse_candidate(root, cand, settings, texts)?);
+        }
         if !batch.is_empty() {
             check_batch(vale, batch, settings, keep, out)?;
         }
@@ -309,7 +316,7 @@ fn run_group(
     }
 
     let next_idx = AtomicUsize::new(0);
-    let (tx, rx) = mpsc::sync_channel::<ParsedFile<'_>>(CHANNEL_BOUND);
+    let (tx, rx) = mpsc::sync_channel::<Result<ParsedFile<'_>>>(CHANNEL_BOUND);
     let workers = candidates.len().min(std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get));
 
     std::thread::scope(|scope| {
@@ -323,7 +330,7 @@ fn run_group(
                     let Some(cand) = cand_ref.get(idx) else {
                         break;
                     };
-                    if let Some(parsed) = parse_candidate(root, cand, settings, texts)
+                    if let Some(parsed) = parse_candidate(root, cand, settings, texts).transpose()
                         && tx_worker.send(parsed).is_err()
                     {
                         break;
@@ -336,6 +343,13 @@ fn run_group(
         let mut batch = Vec::with_capacity(CHUNK_FILES.min(candidates.len()));
         let mut batch_bytes = 0usize;
         while let Ok(item) = rx.recv() {
+            let item = match item {
+                Ok(item) => item,
+                Err(err) => {
+                    drop(rx);
+                    return Err(err);
+                }
+            };
             batch_bytes += item.prose_bytes;
             batch.push(item);
             if batch.len() >= CHUNK_FILES || batch_bytes >= CHUNK_PROSE_BYTES {

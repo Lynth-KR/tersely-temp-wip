@@ -168,6 +168,7 @@ mod tests {
     use crate::comments::classify::NotProseReason;
     use crate::comments::doc_formats::testing::{TestResult, block, prose_of, read, reasons_of};
     use crate::document::Segment;
+    use crate::document::narrow;
     use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
@@ -226,7 +227,7 @@ mod tests {
         assert_eq!(rows[0].columns.len(), rows[0].text.len());
         let beta_idx = rows[0].text.find('\u{03b2}').ok_or("missing beta")?;
         let src_beta_idx = line.find('\u{03b2}').ok_or("missing source beta")?;
-        assert_eq!(rows[0].columns[beta_idx..beta_idx + 2], [Some(src_beta_idx); 2]);
+        assert_eq!(rows[0].columns[beta_idx..beta_idx + 2], [Some(narrow(src_beta_idx)); 2]);
         Ok(())
     }
 

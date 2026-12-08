@@ -124,7 +124,7 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Rewrites LDoc `@{name}` and `@{name|text}` cross references into Markdown spans or plain text.
-pub(crate) fn clean_ldoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+pub(crate) fn clean_ldoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     for caps in REFERENCE_RE.captures_iter(text) {
         let Some(m) = caps.get(0) else {
@@ -186,7 +186,7 @@ impl DocFormat for LDoc {
         read_ldoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_ldoc(text, columns)
     }
 }

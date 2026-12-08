@@ -182,7 +182,7 @@ pub(crate) fn hard_break_lines(lines: &[String]) -> HashSet<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::{Place, Span};
+    use crate::document::{Place, Span, narrow};
     use crate::ignores::compile_ignore_patterns;
     use std::error::Error;
 
@@ -208,7 +208,7 @@ mod tests {
             segment_of_file(&lines, &[], &compile_ignore_patterns(&["\u{65e5}\u{672c}".to_string()]), &Tags::default());
         assert_eq!(seg.pieces[0].text, "       x \u{e9}.");
         let x = lines[0].find('x').unwrap_or_default();
-        assert_eq!(seg.pieces[0].columns[x], Some(x));
+        assert_eq!(seg.pieces[0].columns[x], Some(narrow(x)));
         assert_eq!(seg.pieces[0].columns.len(), seg.pieces[0].text.len());
     }
 

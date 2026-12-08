@@ -123,7 +123,7 @@ fn section_kind(name: &str) -> Option<SectionKind> {
 }
 
 /// Removes `reStructuredText` role prefixes before backtick spans while keeping `columns`.
-fn drop_roles(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn drop_roles(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
     for m in ROLE_RE.find_iter(text).flatten() {
         edit.keep(m.start());
@@ -610,7 +610,7 @@ impl DocFormat for Docstring {
         read_docstring(rows, style.docstring, |text| tag_of(text, tags).is_some());
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         drop_roles(text, columns)
     }
 }

@@ -153,7 +153,7 @@ fn read_command(row: &mut Row, tags: &Tags) {
 }
 
 /// Removes inline Doxygen commands from prose while preserving backtick spans and source columns.
-fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_doxygen(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     if !text.contains(['@', '\\']) {
         return None;
     }
@@ -194,7 +194,7 @@ impl DocFormat for Doxygen {
         read_doxygen(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_doxygen(text, columns)
     }
 }

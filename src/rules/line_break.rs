@@ -85,8 +85,8 @@ impl Rule for LineBreak {
             let mut boundaries: HashSet<usize> = spans
                 .windows(2)
                 .filter_map(|win| {
-                    let end_line = win[0].end.line;
-                    let start_line = win[1].start.line;
+                    let end_line = win[0].end.line();
+                    let start_line = win[1].start.line();
                     if start_line > end_line { Some(end_line) } else { None }
                 })
                 .collect();

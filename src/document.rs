@@ -2,9 +2,12 @@
 //! Prose segments, units, and byte-to-source-column mapping from parsed prose blocks.
 
 use std::collections::{BTreeMap, HashSet};
+use std::io;
 use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
+
+use crate::error::{Error, Result};
 
 /// One line of a document passed to Vale, with the 0-based source column of each byte.
 /// Every byte of a character holds the column of that character, so `columns.len() == text.len()`.
@@ -12,7 +15,7 @@ use regex::Regex;
 pub(crate) struct Piece {
     pub(crate) line: usize,
     pub(crate) text: String,
-    pub(crate) columns: Vec<Option<usize>>,
+    pub(crate) columns: Vec<Option<u32>>,
 }
 
 /// How a project tag begins a segment.
@@ -54,16 +57,46 @@ impl Segment {
     }
 }
 
+/// Returns `value` as the `u32` of a place, which `ensure_placeable` has checked for the text of the place.
+pub(crate) fn narrow(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// Returns the `u32` of a place as an index.
+pub(crate) fn widen(value: u32) -> usize {
+    usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+/// Checks that a text of `len` bytes fits the `u32` of a place, for each line number and each byte offset.
+/// A text that does not fit is an error that names `path`.
+pub(crate) fn ensure_placeable(path: &str, len: usize) -> Result<()> {
+    if u32::try_from(len).is_ok() {
+        Ok(())
+    } else {
+        Err(Error::io(path, io::Error::new(io::ErrorKind::InvalidData, "file is larger than 4 GiB")))
+    }
+}
+
 /// A source place: the 1-based line and the byte offset in that line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Place {
-    pub(crate) line: usize,
-    pub(crate) offset: usize,
+    pub(crate) line: u32,
+    pub(crate) offset: u32,
 }
 
 impl Place {
-    pub(crate) fn new(line: usize, offset: usize) -> Self {
+    pub(crate) fn new(line: u32, offset: u32) -> Self {
         Self { line, offset }
+    }
+
+    /// Returns the line as an index.
+    pub(crate) fn line(self) -> usize {
+        widen(self.line)
+    }
+
+    /// Returns the offset as an index.
+    pub(crate) fn offset(self) -> usize {
+        widen(self.offset)
     }
 }
 
@@ -115,22 +148,22 @@ fn line_table(text: &str, places: &[Option<Place>]) -> Vec<LineSpan> {
             continue;
         };
         let end = if text.is_char_boundary(at) {
-            text.get(at..).and_then(|rest| rest.chars().next()).map(|ch| place.offset + ch.len_utf8())
+            text.get(at..).and_then(|rest| rest.chars().next()).map(|ch| place.offset() + ch.len_utf8())
         } else {
             None
         };
         let index = match table.last() {
-            Some(last) if last.line == place.line => table.len() - 1,
-            _ => match table.binary_search_by_key(&place.line, |span| span.line) {
+            Some(last) if last.line == place.line() => table.len() - 1,
+            _ => match table.binary_search_by_key(&place.line(), |span| span.line) {
                 Ok(index) => index,
                 Err(index) => {
-                    table.insert(index, LineSpan { line: place.line, first: place.offset, end: 0 });
+                    table.insert(index, LineSpan { line: place.line(), first: place.offset(), end: 0 });
                     index
                 }
             },
         };
         let span = &mut table[index];
-        span.first = span.first.min(place.offset);
+        span.first = span.first.min(place.offset());
         span.end = span.end.max(end.unwrap_or(0));
     }
     table
@@ -175,7 +208,7 @@ impl Unit {
     /// Returns the place after the character at the byte `last`, which has a place.
     fn after(&self, last: usize) -> Option<Place> {
         let place = self.places[last]?;
-        Some(Place::new(place.line, place.offset + self.width_at(self.text.floor_char_boundary(last))))
+        Some(Place::new(place.line, place.offset + narrow(self.width_at(self.text.floor_char_boundary(last)))))
     }
 
     /// Returns the source place of the character at byte `index` of `self.text`.
@@ -250,8 +283,8 @@ impl Unit {
         for (at, ch) in self.text.char_indices() {
             if let Some(place) = self.places[at] {
                 match texts.last_mut() {
-                    Some((line, text)) if *line == place.line => text.push(ch),
-                    _ => texts.push((place.line, ch.to_string())),
+                    Some((line, text)) if *line == place.line() => text.push(ch),
+                    _ => texts.push((place.line(), ch.to_string())),
                 }
             }
         }
@@ -310,10 +343,10 @@ impl View {
 
 /// Returns the source places of `text` for a first character at the byte `first` of its line, one for each byte.
 /// Every byte of a character holds the offset of that character.
-pub(crate) fn places_of(text: &str, first: usize) -> Vec<Option<usize>> {
+pub(crate) fn places_of(text: &str, first: usize) -> Vec<Option<u32>> {
     let mut found = Vec::with_capacity(text.len());
     for (at, ch) in text.char_indices() {
-        found.extend(std::iter::repeat_n(Some(first + at), ch.len_utf8()));
+        found.extend(std::iter::repeat_n(Some(narrow(first + at)), ch.len_utf8()));
     }
     found
 }
@@ -363,10 +396,21 @@ mod tests {
         assert_eq!(sentence_words("--- !? ()"), 0);
     }
 
-    fn unit_on(line: usize, text: &str) -> Unit {
+    fn unit_on(line: u32, text: &str) -> Unit {
         let places =
             places_of(text, 0).into_iter().map(|column| column.map(|column| Place::new(line, column))).collect();
         Unit::new(true, text.to_string(), places, Vec::new())
+    }
+
+    #[test]
+    fn a_text_that_does_not_fit_the_places_is_an_error_that_names_the_path() {
+        assert!(ensure_placeable("a.md", 0).is_ok());
+        assert!(ensure_placeable("a.md", widen(u32::MAX)).is_ok());
+        let too_long = widen(u32::MAX).checked_add(1);
+        if let Some(len) = too_long {
+            let err = ensure_placeable("dir/a.md", len).err().map(|err| err.to_string());
+            assert_eq!(err.as_deref(), Some("dir/a.md: file is larger than 4 GiB"));
+        }
     }
 
     #[test]

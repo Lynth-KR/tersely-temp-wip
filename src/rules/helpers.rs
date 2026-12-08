@@ -47,6 +47,6 @@ pub(crate) fn push_unit_finding(
     message: String,
 ) {
     if let Some(place) = unit.place(at) {
-        out.push(rule.finding(place.line, ctx.column(place.line, place.offset), message));
+        out.push(rule.finding(place.line(), ctx.column(place.line(), place.offset()), message));
     }
 }

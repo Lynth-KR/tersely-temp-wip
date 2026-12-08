@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 
 use crate::comments::extract::{Comment, group_runs};
-use crate::document::places_of;
+use crate::document::{places_of, widen};
 use crate::ignores::{IgnorePattern, blank, mask};
 
 /// Maps each byte of `text` to the byte offset in `line` of its character.
 /// The search starts at the byte `begin` of `line`.
-pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<usize>> {
+pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<u32>> {
     if text.is_empty() {
         return Vec::new();
     }
@@ -54,7 +54,7 @@ fn apply_edit(comment: &mut Comment, line: Option<&mut String>, new_text: String
             let end = at + old_ch.len_utf8();
             if let Some(new) = new_text.get(at..end)
                 && new != &comment.text[at..end]
-                && let Some(offset) = columns[at].filter(|&offset| offset >= copied)
+                && let Some(offset) = columns[at].map(widen).filter(|&offset| offset >= copied)
                 && line.get(offset..offset + new.len()).is_some()
             {
                 edited.push_str(&line[copied..offset]);

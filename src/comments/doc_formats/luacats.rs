@@ -509,7 +509,7 @@ impl DocFormat for LuaCats {
         read_luacats(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         super::ldoc::clean_ldoc(text, columns)
     }
 }

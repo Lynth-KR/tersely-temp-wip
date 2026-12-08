@@ -51,7 +51,7 @@ impl Rule for OneSentencePerLine {
             for win in spans.windows(2) {
                 let (end, start) = (win[0].end, win[1].start);
                 if end.line == start.line && reported.insert(start.line) {
-                    out.push(self.finding(start.line, ctx.column(start.line, start.offset), message));
+                    out.push(self.finding(start.line(), ctx.column(start.line(), start.offset()), message));
                 }
             }
         }

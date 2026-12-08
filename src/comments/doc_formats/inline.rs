@@ -13,16 +13,16 @@ use crate::text::span_ranges;
 /// The edit copies the line only when the first change comes.
 pub(crate) struct Edit<'a> {
     text: &'a str,
-    columns: &'a [Option<usize>],
+    columns: &'a [Option<u32>],
     out: String,
-    kept: Vec<Option<usize>>,
+    kept: Vec<Option<u32>>,
     at: usize,
     copied: bool,
 }
 
 impl<'a> Edit<'a> {
     /// Starts an edit pass over `text` and its `columns`, which hold one place for each byte of `text`.
-    pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
+    pub(crate) fn new(text: &'a str, columns: &'a [Option<u32>]) -> Self {
         Self { text, columns, out: String::new(), kept: Vec::new(), at: 0, copied: false }
     }
 
@@ -57,7 +57,7 @@ impl<'a> Edit<'a> {
     }
 
     /// Appends replacement `text` and assigns `column` to each appended byte.
-    pub(crate) fn put(&mut self, text: &str, column: Option<usize>) {
+    pub(crate) fn put(&mut self, text: &str, column: Option<u32>) {
         if text.is_empty() {
             return;
         }
@@ -110,7 +110,7 @@ impl<'a> Edit<'a> {
 /// Replaces the first and the last character of each match range with a backtick.
 pub(crate) fn backtick_ends(
     text: &str,
-    columns: &[Option<usize>],
+    columns: &[Option<u32>],
     matches: impl IntoIterator<Item = (usize, usize)>,
 ) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
@@ -155,13 +155,13 @@ pub(crate) fn outside_spans_plain<'t>(
 /// The line stays borrowed until a pass changes it, and its backtick spans stay until then too.
 pub(crate) struct Line<'a> {
     text: Cow<'a, str>,
-    columns: Cow<'a, [Option<usize>]>,
+    columns: Cow<'a, [Option<u32>]>,
     spans: Option<Vec<(usize, usize)>>,
 }
 
 impl<'a> Line<'a> {
     /// Starts a cleaning of `text` and its `columns`, which hold one place for each byte of `text`.
-    pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
+    pub(crate) fn new(text: &'a str, columns: &'a [Option<u32>]) -> Self {
         Self { text: Cow::Borrowed(text), columns: Cow::Borrowed(columns), spans: None }
     }
 
@@ -169,7 +169,7 @@ impl<'a> Line<'a> {
     /// A pass returns the edited line, or `None` when it changes nothing.
     pub(crate) fn pass<F>(&mut self, pass: F)
     where
-        F: FnOnce(&str, &[Option<usize>], &[(usize, usize)]) -> Option<Edited>,
+        F: FnOnce(&str, &[Option<u32>], &[(usize, usize)]) -> Option<Edited>,
     {
         let spans = self.spans.get_or_insert_with(|| span_ranges(&self.text));
         if let Some((text, columns)) = pass(&self.text, &self.columns, spans) {

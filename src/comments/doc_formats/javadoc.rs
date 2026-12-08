@@ -188,7 +188,7 @@ fn reference_end(text: &str, start: usize, end: usize) -> usize {
 }
 
 /// Removes inline Javadoc tags and HTML markup from prose while preserving source columns.
-fn clean_javadoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_javadoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut line = Line::new(text, columns);
     clean_javadoc_line(&mut line);
     line.into_edited()
@@ -237,7 +237,7 @@ pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
 }
 
 /// Removes inline Javadoc tags, HTML markup, and Markdown reference link brackets from prose.
-fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_markdown_javadoc(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut line = Line::new(text, columns);
     clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {
@@ -341,7 +341,7 @@ impl DocFormat for Javadoc {
         read_javadoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_javadoc(text, columns)
     }
 }
@@ -362,7 +362,7 @@ impl DocFormat for JavadocMarkdown {
         read_markdown_javadoc(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_markdown_javadoc(text, columns)
     }
 }

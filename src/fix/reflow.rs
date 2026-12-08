@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::document::{Place, Span, Unit};
+use crate::document::{Span, Unit};
 use crate::text::UNIT_RE;
 
 /// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
@@ -133,7 +133,8 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape<'_>, width: usize, spl
 
     let mut starts = BTreeSet::new();
     for &Span { start, .. } in unit.sentences.get(1..).unwrap_or(&[]) {
-        let Place { line: number, offset: column } = unit.place(start)?;
+        let place = unit.place(start)?;
+        let (number, column) = (place.line(), place.offset());
         // The numbers of a run are consecutive.
         let index = number.checked_sub(numbers[0]).filter(|&index| index < numbers.len())?;
         let Some(at) = (offsets[index] + column).checked_sub(columns[index]).filter(|&v| v > 0) else {

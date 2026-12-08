@@ -333,7 +333,7 @@ impl YardEdit {
 }
 
 /// Rewrites YARD `{Name}`, `{Name text}`, and `+code+` inline spans into Markdown spans.
-fn clean_yard(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+fn clean_yard(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let spans: Vec<(usize, usize)> = SPAN_RE.find_iter(text).map(|m| (m.start(), m.end())).collect();
     let mut edits: Vec<YardEdit> = Vec::new();
     for caps in LINK_RE.captures_iter(text).flatten() {
@@ -423,7 +423,7 @@ impl DocFormat for Yard {
         read_yard(rows, tags);
     }
 
-    fn clean(&self, text: &str, columns: &[Option<usize>]) -> Option<Edited> {
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
         clean_yard(text, columns)
     }
 }
