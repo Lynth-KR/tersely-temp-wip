@@ -35,6 +35,15 @@ fn fix_edits_the_bytes_of_the_finding_after_a_lone_carriage_return() -> TestResu
 }
 
 #[test]
+fn fix_edits_the_bytes_of_the_finding_in_markdown_after_a_lone_carriage_return() -> TestResult {
+    let before = "First line\rsecond part.\n\nThis holds one entry. It works.\n";
+    let expected = "First line\rsecond part.\n\nThis holds one entry.\nIt works.\n";
+    let (_, after) = run_fixed(&[("a.md", before)], &["--fix"], None)?;
+    assert_eq!(after["a.md"], expected);
+    Ok(())
+}
+
+#[test]
 fn fix_reflows_comments_and_docstrings_and_reports_remaining() -> TestResult {
     let before = concat!(
         "def f():\n",

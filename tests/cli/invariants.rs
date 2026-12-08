@@ -160,6 +160,18 @@ fn a_line_ends_at_a_line_feed_so_a_lone_carriage_return_keeps_the_line_numbers()
 }
 
 #[test]
+fn a_lone_carriage_return_keeps_the_line_numbers_of_markdown_and_of_vale_findings() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    write_file(tmp.path(), "a.md", "First\rsecond.\n\nIt runs fast and/or slow.\n")?;
+    let run = run_check(tmp.path(), &["a.md"])?;
+    let found: Vec<(usize, usize, String)> =
+        parse_findings(&run.stdout)?.into_iter().map(|f| (f.line, f.column, f.rule)).collect();
+    assert_eq!(found, [(3, 14, "Ambiguity".to_string())], "{}", run.stdout);
+    Ok(())
+}
+
+#[test]
 fn same_prose_gets_same_findings_across_comment_formats_and_markdown() -> TestResult {
     let texts = invariant_sentences(&repo_root())?;
     let forms: &[(&str, &str, &str, &str, &str)] = &[

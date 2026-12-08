@@ -182,23 +182,10 @@ pub(crate) fn hard_break_lines(lines: &[String]) -> HashSet<usize> {
     lines.iter().enumerate().filter_map(|(idx, line)| hard_re.is_match(line).then_some(idx + 1)).collect()
 }
 
-/// Normalizes line endings in `text` to `\n` and splits it into lines.
-pub(crate) fn lines_of_text(text: &str) -> Vec<String> {
-    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    normalized.split('\n').map(str::to_string).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::error::Error;
-
-    #[test]
-    fn lines_of_text_normalizes_line_endings_and_keeps_the_trailing_empty_line() {
-        assert_eq!(lines_of_text("Line one.\r\n\r\nLine two.\r\n"), vec!["Line one.", "", "Line two.", ""]);
-        assert_eq!(lines_of_text("a\rb\nc"), vec!["a", "b", "c"]);
-        assert_eq!(lines_of_text(""), vec![""]);
-    }
 
     #[test]
     fn segment_of_file_handles_unicode_token_ignores_and_labels() {

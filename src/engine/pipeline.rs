@@ -86,7 +86,7 @@ fn prepare_candidates(
 
 fn parse_in_memory(path: &str, kind: &str, is_markdown: bool, text: &str, settings: &Config) -> Option<ParsedFile> {
     if is_markdown {
-        let lines = markdown::lines_of_text(text);
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let (segment, prose_bytes) = if file_needs_vale(settings, path, true) {
             let seg =
                 markdown::segment_of_file(&lines, &settings.block_ignores, &settings.token_ignores, &settings.tags());

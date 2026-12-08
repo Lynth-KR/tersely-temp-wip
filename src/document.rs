@@ -457,12 +457,17 @@ pub(crate) fn view_of(segment: &Segment, read: &ProseDoc, view: &mut View) {
 }
 
 /// Converts Markdown source lines into a single `Segment`, and an owned line moves into its piece.
+///
+/// Vale ends a line at a lone `\r`, so each lone `\r` becomes a space, which keeps the columns.
 pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = S>) -> Segment {
     let pieces = lines
         .into_iter()
         .enumerate()
         .map(|(idx, line)| {
-            let text: String = line.into();
+            let mut text: String = line.into();
+            if text.contains('\r') {
+                text = text.replace('\r', " ");
+            }
             let columns = (0..text.chars().count()).map(Some).collect();
             Piece { line: idx + 1, text, columns }
         })
