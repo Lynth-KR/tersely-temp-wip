@@ -8,7 +8,7 @@ use std::path::Path;
 /// Structured error type shared across all `tersely` layers.
 #[derive(Debug)]
 pub(crate) enum Error {
-    Io { context: String, source: io::Error },
+    Io { context: Option<String>, source: io::Error },
     Config(String),
     Baseline(String),
     Git(String),
@@ -24,17 +24,17 @@ pub(crate) type Result<T> = std::result::Result<T, Error>;
 impl Error {
     /// Builds an I/O error carrying a descriptive context string.
     pub(crate) fn io(context: impl Into<String>, source: io::Error) -> Self {
-        Self::Io { context: context.into(), source }
+        Self::Io { context: Some(context.into()), source }
     }
 
     /// Builds an I/O error carrying a file system `path` as context.
     pub(crate) fn path_io(path: &Path, source: io::Error) -> Self {
-        Self::Io { context: path.display().to_string(), source }
+        Self::Io { context: Some(path.display().to_string()), source }
     }
 
     /// Builds an I/O error without additional path or operation context.
     pub(crate) fn bare_io(source: io::Error) -> Self {
-        Self::Io { context: String::new(), source }
+        Self::Io { context: None, source }
     }
 
     /// Builds a configuration parsing or validation error.
@@ -76,8 +76,8 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io { context, source } if context.is_empty() => write!(f, "{source}"),
-            Self::Io { context, source } => write!(f, "{context}: {source}"),
+            Self::Io { context: Some(context), source } => write!(f, "{context}: {source}"),
+            Self::Io { context: None, source } => write!(f, "{source}"),
             Self::PathNotFound(path) => write!(f, "{path} does not exist"),
             Self::Config(msg)
             | Self::Baseline(msg)
