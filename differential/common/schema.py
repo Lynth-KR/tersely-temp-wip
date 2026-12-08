@@ -3,7 +3,7 @@
 A roles file is JSON Lines.
 An oracle row has `path`, `line` (1-based), `role` (`prose`, `markup` or `code`), and optionally `start`.
 `start` is the 1-based character column where the prose of the row starts.
-A row of `tersely debug roles` has more fields: `format`, `block`, `source`, `text`, `vale`.
+A row of `tersely debug roles` has more fields: `format`, `block`, `source`, `text`, `markdown`.
 Its `role` can be `null`.
 `compare.py` reads `format`, `source`, `text` and `start` of them.
 """

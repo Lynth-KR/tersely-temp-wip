@@ -66,7 +66,7 @@ A row of the oracle has `path`, `line` (1-based), `role` and optionally `start`.
 `start` is the 1-based character column where the prose starts.
 
 `tersely debug roles <path>...` prints one row for each comment row of each comment block, plain comments included.
-Its fields are `path`, `line`, `block`, `format`, `role`, `start`, `source`, `text` and `vale`.
+Its fields are `path`, `line`, `block`, `format`, `role`, `start`, `source`, `text` and `markdown`.
 `role` is `null` when the reader leaves the role open, which means prose when the row has text.
 The command reads the paths and the configuration as `tersely check` does, so `--config` and `--isolated` apply.
 It is not in `--help`, and its output can change in any release.
