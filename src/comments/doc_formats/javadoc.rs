@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! This module reads Javadoc comments (`/** */`) and Java Markdown comments (`///`, JEP 467).
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
@@ -16,7 +17,8 @@ use crate::comments::doc_formats::inline::{
     skip_spaces,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
-use crate::comments::extract::Language;
+use crate::comments::extract::{Comment, Language};
+use crate::document::places_of;
 use crate::text::{DocTag, Tags, match_tag};
 
 const TAG_OF_HTML: &str = concat!(
@@ -42,18 +44,6 @@ pub(crate) static END_PRE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_
 
 static HTML_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"(?i:{TAG_OF_HTML})")));
 
-static BLOCK_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(
-        r"\A(?i:(?:</?(?:p|li|ul|ol|dl|dt|dd|table|tbody|thead|tfoot|tr|td|th|caption|div|blockquote|hr|br|h[1-6])\b[^<>]*>\s*)+)",
-    )
-});
-
-static TABLE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A(?i:</?(?:table|caption|thead|tbody|tfoot|tr|td|th)\b)"));
-
-static HEADING_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"\A(?i:<h([1-6])\b[^<>]*>.*</h\1>\s*)\z"));
-
 static ONLY_HTML_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(&format!(r"\A(?i:(?:{TAG_OF_HTML}\s*)+)\z")));
 
@@ -71,24 +61,9 @@ static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     crate::compile_fancy_regex(&pattern)
 });
 
-/// Reports whether `text` opens with an HTML table tag.
-pub(crate) fn is_table_start(text: &str) -> bool {
-    TABLE_RE.is_match(text)
-}
-
-/// Reports whether `text` matches a single-line HTML heading element.
-pub(crate) fn is_heading_start(text: &str) -> bool {
-    HEADING_RE.is_match(text).unwrap_or(false)
-}
-
 /// Reports whether trimmed `text` holds only HTML tags and whitespace.
 pub(crate) fn is_only_html(text: &str) -> bool {
     ONLY_HTML_RE.is_match(text.trim())
-}
-
-/// Returns the byte offset after leading block HTML tags when `text` starts with one.
-pub(crate) fn block_match_end(text: &str) -> Option<usize> {
-    BLOCK_RE.find(text).map(|m| m.end())
 }
 
 fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
@@ -141,23 +116,27 @@ impl RowMarks<'_> {
         self.kinds.iter().enumerate().any(|(at, &kind)| !self.blank[at] && test(kind, self.first + at))
     }
 
-    /// Reports whether the row is a table row or a heading, which the readers do not read as prose.
-    fn is_table_or_heading(&self, front: usize) -> bool {
-        let Some(element) = self.parsed.elements.iter().find(|element| element.start == self.first + front) else {
-            return false;
-        };
-        if element.in_pre {
-            return false;
-        }
-        let heading = element.name.len() == 2 && element.name.starts_with('h') && !element.closing;
+    /// Returns the element that starts the row at the character `front`, unless it lies inside `<pre>`.
+    fn front_element(&self, front: usize) -> Option<&parser::Element> {
+        self.parsed.elements.iter().find(|element| element.start == self.first + front && !element.in_pre)
+    }
+
+    /// Reports whether the row opens with a table element, which the readers do not read as prose.
+    fn is_table(&self, front: usize) -> bool {
+        self.front_element(front).is_some_and(|element| TABLE_ELEMENTS.contains(&element.name.as_str()))
+    }
+
+    /// Returns the level of the heading that fills the row, from `<h1>` to `<h6>`.
+    fn heading_level(&self, front: usize) -> Option<usize> {
+        let element = self.front_element(front)?;
+        let level = element.name.strip_prefix('h')?.parse::<usize>().ok().filter(|level| (1..=6).contains(level))?;
         let last = self.blank.iter().rposition(|&space| !space).unwrap_or(front);
-        TABLE_ELEMENTS.contains(&element.name.as_str())
-            || (heading
-                && self
-                    .parsed
-                    .elements
-                    .iter()
-                    .any(|close| close.closing && close.name == element.name && close.end == self.first + last + 1))
+        let closed = self
+            .parsed
+            .elements
+            .iter()
+            .any(|close| close.closing && close.name == element.name && close.end == self.first + last + 1);
+        (!element.closing && closed).then_some(level)
     }
 
     /// Marks the text between `<code>` and `</code>`, and between `<tt>` and `</tt>`, as code.
@@ -188,20 +167,40 @@ impl RowMarks<'_> {
         }
     }
 
-    /// Returns what the doclet does with each character.
-    /// The text stays, and the markup goes with a link target that a label replaces.
-    /// The code gets a span.
-    fn acts(&self) -> Vec<Act> {
-        self.kinds
+    /// Returns the length and the text that the doclet shows for the entity or the escape that starts at the character
+    /// `at` of the row, when the character is text.
+    fn shown_at(&self, at: usize) -> Option<(usize, &str)> {
+        let (length, text) = self.parsed.shown[self.first + at].as_ref()?;
+        (self.kinds[at] == parser::Kind::Prose).then_some((*length, text.as_str()))
+    }
+
+    /// Reports whether the character `at` of the row is a later character of an entity or an escape that is shown.
+    fn inside_shown(&self, at: usize) -> bool {
+        (1..=at.min(8)).any(|back| self.shown_at(at - back).is_some_and(|(length, _)| back < length))
+    }
+
+    /// Returns what the doclet does with each character, and the texts that it shows for the entities and the escapes.
+    fn acts(&self) -> (Vec<Act>, Vec<String>) {
+        let mut texts = Vec::new();
+        let acts = self
+            .kinds
             .iter()
             .enumerate()
             .map(|(at, kind)| match kind {
-                parser::Kind::Prose | parser::Kind::Unset => Act::Keep,
+                parser::Kind::Prose | parser::Kind::Unset => match self.shown_at(at) {
+                    Some((_, text)) => {
+                        texts.push(text.to_string());
+                        Act::Show(texts.len() - 1)
+                    }
+                    None if self.inside_shown(at) => Act::Drop,
+                    None => Act::Keep,
+                },
                 parser::Kind::Code if self.parsed.hidden[self.first + at] => Act::Drop,
                 parser::Kind::Code => Act::Code,
                 parser::Kind::Markup | parser::Kind::Head => Act::Drop,
             })
-            .collect()
+            .collect();
+        (acts, texts)
     }
 }
 
@@ -229,8 +228,8 @@ fn read_row(row: &mut Row, first: usize, parsed: &parser::Parsed, tags: &Tags) {
         // A tag of the project owns the row, and the classifier reads it.
         return;
     }
-    // The text of a table and the text of a heading are no prose (`docs/configuration.md`).
-    if marks.is_table_or_heading(front) {
+    // The text of a table is no prose (`docs/configuration.md`).
+    if marks.is_table(front) {
         if tag_row {
             row.tag_markup();
         } else {
@@ -260,8 +259,12 @@ fn read_row(row: &mut Row, first: usize, parsed: &parser::Parsed, tags: &Tags) {
         .zip(&marks.blank)
         .position(|(&kind, &space)| !space && kind != parser::Kind::Head)
         .unwrap_or(marks.kinds.len());
-    edit_row(row, cut, &marks.acts());
-    if cut > 0 {
+    // A heading is a Markdown heading for the rules, as for the headings of Doxygen, Go and Scaladoc (ADR 22).
+    let heading = marks.heading_level(front);
+    edit_row(row, cut, &marks.acts(), heading);
+    if heading.is_some() {
+        row.prose();
+    } else if cut > 0 {
         let start = row.text.char_indices().nth(cut).map_or(row.text.len(), |(at, _)| at);
         row.prose_from(start, tag_row);
     } else {
@@ -276,20 +279,33 @@ enum Act {
     Keep,
     Drop,
     Code,
+    /// This is the first character of an entity or an escape, which gives the text that the doclet shows.
+    Show(usize),
 }
 
 /// Applies `acts` to the characters of `row` from the character `cut`, and keeps the columns.
-fn edit_row(row: &mut Row, cut: usize, acts: &[Act]) {
+/// The text of a heading gets the `#` of a Markdown heading, and the text before `cut` goes.
+fn edit_row(row: &mut Row, cut: usize, (acts, texts): &(Vec<Act>, Vec<String>), heading: Option<usize>) {
     let bytes: Vec<usize> = row.text.char_indices().map(|(at, _)| at).chain([row.text.len()]).collect();
     let mut edit = Edit::new(&row.text, &row.columns);
-    edit.keep(bytes[cut]);
+    if let Some(level) = heading {
+        edit.put(&format!("{} ", "#".repeat(level)), None);
+        edit.drop(bytes[cut]);
+    } else {
+        edit.keep(bytes[cut]);
+    }
     let mut at = cut;
     while at < acts.len() {
         let mut end = at + 1;
-        while end < acts.len() && acts[end] == acts[at] {
+        while end < acts.len() && acts[end] == acts[at] && !matches!(acts[at], Act::Show(_)) {
             end += 1;
         }
         match acts[at] {
+            Act::Show(index) => {
+                edit.keep(bytes[at]);
+                edit.put(&texts[index], row.columns[bytes[at]]);
+                edit.drop(bytes[end]);
+            }
             Act::Keep => edit.keep(bytes[end]),
             Act::Drop => edit.drop(bytes[end]),
             Act::Code => {
@@ -503,6 +519,78 @@ fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, s
     edit.keep(end);
 }
 
+/// Returns the byte range of the text of a comment line after `trimEndOfComment` and `trimJavadocComment` of
+/// `JavaTokenizer`, where `from` is the byte at which the reader of the line starts.
+/// The end of the comment, the stars before the closing slash, goes, then the indent and all the leading stars.
+fn trim_line(line: &str, from: usize) -> (usize, usize) {
+    let bytes = line.as_bytes();
+    // `trimEndOfComment` skips a run of stars, and the line ends before the run when a slash follows it.
+    let mut end = line.len();
+    let mut start = from;
+    let mut all_blank = true;
+    let mut at = from;
+    while at < bytes.len() {
+        let run = at;
+        while at < bytes.len() && bytes[at] == b'*' {
+            at += 1;
+        }
+        if at > run && bytes.get(at) == Some(&b'/') {
+            end = run;
+            if all_blank {
+                start = run;
+            }
+            break;
+        }
+        match line[at..].chars().next() {
+            Some(ch) => {
+                all_blank = all_blank && parser::is_whitespace(ch);
+                at += ch.len_utf8();
+            }
+            None => break,
+        }
+    }
+    // `trimJavadocComment` skips the indent and the stars, and it keeps the indent when no star follows it.
+    let text = &line[start.min(end)..end];
+    let indent = text.len() - text.trim_start_matches(parser::is_whitespace).len();
+    if indent == text.len() {
+        return (end, end);
+    }
+    let stars = text[indent..].len() - text[indent..].trim_start_matches('*').len();
+    if stars == 0 { (start.min(end), end) } else { (start.min(end) + indent + stars, end) }
+}
+
+/// Returns the text and the columns of each row of the block, or `None` where the comment is not a plain `/** */`.
+fn source_rows(lines: &[String], comments: &BTreeMap<usize, Comment>, block: &[usize]) -> Option<Vec<Edited>> {
+    if block.iter().any(|number| comments.get(number).is_none_or(|comment| comment.after_code.is_some())) {
+        return None;
+    }
+    let mut rows = Vec::with_capacity(block.len());
+    for (index, &number) in block.iter().enumerate() {
+        let line = lines.get(number - 1)?;
+        let from = if index == 0 {
+            // `scanDocComment` takes `/**`, the stars after it and the whitespace, and an empty comment ends there.
+            let open = line.find("/**")? + 3;
+            let rest = &line[open..];
+            let stars = rest.len() - rest.trim_start_matches('*').len();
+            if rest[stars..].starts_with('/') {
+                return None;
+            }
+            let after = &rest[stars..];
+            open + stars + (after.len() - after.trim_start_matches(parser::is_whitespace).len())
+        } else {
+            0
+        };
+        // A closing `*/` inside a row before the last one means that the block holds more than one comment.
+        if index + 1 < block.len() && line[from..].contains("*/") {
+            return None;
+        }
+        let (start, end) = trim_line(line, from);
+        let text = &line[start..end];
+        rows.push((text.to_string(), places_of(text, start)));
+    }
+    Some(rows)
+}
+
 /// This format reader reads Java block Javadoc comments (`/** */`).
 pub(crate) struct Javadoc;
 
@@ -513,6 +601,16 @@ impl DocFormat for Javadoc {
 
     fn markers(&self) -> &'static [&'static str] {
         &["/**"]
+    }
+
+    /// Reads the lines as the tokenizer of javac hands them to `DocCommentParser`.
+    fn source_text(
+        &self,
+        lines: &[String],
+        comments: &BTreeMap<usize, Comment>,
+        block: &[usize],
+    ) -> Option<Vec<Edited>> {
+        source_rows(lines, comments, block)
     }
 
     fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
@@ -584,7 +682,9 @@ mod tests {
 
         assert_eq!(rows[2].role, Some(Role::Markup));
         assert_eq!(rows[3].role, Some(Role::Markup));
-        assert_eq!(rows[4].role, Some(Role::Markup));
+        // A heading is a Markdown heading.
+        assert_eq!(rows[4].role, Some(Role::Prose));
+        assert_eq!(rows[4].text, "## Heading");
         // `<pre>{@code` and `}</pre>` are tags of markup, and the lines between them are the code.
         assert_eq!(rows[5].role, Some(Role::Markup));
         assert_eq!(rows[6].role, Some(Role::Code));
@@ -747,7 +847,7 @@ mod tests {
                 ("{@summary Reads the rows.} More text.", "Reads the rows. More text."),
                 ("Reads {@link Map the {@code map}} twice.", "Reads the `map` twice."),
                 ("Reads <b>two</b> <code>rows</code> <a href=\"x.html\">here</a>.", "Reads two `rows` here."),
-                ("Reads&nbsp;two &lt;rows&gt;.", "Reads&nbsp;two &lt;rows&gt;."),
+                ("Reads&nbsp;two &lt;rows&gt; &amp; &#92;u &#x41;.", "Reads&nbsp;two <rows> & \\u A."),
             ];
             for (line, expected) in cases {
                 let want: &[&str] = if expected.is_empty() { &[] } else { &[expected] };
@@ -786,7 +886,7 @@ mod tests {
                     "<h2>Heading</h2>",
                     "Last.",
                 ],
-                &["Does a thing.", "More text.", "One.", "Two.", "Last."],
+                &["Does a thing.", "More text.", "One.", "Two.", "## Heading\nLast."],
             )?;
             check(&["Does a thing.", "<p>More text,", "and more."], &["Does a thing.", "More text,\nand more."])
         }
@@ -890,7 +990,7 @@ mod tests {
         #[test]
         fn an_escape_at_the_start_of_a_line_is_no_tag() -> TestResult {
             // `blockContent` of `DocCommentParser` reads `@@` and `@*` after a newline as one character of text.
-            check(&["Does a thing.", "@@Escaped at sign here."], &["Does a thing.\n@@Escaped at sign here."])
+            check(&["Does a thing.", "@@Escaped at sign here."], &["Does a thing.\n@Escaped at sign here."])
         }
 
         #[test]
@@ -931,6 +1031,25 @@ mod tests {
                 &["Does a thing.", "{@snippet file=\"X.java\" :", "  foo(bar);", "}", "", "Then more."],
                 &["Does a thing.", "Then more."],
             )
+        }
+
+        #[test]
+        fn the_doclet_shows_an_entity_and_an_escape_as_one_character() -> TestResult {
+            // `entity()` and the escapes of `blockContent` give one node, and the HTML shows one character for it.
+            check(&["Reads &lt;a&gt; &amp; {@@ and &foo; and &#x3b1;."], &["Reads <a> & {@ and &foo; and \u{3b1}."])?;
+            // An entity in code is code.
+            check(&["Reads {@code &lt;} twice."], &["Reads `&lt;` twice."])
+        }
+
+        #[test]
+        fn the_tokenizer_drops_all_stars_of_the_comment() -> TestResult {
+            // `trimJavadocComment` and `trimEndOfComment` of `JavaTokenizer` drop every leading star and every star
+            // before the closing slash.
+            let text = "/** endianness **/\nint f() {}\n";
+            assert_eq!(prose_of("A.java", text, &Tags::default())?, ["endianness"]);
+            let text = "/**\n *** Utilities for the thing\n *   more text.\n **/\nint f() {}\n";
+            assert_eq!(prose_of("A.java", text, &Tags::default())?, ["Utilities for the thing\nmore text."]);
+            Ok(())
         }
 
         #[test]

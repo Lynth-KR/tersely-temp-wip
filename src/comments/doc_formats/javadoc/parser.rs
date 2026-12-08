@@ -60,6 +60,8 @@ pub(super) struct Parsed {
     pub(super) block: Vec<bool>,
     /// This flag is true for the target of a link that has a label, which the doclet does not show.
     pub(super) hidden: Vec<bool>,
+    /// This holds, at the first character of an entity or an escape, the number of its characters and the text that the doclet shows.
+    pub(super) shown: Vec<Option<(usize, String)>>,
     pub(super) tags: Vec<BlockTag>,
     pub(super) elements: Vec<Element>,
 }
@@ -162,6 +164,26 @@ enum Retention {
     RemoveAll,
 }
 
+/// Returns the character that the entity `text` names, for the five predefined entities and the character references.
+fn decode_entity(text: &str) -> Option<char> {
+    let name = text.strip_prefix('&')?.strip_suffix(';')?;
+    match name {
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "amp" => Some('&'),
+        "apos" => Some('\''),
+        "quot" => Some('"'),
+        _ => {
+            let digits = name.strip_prefix('#')?;
+            let value = match digits.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => digits.parse().ok()?,
+            };
+            char::from_u32(value).filter(|&ch| ch != '\0')
+        }
+    }
+}
+
 /// Converts a position of the parser, which is `-1` before the first character, to an index.
 fn to_index(position: isize) -> usize {
     usize::try_from(position).unwrap_or(0)
@@ -188,6 +210,7 @@ struct Parser {
     kinds: Vec<Kind>,
     block: Vec<bool>,
     hidden: Vec<bool>,
+    shown: Vec<Option<(usize, String)>>,
     pre_depth: usize,
     tags: Vec<BlockTag>,
     elements: Vec<Element>,
@@ -209,6 +232,7 @@ pub(super) fn parse(text: &str) -> (Vec<char>, Parsed) {
         kinds: vec![Kind::Unset; buflen + 1],
         block: vec![false; buflen + 1],
         hidden: vec![false; buflen + 1],
+        shown: vec![None; buflen + 1],
         pre_depth: 0,
         tags: Vec::new(),
         elements: Vec::new(),
@@ -224,12 +248,14 @@ pub(super) fn parse(text: &str) -> (Vec<char>, Parsed) {
     parser.kinds.pop();
     parser.block.pop();
     parser.hidden.pop();
+    parser.shown.pop();
     (
         chars,
         Parsed {
             kinds: parser.kinds,
             block: parser.block,
             hidden: parser.hidden,
+            shown: parser.shown,
             tags: parser.tags,
             elements: parser.elements,
         },
@@ -325,11 +351,17 @@ impl Parser {
         }
         self.text_start = -1;
         self.fill_text(pos, index + 1);
+        // The text of an erroneous node is the source text as it is.
+        for at in to_index(pos)..to_index(index + 1) {
+            self.shown[at] = None;
+        }
     }
 
     /// Marks an escape of `DocCommentParser`, where `@@`, `@*` and `*@/` give one character of text.
     fn escape(&mut self, from: isize) {
         self.fill_text(from, from + 2);
+        // The tree of the escape holds the second character, which is the text that the doclet shows.
+        self.shown[to_index(from)] = Some((2, self.at(from + 1).to_string()));
     }
 
     /// `blockContent`
@@ -912,6 +944,10 @@ impl Parser {
         }
         self.next_char();
         self.fill_text(pos, self.bp);
+        // The doclet puts the entity in the HTML, and the browser shows the character that it names.
+        if let Some(shown) = decode_entity(&self.range_text(pos, self.bp)) {
+            self.shown[to_index(pos)] = Some((to_index(self.bp - pos), shown.to_string()));
+        }
     }
 
     /// `inlineTag(ListBuffer)`, which `blockContent` calls for `{`.
@@ -1270,6 +1306,7 @@ impl Parser {
             self.kinds[index] = Kind::Unset;
             self.block[index] = false;
             self.hidden[index] = false;
+            self.shown[index] = None;
         }
     }
 

@@ -330,7 +330,9 @@ In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.c
 In Javadoc, Tersely reads the `/**` comments of `.java` files as the parser of javac reads them (`DocCommentParser`).
 Javadoc ignores the indent of a line, so no indent marks code.
 A block tag starts at an `@` that opens a line, wherever that line is, also inside `<pre>`.
-`@@` and `@*` at the start of a line are text.
+`@@` and `@*` at the start of a line are one character of text, `@` and `*`.
+  The five predefined entities and the numeric character references, such as `&lt;` and `&#92;`, are the character that they name.
+  The comment loses the indent and all the stars at the start of a line and before the closing slash, as `JavaTokenizer` removes them.
 An inline tag, an HTML tag and an HTML comment can span several lines.
 
 - A block tag that starts a line is markup.
@@ -356,7 +358,8 @@ An inline tag, an HTML tag and an HTML comment can span several lines.
 - `<pre>` ... `</pre>` is code.
   An HTML tag, such as `<p>`, `<b>` or `<a href>`, is markup, and so is an HTML comment.
   Any name is an element, so `<section>` and `<T>` are markup.
-  A line of HTML with no text, such as `<ul>`, a heading and a line of a table are markup.
+  A line of HTML with no text, such as `<ul>`, and a line of a table are markup.
+  A heading on one line, `<h1>` to `<h6>`, is a Markdown heading for the rules, as in Doxygen, Go and Scaladoc.
   An element of a block, such as `<p>`, `<li>` and `<section>`, starts a new paragraph.
   `HtmlTag` of javadoc gives each element a `BlockType`.
   The elements of a block have the type `BLOCK`, `LIST_ITEM` or `TABLE_ITEM`, and `<br>` is not one of them.
