@@ -60,7 +60,7 @@ mod doxygen_tests {
                 "@code{.cpp}",
                 "auto rows = read(table, 12345678901234567890123456789012345678901234567890123456789012);",
                 "@endcode",
-                "@see Other",
+                "@see Other.",
             ],
         );
         assert_eq!(rules_of("a.hpp", &(text + "int read();\n"))?, []);

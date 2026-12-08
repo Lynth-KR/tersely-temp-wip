@@ -94,9 +94,10 @@ fn a_line_tag_is_a_unit_of_its_own() -> TestResult {
 }
 
 #[test]
-fn an_unknown_tag_is_a_line_tag() -> TestResult {
+fn an_unknown_command_is_a_word_of_the_text_until_the_project_declares_it() -> TestResult {
     let text = "/// @whatever value\n/// Returns the value.\nint f();\n";
-    assert_eq!(rules_of("a.hpp", text, "")?, expected(&[]));
+    assert_eq!(rules_of("a.hpp", text, "")?, expected(&[(1, "LineBreak")]));
+    assert_eq!(rules_of("a.hpp", text, "line-tags = [\"whatever\"]\n")?, expected(&[]));
     Ok(())
 }
 
@@ -118,18 +119,21 @@ fn a_paragraph_tag_takes_an_indented_continuation() -> TestResult {
 #[test]
 fn the_project_names_its_own_tags() -> TestResult {
     let text = "/// @contract the thing that the code\n/// holds.\nint f();\n";
-    assert_eq!(rules_of("a.hpp", text, "")?, expected(&[]));
+    assert_eq!(rules_of("a.hpp", text, "")?, expected(&[(1, "LineBreak")]));
     assert_eq!(rules_of("a.hpp", text, "paragraph-tags = [\"contract\"]\n")?, expected(&[(1, "LineBreak")]));
+    assert_eq!(rules_of("a.hpp", text, "line-tags = [\"contract\"]\n")?, expected(&[]));
     let overload = "/// @overload\n/// Returns the value.\nint f();\n";
     assert_eq!(rules_of("a.hpp", overload, "paragraph-tags = [\"overload\"]\n")?, expected(&[(1, "LineBreak")]));
     Ok(())
 }
 
 #[test]
-fn a_backslash_starts_only_a_known_tag() -> TestResult {
+fn a_backslash_and_an_at_sign_start_a_command_alike() -> TestResult {
     for tag in ["brief", "unknown"] {
-        let text = format!("/// \\{tag} the thing that the code\n/// holds.\nint f();\n");
-        assert_eq!(rules_of("a.hpp", &text, "")?, expected(&[(1, "LineBreak")]), "tag {tag}");
+        for sigil in ['\\', '@'] {
+            let text = format!("/// {sigil}{tag} the thing that the code\n/// holds.\nint f();\n");
+            assert_eq!(rules_of("a.hpp", &text, "")?, expected(&[(1, "LineBreak")]), "tag {sigil}{tag}");
+        }
     }
     Ok(())
 }

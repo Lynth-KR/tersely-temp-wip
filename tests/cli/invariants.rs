@@ -55,7 +55,7 @@ fn no_rule_reads_non_prose_text() -> TestResult {
         ("// int w = colour_should(row_count);".to_string(), Some(&["CommentedOutCode"])),
         ("/// Reads the rows.".to_string(), None),
         ("///".to_string(), None),
-        ("/// @see colour_should".to_string(), Some(&[])),
+        ("/// @ingroup colour_should".to_string(), Some(&[])),
         ("/// @param row_count The number of rows.".to_string(), Some(&[])),
         ("///".to_string(), None),
         ("/// ```".to_string(), None),

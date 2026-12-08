@@ -1,38 +1,86 @@
 // SPDX-License-Identifier: MIT
 //! This module reads Doxygen comments in C and C++ (`///`, `//!`, `/** */`, and `/*! */`).
+//! It follows Doxygen 1.18.0: `commentcnv.l` (aliases), `markdown.cpp` (code blocks and lists in the body),
+//! `commentscan.l` (commands and their arguments) and `docnode.cpp` and `doctokenizer.l` (the parser of the text).
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
+use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::MarkdownCode;
+use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Scanner, head_end, outside_spans, scan_row, skip_spaces, skip_word, trim_stop,
+    Closer, Edit, Scanner, outside_spans, scan_row, skip_spaces, skip_word, trim_stop,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
-use crate::text::{DocTag, Tags, match_tag, span_ranges};
+use crate::text::{Tags, span_ranges};
 
 const INLINE_COMMANDS: &[&str] = &["a", "b", "c", "cite", "e", "em", "emoji", "link", "endlink", "n", "p", "ref"];
 
-const LINE_WORDS: &str = "\
-addindex addtogroup anchor author authors callergraph callgraph category class collaborationgraph concept \
-copybrief copydetails copydoc copyright cond date def defgroup diafile dir directorygraph docbookinclude \
-dontinclude dotfile doxyconfig else elseif endcond endif endinternal endparblock enum example extends file \
-fileinfo fn groupgraph headerfile hidecallergraph hidecallgraph hidecollaborationgraph hidedirectorygraph \
-hideenumvalues hidegroupgraph hideincludedbygraph hideincludegraph hideinheritancegraph hideinitializer \
-hideinlinesource hiderefby hiderefs htmlinclude ianchor idlexcept if ifile ifnot iline image implements include \
-includedbygraph includegraph includelineno ingroup inherit inheritancegraph interface internal iprefix iraise \
-latexinclude line lineinfo mainpage maninclude memberof module mscfile mermaidfile name namespace noop \
-nosubgrouping overload package page par paragraph parblock plantumlfile private privatesection property \
-protected protectedsection protocol public publicsection pure qualifier raisewarning record refitem related \
-relatedalso relates relatesalso requirement rtfinclude sa satisfies secreflist section see showdate \
-showenumvalues showinitializer showinlinesource showrefby showrefs since skip skipline snippet snippetlineno \
-static struct subpage subparagraph subsection subsubparagraph subsubsection tableofcontents typedef union until \
-var verbinclude verifies version vhdlflow weakgroup xrefitem inheritdoc endsecreflist";
+/// This enum says how a command takes its argument, and so which part of its row is prose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Head {
+    /// The argument fills the row: a name, a declaration, a file, a pattern or an option. The row is markup.
+    Row,
+    /// This is a command with a paragraph. It takes the given number of words, and then the paragraph starts.
+    Paragraph(usize),
+    /// This is a command inside a sentence or before a title. It takes the given number of words, and the text after
+    /// them is prose. The row is markup if nothing follows.
+    Inline(usize),
+    /// This is the name list of `\param` and its kin.
+    Names,
+    /// This is `\xrefitem`: a key and two quoted titles.
+    XRef,
+    /// This is `\if`: a word or a parenthesized expression.
+    Guard,
+}
+
+/// The names of each kind come from the command table of `commentscan.l` (`docCmdMap`) and `cmdmapper.cpp`.
+/// The kind of each is the argument grammar of its handler in `commentscan.l` and of its entry in `doc/commands.dox`.
+const HEADS: &[(Head, &str)] = &[
+    (
+        Head::Row,
+        "addindex category class concept copybrief copydetails copydoc cond def diafile dir docbookinclude \
+         dontinclude dotfile enum example extends file fn headerfile idlexcept ifile iline image implements include \
+         includedoc includelineno ingroup inherit interface iprefix iraise latexinclude line maninclude memberof \
+         mermaidfile module mscfile namespace noop overload package plantumlfile property protocol qualifier \
+         raisewarning refitem related relatedalso relates relatesalso rtfinclude showdate skip skipline snippet \
+         snippetdoc snippetlineno struct typedef union until var verbinclude xmlinclude htmlinclude",
+    ),
+    (
+        Head::Paragraph(0),
+        "arg attention author authors brief bug copyright date deprecated details important invariant li note par post \
+         pre remark remarks result return returns sa see short since test todo version warning",
+    ),
+    (Head::Names, "param tparam retval throw throws exception"),
+    (Head::XRef, "xrefitem"),
+    (Head::Guard, "if ifnot elseif"),
+    (
+        Head::Inline(1),
+        "addtogroup anchor defgroup doxyconfig ianchor page paragraph requirement satisfies section subpage \
+         subparagraph subsection subsubparagraph subsubsection verifies weakgroup",
+    ),
+    (
+        Head::Inline(0),
+        "callergraph callgraph collaborationgraph directorygraph else endcode endcond enddocbookonly enddot endicode \
+         endif endiliteral endiverbatim endhtmlonly endinternal endlatexonly endmanonly endmermaid endmsc endparblock \
+         endrtfonly endsecreflist enduml endverbatim endxmlonly fileinfo groupgraph hidecallergraph hidecallgraph \
+         hidecollaborationgraph hidedirectorygraph hideenumvalues hidegroupgraph hideincludedbygraph hideincludegraph \
+         hideinheritancegraph hideinitializer hideinlinesource hiderefby hiderefs includedbygraph includegraph \
+         inheritancegraph inheritdoc internal lineinfo mainpage name nosubgrouping parblock private privatesection \
+         protected protectedsection pure public publicsection secreflist showenumvalues showinitializer \
+         showinlinesource showrefby showrefs static tableofcontents vhdlflow",
+    ),
+];
+
+static HEAD_OF: LazyLock<HashMap<&'static str, Head>> = LazyLock::new(|| {
+    HEADS.iter().flat_map(|&(head, names)| names.split_whitespace().map(move |name| (name, head))).collect()
+});
 
 /// This constant pairs each block command with the command that closes it.
+/// `markdown.cpp` (`isBlockCommand`) and `commentscan.l` (`FormatBlock`) list the same blocks.
 const BLOCKS: &[(&str, &str)] = &[
     ("code", "endcode"),
     ("icode", "endicode"),
@@ -51,22 +99,24 @@ const BLOCKS: &[(&str, &str)] = &[
     ("startuml", "enduml"),
 ];
 
-static LINE_COMMANDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| LINE_WORDS.split_whitespace().collect());
+/// `commentscan.l` (`<FormatBlock>`) ends a block on its end command when a character that cannot continue a name
+/// follows, except `enduml`, which it takes without that check. The match includes that character.
+static END_RES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    BLOCKS
+        .iter()
+        .map(|&(_, end)| {
+            let tail = if end == "enduml" { "" } else { r"(?:[^A-Za-z0-9_]|\z)" };
+            crate::compile_regex(&format!(r"[@\\]{end}{tail}"))
+        })
+        .collect()
+});
 
-fn prose_command_words(name: &str) -> Option<usize> {
-    match name {
-        "param" | "tparam" | "retval" | "throw" | "throws" | "exception" => Some(1),
-        "brief" | "short" | "details" | "return" | "returns" | "result" | "pre" | "post" | "invariant" | "note"
-        | "warning" | "attention" | "remark" | "remarks" | "important" | "todo" | "bug" | "test" | "deprecated"
-        | "arg" | "li" => Some(0),
-        _ => None,
-    }
-}
-
+/// `commentscan.l` (`<Comment>` rule of a command) takes a name of letters and `_`, so `@code1` is `@code` and `@code_x`
+/// is another command.
 static OPENER_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     let blocks = BLOCKS.iter().map(|(name, _)| *name).collect::<Vec<_>>().join("|");
     let pattern = format!(
-        r"(?<![@\\])[@\\](?:(?P<block>{blocks})(?![A-Za-z])(?:\{{[^}}\n]*\}})?|f(?P<formula>[$(\[]|\{{[^}}\n]+\}}\{{?))"
+        r"(?<![@\\])[@\\](?:(?P<block>{blocks})(?![A-Za-z_])(?:\{{[^}}\n]*\}})?|f(?P<formula>[$(\[]|\{{[^}}\n]+\}}\{{?))"
     );
     crate::compile_fancy_regex(&pattern)
 });
@@ -81,13 +131,15 @@ fn is_trailing_doc(text: &str) -> Option<usize> {
     }
 }
 
+/// `cmdmapper.cpp` and `doctokenizer.l` (`SPCMD1`, `SPCMD2`) give the commands inside a text: `\a`, `\b`, `\e` and `\em`
+/// style a word, `\c` and `\p` show it as code, and a name of letters, digits and `_` is one command.
 static CLEAN_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     let pattern = [
-        r"(?P<code>[@\\](?:c|p|a)\s+(?=\S))",
+        r"(?P<code>[@\\](?:c|p)\s+(?=\S))",
         r"(?P<link>[@\\](?:ref|link)\s+(?=\S))",
-        r"(?P<end>\s*[@\\]endlink(?![A-Za-z]))",
-        r"(?P<drop>[@\\](?:(?:b|e|em|n)(?![A-Za-z])[ \t]*|(?:emoji|cite)\s+\S+))",
-        r#"(?P<escape>[@\\]([@\\&$#<>%"|.]|::|---?))"#,
+        r"(?P<end>\s*[@\\]endlink(?![A-Za-z0-9_]))",
+        r"(?P<drop>[@\\](?:(?:a|b|e|em|n)(?![A-Za-z0-9_])[ \t]*|(?:emoji|cite)\s+\S+))",
+        r#"(?P<escape>[@\\]([@\\&$#<>%"|.=+!?]|::|-{1,3}))"#,
         r"(?P<language>[@\\]~[A-Za-z-]*)",
     ]
     .join("|");
@@ -96,8 +148,8 @@ static CLEAN_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
 
 fn closer_of(found: &FancyCaptures<'_, str>) -> Option<Closer> {
     if let Some(block) = found.name("block") {
-        let &(_, word) = BLOCKS.iter().find(|(name, _)| *name == block.as_str())?;
-        return Some(Closer::Command { word, whole: true });
+        let at = BLOCKS.iter().position(|(name, _)| *name == block.as_str())?;
+        return Some(Closer::Plain(END_RES.get(at)?));
     }
     let word = match found.name("formula")?.as_str().chars().next()? {
         '$' => "f$",
@@ -109,18 +161,439 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Option<Closer> {
     Some(Closer::Command { word, whole: false })
 }
 
+/// This is a command that starts a row.
+struct Command<'a> {
+    /// The name that `commentscan.l` reads: letters and `_`.
+    name: &'a str,
+    /// The name that `commentcnv.l` reads for an alias: it adds digits and `-`.
+    alias: &'a str,
+    /// The byte after the name and its `{options}`.
+    end: usize,
+}
+
+/// `commentscan.l` (`<Comment>{B}*{CMD}[a-z_A-Z]+("{"[^}]*"}")?`) reads a command anywhere, and `commentcnv.l`
+/// (`replaceAliases`) reads an alias before it. The name of an alias is `[a-z_A-Z][a-z_A-Z0-9-]*`.
+fn command_at(text: &str) -> Option<Command<'_>> {
+    let start = skip_spaces(text, 0);
+    let body = text[start..].strip_prefix(['@', '\\'])?;
+    let name_len = body.bytes().take_while(|b| b.is_ascii_alphabetic() || *b == b'_').count();
+    if name_len == 0 {
+        return None;
+    }
+    let alias_len = name_len
+        + body[name_len..].bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')).count();
+    let mut end = start + 1 + name_len;
+    if let Some(options) = text[end..].strip_prefix('{')
+        && let Some(close) = options.find('}')
+    {
+        end += close + 2;
+    }
+    Some(Command { name: &body[..name_len], alias: &body[..alias_len], end })
+}
+
+/// `doctokenizer.l` (`PARAMIO`): a direction `[in]`, `[out]` or `[in,out]` follows `\param`, after blanks.
+static DIRECTION_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(r"\A[ \t\r]*\[[ \t\r]*(?:in[ \t\r]*,?[ \t\r]*out|out[ \t\r]*,?[ \t\r]*in|in|out)[ \t\r]*\]")
+});
+
+/// `doctokenizer.l` (`<St_Param>`): a name of a type before a variable, as in `int $x` or `A|B &$x`.
+static TYPED_NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
+    let ty = r"\??[\\:A-Za-z_0-9\x{80}-\x{10FFFF}\-]+";
+    let blanks = r"[ \t\r]*";
+    let array = format!(r"(?:\[{blanks}\])*");
+    crate::compile_regex(&format!(
+        r"\A(?:{ty}{blanks}{array}{blanks}\|{blanks})*{ty}{blanks}{array}[ \t\r\n]+&?\$[A-Za-z_\x{{80}}-\x{{10FFFF}}][A-Za-z_0-9\x{{80}}-\x{{10FFFF}}\-]*"
+    ))
+});
+
+/// Returns the length of the name that `doctokenizer.l` (`<St_Param>`) reads at the start of `text`.
+/// Of its rules for a quoted name, a typed name and a word, the longest match wins, as in a lexer.
+fn param_name_len(text: &str) -> usize {
+    let quoted = text
+        .strip_prefix('"')
+        .and_then(|rest| rest.find(['"', '\n']).filter(|&at| at > 0 && rest[at..].starts_with('"')))
+        .map_or(0, |at| at + 2);
+    let typed = TYPED_NAME_RE.find(text).map_or(0, |found| found.end());
+    let word = text.find([' ', '\t', '\n', ',', '@', '\\']).unwrap_or(text.len());
+    quoted.max(typed).max(word)
+}
+
+/// `docnode.cpp` (`DocParamList::parse`) reads names while the tokens are names, and a comma between them is a separator.
+/// It returns the byte where the names end.
+fn names_end(text: &str, mut at: usize) -> usize {
+    if !text[at..].is_empty() && !text[at..].starts_with(char::is_whitespace) {
+        return at;
+    }
+    at = skip_spaces(text, at);
+    loop {
+        let len = param_name_len(&text[at..]);
+        if len == 0 {
+            return at;
+        }
+        at += len;
+        let after = at + text[at..].len() - text[at..].trim_start_matches([' ', '\t', '\r']).len();
+        if text[after..].starts_with(',') {
+            at = skip_spaces(text, after + 1);
+        } else {
+            return at;
+        }
+    }
+}
+
+/// `commentscan.l` (`<PageDocArg1>{FILE}`) reads a name or a quoted text on the row.
+fn name_end(text: &str, at: usize) -> usize {
+    let start = skip_spaces(text, at);
+    if let Some(rest) = text[start..].strip_prefix('"')
+        && let Some(close) = rest.find('"')
+    {
+        return start + close + 2;
+    }
+    skip_word(text, start)
+}
+
+/// `commentscan.l` (`<XRefItemParam1>`, `<XRefItemParam2>`, `<XRefItemParam3>`) reads a key and two quoted titles.
+fn xref_end(text: &str, at: usize) -> Option<usize> {
+    let mut end = skip_word(text, at);
+    for _ in 0..2 {
+        let start = skip_spaces(text, end);
+        let rest = text[start..].strip_prefix('"')?;
+        end = start + rest.find('"')? + 2;
+    }
+    Some(end)
+}
+
+/// `commentscan.l` (`<GuardParam>`) reads a word or a parenthesized expression after `\if`.
+fn guard_end(text: &str, at: usize) -> Option<usize> {
+    let start = skip_spaces(text, at);
+    if !text[start..].starts_with('(') {
+        let word = text[start..].bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+        return Some(start + word.count());
+    }
+    let mut depth = 0usize;
+    for (offset, ch) in text[start..].char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(start + offset + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Reads the row that holds a command of Doxygen as the parser of the comment reads it.
+fn read_command(row: &mut Row, tags: &Tags) {
+    // `commentscan.l` (`<Comment>{B}*{CMD}"{"`, `{CMD}"}"`) opens and closes a group of members.
+    let text = row.text.trim_start();
+    if let Some(group) = text.strip_prefix(['@', '\\']).filter(|rest| rest.starts_with(['{', '}'])) {
+        let end = row.text.len() - group.len() + 1;
+        row.head_at(end);
+        return;
+    }
+    let Some(Command { name, alias, end }) = command_at(&row.text) else {
+        return;
+    };
+    // The project tags play the role of `ALIASES`, which `commentcnv.l` expands before `commentscan.l` reads a command.
+    if tags.contains(alias) || INLINE_COMMANDS.contains(&name) {
+        return;
+    }
+    // `docnode.cpp` (`DocPara::handleCommand`) keeps an unknown command, of either sigil, as a word of the text.
+    let Some(&head) = HEAD_OF.get(name) else {
+        return;
+    };
+    let text = &row.text;
+    let words = |count: usize| (0..count).fold(end, |at, _| name_end(text, at));
+    match head {
+        Head::Row => row.tag_markup(),
+        Head::Paragraph(count) => {
+            let start = skip_spaces(text, words(count));
+            row.prose_from(start, true);
+        }
+        Head::Inline(count) => row.head_at(skip_spaces(text, words(count))),
+        Head::Names => {
+            let at = if name == "param" {
+                end + DIRECTION_RE.find(&text[end..]).map_or(0, |found| found.end())
+            } else {
+                end
+            };
+            row.prose_from(skip_spaces(text, names_end(text, at)), true);
+        }
+        Head::XRef => match xref_end(text, end) {
+            Some(at) => row.head_at(skip_spaces(text, at)),
+            None => row.tag_markup(),
+        },
+        Head::Guard => match guard_end(text, end) {
+            Some(at) => row.head_at(skip_spaces(text, at)),
+            None => row.tag_markup(),
+        },
+    }
+}
+
+/// `markdown.cpp` (`codeBlockIndent`): an indent of this many columns beyond the text before makes code.
+const CODE_INDENT: usize = 4;
+
+/// Returns `text` with each tab expanded to the next multiple of 4 columns (`util.cpp`, `detab`, with `TAB_SIZE` 4).
+fn detab(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut column = 0usize;
+    for ch in text.chars() {
+        if ch == '\t' {
+            let stop = 4 - column % 4;
+            out.extend(std::iter::repeat_n(' ', stop));
+            column += stop;
+        } else {
+            out.push(ch);
+            column += 1;
+        }
+    }
+    out
+}
+
+fn spaces_at_start(line: &str) -> usize {
+    line.bytes().take_while(|&b| b == b' ').count()
+}
+
+/// Follows `markdown.cpp` (`computeIndentExcludingListMarkers`): the indent of a line without its list marker.
+/// The flags `is_digit` and `is_li` keep their value across the iterations, as the variables of the original do.
+fn indent_excluding_list_marker(line: &str) -> usize {
+    let data = line.as_bytes();
+    let size = data.len();
+    let at = |i: usize| data.get(i).copied().unwrap_or(b'\n');
+    let (mut i, mut indent) = (0usize, 0usize);
+    let (mut is_digit, mut is_li, mut skipped) = (false, false, false);
+    while i < size {
+        let c = data[i];
+        let list_char = !skipped
+            && (matches!(c, b'+' | b'-' | b'*')
+                || (c == b'#' && i > 0 && data[i - 1] == b'-')
+                || {
+                    is_digit = (b'1'..=b'9').contains(&c);
+                    is_digit
+                }
+                || {
+                    is_li = size >= 3 && i + 3 < size && c == b'<' && data[i + 1..=i + 3].eq_ignore_ascii_case(b"li>");
+                    is_li
+                });
+        if c != b' ' && !list_char {
+            break;
+        }
+        if is_digit {
+            let mut j = i + 1;
+            while j < size && (data[j].is_ascii_digit() || data[j] == b'.') {
+                if data[j] == b'.' {
+                    if at(j + 1) == b' ' {
+                        skipped = true;
+                        indent += j + 1 - i;
+                        i = j + 1;
+                    }
+                    break;
+                }
+                j += 1;
+            }
+        } else if is_li {
+            i += 3;
+            indent += 3;
+            skipped = true;
+        } else if c == b'-' && size >= 2 && i + 2 < size && data[i + 1] == b'#' && data[i + 2] == b' ' {
+            skipped = true;
+            i += 1;
+            indent += 1;
+        } else if c != b' ' && at(i + 1) == b' ' {
+            skipped = true;
+        }
+        if at(i) != b' ' && !skipped {
+            break;
+        }
+        indent += 1;
+        i += 1;
+    }
+    indent
+}
+
+/// Follows `markdown.cpp` (`isListMarker`): the indent that a list marker gives, or 0 if the line holds no marker.
+fn list_marker_indent(line: &str) -> usize {
+    let list = indent_excluding_list_marker(line);
+    if list > spaces_at_start(line) { list } else { 0 }
+}
+
+/// Follows `markdown.cpp` (`isEndOfList`): a line with one dot and nothing else.
+fn is_end_of_list(line: &str) -> bool {
+    let line = line.trim_end_matches('\n');
+    line.bytes().all(|b| matches!(b, b'.' | b' ' | b'\t')) && line.bytes().filter(|&b| b == b'.').count() == 1
+}
+
+/// Follows `markdown.cpp` (`isFencedCodeBlock`): the row opens a fence if a run of the same character with the same
+/// length closes it later. It returns the row and the byte where the fence closes and the spaces after it end.
+fn fence_end(rows: &[Row], index: usize, ref_indent: usize) -> Option<(usize, usize)> {
+    let line = detab(&rows[index].text);
+    let data = line.as_bytes();
+    let indent = spaces_at_start(&line);
+    if indent >= ref_indent + CODE_INDENT {
+        return None;
+    }
+    let mark = if data.get(indent) == Some(&b'`') { b'`' } else { b'~' };
+    let count = data[indent..].iter().take_while(|&&b| b == mark).count();
+    if count < 3 {
+        return None;
+    }
+    let mut at = indent + count;
+    while data.get(at) == Some(&b' ') {
+        at += 1;
+    }
+    if data.get(at) == Some(&b'{') {
+        let language = at + 1;
+        match data[language..].iter().position(|&b| b == b'}') {
+            Some(close) => at = language + close + 1,
+            None => at = language - 1,
+        }
+    } else if data.get(at).is_some_and(|&b| b == b'.' || b.is_ascii_alphabetic()) {
+        if data[at] == b'.' {
+            at += 1;
+        }
+        if data.get(at).is_some_and(u8::is_ascii_alphabetic) {
+            at += 1;
+            while data.get(at).is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'+') {
+                at += 1;
+            }
+        }
+    }
+    for (offset, row) in rows[index..].iter().enumerate() {
+        let text = if offset == 0 { line.clone() } else { detab(&row.text) };
+        let data = text.as_bytes();
+        let mut i = if offset == 0 { at } else { 0 };
+        while i < data.len() {
+            if data[i] == mark {
+                let run = data[i..].iter().take_while(|&&b| b == mark).count();
+                i += run;
+                while data.get(i) == Some(&b' ') {
+                    i += 1;
+                }
+                if run == count {
+                    return Some((index + offset, i));
+                }
+            }
+            i += 1;
+        }
+    }
+    None
+}
+
+/// This tracker follows how `markdown.cpp` (`Markdown::Private::processBlocks`) finds the code blocks and the lists of a
+/// comment, one row after the other.
+struct DoxygenMarkdown {
+    /// The smallest indent of the rows (`util.cpp`, `detab`), which `processBlocks` takes as its base indent.
+    base: usize,
+    current: usize,
+    in_list: bool,
+    new_block: bool,
+    /// The base indent of the code block that holds the next rows, if one is open (`writeCodeBlock`).
+    code: Option<usize>,
+}
+
+impl DoxygenMarkdown {
+    fn new(rows: &[Row]) -> Self {
+        let base = rows.iter().filter(|row| !row.blank()).map(|row| indent_of(&row.text)).min().unwrap_or(0);
+        Self { base, current: base, in_list: false, new_block: false, code: None }
+    }
+
+    /// Follows `isCodeBlock`: an indented row is code if it follows an empty row and its indent exceeds that of the row
+    /// before the empty row, without the list marker, by 4 columns. `block` receives the base indent of the block.
+    fn starts_code(&self, rows: &[Row], index: usize) -> Option<usize> {
+        let line = detab(&rows[index].text);
+        let indent = spaces_at_start(&line);
+        if index == 0 || indent < CODE_INDENT || line.trim().is_empty() {
+            return None;
+        }
+        if !rows[index - 1].blank() {
+            return None;
+        }
+        let mut block = self.current;
+        if index >= 2 {
+            block = block.max(indent_excluding_list_marker(&format!("{}\n", detab(&rows[index - 2].text))));
+        }
+        (indent >= block + CODE_INDENT).then_some(block)
+    }
+
+    /// Decides the row as code, or returns false to let the commands decide it.
+    /// It decides the rows after the row too when a fence ends later.
+    fn reads(&mut self, rows: &mut [Row], index: usize) -> bool {
+        let line = detab(&rows[index].text);
+        if let Some(base) = self.code {
+            if rows[index].blank() {
+                return false;
+            }
+            if spaces_at_start(&line) >= base + CODE_INDENT {
+                rows[index].untagged(Role::Code);
+                return true;
+            }
+            self.code = None;
+        }
+        // `processBlocks` follows the lists with the text of each line, newline included.
+        let line = format!("{line}\n");
+        let indent = spaces_at_start(&line);
+        if self.new_block {
+            if self.in_list && indent < self.current {
+                self.current = self.base;
+                self.in_list = false;
+            }
+            self.new_block = false;
+        }
+        let marker = list_marker_indent(&line);
+        if marker > 0 {
+            if marker < self.current + CODE_INDENT {
+                self.in_list = true;
+                self.current = marker;
+            }
+        } else if is_end_of_list(&line) {
+            self.in_list = false;
+            self.current = 0;
+        } else if line.trim().is_empty() {
+            self.new_block = true;
+        }
+        // A command that opens a block of Doxygen at the start of a row goes first (`isBlockCommand`).
+        let text = &rows[index].text;
+        if text.starts_with(['@', '\\'])
+            && OPENER_RE.captures(text).ok().flatten().is_some_and(|found| found.name("block").is_some())
+        {
+            return false;
+        }
+        if let Some((last, after)) = fence_end(rows, index, self.current) {
+            for row in &mut rows[index..last] {
+                row.untagged(Role::Code);
+            }
+            let closing = &mut rows[last];
+            if closing.text.get(after..).is_none_or(|rest| rest.trim().is_empty()) {
+                closing.untagged(Role::Code);
+            } else {
+                closing.prose_from(after, false);
+            }
+            return true;
+        }
+        if let Some(base) = self.starts_code(rows, index) {
+            self.code = Some(base);
+            rows[index].untagged(Role::Code);
+            return true;
+        }
+        false
+    }
+}
+
 /// Classifies each row of a Doxygen comment block as prose, markup, or code.
 fn read_doxygen(rows: &mut [Row], tags: &Tags) {
     let mut scanner = Scanner::new(&OPENER_RE, closer_of);
-    let mut markdown = MarkdownCode::plain();
-    for (index, row) in rows.iter_mut().enumerate() {
-        if row.role.is_some() {
+    let mut markdown = DoxygenMarkdown::new(rows);
+    for index in 0..rows.len() {
+        if rows[index].role.is_some() {
             continue;
         }
-        if !scanner.is_open() && markdown.reads(row, true) {
-            row.role = Some(Role::Code);
+        if !scanner.is_open() && markdown.reads(rows, index) {
             continue;
         }
+        let row = &mut rows[index];
         if row.blank() {
             continue;
         }
@@ -134,22 +607,10 @@ fn read_doxygen(rows: &mut [Row], tags: &Tags) {
             continue;
         }
         read_command(row, tags);
-    }
-}
-
-fn read_command(row: &mut Row, tags: &Tags) {
-    let Some(DocTag { sigil, name, end }) = match_tag(&row.text) else {
-        return;
-    };
-    if tags.contains(name) || INLINE_COMMANDS.contains(&name) {
-        return;
-    }
-    if let Some(words) = prose_command_words(name) {
-        let start = head_end(&row.text, end, words);
-        row.prose_from(start, true);
-    } else if LINE_COMMANDS.contains(name) || sigil == '@' {
-        // A backslash starts a tag only if Tersely or the project knows its command, because a backslash also escapes.
-        row.tag_markup();
+        // `markdown.cpp` reads an indented row that is no code, in a paragraph or an item, as text.
+        if row.role.is_none() && indent_of(&row.text) > 0 {
+            row.prose();
+        }
     }
 }
 
@@ -233,7 +694,9 @@ mod tests {
         assert!(rows[1].begin);
         assert!(rows[1].tagged);
 
-        assert_eq!(rows[2].role, Some(Role::Markup));
+        // `docnode.cpp` (`DocPara::handleCommand`): `\see` takes a paragraph, as `\note` does.
+        assert_eq!(rows[2].role, Some(Role::Prose));
+        assert_eq!(&rows[2].text[rows[2].start..], "Other::read");
         assert!(rows[2].tagged);
 
         assert_eq!(rows[3].role, Some(Role::Code));
@@ -250,9 +713,12 @@ mod tests {
             row(2, r"See \ref Reader::read and \link Foo the foo \endlink."),
             row(3, r"Is \b bold, \e italic, `\\c kept`, and \\server."),
             row(4, r"\unknown value"),
+            row(5, "@unknown value"),
         ];
         read_doxygen(&mut rows, &tags);
+        // `docnode.cpp` (`DocPara::handleCommand`): an unknown command of either sigil is a word of the text.
         assert_eq!(rows[3].role, None);
+        assert_eq!(rows[4].role, None);
 
         let cleaned0 = applied(clean_doxygen, &rows[0].text, &rows[0].columns);
         assert_eq!(cleaned0.0, "Uses `x^2` and `name`.");
@@ -281,8 +747,10 @@ mod tests {
                 let mut scanner = Scanner::new(&OPENER_RE, closer_of);
                 scanner.split(&format!("{sigil}{name}"));
                 assert!(scanner.is_open(), "{name} opens");
-                scanner.split(&format!("body {sigil}{end}x {sigil}other"));
-                assert!(scanner.is_open(), "{end} followed by a letter does not close {name}");
+                if name != "startuml" {
+                    scanner.split(&format!("body {sigil}{end}x {sigil}other {sigil}{end}1 {sigil}{end}_"));
+                    assert!(scanner.is_open(), "{end} followed by a name character does not close {name}");
+                }
                 scanner.split(&format!("body {sigil}{end}, after"));
                 assert!(!scanner.is_open(), "{end} closes {name}");
             }
@@ -361,37 +829,61 @@ mod tests {
             Ok(())
         }
 
+        /// The argument of these commands fills the row (`commentscan.l`, `doc/commands.dox`): a name, a declaration,
+        /// a file, a pattern, an option or nothing.
         #[test]
         fn a_command_of_structure_is_not_prose() -> TestResult {
             let lines = [
                 "@file reader.hpp",
                 "\\class Reader include/reader.hpp",
-                "@defgroup io Input and output",
+                "@defgroup io",
                 "@ingroup io",
                 "@addtogroup io",
                 "@fn int read(int x)",
                 "@var int count",
                 "@typedef int Count",
                 "@namespace util",
-                "@page intro The introduction",
-                "@section usage The usage",
-                "@see Other::read",
-                "@sa read",
-                "@author A Person",
-                "@since 1.2",
-                "@version 2",
-                "@date 2026",
-                "@copyright MIT",
+                "@page intro",
+                "@section usage",
                 "@overload",
                 "@cond internal",
                 "@endcond",
                 "@copydoc Other::read",
-                "@par Example",
                 "@anchor start",
-                "@unknown value",
+                "@include{lineno} reader.cpp",
+                "@snippet{lineno} reader.cpp read",
+                "@includedoc reader.txt",
+                "@snippetdoc reader.txt read",
+                "@xmlinclude reader.xml",
+                "@tableofcontents{html:2}",
+                "@hideinitializer",
+                "@{",
+                "@}",
+                "@xrefitem key \"head\" \"list\"",
+                "@if (A && B)",
+                "@endif",
+                "@par",
+                "@mainpage",
             ];
             for line in lines {
                 check(&["Does a thing.", line], &["Does a thing."])?;
+            }
+            Ok(())
+        }
+
+        /// `commentscan.l` and `docnode.cpp` treat `@` and a backslash alike, and a command that they do not know is a
+        /// word of the text. A project declares its own commands, which play the role of `ALIASES`.
+        #[test]
+        fn an_unknown_command_is_prose_with_either_sigil() -> TestResult {
+            for line in [
+                "@unknown value",
+                "\\unknown value",
+                "@hidden - exists only to reject",
+                "@Override value",
+                "@foo-bar x",
+            ] {
+                let expected = format!("Does a thing.\n{line}");
+                check(&["Does a thing.", line], &[expected.as_str()])?;
             }
             Ok(())
         }
@@ -443,7 +935,7 @@ mod tests {
         fn code_in_a_span_is_code() -> TestResult {
             check(
                 &["Uses \\f$ x^2 \\f$ and \\c name and @p other, then \\a third."],
-                &["Uses `x^2` and `name` and `other`, then `third`."],
+                &["Uses `x^2` and `name` and `other`, then third."],
             )?;
             check(
                 &["See \\ref Reader::read \"the reader\" and \\link Foo the foo \\endlink."],
@@ -455,7 +947,7 @@ mod tests {
 
         #[test]
         fn a_label_and_a_tag_of_the_project_apply_in_every_format() -> TestResult {
-            let config = tags(&["Guide:", "@guide"], &["Returns:", "contract"]);
+            let config = tags(&["Guide:", "guide"], &["Returns:", "contract"]);
             let lines =
                 ["Does a thing.", "Guide: guide/x.md", "@guide a/b.md", "Returns: the count.", "@contract the rule."];
             for (name, style) in [("a.hpp", "///"), ("a.cpp", "/**"), ("A.java", "/**"), ("a.kt", "/**")] {
@@ -488,13 +980,151 @@ mod tests {
             let text = "/// Does a thing.\n/// @contract the thing that the code\n/// holds.\nint f();\n";
             let config = tags(&[], &["contract"]);
             assert_eq!(prose_of("a.hpp", text, &config)?, ["Does a thing.", "the thing that the code\nholds."]);
-            assert_eq!(prose_of("a.hpp", text, &Tags::default())?, ["Does a thing.", "holds."]);
+            // Without the declaration the command is a word of the text, as in Doxygen without an `ALIASES` entry.
+            assert_eq!(
+                prose_of("a.hpp", text, &Tags::default())?,
+                ["Does a thing.\n@contract the thing that the code\nholds."]
+            );
             let config = tags(&["param"], &[]);
             assert_eq!(
                 prose_of("a.hpp", "/// Does a thing.\n/// @param x the value.\nint f();\n", &config)?,
                 ["Does a thing."]
             );
             Ok(())
+        }
+
+        /// `docnode.cpp` (`DocParamList::parse`) and `doctokenizer.l` (`<St_Param>`): a list of names, a quoted name, a
+        /// direction with blanks, and a type before a variable come before the text.
+        #[test]
+        fn the_names_of_a_param_come_before_its_text() -> TestResult {
+            let heads = [
+                "@param x, y ",
+                "@param x ,y ",
+                "@param x,y ",
+                "@param \"a b\" ",
+                "@param [in] x ",
+                "@param[in , out] x ",
+                "@param[out] x, y ",
+                "@param int $x ",
+                "@param A|B &$x ",
+                "@retval a, b ",
+                "@tparam T, U ",
+                "\\param x ",
+            ];
+            for head in heads {
+                check(&["Does a thing.", "", &format!("{head}The value.")], &["Does a thing.", "The value."])?;
+            }
+            // The first word that follows a blank is the text.
+            check(&["@param x y z"], &["y z"])?;
+            check(&["@param [x] y"], &["y"])
+        }
+
+        /// `commentscan.l` (`<Comment>` rule of a command, `<SectionTitle>`, `<GroupDocArg2>`, `<PageDocArg2>`) and
+        /// `docnode.cpp`: these commands hold a paragraph or a title, and what they render is text.
+        #[test]
+        fn a_paragraph_or_a_title_after_a_command_is_prose() -> TestResult {
+            let heads = [
+                ("@see ", "Other::read."),
+                ("@sa ", "Other::read."),
+                ("\\since ", "Version 1.2."),
+                ("@version ", "Release 2."),
+                ("@date ", "In 2026."),
+                ("@author ", "A person."),
+                ("@authors ", "Some people."),
+                ("@copyright ", "The people."),
+                ("@par ", "A title."),
+                ("@section usage ", "The usage."),
+                ("@subsection usage ", "The usage."),
+                ("@paragraph usage ", "The usage."),
+                ("@page intro ", "The introduction."),
+                ("@page \"intro page\" ", "The introduction."),
+                ("@defgroup io ", "The group."),
+                ("@addtogroup io ", "The group."),
+                ("@mainpage ", "The project."),
+                ("@name ", "The members."),
+                ("@subpage start ", "Starts here."),
+                ("@anchor start ", "Then the text."),
+                ("@if DEBUG ", "Then the text."),
+                ("@if (A && B) ", "Then the text."),
+                ("@ifnot DEBUG ", "Then the text."),
+                ("@endif ", "Then the text."),
+                ("@internal ", "Then the text."),
+                ("@xrefitem key \"Heading\" \"List\" ", "The text."),
+                ("@requirement REQ-1 ", "The title."),
+                ("@param x ", "The text."),
+            ];
+            for (head, text) in heads {
+                check(&["Does a thing.", "", &format!("{head}{text}")], &["Does a thing.", text])?;
+            }
+            Ok(())
+        }
+
+        /// `commentscan.l` (`<Comment>{B}*{CMD}[a-z_A-Z]+"{"[^}]*"}"`): options in braces belong to the command.
+        #[test]
+        fn the_options_of_a_command_are_not_prose() -> TestResult {
+            for line in
+                ["@include{lineno} colour.cpp", "@snippet{lineno} colour.cpp colour", "@tableofcontents{html:2}"]
+            {
+                check(&["Does a thing.", line], &["Does a thing."])?;
+            }
+            Ok(())
+        }
+
+        /// `markdown.cpp` (`isCodeBlock`): the indent that makes code is 4 columns beyond the row before the empty row,
+        /// not 4 columns in all. A list marker does not count in that indent.
+        #[test]
+        fn an_indent_makes_code_only_beyond_the_row_before_the_blank_row() -> TestResult {
+            check(
+                &["Does a thing.", "  Indented text.", "", "    A paragraph.", "", "Then more."],
+                &["Does a thing.\n  Indented text.\n\n    A paragraph.\n\nThen more."],
+            )?;
+            check(
+                &["Does a thing.", "  Indented text.", "", "      Code.", "", "Then more."],
+                &["Does a thing.\n  Indented text.", "Then more."],
+            )?;
+            check(
+                &["Does a thing.", "- An item.", "", "    A paragraph of the item.", "", "Then more."],
+                &["Does a thing.\n- An item.\n\n    A paragraph of the item.\n\nThen more."],
+            )?;
+            check(
+                &["Does a thing.", "- An item.", "", "      Code of the item.", "", "Then more."],
+                &["Does a thing.\n- An item.", "Then more."],
+            )?;
+            // A row after an indented block with less indent ends the block.
+            check(
+                &["Does a thing.", "", "    Code.", "", "        More code.", "Then more."],
+                &["Does a thing.", "Then more."],
+            )
+        }
+
+        /// `markdown.cpp` (`isFencedCodeBlock`): a fence is code only if a run of the same character and the same length
+        /// closes it, and a longer run does not.
+        #[test]
+        fn a_fence_needs_a_run_of_the_same_length_to_close() -> TestResult {
+            check(
+                &["Does a thing.", "", "````", "```", "Code.", "````", "", "Then more."],
+                &["Does a thing.", "Then more."],
+            )?;
+            check(
+                &["Does a thing.", "", "```", "Code.", "", "Then more."],
+                &["Does a thing.\n\n```\nCode.\n\nThen more."],
+            )?;
+            check(&["Does a thing.", "```cpp", "Code.", "``` Then more."], &["Does a thing.", "Then more."])
+        }
+
+        /// `commentscan.l` (`<FormatBlock>`): `@endcode` ends a `@code` block when no name character follows it.
+        /// `@code1` is `@code` followed by `1`.
+        #[test]
+        fn a_block_ends_where_a_name_does_not_continue() -> TestResult {
+            check(
+                &["Does a thing.", "@code", "int x;", "@endcode1 int y;", "@endcode_x", "@endcode", "Then more."],
+                &["Does a thing.", "Then more."],
+            )?;
+            check(&["Does a thing.", "@code1", "int x;", "@endcode", "Then more."], &["Does a thing.", "Then more."])?;
+            check(
+                &["Does a thing.", "@code_x", "int x;", "@endcode", "Then more."],
+                &["Does a thing.\n@code_x\nint x;", "Then more."],
+            )
         }
     }
 }
