@@ -14,29 +14,49 @@ pub(crate) struct Edit<'a> {
     out: String,
     kept: Vec<Option<usize>>,
     at: usize,
+    at_char: usize,
 }
 
 impl<'a> Edit<'a> {
     /// Starts an edit pass over `text` and its character-indexed `columns`.
     pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
-        Self { text, columns, out: String::with_capacity(text.len()), kept: Vec::with_capacity(columns.len()), at: 0 }
+        Self {
+            text,
+            columns,
+            out: String::with_capacity(text.len()),
+            kept: Vec::with_capacity(columns.len()),
+            at: 0,
+            at_char: 0,
+        }
+    }
+
+    /// Returns the character index of UTF-8 byte index `byte`, counting from the cursor when `byte` lies after it.
+    fn char_index(&self, byte: usize) -> usize {
+        if byte >= self.at {
+            self.at_char + self.text[self.at..byte].chars().count()
+        } else {
+            byte_to_char_idx(self.text, byte)
+        }
     }
 
     /// Copies text and columns from the cursor up to UTF-8 byte index `end`.
     pub(crate) fn keep(&mut self, end: usize) {
         if end > self.at {
             let slice = &self.text[self.at..end];
-            let c_start = byte_to_char_idx(self.text, self.at);
             let c_len = slice.chars().count();
             self.out.push_str(slice);
-            self.kept.extend_from_slice(&self.columns[c_start..c_start + c_len]);
+            self.kept.extend_from_slice(&self.columns[self.at_char..self.at_char + c_len]);
             self.at = end;
+            self.at_char += c_len;
         }
     }
 
     /// Discards source text from the cursor up to UTF-8 byte index `end`.
     pub(crate) fn drop(&mut self, end: usize) {
-        self.at = self.at.max(end);
+        if end > self.at {
+            self.at_char += self.text[self.at..end].chars().count();
+            self.at = end;
+        }
     }
 
     /// Appends replacement `text` and assigns `column` to each appended character.
@@ -54,10 +74,10 @@ impl<'a> Edit<'a> {
         let lead_bytes = raw_inner.len() - trimmed_start.len();
         let trimmed = trimmed_start.trim_end();
         if !trimmed.is_empty() {
-            let c_start = byte_to_char_idx(self.text, start);
-            let c_lead_start = byte_to_char_idx(self.text, start + lead_bytes);
+            let c_start = self.char_index(start);
+            let c_lead_start = self.char_index(start + lead_bytes);
             let c_trimmed_len = trimmed.chars().count();
-            let c_last = byte_to_char_idx(self.text, end) - 1;
+            let c_last = self.char_index(end) - 1;
             self.put("`", self.columns[c_start]);
             self.out.push_str(&trimmed.replace('`', "'"));
             self.kept.extend_from_slice(&self.columns[c_lead_start..c_lead_start + c_trimmed_len]);
