@@ -6,7 +6,7 @@ mod markdown;
 mod reflow;
 mod terms;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -16,7 +16,7 @@ use crate::difflib::{splitlines_keepends, unified_diff};
 use crate::engine::{check_text, run_with_pool};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
-use crate::rules::is_layout_rule;
+use crate::rules::{is_layout_rule, sorted_unique};
 use crate::vale::ValePool;
 
 use comments::comment_edits;
@@ -81,9 +81,8 @@ pub(crate) fn edits_of(
 
 /// Applies non-overlapping `edits` to `text` in reverse byte order after deduplicating via `BTreeSet`.
 pub(crate) fn apply(text: &str, edits: Vec<Edit>) -> String {
-    let unique: BTreeSet<Edit> = edits.into_iter().collect();
     let mut kept: Vec<Edit> = Vec::new();
-    for edit in unique {
+    for edit in sorted_unique(edits) {
         if let Some(prev) = kept.last()
             && edit.start < prev.end
         {
@@ -219,7 +218,7 @@ mod tests {
         let mut segs = BTreeMap::new();
         segs.insert("a.cpp".to_string(), source.classified.segments.clone());
         let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
-        let found = source_findings("a.cpp", "a.cpp", &source, &views["a.cpp"], &cfg, &alerts["a.cpp"]);
+        let found = source_findings("a.cpp", &source, &views["a.cpp"], &cfg, alerts["a.cpp"].clone());
         let mut vale = ValePool::new();
         let edits = edits_of("a.cpp", text, &found, &cfg, false, &mut vale)?;
         let after = apply(text, edits);
@@ -242,7 +241,7 @@ mod tests {
         );
         let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
         let mut view = views["a.md"].clone();
-        let found = markdown_findings("a.md", &lines, &mut view, &alerts["a.md"], &cfg);
+        let found = markdown_findings("a.md", &lines, &mut view, alerts["a.md"].clone(), &cfg);
         let mut vale = ValePool::new();
         let edits = edits_of("a.md", text, &found, &cfg, true, &mut vale)?;
         let after = apply(text, edits);
@@ -257,7 +256,8 @@ mod tests {
         );
         let (second_views, second_alerts) = read_prose(&styles, &second_segs, &cfg.terms)?;
         let mut second_view = second_views["a.md"].clone();
-        let second_found = markdown_findings("a.md", &second_lines, &mut second_view, &second_alerts["a.md"], &cfg);
+        let second_found =
+            markdown_findings("a.md", &second_lines, &mut second_view, second_alerts["a.md"].clone(), &cfg);
         let second_edits = edits_of("a.md", &after, &second_found, &cfg, true, &mut vale)?;
         let second_after = apply(&after, second_edits);
         assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");

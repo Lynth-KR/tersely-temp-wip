@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Classifies single source and Markdown files and runs active lint rules with directive settlement.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
 use crate::comments::doc_formats::go::{go_doc_names, mark_example_output};
@@ -11,7 +11,7 @@ use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::document::{View, splitlines};
 use crate::markdown;
-use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules};
+use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules, sorted_unique};
 use crate::suppress::{directive_lines, settle, suppressions};
 
 /// Extracted and classified comments for one source file.
@@ -20,6 +20,7 @@ pub(crate) struct Source {
     pub(crate) lines: Vec<String>,
     pub(crate) directives: HashSet<usize>,
     pub(crate) classified: Classified,
+    pub(crate) language: Option<Language>,
 }
 
 /// Classifies extracted comments for `kind` under `config`.
@@ -41,24 +42,23 @@ pub(crate) fn classify_source(
     let directives: HashSet<usize> = directive_lines(&comments).into_iter().collect();
     let tags = config.tags();
     let classified = classify(&lines, &comments, &directives, &tags, language, style);
-    Source { comments, lines, directives, classified }
+    Source { comments, lines, directives, classified, language }
 }
 
 /// Runs built-in comment rules on `source`, merges `alerts`, and settles directives.
 pub(crate) fn source_findings(
     path: &str,
-    kind: &str,
     source: &Source,
     view: &View,
     config: &Config,
-    alerts: &[Finding],
+    alerts: Vec<Finding>,
 ) -> Vec<Finding> {
-    let language = language_of(kind);
+    let language = source.language;
     let mut directive_keys: Vec<usize> = source.directives.iter().copied().collect();
     directive_keys.sort_unstable();
     let (directive_list, problems) = suppressions(&source.comments, &directive_keys);
 
-    let mut found = alerts.to_vec();
+    let mut found = alerts;
     if language == Some(Language::Go) {
         let names = go_doc_names(&source.lines, &source.comments);
         found.retain(|f| !(f.rule == "CodeName" && names.contains(&(f.line, f.column))));
@@ -80,8 +80,7 @@ pub(crate) fn source_findings(
 
     let settled =
         settle(found, &directive_list, problems, |rule| config.rule_enabled(path, rule), config.use_directives);
-    let unique: BTreeSet<Finding> = settled.into_iter().collect();
-    unique.into_iter().collect()
+    sorted_unique(settled)
 }
 
 /// Computes all findings for a Markdown file, settles directives, and sorts unique results.
@@ -89,7 +88,7 @@ pub(crate) fn markdown_findings(
     path: &str,
     lines: &[String],
     view: &mut View,
-    alerts: &[Finding],
+    alerts: Vec<Finding>,
     config: &Config,
 ) -> Vec<Finding> {
     let directives = markdown::directive_comments(view);
@@ -108,12 +107,11 @@ pub(crate) fn markdown_findings(
         input: Input::Markdown { hard_breaks: &hard_breaks },
     };
     let enabled = active_rules(|rule| config.rule_enabled(path, rule), true);
-    let mut found: Vec<Finding> = alerts.to_vec();
+    let mut found = alerts;
     found.extend(run_rules(&ctx, &enabled));
     found.retain(|f| !directives.contains_key(&f.line) || view.inline_html.contains_key(&f.line));
 
     let settled =
         settle(found, &directive_list, problems, |rule| config.rule_enabled(path, rule), config.use_directives);
-    let unique: BTreeSet<Finding> = settled.into_iter().collect();
-    unique.into_iter().collect()
+    sorted_unique(settled)
 }

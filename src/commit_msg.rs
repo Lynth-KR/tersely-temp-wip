@@ -11,7 +11,7 @@ use crate::diagnostic::{Finding, with_severity};
 use crate::document::{markdown_segment, splitlines};
 use crate::error::Result;
 use crate::git::interpret_trailers;
-use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules};
+use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules, sorted_unique};
 use crate::vale::{prepare_vale_styles, read_prose};
 
 const SCISSORS_LINE: &str = "# ------------------------ >8 ------------------------";
@@ -117,7 +117,7 @@ pub(crate) fn check_commit_message(
         input: Input::Markdown { hard_breaks: &empty_breaks },
     };
     let msg_rules = commit_msg_rules();
-    let own = run_rules(&ctx, &msg_rules);
+    let own = sorted_unique(run_rules(&ctx, &msg_rules));
 
     let file_alerts = alerts.into_values().next().unwrap_or_default();
     let mut found: Vec<(String, Finding)> = Vec::new();

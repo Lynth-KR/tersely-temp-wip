@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Defines the `Rule` contract, context structs, built-in rule registry, and rule executor.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::assets::{TERMS, VALE_RULE_FILES, is_vale_rule, vale_alias, vale_cases, vale_default_severity, vale_rules};
 use crate::comments::classify::Classified;
@@ -319,14 +319,20 @@ pub(crate) fn commit_msg_rules() -> Vec<&'static dyn Rule> {
     BUILTIN_RULES.iter().copied().filter(|rule| rule.applies_to_commit_msg()).collect()
 }
 
-/// Runs `enabled` rules on `ctx` and returns deduplicated findings.
+/// Runs `enabled` rules on `ctx` and returns their findings in the order of the rules.
 pub(crate) fn run_rules(ctx: &CheckContext<'_>, enabled: &[&'static dyn Rule]) -> Vec<Finding> {
-    let mut raw = Vec::new();
+    let mut found = Vec::new();
     for rule in enabled {
-        rule.check(ctx, &mut raw);
+        rule.check(ctx, &mut found);
     }
-    let unique: BTreeSet<Finding> = raw.into_iter().collect();
-    unique.into_iter().collect()
+    found
+}
+
+/// Sorts `items` and drops the repeats.
+pub(crate) fn sorted_unique<T: Ord>(mut items: Vec<T>) -> Vec<T> {
+    items.sort_unstable();
+    items.dedup();
+    items
 }
 
 /// Reports whether checking a file needs Vale prose parsing.
@@ -412,6 +418,11 @@ mod tests {
         let found = run_rules(&ctx, &enabled);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].rule, "Modals");
+    }
+
+    #[test]
+    fn sorted_unique_orders_and_drops_repeats() {
+        assert_eq!(sorted_unique(vec![3, 1, 3, 2, 1]), [1, 2, 3]);
     }
 
     #[test]

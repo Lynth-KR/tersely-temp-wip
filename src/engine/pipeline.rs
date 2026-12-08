@@ -24,6 +24,8 @@ use super::file::{Source, classify_source, markdown_findings, source_findings};
 const CHUNK_FILES: usize = 256;
 const CHUNK_PROSE_BYTES: usize = 2 * 1024 * 1024;
 const CHANNEL_BOUND: usize = 64;
+/// The calling thread parses a group of at most this many files, without workers.
+const SERIAL_FILES: usize = 4;
 
 struct Candidate {
     path: String,
@@ -33,7 +35,7 @@ struct Candidate {
 }
 
 enum ParsedFile {
-    Code { path: String, kind: String, source: Source, needs_vale: bool, prose_bytes: usize },
+    Code { path: String, source: Source, needs_vale: bool, prose_bytes: usize },
     Markdown { path: String, lines: Vec<String>, segment: Option<Segment>, prose_bytes: usize },
 }
 
@@ -99,7 +101,7 @@ fn parse_in_memory(path: &str, kind: &str, is_markdown: bool, text: &str, settin
     let source = classify_source(kind, text, settings, comments);
     let needs = file_needs_vale(settings, path, false);
     let prose_bytes = if needs { source.classified.segments.iter().map(segment_prose_bytes).sum() } else { 0 };
-    Some(ParsedFile::Code { path: path.to_string(), kind: kind.to_string(), source, needs_vale: needs, prose_bytes })
+    Some(ParsedFile::Code { path: path.to_string(), source, needs_vale: needs, prose_bytes })
 }
 
 fn parse_candidate(
@@ -142,12 +144,12 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
     }
     view.sort_units();
     let (path, found) = match file {
-        ParsedFile::Code { path, kind, source, .. } => {
-            let found = source_findings(&path, &kind, &source, &view, settings, &file_alerts);
+        ParsedFile::Code { path, source, .. } => {
+            let found = source_findings(&path, &source, &view, settings, file_alerts);
             (path, found)
         }
         ParsedFile::Markdown { path, lines, .. } => {
-            let found = markdown_findings(&path, &lines, &mut view, &file_alerts, settings);
+            let found = markdown_findings(&path, &lines, &mut view, file_alerts, settings);
             (path, found)
         }
     };
@@ -233,15 +235,7 @@ fn run_group(
     if candidates.is_empty() {
         return Ok(());
     }
-    if candidates.len() == 1
-        && let Some(in_mem) = texts.get(&candidates[0].path)
-    {
-        let path = &candidates[0].path;
-        let single = check_text(path, in_mem, settings, vale)?;
-        found.extend(single.into_iter().map(|finding| (path.clone(), finding)));
-        return Ok(());
-    }
-    if candidates.len() <= 4 {
+    if candidates.len() <= SERIAL_FILES {
         let batch: Vec<ParsedFile> =
             candidates.iter().filter_map(|cand| parse_candidate(root, cand, settings, texts)).collect();
         if !batch.is_empty() {
