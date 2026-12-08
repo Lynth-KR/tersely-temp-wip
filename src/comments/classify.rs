@@ -44,18 +44,40 @@ static PINNED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\b[0
 
 static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\Av?\d+(?:\.\d+)*\S*\z"));
 
-fn code_after_close(lines: &[String], number: usize, column: usize) -> bool {
+/// The source lines of a file, with the first line at or after each line that holds `*/`.
+struct SourceLines<'a> {
+    text: &'a [String],
+    /// `close_from[i]` is the index of the first line from the index `i` on that holds `*/`, or the line count.
+    close_from: Vec<usize>,
+}
+
+impl<'a> SourceLines<'a> {
+    fn new(text: &'a [String]) -> Self {
+        let mut close_from = vec![text.len(); text.len() + 1];
+        for (at, line) in text.iter().enumerate().rev() {
+            close_from[at] = if line.contains("*/") { at } else { close_from[at + 1] };
+        }
+        Self { text, close_from }
+    }
+}
+
+impl std::ops::Deref for SourceLines<'_> {
+    type Target = [String];
+
+    fn deref(&self) -> &[String] {
+        self.text
+    }
+}
+
+/// Reports whether the block comment that is open on line `number` from `column` closes with code after it.
+fn code_after_close(lines: &SourceLines<'_>, number: usize, column: usize) -> bool {
     let Some(first) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
-    let mut rest: &str = &first[column..];
-    for line in lines.get(number..).unwrap_or(&[]) {
-        if rest.contains("*/") {
-            break;
-        }
-        rest = line;
-    }
-    rest.split_once("*/").is_some_and(|(_, after)| !after.trim().is_empty())
+    let rest = &first[column..];
+    let closing =
+        if rest.contains("*/") { rest } else { lines.get(lines.close_from[number]).map_or("", String::as_str) };
+    closing.split_once("*/").is_some_and(|(_, after)| !after.trim().is_empty())
 }
 
 /// The fields of a comment line that decide why it is not prose, borrowed so that a changed text costs no clone.
@@ -79,7 +101,7 @@ impl<'a> From<&'a Comment> for Reading<'a> {
     }
 }
 
-fn tool_label(lines: &[String], number: usize, comment: &Reading<'_>) -> bool {
+fn tool_label(lines: &SourceLines<'_>, number: usize, comment: &Reading<'_>) -> bool {
     let Some(line) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
@@ -271,7 +293,7 @@ fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<O
 }
 
 fn reason_of(
-    lines: &[String],
+    lines: &SourceLines<'_>,
     number: usize,
     comment: &Reading<'_>,
     directives: &HashSet<usize>,
@@ -340,7 +362,7 @@ fn close_rows(
 }
 
 struct RowContext<'a> {
-    lines: &'a [String],
+    lines: &'a SourceLines<'a>,
     comments: &'a BTreeMap<usize, Comment>,
     directives: &'a HashSet<usize>,
     tags: &'a Tags,
@@ -519,6 +541,7 @@ pub(crate) fn classify(
     style: DocStyle,
 ) -> Classified {
     let mut result = Classified::default();
+    let lines = &SourceLines::new(lines);
     for block in blocks(lines, comments, language, Some(style)) {
         let first_marker = &comments[&block[0]].marker;
         if let Some(format) = reader_for(language, first_marker, style, lines, &block) {
@@ -683,5 +706,19 @@ mod tests {
         assert_eq!(classified.segments[0].pieces[0].text, "Keep `café`            here.");
         assert_eq!(classified.segments[0].pieces[0].columns.len(), classified.segments[0].pieces[0].text.len());
         Ok(())
+    }
+
+    #[test]
+    fn code_after_close_reads_the_first_closing_line_at_or_after_the_line() {
+        let text: Vec<String> = ["/* a", "b", "c */ int x;", "d */", "e"].iter().map(ToString::to_string).collect();
+        let lines = SourceLines::new(&text);
+        assert_eq!(lines.close_from, [2, 2, 2, 3, 5, 5]);
+        assert!(code_after_close(&lines, 1, 0));
+        assert!(code_after_close(&lines, 2, 0));
+        assert!(code_after_close(&lines, 3, 0));
+        assert!(!code_after_close(&lines, 4, 0));
+        assert!(!code_after_close(&lines, 5, 0));
+        assert!(!code_after_close(&lines, 9, 0));
+        assert!(code_after_close(&lines, 3, 1));
     }
 }
