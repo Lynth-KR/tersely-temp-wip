@@ -57,7 +57,14 @@ static NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-static INTEGER_RE: LazyLock<FancyRegex> = LazyLock::new(|| crate::compile_fancy_regex(r"\A-?[0-9]+(?!\.)"));
+/// Returns the end of the integer that starts at `offset`, or `None` when a `.` follows its digits.
+fn integer_end(text: &str, offset: usize) -> Option<usize> {
+    let rest = &text[offset..];
+    let digits = rest.strip_prefix('-').unwrap_or(rest);
+    let count = digits.bytes().take_while(u8::is_ascii_digit).count();
+    let end = offset + (rest.len() - digits.len()) + count;
+    (count > 0 && !text[end..].starts_with('.')).then_some(end)
+}
 
 static ATTRIBUTE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\([\w\s,]*\)"));
 
@@ -211,8 +218,8 @@ fn unit(text: &str, offset: usize) -> Option<usize> {
     if matches!(ch, '(' | '{' | '[') {
         return Some(suffixes(text, balanced(text, offset)));
     }
-    if let Some(found) = INTEGER_RE.find(&text[offset..]).ok().flatten() {
-        return Some(offset + found.end());
+    if let Some(end) = integer_end(text, offset) {
+        return Some(end);
     }
     if let Some(found) = NAME_RE.find(&text[offset..]) {
         return Some(suffixes(text, offset + found.end()));
@@ -877,5 +884,12 @@ mod tests {
         assert_eq!(prose_of(text, &Tags::default(), luacats)?, owned(&["The count."]));
         assert_eq!(prose_of(text, &Tags::default(), ldoc_style())?, owned(&["@type integer The count."]));
         Ok(())
+    }
+
+    #[test]
+    fn a_decimal_literal_is_no_integer_type() {
+        assert_eq!(unit("12", 0), Some(2));
+        assert_eq!(unit("-3 x", 0), Some(2));
+        assert_eq!(unit("12.5", 0), None);
     }
 }
