@@ -1,0 +1,15 @@
+# zod, a TypeScript project with TSDoc comments.
+[[corpus]]
+name = "zod"
+url = "https://codeload.github.com/colinhacks/zod/tar.gz/9758cb66f47e82328f80ca59974dad0707f9ed48"
+version = "9758cb6"
+sha256 = "9e984898be78cdf77425a86bab85780266169339ff336ef8f9d00ff11e8aa072"
+root = "zod-9758cb66f47e82328f80ca59974dad0707f9ed48"
+
+# The sources of `TypeDoc` itself, which are full of TSDoc tags, Markdown and fences.
+[[corpus]]
+name = "typedoc-src"
+url = "https://codeload.github.com/TypeStrong/typedoc/tar.gz/refs/tags/v0.28.20"
+version = "v0.28.20"
+sha256 = "cd2ef596b817204fd54f4bc0515d1ca4fdc5b5163b45ddb05f94e5108341449a"
+root = "typedoc-0.28.20/src/lib"

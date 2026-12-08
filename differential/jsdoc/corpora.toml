@@ -1,0 +1,15 @@
+# lodash, a JavaScript project whose doc comments use JSDoc tags and HTML.
+[[corpus]]
+name = "lodash"
+url = "https://codeload.github.com/lodash/lodash/tar.gz/2b5e6f7399a7b48005140b5d5c6bc6c0e62919a8"
+version = "4.18.1-2b5e6f7"
+sha256 = "9acd2d5769bc7f0e1b0c77abe2ec446c8df54ef3d4d909238994ee7c103fb08b"
+root = "lodash-2b5e6f7399a7b48005140b5d5c6bc6c0e62919a8"
+
+# The sources of JSDoc itself, whose comments hold Markdown: fences, lists and code spans.
+[[corpus]]
+name = "jsdoc-lib"
+url = "https://registry.npmjs.org/jsdoc/-/jsdoc-4.0.5.tgz"
+version = "4.0.5"
+sha256 = "a590c432d7a190fea72445db6b3e2f8d1f457832caa88e617dbb24984141f971"
+root = "package/lib"
