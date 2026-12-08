@@ -122,8 +122,10 @@ pub(crate) fn backtick_ends(
 }
 
 /// Reports whether byte index `at` lies inside one of the `(start, end)` byte ranges in `spans`.
+/// The ranges must stay in order and apart, as those of `span_ranges` do.
 pub(crate) fn in_span(spans: &[(usize, usize)], at: usize) -> bool {
-    spans.iter().any(|&(start, end)| start <= at && at < end)
+    let next = spans.partition_point(|&(_, end)| end <= at);
+    spans.get(next).is_some_and(|&(start, _)| start <= at)
 }
 
 /// Returns `FancyRegex` captures whose match starts outside the backtick `spans`.
@@ -359,13 +361,14 @@ pub(crate) fn apply_spans(row: &mut Row, spans: &[Span]) {
     if spans.is_empty() {
         return;
     }
-    let all_code_or_space = row.text.char_indices().all(|(b, ch)| {
-        ch.is_whitespace()
-            || spans.iter().any(|s| {
-                let end = s.end.unwrap_or(row.text.len());
-                b >= s.start && b < end
-            })
-    });
+    // The spans stay in order and apart, so the text outside them lies in the gaps between them.
+    let mut covered = 0usize;
+    let mut all_code_or_space = true;
+    for span in spans {
+        all_code_or_space &= row.text.get(covered..span.start).is_none_or(|gap| gap.trim().is_empty());
+        covered = covered.max(span.end.unwrap_or(row.text.len()));
+    }
+    all_code_or_space &= row.text[covered..].trim().is_empty();
     if all_code_or_space {
         row.role = Some(Role::Code);
         return;
@@ -433,5 +436,29 @@ mod tests {
         edit.keep(text.len());
         assert_eq!(edit.done(), None);
         assert_eq!(backtick_ends(text, &cols, []), None);
+    }
+
+    #[test]
+    fn a_row_is_code_when_only_space_sits_between_its_spans() {
+        let span = |start, end| Span { start, end: Some(end), inner: Some((start + 1, end - 1)) };
+        let mut row = Row::new(1, "`a`  `b`".to_string(), places_of("`a`  `b`", 0), "///".to_string());
+        apply_spans(&mut row, &[span(0, 3), span(5, 8)]);
+        assert_eq!(row.role, Some(Role::Code));
+
+        let mut row = Row::new(1, "`a` and `b`".to_string(), places_of("`a` and `b`", 0), "///".to_string());
+        apply_spans(&mut row, &[span(0, 3), span(8, 11)]);
+        assert_eq!(row.role, None);
+
+        let mut row = Row::new(1, "`a` end".to_string(), places_of("`a` end", 0), "///".to_string());
+        apply_spans(&mut row, &[span(0, 3)]);
+        assert_eq!(row.role, None);
+    }
+
+    #[test]
+    fn in_span_finds_the_range_that_holds_a_byte() {
+        let spans = [(2, 5), (7, 8), (10, 14)];
+        let inside: Vec<usize> = (0..16).filter(|&at| in_span(&spans, at)).collect();
+        assert_eq!(inside, [2, 3, 4, 7, 10, 11, 12, 13]);
+        assert!(!in_span(&[], 0));
     }
 }
