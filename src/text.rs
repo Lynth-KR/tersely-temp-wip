@@ -255,14 +255,6 @@ pub(crate) fn directive_strip_all(text: &str) -> String {
     out
 }
 
-/// Strips the first third-party linter directive from `text`.
-pub(crate) fn directive_strip_first(text: &str) -> String {
-    match directive_find_first(text) {
-        Some((start, end)) => format!("{}{}", &text[..start], &text[end..]),
-        None => text.to_string(),
-    }
-}
-
 /// Matches a doc tag such as `@param` or `\brief` at the start of `text`.
 pub(crate) fn match_tag(text: &str) -> Option<DocTag<'_>> {
     let caps = tag_re().captures(text)?;
@@ -343,12 +335,11 @@ mod tests {
         assert!(directive_match_start("noqa: E501"));
         assert_eq!(directive_strip_all("x  # noqa: E501"), "x  # ");
         assert_eq!(directive_strip_all("rubocop:disable Style/Foo -- reason; noqa: E501"), " -- reason; ");
-        assert_eq!(directive_strip_first("noqa eslint-disable"), " eslint-disable");
+        assert_eq!(directive_find_first("noqa eslint-disable"), Some((0, 4)));
         assert_eq!(directive_find_first("prefix eslint-disable-next-line foo"), Some((7, 35)));
         assert_eq!(directive_find_first("rubocop:disable Style/Foo -- reason"), Some((0, 25)));
         assert_eq!(directive_find_first("rubocop:disable A   -- reason"), Some((0, 19)));
         assert_eq!(directive_find_ranges("rubocop:todo A -- r noqa: E501"), vec![(0, 14), (20, 30)]);
-        assert_eq!(directive_strip_first("x rubocop:disable A"), "x ");
         assert_ne!(directive_find_ranges("pylint: disable=C0114"), Vec::new());
         assert!(is_code_like("fn foo() {"));
         assert!(!is_code_like("Mention `fn foo() {` in prose."));

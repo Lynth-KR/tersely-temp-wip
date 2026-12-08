@@ -12,8 +12,8 @@ use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
 use crate::comments::ignores::align;
 use crate::document::{Piece, Segment, byte_spans_to_char};
 use crate::text::{
-    BLOCK_MARKERS, TagKind, Tags, blank_spans, byte_of_char, directive_find_ranges, directive_match_start,
-    directive_strip_all, directive_strip_first, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
+    BLOCK_MARKERS, TagKind, Tags, blank_spans, byte_of_char, directive_find_first, directive_find_ranges,
+    directive_match_start, directive_strip_all, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
 };
 
 /// Why the classifier skips a comment line from prose checks.
@@ -67,13 +67,34 @@ fn code_after_close(lines: &[String], number: usize, column: usize) -> bool {
     rest.split_once("*/").is_some_and(|(_, after)| !after.trim().is_empty())
 }
 
-fn tool_label(lines: &[String], number: usize, comment: &Comment) -> bool {
+/// The fields of a comment line that decide why it is not prose, borrowed so that a changed text costs no clone.
+struct Reading<'a> {
+    text: &'a str,
+    marker: &'a str,
+    code: bool,
+    after_code: bool,
+    column: usize,
+}
+
+impl<'a> From<&'a Comment> for Reading<'a> {
+    fn from(comment: &'a Comment) -> Self {
+        Self {
+            text: &comment.text,
+            marker: &comment.marker,
+            code: comment.code,
+            after_code: comment.after_code,
+            column: comment.column,
+        }
+    }
+}
+
+fn tool_label(lines: &[String], number: usize, comment: &Reading<'_>) -> bool {
     let Some(line) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
     let col_byte = byte_of_char(line, comment.column);
     let code = &line[..col_byte];
-    if is_tool_marker(&comment.text) || closing_code_re().is_match(code) {
+    if is_tool_marker(comment.text) || closing_code_re().is_match(code) {
         return true;
     }
     if pinned_re().is_match(code.trim_end()) && version_re().is_match(comment.text.trim()) {
@@ -82,12 +103,32 @@ fn tool_label(lines: &[String], number: usize, comment: &Comment) -> bool {
     comment.marker.starts_with("/*") && code_after_close(lines, number, comment.column)
 }
 
-/// Returns the kind of tag that starts `text`, and the text after the tag or all of `text` when no tag starts it.
-fn tag_parts<'a>(text: &'a str, tags: &Tags) -> (Option<TagKind>, &'a str) {
-    match tag_of(text, tags) {
-        Some((kind, rest)) => (Some(kind), rest),
-        None => (None, text),
+/// A tag or a linter directive that starts a row, with the text after it.
+struct TagSplit<'a> {
+    kind: TagKind,
+    /// The text after the tag, which is a suffix of the row.
+    rest: &'a str,
+}
+
+impl TagSplit<'_> {
+    /// Returns the byte offset of `self.rest` in `text`.
+    fn rest_byte(&self, text: &str) -> usize {
+        text.len() - self.rest.len()
     }
+}
+
+/// Returns the tag that starts `text`, or a linter directive that starts it when `allow_directive` holds.
+/// A directive counts as the tag of a paragraph, and the text after it loses the characters that join it to its reason.
+fn split_tag<'a>(text: &'a str, tags: &Tags, allow_directive: bool) -> Option<TagSplit<'a>> {
+    if let Some((kind, rest)) = tag_of(text, tags) {
+        return Some(TagSplit { kind, rest });
+    }
+    if !allow_directive {
+        return None;
+    }
+    let start = text.trim_start();
+    let (_, end) = directive_find_first(start).filter(|&(first, _)| first == 0)?;
+    Some(TagSplit { kind: TagKind::Paragraph, rest: start[end..].trim_start_matches([' ', '#', ':', '-']) })
 }
 
 /// Returns line numbers of doc comments whose format reader classifies code itself.
@@ -247,10 +288,10 @@ fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<O
 fn reason_of(
     lines: &[String],
     number: usize,
-    comment: &Comment,
+    comment: &Reading<'_>,
     directives: &HashSet<usize>,
 ) -> Option<NotProseReason> {
-    let text = &comment.text;
+    let text = comment.text;
     if comment.code {
         return Some(NotProseReason::Code);
     }
@@ -326,8 +367,8 @@ struct RowAnalysis {
     columns: Vec<Option<usize>>,
     reason: Option<NotProseReason>,
     kind: Option<TagKind>,
-    rest_owned: Option<String>,
-    rest_offset_chars: usize,
+    /// The byte offset in `text` where the text after a paragraph tag starts.
+    rest_byte: usize,
 }
 
 fn build_rows(ctx: &RowContext<'_>, block: &[usize]) -> Vec<Row> {
@@ -370,17 +411,16 @@ fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> 
 
     let mut reason;
     let mut kind: Option<TagKind> = None;
-    let mut rest_owned: Option<String> = None;
-    let mut rest_offset_chars = 0usize;
+    let mut rest_byte = 0usize;
 
     if row.role == Some(Role::Markup) {
         reason = Some(NotProseReason::Markup);
     } else if row.role == Some(Role::Code) {
         reason = Some(NotProseReason::Code);
     } else {
-        let adjusted = Comment {
-            text: text.clone(),
-            marker: comment.marker.clone(),
+        let adjusted = Reading {
+            text: &text,
+            marker: &comment.marker,
             code: comment.code && !ctx.format.own_code(),
             after_code: comment.after_code,
             column: comment.column,
@@ -393,26 +433,18 @@ fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> 
                 reason = Some(NotProseReason::Aligned);
             }
         }
-        if reason.is_none() {
-            let (tag_kind, tag_rest) = tag_parts(&text, ctx.tags);
-            kind = tag_kind;
-            if kind.is_none() && row.role.is_none() && directive_match_start(text.trim_start()) {
-                kind = Some(TagKind::Paragraph);
-                let stripped =
-                    directive_strip_first(text.trim_start()).trim_start_matches([' ', '#', ':', '-']).to_string();
-                rest_offset_chars = text.chars().count().saturating_sub(stripped.chars().count());
-                rest_owned = Some(stripped);
-            } else if kind == Some(TagKind::Paragraph) {
-                rest_offset_chars = text.chars().count().saturating_sub(tag_rest.chars().count());
-                rest_owned = Some(tag_rest.to_string());
-            }
-            if kind == Some(TagKind::Line) {
+        if reason.is_none()
+            && let Some(split) = split_tag(&text, ctx.tags, row.role.is_none())
+        {
+            kind = Some(split.kind);
+            rest_byte = split.rest_byte(&text);
+            if split.kind == TagKind::Line {
                 reason = Some(NotProseReason::LineTag);
             }
         }
     }
 
-    RowAnalysis { text, columns, reason, kind, rest_owned, rest_offset_chars }
+    RowAnalysis { text, columns, reason, kind, rest_byte }
 }
 
 fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified) {
@@ -455,11 +487,10 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
             in_tag = in_tag && !item;
         }
 
-        if analysis.kind == Some(TagKind::Paragraph)
-            && let Some(new_text) = analysis.rest_owned
-        {
-            text = new_text;
-            columns = columns[analysis.rest_offset_chars.min(columns.len())..].to_vec();
+        if analysis.kind == Some(TagKind::Paragraph) {
+            let offset = text[..analysis.rest_byte].chars().count();
+            text = text[analysis.rest_byte..].to_string();
+            columns = columns[offset.min(columns.len())..].to_vec();
             begin = true;
             tagged = true;
             inside = true;
@@ -517,7 +548,7 @@ pub(crate) fn classify(
         for number in block {
             let comment = &comments[&number];
             let (mut text, mut columns) = text_of(lines, number, comment);
-            let mut reason = reason_of(lines, number, comment, directives);
+            let mut reason = reason_of(lines, number, &Reading::from(comment), directives);
             let indent = indent_of(&text);
             if reason.is_none() && indent > 0 && !comment.after_code {
                 let continues = (in_item && indent >= 2) || in_tag;
@@ -534,19 +565,8 @@ pub(crate) fn classify(
                 close_plain(&mut segment, &mut result);
                 continue;
             }
-            let (mut kind, tag_rest) = tag_parts(&text, tags);
-            let mut rest_owned: Option<String> = None;
-            let mut rest_offset_chars = 0usize;
-            if kind.is_none() && directive_match_start(text.trim_start()) {
-                kind = Some(TagKind::Paragraph);
-                let stripped =
-                    directive_strip_first(text.trim_start()).trim_start_matches([' ', '#', ':', '-']).to_string();
-                rest_offset_chars = text.chars().count().saturating_sub(stripped.chars().count());
-                rest_owned = Some(stripped);
-            } else if kind == Some(TagKind::Paragraph) {
-                rest_offset_chars = text.chars().count().saturating_sub(tag_rest.chars().count());
-                rest_owned = Some(tag_rest.to_string());
-            }
+            let split = split_tag(&text, tags, true);
+            let kind = split.as_ref().map(|found| found.kind);
             if kind == Some(TagKind::Line) {
                 result.not_prose.insert(number, NotProseReason::LineTag);
                 in_item = false;
@@ -559,12 +579,13 @@ pub(crate) fn classify(
                 in_item = item || (in_item && kind.is_none());
                 in_tag = kind == Some(TagKind::Paragraph) || (in_tag && !item);
             }
-            if kind == Some(TagKind::Paragraph)
-                && let Some(new_text) = rest_owned
-            {
+            if let Some(split) = split.filter(|found| found.kind == TagKind::Paragraph) {
                 close_plain(&mut segment, &mut result);
+                let rest_byte = split.rest_byte(&text);
+                let offset = text[..rest_byte].chars().count();
+                let new_text = split.rest.to_string();
                 text = new_text;
-                columns = columns[rest_offset_chars.min(columns.len())..].to_vec();
+                columns = columns[offset.min(columns.len())..].to_vec();
             }
             let seg = segment.get_or_insert_with(|| Segment {
                 pieces: Vec::new(),
