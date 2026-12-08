@@ -5,7 +5,11 @@ use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Input, Rule};
-use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, MARKERS, UNIT_RE};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, UNIT_RE};
+
+/// Comment markers that start a comment line as a standalone token.
+const MARKERS: &[&str] =
+    &["//", "///", "//!", "#", "--", "---", "*", "/*", "/**", "/*!", "--[[", "<!--", "\"\"\"", ";", ";;", "%"];
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
