@@ -53,9 +53,9 @@ static METHOD_NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(r"\A(?:[a-zA-Z_]\w*[!?=]?|\[\]=?|\*\*|[-+~]@?|[/%&|^`]|<[<=]?>?|>[>=]?|===?|=~|![~=]?)")
 });
 
-static SINGLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"'.+?'"));
+static SINGLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A'.+?'"));
 
-static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"".+?""#));
+static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A".+?""#));
 
 static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(
@@ -81,7 +81,7 @@ fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)>
                 if ch == '"' { DOUBLE_QUOTED_RE.find(&text[index..]) } else { SINGLE_QUOTED_RE.find(&text[index..]) };
             if let Some(m) = quoted {
                 has_item = true;
-                index += m.as_str().len();
+                index += m.end();
                 continue;
             }
         }
@@ -727,5 +727,12 @@ mod tests {
         assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it:", "Then it ends."]));
         assert_eq!(read(text, &tags, DocStyle::default())?.not_prose, BTreeMap::from([(2, NotProseReason::Aligned)]));
         Ok(())
+    }
+
+    #[test]
+    fn a_stray_quote_at_the_end_of_a_row_skips_nothing_of_the_next_row() {
+        // The quote on the first row closes nothing, and `'a]'` on the next row holds a bracket that is no closer.
+        let text = "[Foo, '\n 'a]' x] n";
+        assert_eq!(scan_types(text, TYPES_OPEN, TYPES_CLOSE), Some((false, text.find("] n").map_or(0, |at| at + 1))));
     }
 }
