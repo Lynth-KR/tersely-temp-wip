@@ -26,7 +26,7 @@
     `commonmark.rs` holds the code and link definitions of Markdown, which the readers of Rust, Dart and Swift share.
     `cmark.rs` turns the blocks of a Markdown parser into roles.
     `comrak`, a port of cmark-gfm, parses Swift, and `pulldown-cmark` parses the other formats that read Markdown.
-    `yard.rs` reads YARD, `ldoc.rs` reads LDoc, and `luacats.rs` reads LuaCATS.
+    `yard.rs` reads YARD, `ldoc.rs` reads LDoc on the port of `markdown.lua` in `ldoc/markdown_lua.rs`, and `luacats.rs` reads LuaCATS.
     The hidden command `tersely debug roles <path>...` prints each comment row as a JSON line.
     A line holds the role and the prose start that the reader gives, and the text that goes to Vale.
     The command is not in `--help`, and its output can change in any release.

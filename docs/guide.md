@@ -30,7 +30,7 @@ Start with these keys:
 - `docstring-style` for the style of the Python docstrings: `google` (the default), `numpy` or `sphinx` (see [Doc comment formats](configuration.md#doc-comment-formats)).
 - `scaladoc-style` for the style of the Scaladoc comments: `markdown` (the default) or `wiki`.
 - `ruby-doc-style` for the style of the Ruby doc comments: `yard` (the default), `yard-rdoc` or `yard-markdown`.
-- `lua-doc-style` for the style of the Lua doc comments: `luacats` (the default), `ldoc` or `ldoc-markdown`.
+- `lua-doc-style` for the style of the Lua doc comments: `luacats` (the default), `ldoc`, `ldoc-markdown` or `ldoc-commonmark`.
 - `js-doc-style` for the style of the JSDoc comments of JavaScript: `jsdoc` (the default, HTML descriptions) or `jsdoc-markdown`.
 - `block-ignores` for a license text in comments (see [Skip a license notice](configuration.md#skip-a-license-notice)).
   `token-ignores` takes a line of a Markdown dialect, such as an admonition of mkdocs.

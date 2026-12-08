@@ -61,9 +61,12 @@ pub(crate) enum LuaDocStyle {
     LuaCats,
     /// LDoc with the default format `plain`.
     LDoc,
-    /// LDoc with a Markdown `format` in its `config.ld`.
+    /// LDoc with `format = 'markdown'` in its `config.ld`, which `markdown.lua` renders.
     #[serde(rename = "ldoc-markdown")]
     LDocMarkdown,
+    /// LDoc with `format = 'commonmark'` in its `config.ld`, which a CommonMark library renders.
+    #[serde(rename = "ldoc-commonmark")]
+    LDocCommonmark,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

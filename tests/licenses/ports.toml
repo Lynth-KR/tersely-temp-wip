@@ -185,6 +185,16 @@ files = ["src/comments/doc_formats/ldoc.rs"]
 text = "ldoc.txt"
 
 [[port]]
+name = "markdown.lua (the markdown rock)"
+version = "0.34"
+url = "https://github.com/lunarmodules/markdown"
+spdx = "MIT"
+copyright = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers"]
+upstream = ["markdown.lua"]
+files = ["src/comments/doc_formats/ldoc/markdown_lua.rs"]
+text = "markdown-lua.txt"
+
+[[port]]
 name = "lua-language-server (LuaLS)"
 version = "a58fc7b"
 url = "https://github.com/LuaLS/lua-language-server"

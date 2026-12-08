@@ -5,7 +5,9 @@
 //! The files `ldoc/lang.lua` and `ldoc/parse.lua` decide which comments are doc comments and how they split into tags.
 //! The file `ldoc/doc.lua` gives the kind of each tag, and `ldoc/markup.lua` renders the text.
 //! LDoc renders its text as plain text unless the project sets a Markdown `format` in its `config.ld`.
-//! Tersely knows that from the style `ldoc-markdown`.
+//! Tersely knows that from the style `ldoc-markdown`, which follows `markdown.lua`, or `ldoc-commonmark`.
+
+mod markdown_lua;
 
 use std::sync::LazyLock;
 
@@ -18,6 +20,27 @@ use crate::comments::doc_formats::{
 };
 use crate::comments::extract::Language;
 use crate::text::Tags;
+
+/// The `format` of the `config.ld` of the project, which decides what LDoc hands each text to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Formatter {
+    /// The format `plain`: LDoc shows the text as it is.
+    Plain,
+    /// The format `markdown`: `markdown.lua`.
+    MarkdownLua,
+    /// The format `commonmark`: a CommonMark library.
+    Commonmark,
+}
+
+impl Formatter {
+    fn of(style: DocStyle) -> Self {
+        match style.lua_doc {
+            LuaDocStyle::LDocMarkdown => Self::MarkdownLua,
+            LuaDocStyle::LDocCommonmark => Self::Commonmark,
+            LuaDocStyle::LuaCats | LuaDocStyle::LDoc => Self::Plain,
+        }
+    }
+}
 
 /// What LDoc renders of the value of a tag sets where the prose of the tag starts.
 #[derive(Clone, Copy)]
@@ -144,8 +167,11 @@ fn tag_match(index: usize, row: &Row, tags: &Tags) -> Option<Start> {
 }
 
 /// The text that LDoc hands to a formatter keeps the space after the dashes, which the rows have lost.
+/// A row without text is an empty line.
+/// `cleanup` of `markdown.lua` empties a line of spaces only between two newlines.
+/// So a space on the first or the last row stays a text line.
 fn padded(text: &str) -> String {
-    [" ", text].concat()
+    if text.is_empty() { String::new() } else { [" ", text].concat() }
 }
 
 /// Returns the width of the indent of `line`, with a tab as four columns.
@@ -195,13 +221,17 @@ fn multiline_roles(lines: &[&str]) -> Vec<Option<Role>> {
 
 /// Returns the role that the Markdown formatter of LDoc gives each line of one text.
 /// `process_multiline_markdown` reads the text of a module first, and the formatter reads the rest.
-fn formatter_roles(lines: &[&str], module: bool) -> Vec<Option<Role>> {
+fn formatter_roles(lines: &[&str], module: bool, formatter: Formatter) -> Vec<Option<Role>> {
+    let roles = |lines: &[&str]| match formatter {
+        Formatter::MarkdownLua => markdown_lua::roles(lines),
+        Formatter::Plain | Formatter::Commonmark => ldoc_roles(lines),
+    };
     if !module {
-        return ldoc_roles(lines);
+        return roles(lines);
     }
     let own = multiline_roles(lines);
     let rest: Vec<&str> = lines.iter().zip(&own).map(|(line, role)| if role.is_some() { "" } else { line }).collect();
-    let mut roles = ldoc_roles(&rest);
+    let mut roles = roles(&rest);
     for (role, found) in roles.iter_mut().zip(own) {
         if found.is_some() {
             *role = found;
@@ -212,7 +242,7 @@ fn formatter_roles(lines: &[&str], module: bool) -> Vec<Option<Role>> {
 
 /// Decides the rows of one text that LDoc shows through its formatter.
 /// `first` replaces the text of the first row, which starts after the head of a tag.
-fn read_markdown_part(rows: &mut [Row], first: Option<&str>, module: bool, tagged: bool) {
+fn read_markdown_part(rows: &mut [Row], first: Option<&str>, module: bool, tagged: bool, formatter: Formatter) {
     let texts: Vec<String> = rows
         .iter()
         .enumerate()
@@ -227,7 +257,7 @@ fn read_markdown_part(rows: &mut [Row], first: Option<&str>, module: bool, tagge
         })
         .collect();
     let lines: Vec<&str> = texts.iter().map(String::as_str).collect();
-    for (index, role) in formatter_roles(&lines, module).into_iter().enumerate() {
+    for (index, role) in formatter_roles(&lines, module, formatter).into_iter().enumerate() {
         let row = &mut rows[index];
         if row.role.is_some() || row.blank() {
             continue;
@@ -248,14 +278,15 @@ fn read_markdown_part(rows: &mut [Row], first: Option<&str>, module: bool, tagge
 /// `extract_tags` in `ldoc/parse.lua` cuts the summary at the first `.` or `?` that a blank follows, or else at the
 /// first empty line.
 fn description_start(rows: &[Row]) -> usize {
-    let text = rows.iter().map(|row| padded(&row.text)).collect::<Vec<_>>().join("\n");
+    let padded_rows: Vec<String> = rows.iter().map(|row| padded(&row.text)).collect();
+    let text = padded_rows.join("\n");
     let at = SUMMARY_RE.captures(&text).and_then(|caps| caps.get(1)).map(|found| found.end());
     let Some(at) = at else {
         return rows.iter().position(Row::blank).map_or(rows.len(), |blank| blank + 1);
     };
     let mut offset = 0;
-    for (index, row) in rows.iter().enumerate() {
-        offset += row.text.len() + 2;
+    for (index, row) in padded_rows.iter().enumerate() {
+        offset += row.len() + 1;
         if at < offset {
             return if at + 1 == offset { index + 1 } else { index };
         }
@@ -264,8 +295,8 @@ fn description_start(rows: &[Row]) -> usize {
 }
 
 /// Decides the rows before the first tag, which are the summary and the description.
-fn read_preamble(rows: &mut [Row], module: bool, markdown: bool) {
-    if !markdown {
+fn read_preamble(rows: &mut [Row], module: bool, formatter: Formatter) {
+    if formatter == Formatter::Plain {
         // `text_processor` in `ldoc/markup.lua` shows the whole text as it is.
         for row in rows.iter_mut().filter(|row| row.role.is_none() && !row.blank()) {
             row.prose();
@@ -275,17 +306,17 @@ fn read_preamble(rows: &mut [Row], module: bool, markdown: bool) {
     // `markdown_processor` formats the summary and the description each on its own.
     let split = description_start(rows);
     let (summary, description) = rows.split_at_mut(split);
-    read_markdown_part(summary, None, module, false);
-    read_markdown_part(description, None, module, false);
+    read_markdown_part(summary, None, module, false, formatter);
+    read_markdown_part(description, None, module, false, formatter);
 }
 
 /// Classifies each row of an LDoc comment as prose, markup, or code.
 /// In `parse_at_tags` of `ldoc/parse.lua`, a tag runs from its line to the line before the next tag.
-fn read_ldoc(rows: &mut [Row], tags: &Tags, markdown: bool) {
+fn read_ldoc(rows: &mut [Row], tags: &Tags, formatter: Formatter) {
     let starts: Vec<Start> = rows.iter().enumerate().filter_map(|(index, row)| tag_match(index, row, tags)).collect();
     let module = starts.iter().any(|start| start.module);
     let preamble_end = starts.first().map_or(rows.len(), |start| start.index);
-    read_preamble(&mut rows[..preamble_end], module, markdown);
+    read_preamble(&mut rows[..preamble_end], module, formatter);
     for (position, start) in starts.iter().enumerate() {
         let Start { index, tag, end: tag_end, .. } = *start;
         let end = starts.get(position + 1).map_or(rows.len(), |next| next.index);
@@ -319,11 +350,11 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags, markdown: bool) {
                     head.tag_markup();
                 }
                 rows[last].head_at(column);
-                if markdown {
-                    let first = rows[last].text[column..].to_string();
-                    read_markdown_part(&mut rows[last..end], Some(&first), module, true);
-                } else {
+                if formatter == Formatter::Plain {
                     mark_continuation(&mut rows[last + 1..end]);
+                } else {
+                    let first = rows[last].text[column..].to_string();
+                    read_markdown_part(&mut rows[last..end], Some(&first), module, true, formatter);
                 }
             }
         }
@@ -388,7 +419,7 @@ fn joins_run(first: &str, marker: &str) -> bool {
 }
 
 fn is_ldoc(style: DocStyle) -> bool {
-    matches!(style.lua_doc, LuaDocStyle::LDoc | LuaDocStyle::LDocMarkdown)
+    matches!(style.lua_doc, LuaDocStyle::LDoc | LuaDocStyle::LDocMarkdown | LuaDocStyle::LDocCommonmark)
 }
 
 pub(crate) struct LDoc;
@@ -415,7 +446,7 @@ impl DocFormat for LDoc {
     }
 
     fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle) {
-        read_ldoc(rows, tags, style.lua_doc == LuaDocStyle::LDocMarkdown);
+        read_ldoc(rows, tags, Formatter::of(style));
     }
 
     fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
@@ -450,7 +481,7 @@ mod tests {
             row(5, "  local x = fetch('u')"),
             row(6, "@see other.thing"),
         ];
-        read_ldoc(&mut rows, &tags, false);
+        read_ldoc(&mut rows, &tags, Formatter::Plain);
 
         assert_eq!(rows[0].role, Some(Role::Prose));
         assert_eq!(rows[1].role, Some(Role::Prose));
@@ -740,23 +771,51 @@ mod tests {
         Ok(())
     }
 
+    fn commonmark_style() -> DocStyle {
+        DocStyle { lua_doc: LuaDocStyle::LDocCommonmark, ..DocStyle::default() }
+    }
+
     #[test]
     fn a_markdown_project_reads_code_in_the_description() -> TestResult {
         // The function `markdown_processor` in `ldoc/markup.lua` hands the description to the formatter.
         // LDoc keeps the space after the dashes, so four columns after `--` is an indented block.
         let text = "--- Does it.\n--\n--    indented()\n--\n-- Then it ends.\n-- @usage f()\nfunction f() end\n";
-        assert_eq!(prose_of(text, &Tags::default(), markdown_style())?, owned(&["Does it.", "Then it ends."]));
+        for style in [markdown_style(), commonmark_style()] {
+            assert_eq!(prose_of(text, &Tags::default(), style)?, owned(&["Does it.", "Then it ends."]));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn markdown_lua_reads_no_fence_as_code_and_commonmark_does() -> TestResult {
+        // `markdown.lua` has no fenced block, so the lines of a fence are text.
+        // The `cmark` binding that `format = 'commonmark'` uses reads a fence as code.
         let text = "--- Does it.\n--\n-- ```lua\n-- f(1)\n-- ```\n--\n-- Then it ends.\nfunction f() end\n";
-        assert_eq!(prose_of(text, &Tags::default(), markdown_style())?, owned(&["Does it.", "Then it ends."]));
+        assert_eq!(
+            prose_of(text, &Tags::default(), markdown_style())?,
+            owned(&["Does it.\n\n```lua\nf(1)\n```\n\nThen it ends."])
+        );
+        assert_eq!(prose_of(text, &Tags::default(), commonmark_style())?, owned(&["Does it.", "Then it ends."]));
         Ok(())
     }
 
     #[test]
     fn a_markdown_project_reads_the_text_of_a_tag_as_markdown() -> TestResult {
         // The text of `@param` and `@return` goes to the formatter on its own.
+        let text = doc("@param x The x:\n\n    f(x)\n\nThe end.\n@return The text.");
+        for style in [markdown_style(), commonmark_style()] {
+            assert_eq!(
+                prose_of(&text, &Tags::default(), style)?,
+                owned(&["Does a thing.", "The x:", "The end.", "The text."])
+            );
+        }
         let text = doc("@param x The x:\n\n```\nf(x)\n```\n\nThe end.\n@return The text.");
         assert_eq!(
             prose_of(&text, &Tags::default(), markdown_style())?,
+            owned(&["Does a thing.", "The x:\n\n```\nf(x)\n```\n\nThe end.", "The text."])
+        );
+        assert_eq!(
+            prose_of(&text, &Tags::default(), commonmark_style())?,
             owned(&["Does a thing.", "The x:", "The end.", "The text."])
         );
         Ok(())
@@ -765,11 +824,15 @@ mod tests {
     #[test]
     fn a_module_takes_a_block_at_four_columns_even_after_a_paragraph() -> TestResult {
         // The function `process_multiline_markdown` in `ldoc/markup.lua` starts a block at any line with four columns.
-        // A function goes to the formatter, where the line continues the paragraph.
+        // A function goes to the formatter, where `markdown.lua` reads the line as code, and CommonMark as a
+        // continuation of the paragraph.
         let module = "--- Does it\n--    indented()\n-- @module m\n";
-        assert_eq!(prose_of(module, &Tags::default(), markdown_style())?, owned(&["Does it"]));
+        for style in [markdown_style(), commonmark_style()] {
+            assert_eq!(prose_of(module, &Tags::default(), style)?, owned(&["Does it"]));
+        }
         let function = "--- Does it\n--    indented()\nfunction f() end\n";
-        assert_eq!(prose_of(function, &Tags::default(), markdown_style())?, owned(&["Does it\n   indented()"]));
+        assert_eq!(prose_of(function, &Tags::default(), markdown_style())?, owned(&["Does it"]));
+        assert_eq!(prose_of(function, &Tags::default(), commonmark_style())?, owned(&["Does it\n   indented()"]));
         Ok(())
     }
 

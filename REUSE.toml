@@ -209,6 +209,18 @@ SPDX-FileCopyrightText = ["2011 Steve Donovan"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
+path = "src/comments/doc_formats/ldoc/markdown_lua.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/markdown-lua.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "tests/licenses/ports/luals.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2018 最萌小汐"]

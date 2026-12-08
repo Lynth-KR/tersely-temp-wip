@@ -57,11 +57,10 @@ pub(crate) enum Tool {
     /// It drops the indent of a line with no asterisk.
     /// The rows have lost one space after the asterisk and the indent that all rows share, so they hold none of this.
     Kdoc,
-    /// The tool is LDoc with a Markdown `format` in its `config.ld`.
-    /// `get_formatter` in `ldoc/markup.lua` picks `markdown.lua`, `discount`, `lunamark` or `commonmark`.
-    /// Those are not one parser, and the roles of code agree on indented and fenced blocks, which is all that the
-    /// reader takes.
+    /// The tool is LDoc with `format = 'commonmark'` in its `config.ld`, which is the style `ldoc-commonmark`.
+    /// `get_formatter` in `ldoc/markup.lua` renders that format with the `cmark` binding of `libcmark`.
     /// `markdown_processor` passes each text of the comment to the formatter on its own.
+    /// The format `markdown` is no CommonMark, so `ldoc/markdown_lua.rs` ports `markdown.lua` for it.
     Ldoc,
     /// The tool is Scala 3 Scaladoc, which parses the body and each tag with flexmark.
     /// `mkMarkdownOptions` in `MarkdownParser.scala` starts from the CommonMark profile and adds the extensions.

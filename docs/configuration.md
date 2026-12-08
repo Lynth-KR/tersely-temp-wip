@@ -58,7 +58,8 @@ An indent marks code where the format says so.
 | YARD with a CommonMark provider, as with `--markup-provider commonmarker` | `ruby-doc-style = "yard-markdown"` |
 | LuaCATS annotations (LuaLS, EmmyLua) in the `---` comments of Lua files | `lua-doc-style = "luacats"`, the default |
 | LDoc in the `---` comments of Lua files | `lua-doc-style = "ldoc"` |
-| LDoc with a Markdown `format` in its `config.ld` | `lua-doc-style = "ldoc-markdown"` |
+| LDoc with `format = 'markdown'` in its `config.ld`, which `markdown.lua` renders | `lua-doc-style = "ldoc-markdown"` |
+| LDoc with `format = 'commonmark'` in its `config.ld` | `lua-doc-style = "ldoc-commonmark"` |
 
 Tersely does not support the other doc comment formats yet, such as these:
 
@@ -246,7 +247,7 @@ Tersely reads any other block as a comment.
 - In `"yard-markdown"`, Tersely parses the text of the docstring and of each tag with `pulldown-cmark` and the tables of GFM.
   A fence and an indented block are code where CommonMark puts them.
 
-In Lua, the project names its style with `lua-doc-style`: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
+In Lua, the project names its style with `lua-doc-style`: `"luacats"` (the default), `"ldoc"`, `"ldoc-markdown"` or `"ldoc-commonmark"`.
 Tersely reads a block of comments in `.lua` files that starts with `---` by that style, and reads any other block as a comment.
 It never guesses the style from the block.
 
@@ -300,18 +301,25 @@ A line of `---` alone is an empty line.
   So no fence and no indent marks code, and the text before the first tag is prose.
 - Tersely reads a reference `@{name}` as code, and `@{name|text}` as its text.
 
-Set `"ldoc-markdown"` when the `config.ld` of the project sets `format` to `markdown`, `discount`, `lunamark` or `commonmark`.
+Set `"ldoc-markdown"` when the `config.ld` of the project sets `format` to `markdown`, and `"ldoc-commonmark"` when it sets `commonmark`.
 Tersely does not read the `config.ld`, so the setting must agree with it.
+Tersely has no setting for the formats `discount` and `lunamark`.
 Everything else is as in `"ldoc"`, but LDoc then hands each text to its Markdown formatter, and Tersely reads that text as Markdown:
 
 - The summary, the description and the text of `@param`, `@return` and the other tags that LDoc shows are Markdown, each text on its own.
-  A fenced block, and a block indented by four columns after a blank line, are code.
-  LDoc keeps the space after `--`, so four spaces after `--` make a block.
+  LDoc keeps the space after `--`, so four spaces after `--` make an indented block.
 - A comment with `@module`, `@script`, `@classmod`, `@submodule`, `@topic`, `@example` or `@file` is a module.
   There LDoc reads a block indented by four columns (a tab is four) as code at any line, even right after a paragraph.
   The block spans the lines until the next line without an indent.
   A fence there is code when it starts at the first column of the text, which `--` followed by a space does not give.
   The formatter reads that fence.
+- Under `"ldoc-markdown"`, Tersely follows `markdown.lua`, the formatter that LDoc uses for `markdown`, which is Markdown of Gruber and no CommonMark.
+  A line indented by four columns is code at any place, also right after a line of text.
+  A fence of backticks is no code, because `markdown.lua` has no fence, and a line in it is code only if it is indented.
+  A list item holds the indented lines below it, and a deeper indent in a list with a blank line is code.
+  A `<pre>` block that starts a line is code, and a link definition (`[id]: url`) is markup.
+- Under `"ldoc-commonmark"`, Tersely parses the text with `pulldown-cmark`.
+  A fence, and an indented block after a blank line, are code, and an indented line right after a paragraph continues it.
 
 In these formats, Tersely reads the tags of the project (`line-tags` and `paragraph-tags`) on top of the format.
 In a tag of LuaCATS, a fenced block is code too.
@@ -610,7 +618,7 @@ A folder below the root can hold its own configuration, as in ruff:
   Tersely reads each `/**` comment by that style, and TypeScript follows TypeDoc whatever the key says.
 - `ruby-doc-style` is the style of the doc comments of Ruby code: `"yard"` (the default), `"yard-rdoc"` or `"yard-markdown"`.
   Tersely reads each block that YARD documents by that style.
-- `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
+- `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"`, `"ldoc-markdown"` or `"ldoc-commonmark"`.
   Tersely reads each doc comment by that style.
   A block that the style does not take is a comment.
 - `js-doc-style` is the style of the JSDoc comments of JavaScript code: `"jsdoc"` (the default) or `"jsdoc-markdown"`.

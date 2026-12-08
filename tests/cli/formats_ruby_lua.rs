@@ -149,7 +149,7 @@ fn the_default_style_is_luacats_and_the_setting_takes_two_values() -> TestResult
     assert!(
         run.stderr.contains(".tersely.toml")
             && run.stderr.contains("lua-doc-style = \"emmylua\"")
-            && run.stderr.contains("expected one of `luacats`, `ldoc`, `ldoc-markdown`"),
+            && run.stderr.contains("expected one of `luacats`, `ldoc`, `ldoc-markdown`, `ldoc-commonmark`"),
         "{}",
         run.stderr
     );
