@@ -25,7 +25,7 @@ use crate::vale::ValePool;
 
 use comments::comment_edits;
 use markdown::markdown_edits;
-use terms::unsafe_term_edits;
+use terms::term_edits;
 
 const FIX_ROUNDS: usize = 10;
 
@@ -80,13 +80,13 @@ fn edits_from(
         return Ok(Vec::new());
     }
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let (lines, starts) = lines_with_starts(text);
-    let lines: Vec<String> = lines.into_iter().map(str::to_string).collect();
-    let kind = config.kind(path);
-    let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
+    let (line_refs, starts) = lines_with_starts(text);
 
     let mut edits = Vec::new();
     if !layout.is_empty() {
+        let lines: Vec<String> = line_refs.iter().map(|line| (*line).to_string()).collect();
+        let kind = config.kind(path);
+        let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
         if is_markdown(&kind) {
             edits.extend(markdown_edits(&ctx, found, reuse, vale)?);
         } else {
@@ -94,9 +94,17 @@ fn edits_from(
         }
     }
     if unsafe_fixes {
-        edits.extend(unsafe_term_edits(text, &lines, &starts, found, config));
+        edits.extend(term_edits(text, &line_refs, &starts, found, config).into_iter().flatten());
     }
     Ok(edits)
+}
+
+/// Computes the replacement of each finding in `found` that a `[terms]` alias covers, in the order of `found`.
+/// The entry of a finding that has no replacement to make is `None`.
+/// It reads the lines of `text` once, so a request for many findings costs no more than a request for one.
+pub(crate) fn term_edits_of(text: &str, found: &[&Finding], config: &Config) -> Vec<Option<Edit>> {
+    let (lines, starts) = lines_with_starts(text);
+    term_edits(text, &lines, &starts, found.iter().copied(), config)
 }
 
 /// Applies `edits` to `text` in byte order after dropping the repeats, and skips an edit that overlaps an earlier one.
@@ -328,6 +336,32 @@ mod tests {
         let all = run_with_pool(dir.path(), &paths, &mut resolver, &after, &mut ValePool::new())?;
         assert_eq!(outcome.findings, all);
         assert!(outcome.findings.iter().any(|(path, finding)| path == "b.md" && finding.rule == "PhrasalVerbs"));
+        Ok(())
+    }
+
+    #[test]
+    fn term_edits_of_gives_for_each_finding_the_edit_that_edits_of_gives_for_it_alone()
+    -> std::result::Result<(), Box<dyn Error>> {
+        let text = "Run an audit.\nThen the review.\nAn audit again.\n";
+        let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
+        let cfg = Config { terms, ..Config::default() };
+        let finding = |line: usize, column: usize, length: usize, replacement: &str| {
+            let mut finding = Finding::new(line, "Terms", "replace", Severity::Warning, column);
+            finding.length = length;
+            finding.replacement = Some(replacement.to_string());
+            finding
+        };
+        // The second finding names a word that no alias covers.
+        let found = [finding(1, 8, 5, "check"), finding(2, 10, 6, "check"), finding(3, 4, 5, "check")];
+        let refs: Vec<&Finding> = found.iter().collect();
+        let each = term_edits_of(text, &refs, &cfg);
+        assert_eq!(each.iter().map(Option::is_some).collect::<Vec<_>>(), [true, false, true]);
+
+        let mut vale = ValePool::new();
+        for (finding, edit) in found.iter().zip(each) {
+            let alone = edits_of("a.md", text, std::slice::from_ref(finding), &cfg, true, &mut vale)?;
+            assert_eq!(alone, edit.into_iter().collect::<Vec<_>>());
+        }
         Ok(())
     }
 

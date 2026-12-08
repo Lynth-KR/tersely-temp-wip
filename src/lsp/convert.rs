@@ -160,16 +160,12 @@ pub(super) fn code_actions_for_range(
             }
         }
 
-        for finding in overlapping {
-            if finding.rule == TERMS
-                && let Some(ref repl) = finding.replacement
-            {
-                let edits =
-                    fix::edits_of(target.key, target.text, std::slice::from_ref(finding), target.settings, true, vale)?;
-                if !edits.is_empty() {
-                    let title = format!("Replace with '{repl}' (Tersely Terms)");
-                    actions.push(quick_fix(title, false, target, &edits, encoding));
-                }
+        let terms: Vec<&Finding> =
+            overlapping.into_iter().filter(|f| f.rule == TERMS && f.replacement.is_some()).collect();
+        for (finding, edit) in terms.iter().zip(fix::term_edits_of(target.text, &terms, target.settings)) {
+            if let (Some(edit), Some(repl)) = (edit, &finding.replacement) {
+                let title = format!("Replace with '{repl}' (Tersely Terms)");
+                actions.push(quick_fix(title, false, target, &[edit], encoding));
             }
         }
     }
