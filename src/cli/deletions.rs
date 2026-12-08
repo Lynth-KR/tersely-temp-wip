@@ -4,9 +4,15 @@
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+use crate::cli::{CommandResult, ExitStatus};
+use crate::error::{Error, Result};
+
 /// Prints comment blocks changed in `worktrees` relative to `base`, labeled alphabetically starting from `A`.
-#[must_use]
-pub fn cmd_deletions(base: &str, worktrees: &[PathBuf]) -> i32 {
+pub fn cmd_deletions(base: &str, worktrees: &[PathBuf]) -> CommandResult {
+    print_deletions(base, worktrees).map_err(Into::into)
+}
+
+fn print_deletions(base: &str, worktrees: &[PathBuf]) -> Result<ExitStatus> {
     let labeled: Vec<(String, PathBuf)> = worktrees
         .iter()
         .enumerate()
@@ -19,18 +25,8 @@ pub fn cmd_deletions(base: &str, worktrees: &[PathBuf]) -> i32 {
             (letter.to_string(), folder.clone())
         })
         .collect();
-    match crate::deletions::collect(base, &labeled) {
-        Ok((changes, unread)) => {
-            let rendered = crate::deletions::render(&changes, &unread, &labeled);
-            if let Err(err) = io::stdout().write_all(rendered.as_bytes()) {
-                eprintln!("error: failed to write standard output: {err}");
-                return 2;
-            }
-            0
-        }
-        Err(err) => {
-            eprintln!("error: {err}");
-            2
-        }
-    }
+    let (changes, unread) = crate::deletions::collect(base, &labeled)?;
+    let rendered = crate::deletions::render(&changes, &unread, &labeled);
+    io::stdout().write_all(rendered.as_bytes()).map_err(|err| Error::io("failed to write standard output", err))?;
+    Ok(ExitStatus::Clean)
 }

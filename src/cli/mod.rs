@@ -21,6 +21,36 @@ use crate::diagnostic::Severity;
 use crate::error::Result;
 use crate::paths::resolve_path;
 
+/// The exit status of a command that ran to its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExitStatus {
+    /// The command found nothing that fails it.
+    Clean,
+    /// The command found something that fails it.
+    Findings,
+    /// The command printed its own errors and failed.
+    Failed,
+}
+
+impl ExitStatus {
+    /// Returns the exit code of the process.
+    #[must_use]
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Clean => 0,
+            Self::Findings => 1,
+            Self::Failed => 2,
+        }
+    }
+
+    pub(crate) fn from_findings(found: bool) -> Self {
+        if found { Self::Findings } else { Self::Clean }
+    }
+}
+
+/// The result of a command: its exit status, or the error that stopped it.
+pub type CommandResult = std::result::Result<ExitStatus, Box<dyn std::error::Error>>;
+
 /// Output options shared between `check` and `check-msg`.
 #[derive(Args, Clone, Debug)]
 pub struct OutputOptions {

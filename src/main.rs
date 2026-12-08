@@ -11,7 +11,7 @@ use tersely::cli::check_msg::cmd_check_msg;
 use tersely::cli::deletions::cmd_deletions;
 use tersely::cli::init::cmd_init;
 use tersely::cli::rules::cmd_rules;
-use tersely::cli::{ConfigArgs, OutputOptions};
+use tersely::cli::{ConfigArgs, ExitStatus, OutputOptions};
 use tersely::lsp::run_stdio;
 
 #[derive(Parser)]
@@ -82,19 +82,20 @@ enum Commands {
 
 fn main() {
     let cli = Cli::parse();
-    let code = match cli.command {
+    let result = match cli.command {
         Commands::Check(args) => run_cli(&args),
         Commands::Rules(args) => cmd_rules(&args.rules, &args.settings),
         Commands::Init(args) => cmd_init(&args.dir, args.force),
         Commands::Deletions(args) => cmd_deletions(&args.base, &args.worktrees),
         Commands::CheckMsg(args) => cmd_check_msg(&args.file, &args.output, &args.settings),
-        Commands::Lsp(args) => match run_stdio(&args) {
-            Ok(()) => 0,
-            Err(err) => {
-                eprintln!("error: {err}");
-                2
-            }
-        },
+        Commands::Lsp(args) => run_stdio(&args).map(|()| ExitStatus::Clean),
+    };
+    let code = match result {
+        Ok(status) => status.code(),
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitStatus::Failed.code()
+        }
     };
     process::exit(code);
 }

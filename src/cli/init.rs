@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::assets::AI_FILES;
+use crate::cli::{CommandResult, ExitStatus};
 use crate::error::{Error, Result};
 use crate::paths::resolve_path;
 
@@ -71,8 +72,11 @@ fn write_if_missing(dest: &Path, content: &str, force: bool) -> Result<&'static 
 }
 
 /// Installs embedded Claude skills and agents into `dir` under `.claude`.
-#[must_use]
-pub fn cmd_init(dir: &Path, force: bool) -> i32 {
+pub fn cmd_init(dir: &Path, force: bool) -> CommandResult {
+    install(dir, force).map_err(Into::into)
+}
+
+fn install(dir: &Path, force: bool) -> Result<ExitStatus> {
     let root = resolve_path(dir);
     let mut installs: Vec<(PathBuf, &str)> = Vec::new();
     for &(rel, raw) in AI_FILES {
@@ -93,20 +97,9 @@ pub fn cmd_init(dir: &Path, force: bool) -> i32 {
     }
 
     for (rel, raw) in installs {
-        let content = match expand_includes(raw) {
-            Ok(text) => text,
-            Err(err) => {
-                eprintln!("error: {err}");
-                return 2;
-            }
-        };
-        match write_if_missing(&root.join(&rel), &content, force) {
-            Ok(status) => println!("{}: {status}", rel.display()),
-            Err(err) => {
-                eprintln!("error: {err}");
-                return 2;
-            }
-        }
+        let content = expand_includes(raw)?;
+        let status = write_if_missing(&root.join(&rel), &content, force)?;
+        println!("{}: {status}", rel.display());
     }
 
     let old_skill_dir = PathBuf::from(".claude").join("skills").join(OLD_SKILL);
@@ -117,7 +110,7 @@ pub fn cmd_init(dir: &Path, force: bool) -> i32 {
     if root.join(&old_agent_file).is_file() {
         println!("note: {} is the reviewer of Tersely 0.0.3 or earlier: delete it", old_agent_file.display());
     }
-    0
+    Ok(ExitStatus::Clean)
 }
 
 #[cfg(test)]
@@ -146,7 +139,7 @@ mod tests {
         fs::create_dir_all(old_agent.parent().ok_or("missing parent directory")?)?;
         fs::write(&old_agent, "old\n")?;
 
-        assert_eq!(cmd_init(tmp.path(), false), 0);
+        assert!(matches!(cmd_init(tmp.path(), false), Ok(ExitStatus::Clean)));
         assert!(tmp.path().join(".claude/skills/tersely-review/SKILL.md").is_file());
         assert!(tmp.path().join(".claude/skills/tersely-audit/SKILL.md").is_file());
         assert!(tmp.path().join(".claude/agents/comment-editor.md").is_file());
@@ -156,7 +149,7 @@ mod tests {
     #[test]
     fn init_creates_skills_and_agents() -> std::result::Result<(), Box<dyn std::error::Error>> {
         let tmp = tempfile::tempdir()?;
-        assert_eq!(cmd_init(tmp.path(), false), 0);
+        assert!(matches!(cmd_init(tmp.path(), false), Ok(ExitStatus::Clean)));
         for skill in ["tersely-review", "tersely-audit"] {
             assert!(tmp.path().join(format!(".claude/skills/{skill}/SKILL.md")).is_file(), "{skill}");
         }

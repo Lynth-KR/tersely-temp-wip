@@ -4,42 +4,22 @@
 use std::fs;
 use std::path::Path;
 
-use crate::cli::{ConfigArgs, OutputOptions, check::report_findings, load_settings};
+use crate::cli::{CommandResult, ConfigArgs, ExitStatus, OutputOptions, check::report_findings, load_settings};
 use crate::commit_msg::check_commit_message;
+use crate::error::{Error, Result};
 
 /// Checks a commit message file against prose rules while stripping known trailers and prefixes.
-#[must_use]
-pub fn cmd_check_msg(file: &Path, output: &OutputOptions, config: &ConfigArgs) -> i32 {
-    let settings = match load_settings(config) {
-        Ok(cfg) => cfg,
-        Err(err) => {
-            eprintln!("error: {err}");
-            return 2;
-        }
-    };
-    let raw = match fs::read_to_string(file) {
-        Ok(text) => text,
-        Err(err) => {
-            eprintln!("error: {}: {err}", file.display());
-            return 2;
-        }
-    };
+pub fn cmd_check_msg(file: &Path, output: &OutputOptions, config: &ConfigArgs) -> CommandResult {
+    check_msg(file, output, config).map_err(Into::into)
+}
+
+fn check_msg(file: &Path, output: &OutputOptions, config: &ConfigArgs) -> Result<ExitStatus> {
+    let settings = load_settings(config)?;
+    let raw = fs::read_to_string(file).map_err(|err| Error::path_io(file, err))?;
 
     let file_key = file.to_string_lossy().into_owned();
-    let found = match check_commit_message(&file_key, &raw, &settings) {
-        Ok(Some(items)) => items,
-        Ok(None) => return 0,
-        Err(err) => {
-            eprintln!("error: {err}");
-            return 2;
-        }
+    let Some(found) = check_commit_message(&file_key, &raw, &settings)? else {
+        return Ok(ExitStatus::Clean);
     };
-
-    match report_findings(&found, output, &settings) {
-        Ok(code) => code,
-        Err(err) => {
-            eprintln!("error: {err}");
-            2
-        }
-    }
+    report_findings(&found, output, &settings)
 }
