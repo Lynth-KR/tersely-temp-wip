@@ -90,23 +90,12 @@ pub(crate) struct Row {
     pub(crate) start: usize,
     pub(crate) begin: bool,
     pub(crate) tagged: bool,
-    pub(crate) explicit: bool,
 }
 
 impl Row {
     /// Creates a row with default unset role and flags.
     pub(crate) fn new(number: usize, text: String, columns: Vec<Option<usize>>, marker: &str) -> Self {
-        Self {
-            number,
-            text,
-            columns,
-            triple_dash: marker == "---",
-            role: None,
-            start: 0,
-            begin: false,
-            tagged: false,
-            explicit: false,
-        }
+        Self { number, text, columns, triple_dash: marker == "---", role: None, start: 0, begin: false, tagged: false }
     }
 
     /// Reports whether the line holds only whitespace.

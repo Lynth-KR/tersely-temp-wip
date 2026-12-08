@@ -180,8 +180,11 @@ pub(crate) fn dedent(rows: &mut [Row]) {
     unindent(rest);
 }
 
-fn starts_block(rows: &[Row], index: usize) -> bool {
-    index == 0 || rows[index - 1].blank() || rows[index - 1].explicit
+/// Reports whether `rows[index]` starts a block.
+/// It does when it is the first row, or a blank row or an explicit markup row lies above it.
+/// `explicit[at]` tells whether `rows[at]` belongs to an explicit markup block, a directive, a footnote or a field.
+fn starts_block(rows: &[Row], explicit: &[bool], index: usize) -> bool {
+    index == 0 || rows[index - 1].blank() || explicit[index - 1]
 }
 
 fn block_end(rows: &[Row], start: usize, indent: usize) -> usize {
@@ -236,8 +239,8 @@ fn mark_literal(rows: &mut [Row], index: usize) {
     }
 }
 
-fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
-    rows[index].explicit = true;
+fn mark_explicit(rows: &mut [Row], explicit: &mut [bool], index: usize) -> usize {
+    explicit[index] = true;
     let indent = rows[index].indent();
     let end = block_end(rows, index + 1, indent);
     let byte_indent = indent;
@@ -256,8 +259,8 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
             rows[index].prose_from(f_end, false);
             return index + 1;
         }
+        explicit[index..end].fill(true);
         for body in &mut rows[index..end] {
-            body.explicit = true;
             if body.role.is_none() {
                 body.markup();
             }
@@ -286,7 +289,7 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
             break;
         }
         rows[options].markup();
-        rows[options].explicit = true;
+        explicit[options] = true;
         options += 1;
     }
 
@@ -295,8 +298,8 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
     } else {
         None
     };
+    explicit[index + 1..end].fill(true);
     for body in &mut rows[index + 1..end] {
-        body.explicit = true;
         if let Some(role) = body_role
             && body.role.is_none()
             && !body.blank()
@@ -319,8 +322,8 @@ fn mark_first_body(rows: &mut [Row], index: usize, end: usize) {
     }
 }
 
-fn mark_field(rows: &mut [Row], index: usize, match_start: usize, match_end: usize) -> usize {
-    rows[index].explicit = true;
+fn mark_field(rows: &mut [Row], explicit: &mut [bool], index: usize, match_start: usize, match_end: usize) -> usize {
+    explicit[index] = true;
     let indent = rows[index].indent();
     let end = block_end(rows, index + 1, indent);
     let name = rows[index].text[match_start..match_end]
@@ -329,9 +332,7 @@ fn mark_field(rows: &mut [Row], index: usize, match_start: usize, match_end: usi
         .next()
         .unwrap_or("")
         .to_lowercase();
-    for body in &mut rows[index + 1..end] {
-        body.explicit = true;
-    }
+    explicit[index + 1..end].fill(true);
     if is_type_field(&name) {
         for body in &mut rows[index..end] {
             if body.role.is_none() {
@@ -349,7 +350,7 @@ fn mark_field(rows: &mut [Row], index: usize, match_start: usize, match_end: usi
     index + 1
 }
 
-fn mark_rest(rows: &mut [Row], fields: bool) {
+fn mark_rest(rows: &mut [Row], explicit: &mut [bool], fields: bool) {
     let mut index = 0usize;
     while index < rows.len() {
         if rows[index].role.is_some() || rows[index].blank() {
@@ -364,7 +365,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
             }
             continue;
         }
-        let block_start = starts_block(rows, index);
+        let block_start = starts_block(rows, explicit, index);
         if block_start && is_adornment(stripped) {
             let over = index + 2 < rows.len() && !rows[index + 1].blank() && is_adornment(rows[index + 2].text.trim());
             let count = if over { 3 } else { 1 };
@@ -382,11 +383,11 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
         }
         let mut following = index + 1;
         if block_start && (stripped == ".." || stripped.starts_with(".. ")) {
-            following = mark_explicit(rows, index);
+            following = mark_explicit(rows, explicit, index);
         } else if fields && block_start {
             let byte_indent = rows[index].indent();
             if let Some(m) = FIELD_RE.find(&rows[index].text[byte_indent..]).ok().flatten() {
-                following = mark_field(rows, index, byte_indent + m.start(), byte_indent + m.end());
+                following = mark_field(rows, explicit, index, byte_indent + m.start(), byte_indent + m.end());
             }
         }
         if rows[index].role == Some(Role::Prose) || rows[index].role.is_none() {
@@ -605,12 +606,12 @@ fn mark_sections(rows: &mut [Row], style: DocstringStyle) {
     }
 }
 
-fn mark_definitions<F>(rows: &mut [Row], mut is_tag: F)
+fn mark_definitions<F>(rows: &mut [Row], explicit: &[bool], mut is_tag: F)
 where
     F: FnMut(&str) -> bool,
 {
     for index in 0..rows.len().saturating_sub(1) {
-        let block_start = starts_block(rows, index);
+        let block_start = starts_block(rows, explicit, index);
         let is_def = {
             let row = &rows[index];
             let below = &rows[index + 1];
@@ -636,11 +637,12 @@ where
     F: FnMut(&str) -> bool,
 {
     dedent(rows);
-    mark_rest(rows, style == DocstringStyle::Sphinx);
+    let mut explicit = vec![false; rows.len()];
+    mark_rest(rows, &mut explicit, style == DocstringStyle::Sphinx);
     if style != DocstringStyle::Sphinx {
         mark_sections(rows, style);
     }
-    mark_definitions(rows, is_tag);
+    mark_definitions(rows, &explicit, is_tag);
     for row in rows.iter_mut() {
         if row.role.is_none() && !row.blank() {
             row.role = Some(Role::Prose);
