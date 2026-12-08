@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# The rule-of-three habit: three parallel modifiers where one is enough.
+# The rule is deliberately narrow (adverb and comparative triples only).
+# Plain three-item lists are normal English, so the rule does not flag them.
+kind = "existence"
+description = "Three adverbs or three comparatives in a row."
+message = "Three items in a row: '%s'. Keep each item that makes a claim of its own, and cut the rest."
+level = "suggestion"
+ignore_case = true
+tokens = [
+  '\b\w+ly,\s+\w+ly,\s+and\s+\w+ly\b',
+  '\b(?:more|less)\s+\w+,\s+(?:more|less)\s+\w+,\s+and\s+(?:more|less)\s+\w+\b',
+  '\b\w+er,\s+\w+er,\s+and\s+\w+er\b',
+]
+
+[examples]
+positive = [
+  "The parser runs quickly, cleanly, and reliably.",
+]
+negative = [
+  "The parser validates headers, tables, and glyphs.",
+]

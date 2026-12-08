@@ -18,6 +18,7 @@ const LAYERS: &[(&str, usize)] = &[
     ("text", 1),
     ("comments", 2),
     ("markdown", 3),
+    ("prose", 3),
     ("vale", 3),
     ("rules", 4),
     ("baseline", 5),

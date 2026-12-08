@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "participles"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# The project is not a member of the workspace of Tersely: the binary of Tersely does not link Harper.
+[workspace]
+
+[dependencies]
+harper-core = "=3.2.0"

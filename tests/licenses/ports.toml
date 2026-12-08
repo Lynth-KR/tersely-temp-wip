@@ -322,3 +322,13 @@ copyright = ["2014 the Dart project authors"]
 upstream = ["lib/src/model/documentation_comment.dart"]
 files = ["src/comments/doc_formats/dart.rs"]
 text = "dartdoc.txt"
+
+[[port]]
+name = "Harper (the dictionary)"
+version = "3.2.0"
+url = "https://github.com/automattic/harper"
+spdx = "Apache-2.0"
+copyright = ["2024 Automattic Inc."]
+upstream = ["harper-core/dictionary.dict"]
+files = ["src/prose/participles.txt"]
+text = "harper.txt"

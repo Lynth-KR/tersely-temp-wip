@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Use commas, parentheses, or a new sentence instead of em dashes.
+kind = "existence"
+description = "The em dash."
+message = "Do not use an em dash. Use commas, parentheses, or a new sentence."
+level = "error"
+tokens = [
+  '—',
+]
+
+[examples]
+positive = [
+  "Use commas — not dashes.",
+]
+negative = [
+  "Use commas, not dashes.",
+]

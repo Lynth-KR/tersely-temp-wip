@@ -26,6 +26,24 @@ path = [
   "vale/Tersely/Tricolon.yml",
   "vale/Tersely/VagueReasons.yml",
   "vale/Tersely/Vocabulary.yml",
+  "src/prose/rules/files/Ambiguity.toml",
+  "src/prose/rules/files/Anthropomorphism.toml",
+  "src/prose/rules/files/Assistant.toml",
+  "src/prose/rules/files/Ceremony.toml",
+  "src/prose/rules/files/Contractions.toml",
+  "src/prose/rules/files/EmptyQualifiers.toml",
+  "src/prose/rules/files/Headers.toml",
+  "src/prose/rules/files/Hedging.toml",
+  "src/prose/rules/files/Metaphor.toml",
+  "src/prose/rules/files/NegativeParallelism.toml",
+  "src/prose/rules/files/Overused.toml",
+  "src/prose/rules/files/PassiveVoice.toml",
+  "src/prose/rules/files/RestatesCode.toml",
+  "src/prose/rules/files/SelfPraise.toml",
+  "src/prose/rules/files/Transitions.toml",
+  "src/prose/rules/files/Tricolon.toml",
+  "src/prose/rules/files/VagueReasons.toml",
+  "src/prose/rules/files/Vocabulary.toml",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Grant Mercer", "2026 Lynth-KR"]
@@ -273,3 +291,15 @@ path = "tests/licenses/ports/dartdoc.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2014 the Dart project authors"]
 SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "src/prose/participles.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2024 Automattic Inc.", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+[[annotations]]
+path = "tests/licenses/ports/harper.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2024 Automattic Inc."]
+SPDX-License-Identifier = "Apache-2.0"
