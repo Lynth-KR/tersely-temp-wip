@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! This module ports `GoogleDocstring` and `NumpyDocstring` of `sphinx/ext/napoleon/docstring.py` (Sphinx 9.2.0).
-//! Napoleon turns a docstring into reStructuredText before docutils reads it.
-//! The port does the same with `Line` values, so each line of the result keeps the place of its text in the rows.
+//! Napoleon turns a docstring into `reStructuredText` before docutils reads it.
+//! The port builds `Line` values, so each line of the result keeps the place of its text in the rows.
 //! It uses the default napoleon settings: `napoleon_use_param`, `napoleon_use_rtype` and `napoleon_use_keyword`.
 //! The settings that need the object of the docstring (annotations, `what`) and the type preprocessing are off.
 
@@ -46,7 +46,7 @@ static ENUMERATED_RE: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-/// `GoogleDocstring._name_rgx`, which is compiled with `re.VERBOSE`.
+/// This pattern is `GoogleDocstring._name_rgx`, which napoleon compiles with `re.VERBOSE`.
 static NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(r"\A\s*(?:(?::(?P<role>\S+):)?`(?P<name>~?[a-zA-Z0-9_.-]+)`|(?P<name2>~?[a-zA-Z0-9_.-]+))\s*")
 });
@@ -109,13 +109,13 @@ struct Field {
     desc: Vec<Line>,
 }
 
-/// Converts the lines of a docstring to the lines of reStructuredText that napoleon gives to docutils.
+/// Converts the lines of a docstring to the lines of `reStructuredText` that napoleon gives to docutils.
 /// `numpy` selects `NumpyDocstring`, and `GoogleDocstring` otherwise.
 pub(super) fn convert(lines: Vec<Line>, numpy: bool) -> Vec<Line> {
     flatten(Doc::new(lines, numpy).parse())
 }
 
-/// The state of `GoogleDocstring`, and of `NumpyDocstring` when `numpy` is set.
+/// This struct holds the state of `GoogleDocstring`, and of `NumpyDocstring` when `numpy` is true.
 struct Doc {
     lines: VecDeque<Line>,
     numpy: bool,

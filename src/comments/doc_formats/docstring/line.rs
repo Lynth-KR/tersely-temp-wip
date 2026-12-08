@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: MIT
-//! This module holds the line type that the napoleon and docutils ports share.
+//! The napoleon port and the docutils port share the line type of this module.
 
-/// A line of the text that docutils reads, with the place that its bytes come from.
-/// Napoleon builds text from rows of the docstring and from text of its own, so a line can start with generated text.
+/// This struct is a line of the text that docutils reads, with the place that its bytes come from.
+/// Napoleon builds text from rows of the docstring and from text of its own.
+/// So a line can start with generated text.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Line {
     pub(super) text: String,
-    /// The index of the row that `text[synth..]` comes from, or `None` when the line is all generated.
+    /// The index of the row that holds `text[synth..]`, or `None` when no row holds any of the line.
     pub(super) row: Option<usize>,
-    /// The bytes of `text` before this index are generated and have no place in the row.
+    /// The bytes of `text` before this index have no place in the row, because napoleon generated them.
     pub(super) synth: usize,
     /// The byte of the row where `text[synth..]` begins.
     pub(super) src: usize,
-    /// The lines that follow this one inside the same element of napoleon.
-    /// Napoleon joins the lines of the description of a `Raises` entry with newlines into one element,
-    /// so the indent and the dedent of a caller touch the first line only.
+    /// These are the lines that follow this one inside the same element of napoleon.
+    /// Napoleon joins the lines of the description of a `Raises` entry with newlines into one element.
+    /// So the indent and the dedent of a caller touch the first line only.
     pub(super) rest: Vec<Line>,
 }
 

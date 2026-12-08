@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! This module reads Python docstrings in `google`, `numpy`, and `sphinx` styles.
-//! A docstring is read as the doc tools read it.
-//! `prepare_docstring` of Sphinx removes the indent, napoleon turns the `google` and the `numpy` styles into
-//! reStructuredText, and docutils reads the result.
+//! This module reads Python docstrings in `google`, `numpy`, and `sphinx` styles, as the doc tools read them.
+//! `prepare_docstring` of Sphinx removes the indent.
+//! Napoleon turns the `google` and the `numpy` styles into `reStructuredText`, and docutils reads the result.
 //! `napoleon.rs` and `rst.rs` port these tools, and `directives.rs` holds the directives that they know.
 
 mod directives;
@@ -21,16 +20,16 @@ use crate::comments::extract::Language;
 use crate::text::{Tags, tag_of};
 use line::{Line, expand_tabs, indent_chars};
 
-/// The role of the inline markup `:name:` before a span in backquotes, `Inliner.patterns.initial` in docutils.
+/// This pattern matches the role `:name:` before a span in backquotes, as `Inliner.patterns.initial` of docutils does.
 /// The role follows the start of the text or a character that opens an inline construct.
-/// The name is a `simplename`, and the backquote is followed by text.
+/// The name is a `simplename`, and text follows the backquote.
 static ROLE_PREFIX_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     crate::compile_fancy_regex(
         r#"(?<![^\s"'(\[{<\-/:\u{2018}\u{201C}\u{00AB}]):(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*:(?=`[^`\s])"#,
     )
 });
 
-/// The role after a span in backquotes, `Inliner.patterns.interpreted_or_phrase_ref` in docutils.
+/// This pattern matches the role after a span in backquotes, as `Inliner.patterns.interpreted_or_phrase_ref` does.
 static ROLE_SUFFIX_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     crate::compile_fancy_regex(r#"(?<=[^\s`\\])`(:(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*:)(?=$|[\s.,:;!?)\]}>"'/\-])"#)
 });
@@ -57,8 +56,9 @@ fn drop_roles(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
 }
 
 /// Expands the tabs of each row and removes the indent that the rows share.
-/// This is `prepare_docstring` in `sphinx/util/docstrings.py`: `s.expandtabs(8)`, the margin of the lines after the first,
-/// and `lstrip` of the first line.
+/// This follows `prepare_docstring` in `sphinx/util/docstrings.py`.
+/// It expands the tabs with `s.expandtabs(8)`, and it takes the margin of the lines after the first.
+/// It strips the first line.
 fn prepare(rows: &mut [Row]) {
     for row in rows.iter_mut() {
         if let Some((text, columns)) = expand_tabs(&row.text, &row.columns) {
@@ -90,7 +90,8 @@ where
         DocstringStyle::Google => napoleon::convert(lines, false),
         DocstringStyle::Numpy => napoleon::convert(lines, true),
     };
-    // The text of a row that napoleon takes into the name or the type of a field is not in any line, and is no prose.
+    // Napoleon takes some text of a row into the name or the type of a field.
+    // That text is in no line, so it is no prose.
     // A row whose line starts in the middle of it holds the markup of napoleon before that place.
     let mut first_place: Vec<Option<usize>> = vec![None; rows.len()];
     for line in &lines {

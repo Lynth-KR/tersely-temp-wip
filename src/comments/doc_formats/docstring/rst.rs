@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! This module ports the body parser of docutils 0.23.1 (`parsers/rst/states.py`, the states `Body`, `Text`, `Line`
-//! and their list states, and `statemachine.py` for the blocks of lines) for the decisions that Tersely needs.
-//! It does not build nodes.
+//! This module ports the body parser of docutils 0.23.1 for the decisions that Tersely needs.
+//! The port follows the states `Body`, `Text` and `Line` of `parsers/rst/states.py`.
+//! It follows the blocks of lines of `statemachine.py` too.
+//! It builds no nodes.
 //! It reads the lines as docutils does, and gives each row the role of the node that docutils makes of it.
 //! A paragraph stays undecided, and the caller reads an undecided row as prose.
-//! The lists of docutils (`BulletList`, `FieldList` and the others) are one state machine each there.
-//! Here the loop of `Parser::body` reads each item as the `Body` state does, because the state machine of a list
-//! hands every line that is not an item of its list back to `Body`.
+//! Docutils reads a list with a state machine of its own, such as `BulletList` or `FieldList`.
+//! Such a machine hands every line that is no item of its list back to `Body`.
+//! So the loop of `Parser::body` reads each item as the state `Body` does.
 
 use std::sync::LazyLock;
 
@@ -19,23 +20,23 @@ use crate::comments::doc_formats::{Role, Row};
 
 const SIMPLENAME: &str = r"(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*";
 
-/// `Body.patterns['bullet']`.
+/// This pattern is `Body.patterns['bullet']`.
 static BULLET_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[-+*\u{2022}\u{2023}\u{2043}](?: +|\z)"));
 
 const ENUM: &str = r"(?:[0-9]+|[a-z]|[A-Z]|[ivxlcdm]+|[IVXLCDM]+|#)";
 
-/// `Body.patterns['enumerator']`.
+/// This pattern is `Body.patterns['enumerator']`.
 static ENUMERATOR_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(&format!(
         r"\A(?:(?P<parens>\((?P<p>{ENUM})\))|(?P<rparen>(?P<r>{ENUM})\))|(?P<period>(?P<d>{ENUM})\.))(?: +|\z)"
     ))
 });
 
-/// `Body.patterns['field_marker']`.
+/// This pattern is `Body.patterns['field_marker']`.
 static FIELD_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"\A:(?![: ])(?:[^:\\]|\\.|:(?![ `]|\z))*(?<! ):(?: +|\z)"));
 
-/// `Body.patterns['option_marker']`, with the fragments of `Body.pats`.
+/// This pattern is `Body.patterns['option_marker']`, built from the fragments of `Body.pats`.
 static OPTION_RE: LazyLock<Regex> = LazyLock::new(|| {
     let optarg = r"(?:[a-zA-Z][a-zA-Z0-9_-]*|<[^<>]+>)";
     let shortopt = format!(r"(?:-|\+)[a-zA-Z0-9](?: ?{optarg})?");
@@ -44,77 +45,81 @@ static OPTION_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(&format!(r"\A{option}(?:, {option})*(?:  +| ?\z)"))
 });
 
-/// `Body.patterns['doctest']`.
+/// This pattern is `Body.patterns['doctest']`.
 static DOCTEST_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A>>>(?: +|\z)"));
 
-/// `Body.patterns['line_block']`.
+/// This pattern is `Body.patterns['line_block']`.
 static LINE_BLOCK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\|(?: +|\z)"));
 
-/// `Body.grid_table_top_pat`.
+/// This pattern is `Body.grid_table_top_pat`.
 static GRID_TOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\+-[-+]+-\+ *\z"));
 
-/// `Body.simple_table_top_pat`.
+/// This pattern is `Body.simple_table_top_pat`.
 static SIMPLE_TOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A=+(?: +=+)+ *\z"));
 
-/// `Body.simple_table_border_pat`.
+/// This pattern is `Body.simple_table_border_pat`.
 static SIMPLE_BORDER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A=+[ =]*\z"));
 
-/// `Body.patterns['explicit_markup']`.
+/// This pattern is `Body.patterns['explicit_markup']`.
 static EXPLICIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\.(?: +|\z)"));
 
-/// `Body.patterns['anonymous']`.
+/// This pattern is `Body.patterns['anonymous']`.
 static ANONYMOUS_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A__(?: +|\z)"));
 
-/// The footnote pattern of `Body.explicit.constructs`.
+/// This pattern is the footnote pattern of `Body.explicit.constructs`.
 static FOOTNOTE_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(&format!(r"\A\.\.[ ]+\[(?:[0-9]+|\#|\#{SIMPLENAME}|\*)\](?: +|\z)")));
 
-/// The citation pattern of `Body.explicit.constructs`.
+/// This pattern is the citation pattern of `Body.explicit.constructs`.
 static CITATION_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(&format!(r"\A\.\.[ ]+\[{SIMPLENAME}\](?: +|\z)")));
 
-/// The pattern of the start of a hyperlink target in `Body.explicit.constructs`, without its look-ahead.
+/// This pattern is the start of the hyperlink target pattern of `Body.explicit.constructs`.
+/// The caller tests its look-ahead.
 static TARGET_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\.[ ]+_"));
 
-/// The pattern of the start of a substitution definition in `Body.explicit.constructs`, without its look-ahead.
+/// This pattern is the start of the substitution pattern of `Body.explicit.constructs`.
+/// The caller tests its look-ahead.
 static SUBSTITUTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\.[ ]+\|"));
 
-/// The directive pattern of `Body.explicit.constructs`.
+/// This pattern is the directive pattern of `Body.explicit.constructs`.
 static DIRECTIVE_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(&format!(r"\A\.\.[ ]+({SIMPLENAME})[ ]?::(?: +|\z)")));
 
-/// The pattern of `SubstitutionDef.patterns['embedded_directive']`.
+/// This pattern is `SubstitutionDef.patterns['embedded_directive']`.
 static EMBEDDED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A({SIMPLENAME})::(?: +|\z)")));
 
-/// `Body.explicit.patterns.target`, matched against the text after `.. _`.
+/// This pattern is `Body.explicit.patterns.target`, and it matches the text after `.. _`.
 static TARGET_NAME_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     crate::compile_fancy_regex(
         r"\A(?:_|(?!_)(?P<quote>`?)(?![ `])(?P<name>.+?)(?<![ \n\\])(?P=quote))(?<!(?<!\\):)(?<![ \n\\]) ?:(?: +|\z)",
     )
 });
 
-/// The version pattern of `VersionChange` in `sphinx/domains/changeset.py`: the first word of the argument.
+/// This pattern matches the first word of the argument of `VersionChange` in `sphinx/domains/changeset.py`.
 static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\S+\s*"));
 
 static ROMAN_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A(M{0,4})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})\z"));
 
-/// Parses the lines of a docstring and decides the rows that hold them.
+/// This parser reads lines and decides the rows that hold them.
 pub(super) struct Parser<'a, F> {
     rows: &'a mut [Row],
     is_tag: F,
 }
 
-/// Parses `lines` as the content of a docstring: titles are allowed and field lists are read by the Python domain.
-/// `is_tag` tells whether the text of a line is a tag of the project, which is no term of a definition list.
+/// Parses `lines` as the content of a docstring.
+/// It can hold titles, and the Python domain reads its field lists.
+/// `is_tag` tells whether the text of a line is a tag of the project, and such a line is no term of a definition list.
 pub(super) fn read<F: FnMut(&str) -> bool>(rows: &mut [Row], lines: &[Line], is_tag: F) {
     let mut parser = Parser { rows, is_tag };
     parser.body(lines, true, true);
 }
 
-/// Returns the lines from `start` to `end`, which `StringList.get_indented` gives, and where the block ends.
-/// `first_indent` is the byte that the first line starts at, and `block_indent` is the indent of the other lines in characters.
-/// A caller that knows no indent passes `None` and gets the common indent of the lines removed.
+/// Returns the indented block that starts at `start`, and the line where it ends, as `StringList.get_indented` does.
+/// `first_indent` is the byte where the first line starts.
+/// `block_indent` is the indent of the other lines in characters.
+/// A caller that knows no indent passes `None`, and the common indent of the lines goes.
 fn get_indented(
     lines: &[Line],
     start: usize,
@@ -159,12 +164,12 @@ fn get_indented(
     (block, end)
 }
 
-/// Reports whether the first `width` characters of `text` are whitespace: the test that `line[:block_indent].strip()` makes.
+/// Reports whether the first `width` characters of `text` are whitespace, as `line[:block_indent].strip()` tests it.
 fn is_blank_start(text: &str, width: usize) -> bool {
     text.chars().take(width).all(is_space)
 }
 
-/// `StringList.trim_start` in a loop: removes the blank lines at the start.
+/// Removes the blank lines at the start, as `StringList.trim_start` does in a loop.
 fn trim_blank_start(block: &mut Vec<Line>) {
     let lead = block.iter().take_while(|line| line.blank()).count();
     block.drain(..lead);
@@ -176,13 +181,13 @@ fn trim_blank_end(block: &mut Vec<Line>) {
     }
 }
 
-/// `Body.parse_field_marker`: the name between the first colon of `marker` and its last colon.
+/// Returns the name between the first colon of `marker` and its last colon, as `Body.parse_field_marker` does.
 fn field_name(marker: &str) -> &str {
     marker.rfind(':').map_or("", |last| marker.get(1..last).unwrap_or("")).trim()
 }
 
-/// The width of `text` in columns, where a wide East Asian character counts twice (`column_width` in `utils/__init__.py`).
-/// It does not know the combining characters.
+/// Returns the width of `text` in columns, where a wide East Asian character counts twice.
+/// This follows `column_width` in `utils/__init__.py`, but it does not know the combining characters.
 fn column_width(text: &str) -> usize {
     text.chars()
         .map(|ch| match u32::from(ch) {
@@ -203,7 +208,7 @@ fn column_width(text: &str) -> usize {
         .sum()
 }
 
-/// `Body.patterns['line']`: one punctuation character, repeated, and spaces after it.
+/// Reports whether `text` is one punctuation character, repeated, and spaces after it (`Body.patterns['line']`).
 fn is_adornment(text: &str) -> bool {
     let text = text.trim_end();
     let mut chars = text.chars();
@@ -239,7 +244,7 @@ fn roman_value(text: &str) -> Option<u32> {
     (total > 0).then_some(total)
 }
 
-/// `Body.parse_enumerator`: returns the sequence and the ordinal of the enumerator `text`.
+/// Returns the sequence and the ordinal of the enumerator `text`, as `Body.parse_enumerator` does.
 /// The ordinal is `None` for an invalid Roman numeral.
 fn parse_enumerator(text: &str) -> (&'static str, Option<u32>) {
     let sequence = if text == "#" {
@@ -269,7 +274,7 @@ fn parse_enumerator(text: &str) -> (&'static str, Option<u32>) {
     (sequence, ordinal)
 }
 
-/// `Body.make_enumerator`: returns the text that the next enumerator of the list starts with.
+/// Returns the text that the next enumerator of the list starts with, as `Body.make_enumerator` does.
 fn next_enumerators(ordinal: u32, sequence: &str, prefix: &str, suffix: &str) -> Option<(String, String)> {
     let enumerator = match sequence {
         "#" => "#".to_string(),
@@ -330,7 +335,7 @@ fn attribution_end(text: &str) -> Option<usize> {
 }
 
 impl<F: FnMut(&str) -> bool> Parser<'_, F> {
-    /// Decides the row of `line` as markup unless an earlier rule decided it.
+    /// Decides the row of `line` as markup, unless an earlier rule decided it.
     fn markup(&mut self, line: &Line) {
         if !line.blank()
             && let Some(row) = line.row.and_then(|at| self.rows.get_mut(at))
@@ -380,8 +385,9 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         }
     }
 
-    /// Reads the lines as the `Body` state machine does, and returns when it reaches the end.
-    /// `titles` is `match_titles` of the state machine, and `top` tells that the lines are the content of the docstring.
+    /// Reads the lines as the `Body` state machine does, up to their end.
+    /// `titles` is `match_titles` of the state machine.
+    /// `top` tells that the lines are the content of the docstring.
     fn body(&mut self, lines: &[Line], titles: bool, mut top: bool) {
         let mut at = 0;
         while at < lines.len() {
@@ -389,20 +395,20 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         }
     }
 
-    /// `RSTState.nested_parse` with the `Body` state: the content of a construct.
+    /// Reads the content of a construct, as `RSTState.nested_parse` does with the `Body` state.
     fn nested(&mut self, lines: &[Line]) {
         self.body(lines, false, false);
     }
 
-    /// Reads the construct that starts at line `at` and returns the line where the next construct starts.
-    /// This is `check_line` of the state machine with the transitions of `Body.initial_transitions`.
+    /// Reads the construct that starts at line `at`, and returns the line where the next construct starts.
+    /// This follows `check_line` of the state machine with the transitions of `Body.initial_transitions`.
     fn transition(&mut self, lines: &[Line], at: usize, titles: bool, top: &mut bool) -> usize {
         let line = &lines[at];
         let text = line.text.as_str();
         if line.blank() {
             return at + 1;
         }
-        // `StateWS.indent` comes before the transitions of `Body`.
+        // The transition `StateWS.indent` comes before the transitions of `Body`.
         if text.starts_with(' ') {
             return self.indent(lines, at);
         }
@@ -414,7 +420,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             if Self::is_enumerated_list_item(lines, at, &caps) {
                 return self.list_item(lines, at, end);
             }
-            // `raise statemachine.TransitionCorrection('text')`.
+            // The line has no description, so `TransitionCorrection('text')` reads it as text.
             return self.text(lines, at, titles, top);
         }
         if let Ok(Some(found)) = FIELD_RE.find(text) {
@@ -457,7 +463,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         self.text(lines, at, titles, top)
     }
 
-    /// `Body.indent`: a block quote.
+    /// Reads a block quote, as `Body.indent` does.
     fn indent(&mut self, lines: &[Line], at: usize) -> usize {
         let (mut block, end) = get_indented(lines, at, false, None, None);
         trim_blank_start(&mut block);
@@ -465,7 +471,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         end
     }
 
-    /// `Body.block_quote`, which splits the attribution of each quote off.
+    /// Reads the quotes of a block, and splits the attribution off each one, as `Body.block_quote` does.
     fn block_quote(&mut self, mut indented: Vec<Line>) {
         while !indented.is_empty() {
             let Some((content_end, attribution_end, marker_end)) = Self::split_attribution(&indented) else {
@@ -480,7 +486,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         }
     }
 
-    /// `Body.split_attribution`: returns the line where the attribution starts, the line where it ends, and the end of its marker.
+    /// Returns where an attribution starts, where it ends and where its marker ends, as `Body.split_attribution` does.
     fn split_attribution(indented: &[Line]) -> Option<(usize, usize, usize)> {
         let mut blank = None;
         let mut nonblank_seen = false;
@@ -503,7 +509,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         None
     }
 
-    /// `Body.check_attribution`: returns the line after the attribution, or `None` when its shape is wrong.
+    /// Returns the line after the attribution, or `None` when its shape is wrong, as `Body.check_attribution` does.
     fn check_attribution(indented: &[Line], start: usize) -> Option<usize> {
         let mut indent: Option<usize> = None;
         let mut at = start + 1;
@@ -523,7 +529,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         Some(at)
     }
 
-    /// `Body.bullet`, `Body.enumerator` and `Body.list_item`: an item with its text and its indented lines.
+    /// Reads a list item with its text and its indented lines.
+    /// This follows `Body.bullet`, `Body.enumerator` and `Body.list_item`.
     fn list_item(&mut self, lines: &[Line], at: usize, end: usize) -> usize {
         let line = &lines[at];
         let block_indent = line.text[..end].chars().count();
@@ -537,7 +544,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         next
     }
 
-    /// `Body.is_enumerated_list_item`: the ordinal is valid, and the next line is blank, indented or the next enumerator.
+    /// Reports whether the ordinal is valid and the next line is blank, indented or the next enumerator.
+    /// This follows `Body.is_enumerated_list_item`.
     fn is_enumerated_list_item(lines: &[Line], at: usize, caps: &regex::Captures<'_>) -> bool {
         let (text, prefix, suffix) = if let Some(found) = caps.name("p") {
             (found.as_str(), "(", ")")
@@ -560,9 +568,10 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             .is_some_and(|(plain, auto)| next.text.starts_with(&plain) || next.text.starts_with(&auto))
     }
 
-    /// `Body.field`: a field of a field list.
+    /// Reads a field of a field list, as `Body.field` does.
     /// The Python domain of Sphinx turns the field lists of the docstring into entries (`sphinx/util/docfields.py`).
-    /// It reads the types as cross references, and `filter_meta_fields` in `sphinx/domains/python/__init__.py` removes `meta`.
+    /// It makes cross references of the types.
+    /// `filter_meta_fields` in `sphinx/domains/python/__init__.py` removes `meta`.
     fn field(&mut self, lines: &[Line], at: usize, end: usize, top: bool) -> usize {
         let line = &lines[at];
         let (mut block, next) = get_indented(lines, at, false, None, Some(end));
@@ -589,12 +598,12 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         next
     }
 
-    /// `Body.option_marker` and `Body.option_list_item`: an option, then its description.
+    /// Reads an option and its description, as `Body.option_marker` and `Body.option_list_item` do.
     fn option_item(&mut self, lines: &[Line], at: usize, end: usize, titles: bool, top: &mut bool) -> usize {
         let (mut block, next) = get_indented(lines, at, false, None, Some(end));
         trim_blank_start(&mut block);
         if block.is_empty() {
-            // `raise statemachine.TransitionCorrection('text')`.
+            // The line has no description, so `TransitionCorrection('text')` reads it as text.
             return self.text(lines, at, titles, top);
         }
         self.nested(&block);
@@ -602,22 +611,22 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         next
     }
 
-    /// The `Text` state: the first line of a paragraph, a definition list item or a title.
+    /// Reads a paragraph, a definition list item or a title from its first line, as the state `Text` does.
     fn text(&mut self, lines: &[Line], at: usize, titles: bool, top: &mut bool) -> usize {
         let count = lines.len();
         let Some(second) = lines.get(at + 1) else {
-            // `Text.eof`.
+            // The input ends, as in `Text.eof`.
             return self.paragraph_and_literal(lines, at, at + 1, count.saturating_sub(1));
         };
         if second.blank() {
-            // `Text.blank`.
+            // A blank line follows, as in `Text.blank`.
             return self.paragraph_and_literal(lines, at, at + 1, at + 1);
         }
         if second.text.starts_with(' ') {
             return self.definition_item(lines, at);
         }
         if is_adornment(&second.text) {
-            // `Text.underline`.
+            // An underline follows, as in `Text.underline`.
             let title = lines[at].text.trim_end();
             let underline = second.text.trim_end();
             if !(column_width(title) > underline.len() && underline.len() < 4) {
@@ -628,9 +637,9 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
                 }
                 return at + 2;
             }
-            // The underline is too short for a title, so `TransitionCorrection('text')` reads the paragraph.
+            // The underline is too short for a title, so `TransitionCorrection('text')` makes the paragraph.
         }
-        // `Text.text`: the paragraph ends at a blank line or at an indented line.
+        // As in `Text.text`, the paragraph ends at a blank line or at an indented line.
         let mut end = at + 1;
         while end < count && !lines[end].blank() && !lines[end].text.starts_with(' ') {
             end += 1;
@@ -639,18 +648,19 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         self.paragraph_and_literal(lines, at, end, start)
     }
 
-    /// `Body.paragraph` for `lines[first..end]`, then `Text.literal_block` when the paragraph ends with `::`.
+    /// Reads `lines[first..end]` as a paragraph, and then a literal block when the paragraph ends with `::`.
+    /// This follows `Body.paragraph` and `Text.literal_block`.
     /// `literal_start` is the line where `get_indented` starts to read the literal block.
     fn paragraph_and_literal(&mut self, lines: &[Line], first: usize, end: usize, literal_start: usize) -> usize {
         if !self.paragraph(&lines[first..end.min(lines.len())]) || end >= lines.len() {
-            // At the end of the input docutils reads the last line of the paragraph again as a quoted literal block.
+            // At the end of the input, docutils reads the last line of the paragraph again as a quoted literal block.
             // Tersely keeps the paragraph.
             return end;
         }
         self.literal_block(lines, literal_start, end)
     }
 
-    /// `Body.paragraph`: reports whether the paragraph ends with `::`, and removes the `::` from the text of its row.
+    /// Reports whether the paragraph ends with `::`, and removes the `::` from the text of its row (`Body.paragraph`).
     /// A single `::` is no paragraph, and a `::` after a space leaves no colon.
     fn paragraph(&mut self, paragraph: &[Line]) -> bool {
         let Some(last) = paragraph.last() else {
@@ -660,7 +670,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         let Some(head) = text.strip_suffix("::") else {
             return false;
         };
-        // `re.search(r'(?<!\\)(\\\\)*::$', data)`: the backslashes before `::` come in pairs.
+        // The pattern `(?<!\\)(\\\\)*::$` of `Body.paragraph` needs the backslashes before `::` in pairs.
         if head.chars().rev().take_while(|&ch| ch == '\\').count() % 2 == 1 {
             return false;
         }
@@ -683,8 +693,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         true
     }
 
-    /// `Text.literal_block`: the indented block after a paragraph that ends with `::`.
-    /// It starts at `start`, and `end` is the line after the paragraph.
+    /// Reads the indented block after a paragraph that ends with `::`, as `Text.literal_block` does.
+    /// The block starts at `start`, and `end` is the line after the paragraph.
     fn literal_block(&mut self, lines: &[Line], start: usize, end: usize) -> usize {
         let (mut block, block_end) = get_indented(lines, start, false, None, None);
         trim_blank_start(&mut block);
@@ -699,7 +709,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         block_end.max(end)
     }
 
-    /// `Text.quoted_literal_block` with the state `QuotedLiteralBlock`: lines that all start with the same punctuation.
+    /// Reads lines that all start with the same punctuation as a literal block.
+    /// This follows `Text.quoted_literal_block` and the state `QuotedLiteralBlock`.
     fn quoted_literal_block(&mut self, lines: &[Line], start: usize) -> usize {
         let mut at = start;
         let mut quote: Option<char> = None;
@@ -731,8 +742,9 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         at
     }
 
-    /// `Text.indent` and `Text.definition_list_item`: a term and its definition.
-    /// Tersely reads the term as markup, unless it holds a tag of the project, and the first line of the definition starts a segment.
+    /// Reads a term and its definition, as `Text.indent` and `Text.definition_list_item` do.
+    /// Tersely reads the term as markup, unless it holds a tag of the project.
+    /// The first line of the definition starts a segment.
     fn definition_item(&mut self, lines: &[Line], at: usize) -> usize {
         let (mut block, end) = get_indented(lines, at + 1, false, None, None);
         trim_blank_start(&mut block);
@@ -748,12 +760,12 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         end
     }
 
-    /// `Body.line` and the `Line` state: a transition, the overline of a title or a short line of text.
+    /// Reads a transition, the overline of a title or a short line of text, as `Body.line` and the state `Line` do.
     fn adornment(&mut self, lines: &[Line], at: usize, titles: bool, top: &mut bool) -> usize {
         let line = &lines[at];
         let marker = line.text.trim();
         if !titles {
-            // `Body.line` without `match_titles`.
+            // This is `Body.line` without `match_titles`.
             if marker == "::" || marker.len() < 4 {
                 return self.text(lines, at, titles, top);
             }
@@ -762,7 +774,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         }
         let short = line.text.trim_end().len() < 4;
         let Some(next) = lines.get(at + 1) else {
-            // `Line.eof`.
+            // The input ends, as in `Line.eof`.
             if short {
                 return self.text(lines, at, titles, top);
             }
@@ -770,7 +782,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             return at + 1;
         };
         if next.blank() {
-            // `Line.blank`: a transition.
+            // A blank line follows, so the line is a transition, as in `Line.blank`.
             if short {
                 return self.text(lines, at, titles, top);
             }
@@ -778,7 +790,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             return at + 2;
         }
         if !next.text.starts_with(' ') && is_adornment(&next.text) {
-            // `Line.underline`.
+            // An underline follows, as in `Line.underline`.
             if short {
                 return self.text(lines, at, titles, top);
             }
@@ -786,7 +798,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             self.markup(next);
             return at + 2;
         }
-        // `Line.text`: the overline, the title and the underline.
+        // The lines are the overline, the title and the underline, as in `Line.text`.
         let Some(under) = lines.get(at + 2) else {
             if short {
                 return self.text(lines, at, titles, top);
@@ -811,7 +823,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         at + 3
     }
 
-    /// `Body.grid_table_top` with `Body.isolate_grid_table`: the rows of the table are markup.
+    /// Reads the rows of a grid table as markup, as `Body.grid_table_top` and `Body.isolate_grid_table` read them.
     fn grid_table(&mut self, lines: &[Line], at: usize, titles: bool, top: &mut bool) -> usize {
         let count = lines.len();
         let mut end = at;
@@ -819,7 +831,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             end += 1;
         }
         let mut block: Vec<String> = lines[at..end].iter().map(|line| line.text.trim().to_string()).collect();
-        // Left edge: a row that starts with another character ends the table, and the state machine reads it again.
+        // A row at the left edge that starts with another character ends the table.
+        // The state machine reads that row again.
         if let Some(bad) = block.iter().position(|row| !row.starts_with(['+', '|'])) {
             block.truncate(bad);
             end = at + bad;
@@ -828,7 +841,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             return self.text(lines, at, titles, top);
         };
         if !GRID_TOP_RE.is_match(bottom) {
-            // Bottom border: the rows below it end the table, and the state machine reads them again.
+            // The rows below the bottom border end the table.
+            // The state machine reads those rows again.
             if let Some(found) = (2..block.len().saturating_sub(1)).rev().find(|&row| GRID_TOP_RE.is_match(&block[row]))
             {
                 end = (at + found + 1).saturating_sub(2).max(at + 1);
@@ -838,7 +852,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         end
     }
 
-    /// `Body.simple_table_top` with `Body.isolate_simple_table`: the rows of the table are markup.
+    /// Reads the rows of a simple table as markup.
+    /// This follows `Body.simple_table_top` and `Body.isolate_simple_table`.
     fn simple_table(&mut self, lines: &[Line], at: usize) -> usize {
         let limit = lines.len() - 1;
         let top_len = lines[at].text.trim().len();
@@ -870,12 +885,12 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         end
     }
 
-    /// `Body.explicit_markup` and `Body.explicit_construct`.
+    /// Reads an explicit markup construct, as `Body.explicit_markup` and `Body.explicit_construct` do.
     fn explicit_markup(&mut self, lines: &[Line], at: usize) -> usize {
         let line = &lines[at];
         let text = line.text.as_str();
         if let Some(found) = FOOTNOTE_RE.find(text).or_else(|| CITATION_RE.find(text)) {
-            // `Body.footnote` and `Body.citation`.
+            // This is `Body.footnote` or `Body.citation`.
             let (mut block, end) = get_indented(lines, at, false, None, Some(found.end()));
             trim_blank_start(&mut block);
             self.nested(&block);
@@ -900,7 +915,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         self.comment(lines, at, at, EXPLICIT_RE.find(text).map_or(2, |found| found.end()))
     }
 
-    /// `Body.comment`: the text of a comment is markup.
+    /// Reads a comment as markup, as `Body.comment` does.
     /// `from` is the line where the block starts, and `end` is the end of the marker in that line.
     fn comment(&mut self, lines: &[Line], at: usize, from: usize, end: usize) -> usize {
         let line = &lines[from];
@@ -917,8 +932,9 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         next
     }
 
-    /// `Body.hyperlink_target`: the block ends at a blank line.
-    /// A target without a name that ends in a colon is malformed, and a comment then starts at the last line of the block.
+    /// Reads a hyperlink target, which ends at a blank line, as `Body.hyperlink_target` does.
+    /// A target with no colon after its name raises `MarkupError`.
+    /// A comment then starts at the last line of the block.
     fn hyperlink_target(&mut self, lines: &[Line], at: usize, end: usize) -> usize {
         let (block, next) = get_indented(lines, at, true, None, Some(end));
         let mut escaped = String::new();
@@ -938,7 +954,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         self.comment(lines, at, next - 1, 3)
     }
 
-    /// `Body.substitution_def`: only an embedded directive makes a substitution, and `replace` holds text.
+    /// Reads a substitution definition, as `Body.substitution_def` does.
+    /// Only an embedded directive makes a substitution, and `replace` holds text.
     fn substitution_definition(&mut self, lines: &[Line], at: usize, end: usize) -> usize {
         let line = &lines[at];
         let text = line.text.as_str();
@@ -974,7 +991,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         next
     }
 
-    /// `Body.directive`, `Body.run_directive` and `Body.parse_directive_block`.
+    /// Reads a directive, as `Body.directive`, `Body.run_directive` and `Body.parse_directive_block` do.
     fn directive(&mut self, lines: &[Line], at: usize, name: &str, end: usize) -> usize {
         let spec = spec_of(name);
         let line = &lines[at];
@@ -1021,7 +1038,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         next
     }
 
-    /// `Body.parse_directive_block`: splits the block of a directive into its argument, its options and its content.
+    /// Splits the block of a directive into its argument, its options and its content (`Body.parse_directive_block`).
     /// It returns `None` where docutils raises `MarkupError`.
     fn parse_directive_block(mut indented: Vec<Line>, spec: &Spec) -> Option<Parsed> {
         let head_blank = indented.first().is_some_and(Line::blank);
@@ -1059,7 +1076,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         if !content.is_empty() && spec.content == Content::No {
             return None;
         }
-        // `raw` takes its text from a file or from a URL when an option names one.
+        // The directive `raw` takes its text from a file or from a URL when an option names one.
         let from_outside = options.iter().any(|line| line.text.starts_with(":file:") || line.text.starts_with(":url:"));
         if content.is_empty() && spec.content == Content::Required && !from_outside {
             return None;
@@ -1067,7 +1084,8 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         Some(Parsed { head_blank, arguments, options, content })
     }
 
-    /// `Body.parse_extension_options`: the options are a field list of known names that no other line follows.
+    /// Reports whether the options are a field list of known names that no other line follows.
+    /// This follows `Body.parse_extension_options`.
     fn valid_options(options: &[Line], allowed: Options) -> bool {
         let mut at = 0;
         while at < options.len() {
@@ -1076,7 +1094,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
                 return false;
             };
             let name = field_name(&text[..found.end()]).to_lowercase();
-            // `extract_extension_options` in `docutils/utils/__init__.py`: the name of an option is one word.
+            // The name of an option is one word (`extract_extension_options` in `docutils/utils/__init__.py`).
             if name.split_whitespace().count() != 1 {
                 return false;
             }
@@ -1094,9 +1112,9 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
     }
 }
 
-/// The parts of the block of a directive.
+/// This struct holds the parts of the block of a directive.
 struct Parsed {
-    /// The directive line holds no text after the directive name.
+    /// This flag is true when the directive line holds no text after the directive name.
     head_blank: bool,
     arguments: Vec<Line>,
     options: Vec<Line>,

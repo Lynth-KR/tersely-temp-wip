@@ -164,7 +164,8 @@ const SPHINX: DocstringStyle = DocstringStyle::Sphinx;
 const GOOGLE: DocstringStyle = DocstringStyle::Google;
 const NUMPY: DocstringStyle = DocstringStyle::Numpy;
 
-/// Returns the role of each of `rows` in a docstring that starts with a summary row, as the margin of a docstring needs.
+/// Returns the role of each of `rows` in a docstring that starts with a summary row.
+/// The summary row gives the other rows the margin that a real docstring has.
 /// A blank row gives `""`, markup `M` and code `C`.
 /// Prose gives `P`, or `P>` and the text of the row from the place where its prose starts.
 fn roles(style: DocstringStyle, rows: &[&str]) -> Vec<String> {
@@ -390,7 +391,7 @@ const STYLE_NAMES: [DocstringStyle; 3] = [DocstringStyle::Sphinx, DocstringStyle
 
 #[test]
 fn a_prompt_marks_no_code_in_a_docstring_and_a_block_after_two_colons_does() -> TestResult {
-    // The reStructuredText of a docstring has no prompt of a shell, so the doc tools read the line as text.
+    // The `reStructuredText` of a docstring has no prompt of a shell, so the doc tools read the line as text.
     let prompt = "\"\"\"Writes the file.\n\nRun it as follows:\n$ uv run x.py\n\"\"\"\n";
     assert!(prose(prompt, DocstringStyle::Google)?.contains("uv run x.py"));
     let block = "\"\"\"Writes the file.\n\nRun it as follows::\n\n    $ uv run x.py\n\"\"\"\n";
@@ -480,7 +481,8 @@ fn the_term_of_a_definition_list_is_not_prose_and_its_text_is() -> TestResult {
 
 #[test]
 fn a_construct_starts_only_at_the_first_line_of_a_block() {
-    // `Text.text` in `states.py` of docutils reads a paragraph up to the blank line, so a field, a title and a term inside it are text.
+    // `Text.text` in `states.py` of docutils reads a paragraph up to the blank line, so a field, a title and a term
+    // inside it are text.
     assert_eq!(
         roles(SPHINX, &["Intro é.", ":param x: mid é.", "Under é", "-----", "Term é", "  def é"]),
         ["P", "P", "P", "P", "P", "P"]
@@ -511,7 +513,8 @@ fn a_construct_starts_only_at_the_first_line_of_a_block() {
 
 #[test]
 fn the_python_domain_hides_the_type_fields_of_the_docstring_only() {
-    // `DocFieldTransformer` in `sphinx/util/docfields.py` turns the type fields into references, and `filter_meta_fields` in `sphinx/domains/python/__init__.py` removes `meta`.
+    // `DocFieldTransformer` in `sphinx/util/docfields.py` turns the type fields into references, and
+    // `filter_meta_fields` in `sphinx/domains/python/__init__.py` removes `meta`.
     assert_eq!(
         roles(
             SPHINX,
@@ -541,7 +544,8 @@ fn a_tab_counts_as_eight_columns() {
 
 #[test]
 fn option_lists_line_blocks_and_tables_follow_docutils() {
-    // `Body.option_marker` reads the option group as markup and its description as text, and `-x` without a description is text.
+    // `Body.option_marker` reads the option group as markup and its description as text, and `-x` without a description
+    // is text.
     assert_eq!(
         roles(SPHINX, &["-a, --all  option é.", "--long=ARG  second é.", "-x", "", "Text é."]),
         ["P>option é.", "P>second é.", "P", "", "P"]
@@ -551,7 +555,8 @@ fn option_lists_line_blocks_and_tables_follow_docutils() {
         roles(SPHINX, &["| line é.", "| second é.", "|   indented é", "|", "Text é."]),
         ["P>line é.", "P>second é.", "P>indented é", "M", "P"]
     );
-    // `Body.grid_table_top` reads the rows of a table as one block of markup, because a row of Tersely cannot hold the range of a cell.
+    // `Body.grid_table_top` reads the rows of a table as one block of markup, because a row of Tersely cannot hold the
+    // range of a cell.
     assert_eq!(
         roles(SPHINX, &["+-----+-----+", "| a é | b é |", "+-----+-----+", "", "Text é."]),
         ["M", "M", "M", "", "P"]
@@ -576,7 +581,8 @@ fn a_literal_block_follows_the_paragraph_that_ends_with_two_colons() {
         roles(SPHINX, &["Quoted é::", "", "> quoted é", "> more é", "", "After é."]),
         ["P", "", "C", "C", "", "P"]
     );
-    // `Body.paragraph` ignores `::` after an odd number of backslashes, so no literal block follows and the indented text is a quote.
+    // `Body.paragraph` ignores `::` after an odd number of backslashes, so no literal block follows and the indented
+    // text is a quote.
     assert_eq!(roles(SPHINX, &["Escaped é\\::", "", "    quoted é"]), ["P", "", "P"]);
 }
 
@@ -591,14 +597,16 @@ fn a_doctest_starts_a_block_and_needs_a_space_after_the_prompt() {
 
 #[test]
 fn titles_and_transitions_follow_docutils() {
-    // `Text.underline` accepts an underline as long as the title, and a text line with `---` below is text. `Line.blank` needs 4 characters for a transition.
+    // `Text.underline` accepts an underline as long as the title, and a text line with `---` below is text.
+    // `Line.blank` needs 4 characters for a transition.
     assert_eq!(
         roles(SPHINX, &["Aé", "--", "", "xyz é", "---", "", "---", "", "----"]),
         ["M", "M", "", "P", "P", "", "P", "", "M"]
     );
     // A bullet comes before the title rule in `Body.initial_transitions`, so its line is a list item.
     assert_eq!(roles(SPHINX, &["- Item é", "------", "", "Next é."]), ["P", "M", "", "P"]);
-    // `Text.underline` makes an error of a title where `match_titles` is false, as in a directive body, and the lines are no text.
+    // `Text.underline` makes an error of a title where `match_titles` is false, as in a directive body, and the lines
+    // are no text.
     assert_eq!(
         roles(SPHINX, &[".. note::", "", "   Title é", "   -----", "", "   Body é."]),
         ["M", "", "M", "M", "", "P"]
@@ -612,12 +620,14 @@ fn titles_and_transitions_follow_docutils() {
 
 #[test]
 fn explicit_markup_follows_docutils() {
-    // `Body.footnote` and `Body.citation` read the text after the label, a label alone gives its body as text, and `[a b]` is a comment.
+    // `Body.footnote` and `Body.citation` read the text after the label, a label alone gives its body as text, and `[a
+    // b]` is a comment.
     assert_eq!(
         roles(SPHINX, &[".. [1] note é.", ".. [#]", "   body é.", ".. [a b] label é", ".. [cit] citation é."]),
         ["P>note é.", "M", "P", "M", "P>citation é."]
     );
-    // `Body.hyperlink_target` ends at the blank line, and a target without its colon is a comment that takes the indented lines.
+    // `Body.hyperlink_target` ends at the blank line, and a target without its colon is a comment that takes the
+    // indented lines.
     assert_eq!(
         roles(SPHINX, &[".. _target: http://x.org", "", "   quoted é.", "", ".. _bad é", "", "   in comment é."]),
         ["M", "", "P", "", "M", "", "M"]
@@ -638,7 +648,8 @@ fn explicit_markup_follows_docutils() {
 
 #[test]
 fn a_directive_is_read_by_the_signature_of_its_class() {
-    // `rubric`, `admonition` and `centered` take a text as their argument, and `VersionChange` in `sphinx/domains/changeset.py` takes text after the version, also for the aliases.
+    // `rubric`, `admonition` and `centered` take a text as their argument, and `VersionChange` in
+    // `sphinx/domains/changeset.py` takes text after the version, also for the aliases.
     assert_eq!(
         roles(
             SPHINX,
@@ -698,7 +709,8 @@ fn lists_definitions_and_quotes_follow_docutils() {
 fn napoleon_reads_the_sections_of_the_google_style() {
     // `GoogleDocstring._is_section_header` does not strip the line, so an indented `Returns:` is no header.
     assert_eq!(roles(GOOGLE, &["Summary é.", "", "Text é.", "    Returns:", "        x é."]), ["P", "", "M", "M", "P"]);
-    // `_consume_field` takes the text after the first colon as the description, and `_format_docutils_params` makes a field list of it.
+    // `_consume_field` takes the text after the first colon as the description, and `_format_docutils_params` makes a
+    // field list of it.
     assert_eq!(
         roles(
             GOOGLE,
@@ -740,7 +752,8 @@ fn napoleon_reads_the_sections_of_the_google_style() {
             "P>Bad é."
         ]
     );
-    // `_parse_generic_section` and `_format_admonition` keep the lines of a section as text, and a doctest in them is code.
+    // `_parse_generic_section` and `_format_admonition` keep the lines of a section as text, and a doctest in them is
+    // code.
     assert_eq!(
         roles(
             GOOGLE,
@@ -785,7 +798,8 @@ fn napoleon_reads_the_sections_of_the_numpy_style() {
         roles(NUMPY, &["Summary é.", "", "Returns", "-------", "int", "    desc é.", "", "", "Paragraph é."]),
         ["P", "", "M", "M", "M", "P", "", "", "P"]
     );
-    // `NumpyDocstring._consume_field` takes the line of a parameter as its name and type, and `_parse_numpydoc_see_also_section` takes the text after the colon.
+    // `NumpyDocstring._consume_field` takes the line of a parameter as its name and type, and
+    // `_parse_numpydoc_see_also_section` takes the text after the colon.
     assert_eq!(
         roles(
             NUMPY,
@@ -973,7 +987,7 @@ fn the_text_after_a_name_keeps_its_place_in_the_row() {
 
 #[test]
 fn a_paragraph_loses_its_two_colons_as_docutils_reads_it() {
-    // `Body.paragraph` in `states.py`: `Run it::` gives `Run it:`, and `Run it ::` gives `Run it`.
+    // `Body.paragraph` in `states.py` turns `Run it::` into `Run it:`, and `Run it ::` into `Run it`.
     let mut rows = rows_from(&["Summary.", "", "Run it::", "", "    a()", "", "Run it ::", "", "    b()"]);
     read_docstring(&mut rows, DocstringStyle::Sphinx, |_| false);
     assert_eq!((rows[2].text.as_str(), rows[6].text.as_str()), ("Run it:", "Run it"));

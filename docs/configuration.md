@@ -35,8 +35,8 @@ An indent marks code where the format says so.
 | Format | Setting |
 |---|---|
 | Python docstrings in the Google style, as Sphinx napoleon reads them | `docstring-style = "google"`, the default |
-| Python docstrings in the NumPy style, as numpydoc and napoleon read them | `docstring-style = "numpy"` |
-| Python docstrings in the Sphinx style, the field lists of the Python domain | `docstring-style = "sphinx"` |
+| Python docstrings in the NumPy style, as napoleon reads them | `docstring-style = "numpy"` |
+| Python docstrings in the Sphinx style, as docutils and the Python domain of Sphinx read them | `docstring-style = "sphinx"` |
 | JSDoc 4 in the `/** */` comments of JavaScript files, with HTML descriptions | `js-doc-style = "jsdoc"`, the default |
 | JSDoc 4 with its `markdown` plugin in the `/** */` comments of JavaScript files | `js-doc-style = "jsdoc-markdown"` |
 | TypeDoc in the `/** */` comments of TypeScript files | None |
@@ -451,45 +451,69 @@ In the wiki style, as `WikiParser` of Scala 2 reads it:
 - A title, `= Title =`, is a heading, and a line of dashes is markup.
 - Bold (`'''`), italic (`''`), underline (`__`), subscript (`,,`) and superscript (`^`) mark text and are no prose.
 
-In every style of a Python docstring, as in the reStructuredText that the doc tools read:
+Tersely reads a Python docstring as its doc tools read it.
+Sphinx expands the tabs to 8 columns and removes the indent that the lines share (`prepare_docstring`).
+In the `google` and the `numpy` style, napoleon turns the docstring into `reStructuredText`.
+Docutils reads the result in every style.
 
-- A doctest (`>>>` and `...` lines, and the output up to the next blank line) is code.
+In every style of a Python docstring, as docutils reads `reStructuredText`:
+
+- A construct starts only where docutils starts it.
+  That is the first line of a block, or the first line of the body of a field, a directive, an item or a quote.
+  A field marker, a title, a term and `>>>` in the middle of a paragraph are text.
+- A doctest is code.
+  It is `>>>`, then a space or the end of the line, and the lines to the next blank line.
 - The block that follows a paragraph that ends with `::` is code, and the `::` is no text.
-- A title with its underline, and a line of one punctuation mark, is a heading, not a sentence.
-- A directive line, such as `.. versionchanged:: 8.0`, is markup, and so are its options, a target and a comment.
-  The body of a directive is prose, except the body of a directive of code or data.
-  The body of `code`, `code-block`, `sourcecode`, `doctest`, `testcode`, `testoutput`, `testsetup`, `testcleanup`, `math`, `raw`, `parsed-literal`, `csv-table`, `productionlist`, `graphviz` and `digraph` is code.
-  The body of `index` and `meta` is markup.
-  After a directive such as `note` or `warning`, the text on the line is prose.
-  After the version of `versionadded`, `versionchanged` and `deprecated`, the explanation is prose.
-- A line that starts a paragraph, is no list item and has an indented line right below it is the term of a definition list.
+  A block of lines that start with the same punctuation mark is code too.
+  A `::` after a backslash is text.
+- A title with its underline or overline, and a transition (a line of four punctuation marks or more), is a heading, not a sentence.
+  A title and a transition follow the rules of docutils for their length.
+- A table is markup, because its rows are data.
+- The option of an option list and the bar of a line block are markup, and the description after them is prose.
+- A footnote or a citation has a label that is markup and a body that is prose.
+  A comment, a hyperlink target and an anonymous target are markup.
+  The text of a `replace` substitution is prose.
+- Tersely reads a directive by the signature of its class, as docutils does.
+  Its argument is the rows up to the first blank line, and its options come after the argument.
+  A directive with an unknown option, with too many arguments or with no content that it needs is an error.
+  Tersely reads the block of such a directive as markup.
+  The argument is markup, and the content is prose.
+  The argument of `rubric`, `admonition`, `topic`, `sidebar`, `centered`, `contents`, `table`, `list-table` and `csv-table` is a title, so it is prose.
+  After the version of `versionadded`, `versionchanged`, `deprecated` and `versionremoved`, and of their names with a hyphen, the explanation is prose.
+  The options are markup.
+  The body of `code`, `code-block`, `sourcecode`, `doctest`, `testcode`, `testoutput`, `testsetup`, `testcleanup`, `math`, `raw`, `parsed-literal`, `csv-table`, `productionlist`, `graphviz`, `graph` and `digraph` is code.
+  The body of `toctree`, `autosummary`, `meta`, `date`, `role` and `replace` is markup.
+  A directive that Tersely does not know, such as one of an extension of Sphinx, takes any argument and any option.
+- A line that starts a paragraph and has an indented line right below it is the term of a definition list.
   The term is not prose, and the indented text under it is.
-- A role, such as `:class:` before a span in backticks, is markup.
-- The text that the style does not define is plain prose, indented or not.
+- A field, such as `:param url:`, has a marker that is not prose, and the description after the marker, with its indented continuation, is prose.
+  The Python domain of Sphinx turns the content of `:type x:`, `:paramtype x:`, `:vartype x:` and `:rtype:` into references and removes the fields `:meta:` and `:meta name:`.
+  So these fields are no prose at the top of the docstring and in the body of a Python object directive.
+- A role, such as `:class:` before or after a span in backticks, is markup.
+  The role needs a space or an opener before it, and its name is a word, as in docutils.
+- A list item keeps its marker in the row, and docutils reads the text of the item as a body of its own.
 
 In the `google` style, as napoleon reads it:
 
 - A section header, such as `Args:`, `Returns:`, `Raises:` or `Note:`, is not prose if indented content follows it.
+  An indented header is no header.
 - Some sections hold fields: `Args`, `Arguments`, `Attributes`, `Keyword Args`, `Methods`, `Other Parameters`, `Parameters`, `Raises`, `Receives` and `Warns`.
   In an entry such as `url (str): The URL.`, the name and the type before the first colon are not prose.
-  The description is prose, with its continuation lines and its paragraphs.
+  The description is prose, with its continuation lines and its paragraphs, and docutils reads it as the body of a field.
 - In `Returns` and `Yields`, the text before the first colon of the first line is the type and is not prose.
-- The content of the other sections is prose.
+- The content of the other sections is prose, and a doctest in it is code.
 
-In the `numpy` style, as numpydoc reads it:
+In the `numpy` style, as napoleon reads it:
 
 - A section header and its underline are not prose.
+  An indented header is no header, and two blank rows end a section.
 - In a section of fields or of returns, a line at the indent of the section holds a name and a type, as in `url : str`.
   That line is not prose.
   The indented description under it is prose.
 - In `See Also`, the names of functions are not prose, and the text after a colon is.
 - The content of the other sections is prose.
 
-In the `sphinx` style, as Sphinx reads the Python domain:
-
-- A field, such as `:param url:`, `:raises ValueError:` or `:returns:`, starts at the start of a block, and its marker is not prose.
-  The description after the marker, with its indented continuation, is prose.
-- The content of a type field (`:type x:`, `:paramtype x:`, `:vartype x:`, `:rtype:`) and of `:meta ...:` is not prose.
+The `sphinx` style reads the docstring as `reStructuredText`, without napoleon.
 
 ## Settings
 

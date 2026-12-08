@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! This module holds the signatures of the directives that docutils and Sphinx register.
+//! The signatures of the directives that docutils and Sphinx register are here.
 //! `parse_directive_block` of `docutils/parsers/rst/states.py` reads a directive by these values.
 //! Each entry comes from the directive class that the registry names.
 //! The docutils directives come from `_directive_registry` in `docutils/parsers/rst/directives/__init__.py`.
@@ -11,7 +11,7 @@ use Body::{Code, Markup as BodyMarkup};
 /// The options that a directive takes (`option_spec`).
 #[derive(Clone, Copy)]
 pub(super) enum Options {
-    /// The directive has no `option_spec`, so no field list of options is read.
+    /// The directive has no `option_spec`, so Tersely reads no field list of options.
     None,
     /// The directive has an `option_spec` of options that Tersely does not check.
     Any,
@@ -33,7 +33,7 @@ pub(super) enum Argument {
 /// What the content of a directive is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Body {
-    /// The content is parsed as reStructuredText.
+    /// Docutils parses the content as `reStructuredText`.
     Prose,
     /// The directive renders the content verbatim, as code or as data.
     Code,
@@ -110,10 +110,10 @@ pub(super) fn spec_of(name: &str) -> Spec {
     DIRECTIVES.iter().find(|(names, _)| names.contains(&name)).map_or(UNKNOWN, |&(_, spec)| spec)
 }
 
-/// The directives by name.
+/// This table lists the directives by name.
 /// `BaseAdmonition` takes its text as content, and Sphinx registers `seealso` and `todo` the same way.
-/// `Content::Required` marks the classes that call `assert_has_content` in `docutils/parsers/rst/directives/`
-/// and in `sphinx/directives/patches.py`.
+/// `Content::Required` marks the classes that call `assert_has_content`.
+/// They are in `docutils/parsers/rst/directives/` and in `sphinx/directives/patches.py`.
 static DIRECTIVES: &[(&[&str], Spec)] = &[
     (
         &["attention", "caution", "danger", "error", "hint", "important", "note", "tip", "warning", "seealso", "todo"],
