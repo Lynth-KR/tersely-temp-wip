@@ -9,53 +9,45 @@ use std::path::{Component, Path, PathBuf};
 pub(crate) fn fnmatchcase(text: &str, pattern: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
     let glob: Vec<char> = pattern.chars().collect();
+    glob_matches(&chars, &glob)
+}
+
+/// Matches `chars` against the pattern `glob`, backtracking to the last `*` when a character does not fit.
+fn glob_matches(chars: &[char], glob: &[char]) -> bool {
     let (mut text_idx, mut pat_idx) = (0usize, 0usize);
-    let mut star_pat_idx: Option<usize> = None;
-    let mut star_text_idx = 0usize;
+    // The pattern index after the last `*`, and the text index that the star has consumed up to.
+    let mut star: Option<(usize, usize)> = None;
 
     while text_idx < chars.len() {
-        if pat_idx < glob.len() && glob[pat_idx] == '*' {
-            star_pat_idx = Some(pat_idx);
-            star_text_idx = text_idx;
-            pat_idx += 1;
-        } else if pat_idx < glob.len() && glob[pat_idx] == '?' {
-            pat_idx += 1;
-            text_idx += 1;
-        } else if pat_idx < glob.len() && glob[pat_idx] == '[' {
-            if let Some((matched, next_pat_idx)) = match_char_class(&glob, pat_idx, chars[text_idx]) {
-                if matched {
-                    pat_idx = next_pat_idx;
-                    text_idx += 1;
-                } else if let Some(saved_pat_idx) = star_pat_idx {
-                    star_text_idx += 1;
-                    text_idx = star_text_idx;
-                    pat_idx = saved_pat_idx + 1;
-                } else {
-                    return false;
-                }
-            } else if glob[pat_idx] == chars[text_idx] {
+        let ch = chars[text_idx];
+        let next_pat_idx = match glob.get(pat_idx) {
+            Some('*') => {
+                star = Some((pat_idx + 1, text_idx));
                 pat_idx += 1;
-                text_idx += 1;
-            } else if let Some(saved_pat_idx) = star_pat_idx {
-                star_text_idx += 1;
-                text_idx = star_text_idx;
-                pat_idx = saved_pat_idx + 1;
-            } else {
-                return false;
+                continue;
             }
-        } else if pat_idx < glob.len() && glob[pat_idx] == chars[text_idx] {
-            pat_idx += 1;
+            Some('?') => Some(pat_idx + 1),
+            Some('[') => match match_char_class(glob, pat_idx, ch) {
+                Some((true, next)) => Some(next),
+                Some((false, _)) => None,
+                None => (ch == '[').then_some(pat_idx + 1),
+            },
+            Some(&literal) => (literal == ch).then_some(pat_idx + 1),
+            None => None,
+        };
+        if let Some(next) = next_pat_idx {
+            pat_idx = next;
             text_idx += 1;
-        } else if let Some(saved_pat_idx) = star_pat_idx {
-            star_text_idx += 1;
-            text_idx = star_text_idx;
-            pat_idx = saved_pat_idx + 1;
+        } else if let Some((after_star, consumed)) = star.as_mut() {
+            *consumed += 1;
+            text_idx = *consumed;
+            pat_idx = *after_star;
         } else {
             return false;
         }
     }
 
-    while pat_idx < glob.len() && glob[pat_idx] == '*' {
+    while glob.get(pat_idx) == Some(&'*') {
         pat_idx += 1;
     }
     pat_idx == glob.len()
@@ -103,7 +95,13 @@ fn match_char_class(pat: &[char], start: usize, ch: char) -> Option<(bool, usize
 
 /// Reports whether `path` matches any glob pattern in `patterns`.
 pub(crate) fn matches(path: &str, patterns: &[String]) -> bool {
-    patterns.iter().any(|pat| fnmatchcase(path, pat))
+    let chars: Vec<char> = path.chars().collect();
+    let mut glob: Vec<char> = Vec::new();
+    patterns.iter().any(|pattern| {
+        glob.clear();
+        glob.extend(pattern.chars());
+        glob_matches(&chars, &glob)
+    })
 }
 
 /// Maps the extension of `path` using `extensions` when present.
@@ -168,35 +166,31 @@ pub(crate) fn clean_path(path: &Path) -> PathBuf {
     out
 }
 
+/// Returns `path` as a clean absolute path, taking a relative one from the current directory.
+fn absolute_clean(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        clean_path(path)
+    } else {
+        clean_path(&std::env::current_dir().unwrap_or_default().join(path))
+    }
+}
+
 /// Returns `target` relative to `base` using `/` separators.
 pub(crate) fn relative_posix(target: &Path, base: &Path) -> String {
-    let target_abs = if target.is_absolute() {
-        clean_path(target)
-    } else {
-        clean_path(&std::env::current_dir().unwrap_or_default().join(target))
-    };
-    let base_abs = if base.is_absolute() {
-        clean_path(base)
-    } else {
-        clean_path(&std::env::current_dir().unwrap_or_default().join(base))
-    };
-
+    let target_abs = absolute_clean(target);
+    let base_abs = absolute_clean(base);
     let t_comps: Vec<Component<'_>> = target_abs.components().collect();
     let b_comps: Vec<Component<'_>> = base_abs.components().collect();
     let common = t_comps.iter().zip(b_comps.iter()).take_while(|(a, b)| a == b).count();
     if common == 0 && (target_abs.has_root() != base_abs.has_root()) {
         return target_abs.to_string_lossy().replace('\\', "/");
     }
-    let mut parts: Vec<String> = Vec::new();
-    for comp in &b_comps[common..] {
-        if !matches!(comp, Component::RootDir | Component::CurDir) {
-            parts.push("..".to_string());
-        }
-    }
+    let ups = b_comps[common..].iter().filter(|comp| !matches!(comp, Component::RootDir | Component::CurDir));
+    let mut parts: Vec<Cow<'_, str>> = ups.map(|_| Cow::Borrowed("..")).collect();
     for comp in &t_comps[common..] {
         let s = comp.as_os_str().to_string_lossy();
         if !s.is_empty() && s != "/" && s != "\\" {
-            parts.push(s.into_owned());
+            parts.push(s);
         }
     }
     if parts.is_empty() { ".".to_string() } else { parts.join("/") }
@@ -217,6 +211,13 @@ mod tests {
         assert!(fnmatchcase("a]b", "a[]]b"));
         assert!(fnmatchcase("a[b", "a[b"));
         assert!(fnmatchcase("src/.vscode/settings.json", "*/.vscode/*.json"));
+        assert!(fnmatchcase("aab", "*a*b"));
+        assert!(!fnmatchcase("aba", "*a*b"));
+        assert!(fnmatchcase("x[y", "*[y"));
+        assert!(fnmatchcase("abc", "*"));
+        assert!(!fnmatchcase("", "?"));
+        assert!(matches("a/b.py", &["*.c".to_string(), "a/?.py".to_string()]));
+        assert!(!matches("a/b.py", &["*.c".to_string()]));
     }
 
     #[test]
