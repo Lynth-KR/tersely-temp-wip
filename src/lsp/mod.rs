@@ -170,18 +170,32 @@ fn handle_request(connection: &Connection, state: &mut ServerState, req: Request
     }
 }
 
+/// Reads the parameters of `not`, and logs a warning when they do not fit the method.
+fn notification_params<N: lsp_types::notification::Notification>(
+    connection: &Connection,
+    not: Notification,
+) -> Option<N::Params> {
+    match not.extract::<N::Params>(N::METHOD) {
+        Ok(params) => Some(params),
+        Err(err) => {
+            send_log(connection, MessageType::WARNING, format!("invalid {} params: {err}", N::METHOD));
+            None
+        }
+    }
+}
+
 fn handle_notification(connection: &Connection, state: &mut ServerState, not: Notification) -> bool {
     match not.method.as_str() {
         Exit::METHOD => return true,
         DidOpenTextDocument::METHOD => {
-            if let Ok(params) = not.extract::<lsp_types::DidOpenTextDocumentParams>(DidOpenTextDocument::METHOD) {
+            if let Some(params) = notification_params::<DidOpenTextDocument>(connection, not) {
                 let doc = params.text_document;
                 let checked = state.check_and_store(doc.uri.clone(), doc.text, doc.version);
                 publish_checked(connection, doc.uri, doc.version, checked);
             }
         }
         DidChangeTextDocument::METHOD => {
-            if let Ok(params) = not.extract::<lsp_types::DidChangeTextDocumentParams>(DidChangeTextDocument::METHOD)
+            if let Some(params) = notification_params::<DidChangeTextDocument>(connection, not)
                 && let Some(change) = params.content_changes.into_iter().last()
             {
                 let uri = params.text_document.uri;
@@ -191,7 +205,7 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
             }
         }
         DidSaveTextDocument::METHOD => {
-            if let Ok(params) = not.extract::<lsp_types::DidSaveTextDocumentParams>(DidSaveTextDocument::METHOD) {
+            if let Some(params) = notification_params::<DidSaveTextDocument>(connection, not) {
                 let uri = params.text_document.uri;
                 if state.is_config_or_baseline(&uri) {
                     publish_reload(connection, state.reload_workspace());
@@ -205,14 +219,14 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
             }
         }
         DidCloseTextDocument::METHOD => {
-            if let Ok(params) = not.extract::<lsp_types::DidCloseTextDocumentParams>(DidCloseTextDocument::METHOD) {
+            if let Some(params) = notification_params::<DidCloseTextDocument>(connection, not) {
                 let uri = params.text_document.uri;
                 state.close_document(&uri);
                 publish_diagnostics(connection, uri, Vec::new(), None);
             }
         }
         DidChangeWatchedFiles::METHOD => {
-            if let Ok(params) = not.extract::<lsp_types::DidChangeWatchedFilesParams>(DidChangeWatchedFiles::METHOD)
+            if let Some(params) = notification_params::<DidChangeWatchedFiles>(connection, not)
                 && params.changes.iter().any(|ev| state.is_config_or_baseline(&ev.uri))
             {
                 publish_reload(connection, state.reload_workspace());
@@ -401,6 +415,29 @@ mod tests {
         let joined = server_handle.join().map_err(|_| "server thread panicked")?;
         joined?;
         Ok(())
+    }
+
+    #[test]
+    fn a_notification_with_malformed_params_is_logged() -> Result<(), Box<dyn StdError>> {
+        let tmp = tempfile::tempdir()?;
+        let root = resolve_path(tmp.path());
+        let server = start_test_server(file_uri(&root)?, ClientCapabilities::default(), false)?;
+        send_message(
+            &server.client,
+            Notification { method: DidOpenTextDocument::METHOD.to_string(), params: serde_json::json!({}) }.into(),
+        );
+        loop {
+            match recv_timeout(&server.client)? {
+                Message::Notification(not) if not.method == LogMessage::METHOD => {
+                    let params = not.extract::<LogMessageParams>(LogMessage::METHOD)?;
+                    assert!(params.message.starts_with("invalid textDocument/didOpen params"), "{}", params.message);
+                    break;
+                }
+                Message::Notification(_) => {}
+                other => return Err(format!("expected a log message, got {other:?}").into()),
+            }
+        }
+        shutdown_test_server(&server.client, server.handle)
     }
 
     #[test]
