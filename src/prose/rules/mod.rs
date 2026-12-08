@@ -20,7 +20,7 @@ mod engine;
 mod terms;
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 use rayon::prelude::*;
 
@@ -54,28 +54,48 @@ pub(crate) struct RuleMatch {
     pub(crate) replacement: Option<String>,
 }
 
-/// The rules of the TOML files, read and compiled.
-static BUILTIN: LazyLock<Result<Compiled>> = LazyLock::new(Compiled::read);
-
-struct Compiled {
-    definitions: Vec<Definition>,
-    rules: Vec<Rule>,
+/// A rule of a TOML file, which reads and compiles at the first unit that it reads.
+///
+/// A process that reads no prose pays for none of the rules.
+struct Slot {
+    name: &'static str,
+    file: &'static str,
+    rule: OnceLock<Rule>,
 }
 
-impl Compiled {
-    fn read() -> Result<Self> {
-        let definitions = definition::read_all()?;
-        // The rules compile on all cores, because one process pays for their compile at its start.
-        let rules = definitions
-            .par_iter()
-            .map(|definition| Rule::compile(definition.name, definition.reports_as, &definition.raw, true))
-            .collect::<Result<_>>()?;
-        Ok(Self { definitions, rules })
+impl Slot {
+    /// Returns the rule, which compiles on the first call.
+    ///
+    /// The files are embedded, and a test compiles each of them.
+    /// A file that fails here is a defect of the binary, and it stops the run, as a rule that is silently off would.
+    #[expect(clippy::expect_used, reason = "an embedded rule that does not compile is a defect that a test rules out")]
+    fn rule(&self) -> &Rule {
+        self.rule.get_or_init(|| {
+            definition::parse(self.name, self.file)
+                .and_then(|definition| Rule::compile(definition.name, definition.reports_as, &definition.raw, true))
+                .expect("an embedded rule compiles")
+        })
     }
 }
 
-fn builtin() -> Result<&'static Compiled> {
-    BUILTIN.as_ref().map_err(|err| Error::config(err.to_string()))
+static SLOTS: LazyLock<Vec<Slot>> = LazyLock::new(|| {
+    definition::FILES.iter().map(|&(name, file)| Slot { name, file, rule: OnceLock::new() }).collect()
+});
+
+/// The rules of the TOML files, read for `tersely rules`.
+static DEFINITIONS: LazyLock<Result<Vec<Definition>>> = LazyLock::new(definition::read_all);
+
+/// Returns the rules of the files in the order of their names, and compiles the ones that are not yet, on all cores.
+///
+/// The compile runs on all cores, because one process pays for it at the first unit.
+fn builtin() -> impl Iterator<Item = &'static Rule> {
+    let slots = SLOTS.as_slice();
+    if slots.iter().any(|slot| slot.rule.get().is_none()) {
+        slots.par_iter().for_each(|slot| {
+            slot.rule();
+        });
+    }
+    slots.iter().map(Slot::rule)
 }
 
 /// The tables of `[terms]` that the process has compiled.
@@ -87,22 +107,21 @@ type TermsTable = BTreeMap<String, Vec<String>>;
 
 /// Returns the definitions of the rules in the TOML files, in the order of their names.
 pub(crate) fn definitions() -> Result<&'static [Definition]> {
-    Ok(&builtin()?.definitions)
+    DEFINITIONS.as_ref().map(Vec::as_slice).map_err(|err| Error::config(err.to_string()))
 }
 
 /// The rules that check a text: the rules of the TOML files, and `Terms` for one `[terms]` table.
 #[derive(Clone)]
 pub(crate) struct Rules {
-    builtin: &'static [Rule],
     terms: Option<Arc<TermsRule>>,
 }
 
 impl Rules {
     /// Returns the rules for `terms`, the `[terms]` table that maps each term to the names that the project replaces.
     ///
-    /// The rules of the files compile once for the process, and the rule `Terms` once for each table.
+    /// The rules of the files compile once for the process, each at the first unit that it reads, and the rule `Terms`
+    /// once for each table.
     pub(crate) fn new(terms: &TermsTable) -> Result<Self> {
-        let builtin = &builtin()?.rules;
         let mut cache = TERMS_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
         let terms = if let Some(rule) = cache.get(terms) {
             rule.clone()
@@ -111,7 +130,7 @@ impl Rules {
             cache.insert(terms.clone(), rule.clone());
             rule
         };
-        Ok(Self { builtin, terms })
+        Ok(Self { terms })
     }
 
     /// Returns the findings in `text`, which is the text of a unit of the kind `scope`, in the order of their starts.
@@ -123,7 +142,7 @@ impl Rules {
     /// Two findings of one rule at one start are one finding.
     pub(crate) fn check(&self, text: &str, scope: Scope, sentences: &[Span]) -> Vec<RuleMatch> {
         let mut found = Vec::new();
-        for rule in self.builtin.iter().filter(|rule| rule.reads.reads(scope)) {
+        for rule in builtin().filter(|rule| rule.reads.reads(scope)) {
             let severity = rule.severity;
             let message = |matched: &str| rule.message.replacen("%s", &one_line(matched), 1);
             let mut push = |start: usize, end: usize| {
@@ -203,6 +222,15 @@ mod tests {
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 
+    struct Compiled {
+        definitions: &'static [Definition],
+        rules: Vec<&'static Rule>,
+    }
+
+    fn compiled() -> Result<Compiled> {
+        Ok(Compiled { definitions: definitions()?, rules: builtin().collect() })
+    }
+
     fn plain() -> Result<Rules> {
         Rules::new(&BTreeMap::new())
     }
@@ -257,14 +285,14 @@ mod tests {
 
     #[test]
     fn the_seek_filter_finds_what_the_search_without_it_finds() -> TestResult {
-        let compiled = builtin()?;
+        let compiled = compiled()?;
         let unfiltered: Vec<Rule> = compiled
             .definitions
             .iter()
             .map(|definition| Rule::compile(definition.name, definition.reports_as, &definition.raw, false))
             .collect::<Result<_>>()?;
         let mut texts = documentation_lines()?;
-        for definition in &compiled.definitions {
+        for definition in compiled.definitions {
             for example in definition.examples.positive.iter().chain(&definition.examples.negative) {
                 texts.push(read_example(example).1);
                 texts.push(format!("Then the {example} Then {example}."));
@@ -295,7 +323,7 @@ mod tests {
 
     #[test]
     fn each_rule_reports_the_positive_examples_of_its_file_and_none_of_the_negative() -> TestResult {
-        let compiled = builtin()?;
+        let compiled = compiled()?;
         for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
             assert!(!definition.examples.positive.is_empty(), "{} has no positive example", definition.name);
             assert!(!definition.examples.negative.is_empty(), "{} has no negative example", definition.name);
@@ -314,7 +342,7 @@ mod tests {
     #[test]
     fn the_rules_report_each_positive_example_under_their_name_in_the_scope_that_they_read() -> TestResult {
         let rules = plain()?;
-        let compiled = builtin()?;
+        let compiled = compiled()?;
         for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
             for example in &definition.examples.positive {
                 let (scope, text, sentences) = read_example(example);
@@ -458,7 +486,7 @@ mod tests {
 
     #[test]
     fn the_rules_of_plain_tokens_find_what_one_expression_of_their_tokens_finds_in_the_examples() -> TestResult {
-        let compiled = builtin()?;
+        let compiled = compiled()?;
         for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
             if rule.kind != Kind::Existence || !definition.raw.exceptions.is_empty() {
                 continue;
@@ -585,7 +613,6 @@ mod tests {
     fn rules_share_the_compiled_terms_of_one_table_and_have_none_without_names() -> TestResult {
         let (one, two) = (Rules::new(&terms_table())?, Rules::new(&terms_table())?);
         assert!(matches!((&one.terms, &two.terms), (Some(a), Some(b)) if Arc::ptr_eq(a, b)));
-        assert!(std::ptr::eq(one.builtin, two.builtin));
         let none = Rules::new(&BTreeMap::from([("check".to_string(), Vec::new())]))?;
         assert!(none.terms.is_none());
         assert!(plain()?.terms.is_none());

@@ -115,7 +115,7 @@ pub(crate) struct Definition {
 }
 
 /// Reads the file of the rule `name`.
-fn parse(name: &'static str, file: &str) -> Result<Definition> {
+pub(super) fn parse(name: &'static str, file: &str) -> Result<Definition> {
     let raw: Raw = toml::from_str(file).map_err(|err| Error::config(format!("the rule {name}: {err}")))?;
     let reports_as = match &raw.reports_as {
         None => name,
