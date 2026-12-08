@@ -98,7 +98,7 @@ mod tests {
 
     fn row(number: usize, text: &str) -> Row {
         let cols = places_of(text, 0);
-        Row::new(number, text.to_string(), cols, "/**".to_string())
+        Row::new(number, text.to_string(), cols, "/**")
     }
 
     #[test]

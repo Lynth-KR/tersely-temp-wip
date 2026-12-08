@@ -407,7 +407,7 @@ fn description_start(text: &str, offset: usize) -> usize {
 }
 
 fn match_annotation(row: &Row) -> Option<(String, usize)> {
-    if row.marker != "---" {
+    if !row.triple_dash {
         return None;
     }
     let caps = ANNOTATION_RE.captures(&row.text)?;
@@ -439,7 +439,7 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
                 let follow = rows[index + 1..]
                     .iter()
                     .take_while(|later| {
-                        later.marker == "---" && !later.blank() && !later.text.trim_start().starts_with(['@', '|'])
+                        later.triple_dash && !later.blank() && !later.text.trim_start().starts_with(['@', '|'])
                     })
                     .count();
                 mark_head(rows, index, index + 1 + follow, ann_end, |text| {
@@ -451,7 +451,7 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
             }
         }
         if after_type
-            && rows[index].marker == "---"
+            && rows[index].triple_dash
             && let Some(value) = VALUE_RE.find(&rows[index].text)
         {
             let after_val = space(&rows[index].text, value.end());
@@ -528,7 +528,7 @@ mod tests {
 
     fn row(number: usize, text: &str, marker: &str) -> Row {
         let cols = places_of(text, 0);
-        Row::new(number, text.to_string(), cols, marker.to_string())
+        Row::new(number, text.to_string(), cols, marker)
     }
 
     #[test]

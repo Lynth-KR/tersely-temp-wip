@@ -693,7 +693,7 @@ mod tests {
             .enumerate()
             .map(|(idx, line)| {
                 let cols = places_of(line, 0);
-                Row::new(idx + 1, (*line).to_string(), cols, "\"\"\"".to_string())
+                Row::new(idx + 1, (*line).to_string(), cols, "\"\"\"")
             })
             .collect()
     }

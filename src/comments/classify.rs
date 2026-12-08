@@ -373,7 +373,7 @@ fn build_rows(ctx: &RowContext<'_>, block: &[usize]) -> Vec<Row> {
         .map(|&number| {
             let comment = &ctx.comments[&number];
             let (text, columns) = text_of(ctx.lines, number, comment);
-            Row::new(number, text, columns, comment.marker.clone())
+            Row::new(number, text, columns, &comment.marker)
         })
         .collect();
     for row in &mut rows {

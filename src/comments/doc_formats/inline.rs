@@ -462,15 +462,15 @@ mod tests {
     #[test]
     fn a_row_is_code_when_only_space_sits_between_its_spans() {
         let span = |start, end| Span::Closed { start, end, inner: (start + 1, end - 1) };
-        let mut row = Row::new(1, "`a`  `b`".to_string(), places_of("`a`  `b`", 0), "///".to_string());
+        let mut row = Row::new(1, "`a`  `b`".to_string(), places_of("`a`  `b`", 0), "///");
         apply_spans(&mut row, &[span(0, 3), span(5, 8)]);
         assert_eq!(row.role, Some(Role::Code));
 
-        let mut row = Row::new(1, "`a` and `b`".to_string(), places_of("`a` and `b`", 0), "///".to_string());
+        let mut row = Row::new(1, "`a` and `b`".to_string(), places_of("`a` and `b`", 0), "///");
         apply_spans(&mut row, &[span(0, 3), span(8, 11)]);
         assert_eq!(row.role, None);
 
-        let mut row = Row::new(1, "`a` end".to_string(), places_of("`a` end", 0), "///".to_string());
+        let mut row = Row::new(1, "`a` end".to_string(), places_of("`a` end", 0), "///");
         apply_spans(&mut row, &[span(0, 3)]);
         assert_eq!(row.role, None);
     }

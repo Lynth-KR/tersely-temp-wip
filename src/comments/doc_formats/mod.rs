@@ -83,7 +83,8 @@ pub(crate) struct Row {
     /// The source place of each byte of `text`, so `columns.len() == text.len()`.
     /// Every byte of a character holds the place of that character.
     pub(crate) columns: Vec<Option<usize>>,
-    pub(crate) marker: String,
+    /// Whether the comment marker of the row is `---`, which LuaCATS reads and LDoc does not.
+    pub(crate) triple_dash: bool,
     pub(crate) role: Option<Role>,
     /// UTF-8 byte index in `text` where prose starts when the line opens with markup.
     pub(crate) start: usize,
@@ -94,8 +95,18 @@ pub(crate) struct Row {
 
 impl Row {
     /// Creates a row with default unset role and flags.
-    pub(crate) fn new(number: usize, text: String, columns: Vec<Option<usize>>, marker: String) -> Self {
-        Self { number, text, columns, marker, role: None, start: 0, begin: false, tagged: false, explicit: false }
+    pub(crate) fn new(number: usize, text: String, columns: Vec<Option<usize>>, marker: &str) -> Self {
+        Self {
+            number,
+            text,
+            columns,
+            triple_dash: marker == "---",
+            role: None,
+            start: 0,
+            begin: false,
+            tagged: false,
+            explicit: false,
+        }
     }
 
     /// Reports whether the line holds only whitespace.
@@ -407,7 +418,7 @@ mod tests {
     fn row_handles_unicode_columns_and_byte_start() -> Result<(), Box<dyn std::error::Error>> {
         let text = "  \u{03b1}\u{03b2} prose";
         let cols = places_of(text, 0);
-        let mut row = Row::new(1, text.to_string(), cols, "///".to_string());
+        let mut row = Row::new(1, text.to_string(), cols, "///");
         assert_eq!(row.indent(), 2);
         let byte_start = text.find("prose").ok_or("missing prose offset")?;
         row.prose_from(byte_start, false);
@@ -514,7 +525,7 @@ mod tests {
         assert_per_byte(&coded, &coded_cols);
         assert_eq!(coded, "\u{e9}\u{20ac}\u{1f600} `x` end");
 
-        let mut row = Row::new(1, format!("  {text}"), places_of(&format!("  {text}"), 0), "///".to_string());
+        let mut row = Row::new(1, format!("  {text}"), places_of(&format!("  {text}"), 0), "///");
         row.trim_leading(row.indent());
         assert_eq!(row.text, text);
         assert_per_byte(&row.text, &row.columns);

@@ -375,7 +375,7 @@ mod tests {
 
     fn row(number: usize, text: &str, marker: &str) -> Row {
         let cols = places_of(text, 0);
-        Row::new(number, text.to_string(), cols, marker.to_string())
+        Row::new(number, text.to_string(), cols, marker)
     }
 
     #[test]
@@ -426,7 +426,7 @@ mod tests {
         let tags = Tags::default();
         let line = "Reads \u{03b1} {@link Map#get(Object, int) the {@code map}} and <code>\u{03b2}</code> <b>here</b>.";
         let cols = places_of(line, 0);
-        let mut rows = vec![Row::new(1, line.to_string(), cols, "/**".to_string())];
+        let mut rows = vec![Row::new(1, line.to_string(), cols, "/**")];
         read_javadoc(&mut rows, &tags);
 
         let (cleaned, out_cols) = applied(clean_javadoc, &rows[0].text, &rows[0].columns);
