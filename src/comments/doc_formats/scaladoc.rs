@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Line, Scanner, apply_spans, decide_tag, outside_spans, outside_spans_plain,
+    Closer, Edit, Line, Scanner, decide_tag, outside_spans, outside_spans_plain, scan_row,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, javadoc};
 use crate::comments::extract::Language;
@@ -65,19 +65,16 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
         if row.blank() {
             continue;
         }
-        let spans = scanner.split(&row.text);
-        if !spans.is_empty() {
-            apply_spans(row, &spans);
-            if row.role.is_some() {
-                markdown.settle(row);
-                continue;
-            }
+        if scan_row(&mut scanner, row) {
+            markdown.settle(row);
+            continue;
         }
         if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)
             && sigil == '@'
         {
-            let name = name.to_string();
-            read_tag(row, &name, end, tags);
+            if !tags.contains(name) {
+                decide_tag(row, end, prose_tag_words(name));
+            }
         } else if let Some(title) = TITLE_RE.captures(row.text.as_str()).ok().flatten()
             && let (Some(eq), Some(text_match)) = (title.get(1), title.name("text"))
         {
@@ -93,13 +90,6 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
             row.role = Some(Role::Prose);
         }
     }
-}
-
-fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
-    if tags.contains(name) {
-        return;
-    }
-    decide_tag(row, end, prose_tag_words(name));
 }
 
 fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) {

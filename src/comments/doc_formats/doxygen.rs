@@ -8,7 +8,7 @@ use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Scanner, apply_spans, head_end, outside_spans, skip_spaces, skip_word, trim_stop,
+    Closer, Edit, Scanner, head_end, outside_spans, scan_row, skip_spaces, skip_word, trim_stop,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
@@ -124,14 +124,8 @@ fn read_doxygen(rows: &mut [Row], tags: &Tags) {
         if row.blank() {
             continue;
         }
-        if scanner.is_open() || row.text.contains(['@', '\\']) {
-            let spans = scanner.split(&row.text);
-            if !spans.is_empty() {
-                apply_spans(row, &spans);
-                if row.role.is_some() {
-                    continue;
-                }
-            }
+        if (scanner.is_open() || row.text.contains(['@', '\\'])) && scan_row(&mut scanner, row) {
+            continue;
         }
         if index == 0
             && let Some(start) = is_trailing_doc(&row.text)

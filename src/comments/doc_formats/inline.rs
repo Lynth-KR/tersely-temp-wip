@@ -347,6 +347,13 @@ impl Scanner {
     }
 }
 
+/// Splits `row` into code spans with `scanner`, applies them, and reports whether the row has a role.
+pub(crate) fn scan_row(scanner: &mut Scanner, row: &mut Row) -> bool {
+    let spans = scanner.split(&row.text);
+    apply_spans(row, &spans);
+    row.role.is_some()
+}
+
 /// Marks a row as code when no text sits outside `spans`, or rewrites inline code spans.
 pub(crate) fn apply_spans(row: &mut Row, spans: &[Span]) {
     if spans.is_empty() {

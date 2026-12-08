@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use fancy_regex::Regex as FancyRegex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
-use crate::comments::doc_formats::inline::{Edit, head_end, outside_spans};
+use crate::comments::doc_formats::inline::{Edit, decide_tag, outside_spans};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag, span_ranges};
@@ -43,14 +43,9 @@ fn read_kdoc(rows: &mut [Row], tags: &Tags) {
         if sigil != '@' || tags.contains(name) {
             continue;
         }
-        let Some(base_words) = prose_tag_words(name) else {
-            row.tag_markup();
-            continue;
-        };
         let has_bracket = row.text[..found_end].ends_with(']');
-        let words = if has_bracket { 0 } else { base_words };
-        let start = head_end(&row.text, found_end, words);
-        row.prose_from(start, true);
+        let words = prose_tag_words(name).map(|base| if has_bracket { 0 } else { base });
+        decide_tag(row, found_end, words);
     }
 }
 

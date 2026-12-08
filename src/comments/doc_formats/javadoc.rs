@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Line, Scanner, apply_spans, close_brace, decide_tag, in_span, outside_spans, outside_spans_plain,
+    Closer, Edit, Line, Scanner, close_brace, decide_tag, in_span, outside_spans, outside_spans_plain, scan_row,
     skip_spaces,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
@@ -98,12 +98,8 @@ fn read_javadoc(rows: &mut [Row], tags: &Tags) {
         if row.role.is_some() || row.blank() {
             continue;
         }
-        let spans = scanner.split(&row.text);
-        if !spans.is_empty() {
-            apply_spans(row, &spans);
-            if row.role.is_some() {
-                continue;
-            }
+        if scan_row(&mut scanner, row) {
+            continue;
         }
         let lead = row.indent();
         row.trim_leading(lead);
@@ -113,8 +109,9 @@ fn read_javadoc(rows: &mut [Row], tags: &Tags) {
         if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)
             && sigil == '@'
         {
-            let name = name.to_string();
-            read_tag(row, &name, end, tags);
+            if let TagRow::Head(words) = tag_row(&row.text, name, end, tags) {
+                decide_tag(row, end, words);
+            }
         } else if is_table_start(&row.text) || is_heading_start(&row.text) || is_only_html(&row.text) {
             row.markup();
         } else if let Some(block_end) = block_match_end(&row.text) {
@@ -141,19 +138,16 @@ fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
         if row.blank() {
             continue;
         }
-        let spans = scanner.split(&row.text);
-        if !spans.is_empty() {
-            apply_spans(row, &spans);
-            if row.role.is_some() {
-                markdown.settle(row);
-                continue;
-            }
+        if scan_row(&mut scanner, row) {
+            markdown.settle(row);
+            continue;
         }
         if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)
             && sigil == '@'
         {
-            let name = name.to_string();
-            read_tag(row, &name, end, tags);
+            if let TagRow::Head(words) = tag_row(&row.text, name, end, tags) {
+                decide_tag(row, end, words);
+            }
         } else if is_only_html(&row.text) {
             row.markup();
         } else if indent_of(&row.text) > 0 {
@@ -162,14 +156,21 @@ fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
     }
 }
 
-fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
+/// What a row that opens with a Javadoc tag asks of the reader.
+enum TagRow {
+    /// A tag of the project owns the row.
+    Project,
+    /// The row has the head of `decide_tag` with these words, where `None` makes the row markup.
+    Head(Option<usize>),
+}
+
+fn tag_row(text: &str, name: &str, end: usize, tags: &Tags) -> TagRow {
     if tags.contains(name) {
-        return;
-    }
-    if name == "serial" && matches!(row.text[end..].trim(), "include" | "exclude") {
-        row.tag_markup();
+        TagRow::Project
+    } else if name == "serial" && matches!(text[end..].trim(), "include" | "exclude") {
+        TagRow::Head(None)
     } else {
-        decide_tag(row, end, prose_tag_words(name));
+        TagRow::Head(prose_tag_words(name))
     }
 }
 
