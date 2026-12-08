@@ -38,8 +38,7 @@ copyright holders and the license of each ported file. The section "Ported
 code" of THIRD-PARTY-LICENSES.txt names the version and the files of each tool
 and holds its license text and notices.
 
-The wheel of each platform also includes tersely-vale, a build of Vale
-(https://github.com/vale-cli/vale, MIT License) with the files in vale-patch/.
-The binary links Vale and other Go modules under the MIT, BSD and Apache 2.0
-licenses, and Rust crates. Their license texts are in THIRD-PARTY-LICENSES.txt
-of the wheel.
+The binary links Rust crates under the MIT, BSD, Apache 2.0 and other
+licenses, and holds the participles of the dictionary of Harper (Apache 2.0
+License) in src/prose/participles.txt. Their license texts are in
+THIRD-PARTY-LICENSES.txt of the wheel.

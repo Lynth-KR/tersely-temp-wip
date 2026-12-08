@@ -11,12 +11,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: vendor/vale/go.mod
-          cache-dependency-path: vendor/vale/go.sum
       # rustup installs the toolchain of `rust-toolchain.toml` on the first call of cargo.
       - name: Check the format and run clippy
         run: |
@@ -31,15 +25,6 @@ jobs:
           tool: cargo-about@0.9.3
       - name: Check that THIRD-PARTY-LICENSES.txt is current
         run: cargo test --locked --test licenses -- --ignored
-      - name: Run the Go tests of the patch of Vale
-        run: |
-          work=$(mktemp -d)
-          cp -R vendor/vale/. "$work"
-          rm -rf "$work/.git"
-          (cd vale-patch && find . -type f ! -name vale.patch -exec cp --parents {} "$work" \;)
-          cd "$work"
-          git apply "$GITHUB_WORKSPACE/vale-patch/vale.patch"
-          go test ./internal/lint ./internal/nlp -run Tersely -count=1
       - name: Run REUSE license check
         run: pipx run reuse==6.3.0 lint
       # The harnesses of `differential/` need containers and downloads, so CI checks only their code.
@@ -48,7 +33,7 @@ jobs:
           pipx run ruff==0.17.1 format --check differential
           pipx run ruff==0.17.1 check differential
 
-  # A wheel for each platform, each on a runner of that platform, because the build links Go with cgo.
+  # A wheel for each platform, each on a runner of that platform.
   # The wheels do not wait for the tests, because they publish nothing, and pypi waits for both.
   wheels:
     if: github.event_name == 'push'
@@ -58,8 +43,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, goarch: amd64 }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, goarch: arm64 }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: macos-15, target: aarch64-apple-darwin }
           - { os: windows-2025, target: x86_64-pc-windows-gnullvm, mingw: x86_64, sha256: 89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158 }
@@ -70,14 +55,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: runner.os != 'Linux'
-        with:
-          go-version-file: vendor/vale/go.mod
-          cache-dependency-path: vendor/vale/go.sum
-      # cgo on Windows supports only MinGW, so llvm-mingw compiles the C of Go and of the crates, and links the binary.
+      # The Windows targets are gnullvm, so llvm-mingw compiles the C of the crates and links the binary.
       # crt-static links libunwind into the binary, which Windows does not ship.
       - name: Install llvm-mingw
         if: runner.os == 'Windows'
@@ -92,21 +70,16 @@ jobs:
           "$env:RUNNER_TEMP\$name\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           "CC=${{ matrix.mingw }}-w64-mingw32-clang" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "RUSTFLAGS=-C target-feature=+crt-static" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      # On Linux, maturin builds in a manylinux container, so Go goes into the container.
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           maturin-version: "1.16.0"
           target: ${{ matrix.target }}
           manylinux: "2_28"
           args: --release --locked --out dist
-          before-script-linux: |
-            version=$(awk '$1 == "go" { print $2 }' vendor/vale/go.mod)
-            curl -sSfL "https://go.dev/dl/go${version}.linux-${{ matrix.goarch }}.tar.gz" | tar -xz -C /usr/local
-            ln -sf /usr/local/go/bin/go /usr/local/bin/go
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      # A binary that hangs, such as on a Go runtime that never starts, fails here instead of at the limit of the job.
+      # A binary that hangs fails here instead of at the limit of the job.
       - name: Run the binary of the wheel
         timeout-minutes: 5
         shell: bash
@@ -126,8 +99,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           maturin-version: "1.16.0"

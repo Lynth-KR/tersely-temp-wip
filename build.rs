@@ -6,30 +6,16 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let repo_root = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
     let out_dir = PathBuf::from(env::var("OUT_DIR")?);
 
-    let vale_patch = repo_root.join("vale-patch");
-    let vale_vendor = repo_root.join("vendor").join("vale");
     let ai_dir = repo_root.join("ai");
 
-    emit_rerun_dir(&vale_patch);
     emit_rerun_dir(&ai_dir);
-    println!("cargo:rerun-if-changed={}", vale_vendor.join("go.mod").display());
 
     write_embedded_ai(&ai_dir, &out_dir)?;
-    // cgo on Windows supports only MinGW, and the C runtime of MSVC never starts the Go runtime of the archive.
-    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        return Err(
-            "Go links only with MinGW on Windows: build for x86_64-pc-windows-gnullvm or aarch64-pc-windows-gnullvm"
-                .into(),
-        );
-    }
-    build_vale_archive(&vale_vendor, &vale_patch, &out_dir)?;
-    emit_link_flags(&out_dir);
     Ok(())
 }
 
@@ -75,123 +61,4 @@ fn write_embedded_ai(ai_dir: &Path, out_dir: &Path) -> io::Result<()> {
     }
     out.push_str("];\n");
     fs::write(out_dir.join("embedded_ai.rs"), out)
-}
-
-fn copy_dir_filtered(src: &Path, dst: &Path, skip_git: bool) -> io::Result<()> {
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if skip_git && (name_str == ".git" || name_str == ".github") {
-            continue;
-        }
-        let src_path = entry.path();
-        let dst_path = dst.join(&name);
-        if src_path.is_dir() {
-            copy_dir_filtered(&src_path, &dst_path, skip_git)?;
-        } else {
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
-}
-
-fn copy_patch_files(patch_root: &Path, current: &Path, dst_root: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(current)? {
-        let entry = entry?;
-        let src_path = entry.path();
-        if src_path.is_dir() {
-            copy_patch_files(patch_root, &src_path, dst_root)?;
-        } else if src_path.file_name().and_then(|s| s.to_str()) != Some("vale.patch") {
-            let rel = src_path.strip_prefix(patch_root).map_err(io::Error::other)?;
-            let dst_path = dst_root.join(rel);
-            if let Some(parent) = dst_path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
-}
-
-fn build_vale_archive(vendor: &Path, patch: &Path, out_dir: &Path) -> io::Result<()> {
-    if !vendor.join("go.mod").is_file() {
-        return Err(io::Error::other("vendor/vale is empty: run `git submodule update --init`"));
-    }
-    let vale_src = out_dir.join("vale-src");
-    if vale_src.exists() {
-        fs::remove_dir_all(&vale_src)?;
-    }
-    copy_dir_filtered(vendor, &vale_src, true)?;
-    copy_patch_files(patch, patch, &vale_src)?;
-
-    let patch_file = patch.join("vale.patch");
-    if patch_file.is_file() {
-        // Keep git from walking up to the outer repository when patching the build copy.
-        let status = Command::new("git")
-            .args(["apply"])
-            .arg(&patch_file)
-            .current_dir(&vale_src)
-            .env("GIT_CEILING_DIRECTORIES", out_dir)
-            .status()?;
-        if !status.success() {
-            return Err(io::Error::other(format!("git apply failed with status {status}")));
-        }
-    }
-
-    let archive = out_dir.join("libtersely_vale.a");
-    let status = Command::new("go")
-        // The copy lives inside the repository of Tersely, so Go must not stamp the version control of that repository.
-        .args(["build", "-buildmode=c-archive", "-trimpath", "-buildvcs=false", "-o"])
-        .arg(&archive)
-        .arg("./cmd/tersely-vale-ffi")
-        .current_dir(&vale_src)
-        .env("CGO_ENABLED", "1")
-        .envs(go_target()?)
-        .status()?;
-    if !status.success() {
-        return Err(io::Error::other(format!("go build -buildmode=c-archive failed with status {status}")));
-    }
-    Ok(())
-}
-
-/// Returns `GOOS` and `GOARCH` for the target of cargo, so a cross build makes the archive for the target.
-fn go_target() -> io::Result<[(&'static str, &'static str); 2]> {
-    let os = match env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("linux") => "linux",
-        Ok("macos") => "darwin",
-        Ok("windows") => "windows",
-        other => return Err(io::Error::other(format!("no Go OS for the target OS {other:?}"))),
-    };
-    let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
-        Ok("x86_64") => "amd64",
-        Ok("aarch64") => "arm64",
-        other => return Err(io::Error::other(format!("no Go architecture for the target architecture {other:?}"))),
-    };
-    Ok([("GOOS", os), ("GOARCH", arch)])
-}
-
-fn emit_link_flags(out_dir: &Path) {
-    println!("cargo:rustc-link-search=native={}", out_dir.display());
-    println!("cargo:rustc-link-lib=static=tersely_vale");
-    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("linux") => {
-            println!("cargo:rustc-link-lib=pthread");
-            println!("cargo:rustc-link-lib=m");
-            println!("cargo:rustc-link-lib=dl");
-        }
-        Ok("macos") => {
-            println!("cargo:rustc-link-lib=framework=CoreFoundation");
-            println!("cargo:rustc-link-lib=framework=Security");
-            println!("cargo:rustc-link-lib=resolv");
-        }
-        Ok("windows") => {
-            println!("cargo:rustc-link-lib=ws2_32");
-            println!("cargo:rustc-link-lib=ntdll");
-            println!("cargo:rustc-link-lib=userenv");
-            println!("cargo:rustc-link-lib=winmm");
-        }
-        _ => {}
-    }
 }

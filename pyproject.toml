@@ -1,7 +1,7 @@
 [project]
 name = "tersely"
 dynamic = ["version"]
-description = "Terse, unambiguous English for technical docs and code comments: Vale rules, tree-sitter comment linter, and agent skills."
+description = "Terse, unambiguous English for technical docs and code comments: prose rules, tree-sitter comment linter, and agent skills."
 readme = "README.md"
 license = "MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND Apache-2.0 WITH Swift-exception AND BSD-2-Clause AND BSD-3-Clause AND Ruby AND (MIT OR Apache-2.0)"
 license-files = ["LICENSE", "NOTICE", "LICENSES/*", "THIRD-PARTY-LICENSES.txt"]

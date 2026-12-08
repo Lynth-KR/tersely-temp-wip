@@ -8,8 +8,7 @@ rust-version = "1.99"
 license = "MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND Apache-2.0 WITH Swift-exception AND BSD-2-Clause AND BSD-3-Clause AND Ruby AND (MIT OR Apache-2.0)"
 publish = false
 build = "build.rs"
-# The source distribution holds what `build.rs` reads, so pip can build Tersely where no wheel fits.
-# The tests of Vale are out, because the build does not run them.
+# The source distribution holds what `build.rs` and the sources read, so pip can build Tersely where no wheel fits.
 include = [
   "/Cargo.toml",
   "/Cargo.lock",
@@ -17,11 +16,6 @@ include = [
   "/rust-toolchain.toml",
   "/src",
   "/ai",
-  "/vale",
-  "/vale-patch",
-  "/vendor/vale",
-  "!/vendor/vale/testdata",
-  "!/vendor/vale/.github",
   "/README.md",
   "/LICENSE",
   "/NOTICE",
@@ -80,8 +74,7 @@ url = "=2.5.9"
 # Every warning is an error (`cargo clippy --all-targets --locked -- -D warnings`).
 # An exception is an `#[expect(lint, reason = "...")]` on the item, never an allow.
 [lints.rust]
-# The lint is denied, not forbidden, because the Go FFI calls (`vale.rs`) are an exception.
-# An `#[expect]` attribute marks them where they are.
+# Tersely denies the lint, and an `#[expect]` attribute marks an exception where it is.
 unsafe_code = "deny"
 unreachable_pub = "warn"
 unused_qualifications = "warn"
