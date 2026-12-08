@@ -113,12 +113,21 @@ A fence and an indented block are code where cmark-gfm puts them.
   The callouts are those of the Markup Formatting Reference and of `swift-markdown`.
 - Each `- name:` item under `- Parameters:` is a parameter, and its description is prose.
 
-In C# XML documentation, the tags are markup and the text inside them is prose:
+In C# XML documentation, Tersely reads the comment as XML the way Roslyn does.
+The tags, their attributes, the XML comments, the processing instructions and the delimiters of a CDATA section are markup.
+The text inside the elements is prose.
 
 - `<c>` is inline code, and so is the name in `<see cref="X"/>`, `<paramref name="x"/>` and `<typeparamref name="T"/>`.
 - The text of `<see href="URL">text</see>` is prose.
-- The lines inside `<code>` are code.
-- `<seealso>`, `<inheritdoc>`, `<include>` and `<completionlist>` hold no prose.
+- The text inside `<code>` is code, and so is a CDATA section inside it.
+  Code in a line with prose is inline code.
+- An entity in prose is the character that it names: `&lt;`, `&#60;` and `&#x3C;` are all `<`.
+- A line that holds only `<seealso>`, `<inheritdoc>`, `<include>` or `<completionlist>` tags is markup.
+- Roslyn parses a comment that is not well-formed XML too, and Tersely follows its rules.
+  An end tag closes the innermost open element whatever its name is.
+  A `<` that starts no valid tag, such as the `<` of `a < b` or of `List<int>`, starts a tag.
+  That tag runs to the next `>`, to the next `<`, or to the end of the comment.
+  Write `&lt;` for such a `<`.
 - A `/** */` comment holds the same tags, and Tersely drops the stars that border its lines, as the C# specification does.
 
 In YARD, Tersely reads a block of `#` comments in `.rb` files as a doc comment if a definition follows it.
