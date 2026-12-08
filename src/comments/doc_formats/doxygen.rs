@@ -502,7 +502,7 @@ mod tests {
 /// Reads a source text with the classifier of a check and returns its prose, for the tests of the format readers.
 #[cfg(test)]
 pub(crate) mod fixtures {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
     use crate::comments::doc_formats::DocStyle;
@@ -524,7 +524,7 @@ pub(crate) mod fixtures {
         let style = DocStyle::default();
         let own = own_code_lines(&lines, &comments, language, style);
         mark_code(&mut comments, &own);
-        Ok(classify(&lines, &comments, &HashSet::new(), tags, language, style))
+        Ok(classify(&lines, &comments, &BTreeSet::new(), tags, language, style))
     }
 
     /// Returns the trimmed text of each prose segment of the file `name`.

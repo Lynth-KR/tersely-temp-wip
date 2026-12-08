@@ -430,7 +430,7 @@ impl DocFormat for Yard {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashSet};
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
@@ -508,7 +508,7 @@ mod tests {
         let language = language_of("a.rb");
         let own = own_code_lines(&lines, &comments, language, style);
         mark_code(&mut comments, &own);
-        Ok(classify(&lines, &comments, &HashSet::new(), tags, language, style))
+        Ok(classify(&lines, &comments, &BTreeSet::new(), tags, language, style))
     }
 
     fn prose_of(text: &str, tags: &Tags, style: DocStyle) -> Result<Vec<String>, Box<dyn std::error::Error>> {

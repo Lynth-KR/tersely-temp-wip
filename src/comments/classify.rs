@@ -2,7 +2,7 @@
 //! This module classifies comment lines into prose segments and non-prose reasons.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -274,7 +274,7 @@ fn reason_of(
     lines: &SourceLines<'_>,
     number: usize,
     comment: &Reading<'_>,
-    directives: &HashSet<usize>,
+    directives: &BTreeSet<usize>,
 ) -> Option<NotProseReason> {
     let text = comment.text;
     if comment.code {
@@ -352,7 +352,7 @@ fn close_rows(
 struct RowContext<'a> {
     lines: &'a SourceLines<'a>,
     comments: &'a BTreeMap<usize, Comment>,
-    directives: &'a HashSet<usize>,
+    directives: &'a BTreeSet<usize>,
     tags: &'a Tags,
     format: &'static dyn DocFormat,
     style: DocStyle,
@@ -543,7 +543,7 @@ impl DocFormat for PlainComment {
 pub(crate) fn classify(
     lines: &[String],
     comments: &BTreeMap<usize, Comment>,
-    directives: &HashSet<usize>,
+    directives: &BTreeSet<usize>,
     tags: &Tags,
     language: Option<Language>,
     style: DocStyle,
@@ -599,8 +599,14 @@ mod tests {
         let src = "# Heading.\n#   aligned   col\n# =====\n# Prose line.\n";
         let lines: Vec<String> = src.lines().map(ToString::to_string).collect();
         let comments = comments_of("a.py", src).ok_or("missing python comments")?;
-        let classified =
-            classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some(Language::Python), DocStyle::default());
+        let classified = classify(
+            &lines,
+            &comments,
+            &BTreeSet::new(),
+            &Tags::default(),
+            Some(Language::Python),
+            DocStyle::default(),
+        );
         assert_eq!(classified.not_prose.get(&2), Some(&NotProseReason::Aligned));
         assert_eq!(classified.not_prose.get(&3), Some(&NotProseReason::Banner));
         assert_eq!(classified.segments.len(), 2);
@@ -618,7 +624,7 @@ mod tests {
         let own = own_code_lines(&cpp_lines, &cpp_comments, Some(Language::Cpp), style);
         assert_eq!(own, HashSet::from([1, 2, 3, 4]));
         let cpp_classified =
-            classify(&cpp_lines, &cpp_comments, &HashSet::new(), &Tags::default(), Some(Language::Cpp), style);
+            classify(&cpp_lines, &cpp_comments, &BTreeSet::new(), &Tags::default(), Some(Language::Cpp), style);
         assert_eq!(cpp_classified.not_prose.get(&2), Some(&NotProseReason::Code));
         assert_eq!(cpp_classified.not_prose.get(&3), Some(&NotProseReason::Code));
         assert_eq!(cpp_classified.not_prose.get(&4), Some(&NotProseReason::Code));
@@ -631,7 +637,7 @@ mod tests {
         let py_own = own_code_lines(&py_lines, &py_comments, Some(Language::Python), style);
         assert!(py_own.is_empty());
         let py_classified =
-            classify(&py_lines, &py_comments, &HashSet::new(), &Tags::default(), Some(Language::Python), style);
+            classify(&py_lines, &py_comments, &BTreeSet::new(), &Tags::default(), Some(Language::Python), style);
         assert_eq!(py_classified.not_prose.get(&4), Some(&NotProseReason::Markup));
         assert_eq!(py_classified.segments.len(), 2);
         assert_eq!(py_classified.segments[0].text(), "Summary.");
@@ -644,8 +650,14 @@ mod tests {
         let src = "# Keep `café` noqa: E501 here.\n";
         let lines: Vec<String> = src.lines().map(ToString::to_string).collect();
         let comments = comments_of("a.py", src).ok_or("missing python comments")?;
-        let classified =
-            classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some(Language::Python), DocStyle::default());
+        let classified = classify(
+            &lines,
+            &comments,
+            &BTreeSet::new(),
+            &Tags::default(),
+            Some(Language::Python),
+            DocStyle::default(),
+        );
         assert_eq!(classified.segments.len(), 1);
         assert_eq!(classified.segments[0].pieces[0].text, "Keep `café`            here.");
         assert_eq!(classified.segments[0].pieces[0].columns.len(), classified.segments[0].pieces[0].text.len());

@@ -2,7 +2,7 @@
 //! Defines the `Rule` contract, context structs, built-in rule registry, and rule executor.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::assets::{TERMS, VALE_RULE_FILES, VALE_RULES, is_vale_rule, vale_alias, vale_cases, vale_default_severity};
 use crate::comments::classify::Classified;
@@ -54,7 +54,7 @@ impl Default for RuleOptions {
 pub(crate) struct CommentContext<'a> {
     pub(crate) comments: &'a BTreeMap<usize, Comment>,
     /// The lines of the comments that are directives, which `seen` and `seen_iter` skip.
-    pub(crate) directives: &'a HashSet<usize>,
+    pub(crate) directives: &'a BTreeSet<usize>,
     pub(crate) classified: &'a Classified,
     pub(crate) language: Option<Language>,
 }
@@ -400,7 +400,7 @@ mod tests {
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec!["# This should fail; yes.".to_string()];
         let comments = BTreeMap::new();
-        let directives = HashSet::new();
+        let directives = BTreeSet::new();
         let classified = Classified::default();
         let ctx = CheckContext {
             lines: &lines,
@@ -436,7 +436,7 @@ mod tests {
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec![text.to_string()];
         let comments = BTreeMap::new();
-        let directives = HashSet::new();
+        let directives = BTreeSet::new();
         let classified = Classified::default();
         let ctx = CheckContext {
             lines: &lines,

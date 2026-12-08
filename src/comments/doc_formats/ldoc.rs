@@ -193,7 +193,7 @@ impl DocFormat for LDoc {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     use super::*;
     use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
@@ -261,7 +261,7 @@ mod tests {
         let language = language_of("a.lua");
         let own = own_code_lines(&lines, &comments, language, style);
         mark_code(&mut comments, &own);
-        Ok(classify(&lines, &comments, &HashSet::new(), tags, language, style))
+        Ok(classify(&lines, &comments, &BTreeSet::new(), tags, language, style))
     }
 
     fn prose_of(text: &str, tags: &Tags, style: DocStyle) -> Result<Vec<String>, Box<dyn std::error::Error>> {

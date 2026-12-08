@@ -343,7 +343,7 @@ pub(crate) fn mark_continuation(rows: &mut [Row], mut code: Option<&mut commonma
 /// Helpers that read a source text through the whole comment pipeline for the tests of the readers.
 #[cfg(test)]
 pub(crate) mod testing {
-    use std::collections::{BTreeMap, HashSet};
+    use std::collections::{BTreeMap, BTreeSet};
 
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
     use crate::comments::doc_formats::{DocStyle, Edited};
@@ -374,7 +374,7 @@ pub(crate) mod testing {
         let style = DocStyle::default();
         let own = own_code_lines(&lines, &comments, language, style);
         mark_code(&mut comments, &own);
-        Ok(classify(&lines, &comments, &HashSet::new(), tags, language, style))
+        Ok(classify(&lines, &comments, &BTreeSet::new(), tags, language, style))
     }
 
     /// Returns the text of each prose segment with its surrounding whitespace trimmed.

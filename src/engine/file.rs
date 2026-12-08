@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Classifies single source and Markdown files and runs active lint rules with directive settlement.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assets::CODE_NAME;
 use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
@@ -20,7 +20,7 @@ use crate::text::sorted_unique;
 pub(crate) struct Source {
     pub(crate) comments: BTreeMap<usize, Comment>,
     pub(crate) lines: Vec<String>,
-    pub(crate) directives: HashSet<usize>,
+    pub(crate) directives: BTreeSet<usize>,
     pub(crate) classified: Classified,
     pub(crate) language: Option<Language>,
 }
@@ -41,7 +41,7 @@ pub(crate) fn classify_source(
     let own = own_code_lines(&lines, &comments, language, style);
     mark_code(&mut comments, &own);
     blank_ignored(&mut comments, &mut lines, config.block_patterns(), config.token_patterns());
-    let directives: HashSet<usize> = directive_lines(&comments).into_iter().collect();
+    let directives = directive_lines(&comments);
     let tags = config.tags();
     let classified = classify(&lines, &comments, &directives, tags, language, style);
     Source { comments, lines, directives, classified, language }
@@ -56,9 +56,7 @@ pub(crate) fn source_findings(
     alerts: Vec<Finding>,
 ) -> Vec<Finding> {
     let language = source.language;
-    let mut directive_keys: Vec<usize> = source.directives.iter().copied().collect();
-    directive_keys.sort_unstable();
-    let (directive_list, problems) = suppressions(&source.comments, directive_keys);
+    let (directive_list, problems) = suppressions(&source.comments, source.directives.iter().copied());
 
     let mut found = alerts;
     if language == Some(Language::Go) {

@@ -617,7 +617,7 @@ impl DocFormat for Docstring {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     use super::*;
     use crate::comments::classify::classify;
@@ -783,7 +783,7 @@ mod tests {
         let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
         let comments = comments_of("a.py", text).ok_or("missing python comments")?;
         let style = DocStyle { docstring: style, ..DocStyle::default() };
-        let classified = classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some(Language::Python), style);
+        let classified = classify(&lines, &comments, &BTreeSet::new(), &Tags::default(), Some(Language::Python), style);
         Ok(classified.segments.iter().map(crate::document::Segment::text).collect::<Vec<_>>().join("\n\n"))
     }
 

@@ -82,7 +82,7 @@ impl Directive {
 }
 
 /// Returns the sorted line numbers of comments that start with a `tersely:` directive.
-pub(crate) fn directive_lines(comments: &BTreeMap<usize, Comment>) -> Vec<usize> {
+pub(crate) fn directive_lines(comments: &BTreeMap<usize, Comment>) -> BTreeSet<usize> {
     let re = &*DIRECTIVE_START_REGEX;
     comments
         .iter()
@@ -274,7 +274,7 @@ mod tests {
         let mut code = comment("tersely: ignore[Modals] quotes a guide", "#");
         code.code = true;
         comments.insert(3, code);
-        assert_eq!(directive_lines(&comments), vec![1]);
+        assert_eq!(directive_lines(&comments), BTreeSet::from([1]));
     }
 
     #[test]

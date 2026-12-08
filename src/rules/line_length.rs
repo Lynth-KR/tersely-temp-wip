@@ -150,7 +150,7 @@ impl Rule for LineLength {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashSet};
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
     use crate::comments::classify::Classified;
@@ -168,7 +168,7 @@ mod tests {
             1,
             Comment { text: format!("{} ab", "é".repeat(5)), marker: "#".to_string(), code: false, after_code: None },
         );
-        let directives = HashSet::new();
+        let directives = BTreeSet::new();
         let classified = Classified::default();
         let view = View::default();
         let ctx = CheckContext {

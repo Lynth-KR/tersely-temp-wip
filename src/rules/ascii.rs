@@ -77,7 +77,7 @@ impl Rule for Ascii {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashSet};
+    use std::collections::{BTreeMap, BTreeSet};
     use std::sync::Arc;
 
     use super::*;
@@ -105,7 +105,7 @@ mod tests {
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec![format!("# {text}")];
         let comments = BTreeMap::new();
-        let directives = HashSet::new();
+        let directives = BTreeSet::new();
         let classified = Classified::default();
         let ctx = CheckContext {
             lines: &lines,
