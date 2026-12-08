@@ -6,17 +6,18 @@
 # The exceptions are the default `doc-valid-idents` of clippy (`clippy_config/src/conf.rs`), each one of them, and other
 # product names that have a capital after a small letter.
 # A project adds its own names to `token-ignores`.
+# The tokens read ASCII words, so a particle after a name, such as `FreeType에서`, does not join the name.
 kind = "existence"
 description = "A name of code outside backticks."
 message = "'%s' looks like a name of code: put it in backticks."
 level = "suggestion"
 tokens = [
-  '\b[A-Za-z]\w*_\w*[A-Za-z0-9]\b(?:::\w+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
-  '\b_+[A-Za-z0-9]\w*\b(?:::\w+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
-  '\b[a-z]+[A-Z]\w*\b(?:::\w+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
-  '\b[A-Z][a-z0-9]+[A-Z]\w*\b(?:::\w+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
-  '\b\w+(?:::\w+)+\b(?:::\w+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
-  '\b[A-Za-z_]\w*(?=\(\))(?:::\w+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
+  '(?<![A-Za-z0-9_])[A-Za-z][A-Za-z0-9_]*_[A-Za-z0-9_]*[A-Za-z0-9](?![A-Za-z0-9_])(?:::[A-Za-z0-9_]+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
+  '(?<![A-Za-z0-9_])_+[A-Za-z0-9][A-Za-z0-9_]*(?![A-Za-z0-9_])(?:::[A-Za-z0-9_]+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
+  '(?<![A-Za-z0-9_])[a-z]+[A-Z][A-Za-z0-9_]*(?![A-Za-z0-9_])(?:::[A-Za-z0-9_]+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
+  '(?<![A-Za-z0-9_])[A-Z][a-z0-9]+[A-Z][A-Za-z0-9_]*(?![A-Za-z0-9_])(?:::[A-Za-z0-9_]+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
+  '(?<![A-Za-z0-9_])[A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)+(?![A-Za-z0-9_])(?:::[A-Za-z0-9_]+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
+  '(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*(?=\(\))(?:::[A-Za-z0-9_]+|<(?:[^<>]|<[^<>]*>)*>|\([^()]*\)|\{[^{}]*\})*',
 ]
 exceptions = [
   'GitHub',
@@ -132,6 +133,7 @@ positive = [
   "Pass neighbourCount to the solver.",
   "Read std::vector and run() here.",
   "Skip _private in the list.",
+  "Pass fontTools의 option.",
 ]
 negative = [
   "Call `ordered_neighbour` first.",
@@ -140,4 +142,5 @@ negative = [
   "Use Python 3.11 on macOS.",
   "A value of NaN marks a bound that is not set, and the run takes 2 GiB, 64 KiB or 4 MiB.",
   "Build it for x86_64 with MinGW, and read the CommonMark spec.",
+  "Use FreeType에서 the glyph.",
 ]
