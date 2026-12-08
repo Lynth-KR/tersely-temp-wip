@@ -225,7 +225,10 @@ fn heads_of(rows: &[Row], root: bool) -> Heads {
         // The first content of a row in a block quote ends the `>` markers: the markers are no prose.
         if quotes > 0 && !matches!(event, Event::Start(Tag::BlockQuote(_)) | Event::End(_) | Event::SoftBreak) {
             let index = row_of(range.start);
-            cuts.entry(rows[index].number).or_insert(range.start - starts[index]);
+            // A lazy continuation line has no marker, and the indent of its text stays.
+            if rows[index].text.trim_start().starts_with('>') {
+                cuts.entry(rows[index].number).or_insert(range.start - starts[index]);
+            }
         }
         match event {
             Event::Start(tag) => {
@@ -878,7 +881,7 @@ mod tests {
         assert_eq!(found[3], (PROSE, "x".to_string()));
         assert_eq!(heads(&["> Whatever: x"])[0].1, "x");
         // The `>` that leads a row is no prose, so the text of the rows joins as one paragraph.
-        let rows = rows_of(&["> Note: The text", "> More.", "> > Deeper.", "Lazy."]);
+        let rows = rows_of(&["> Note: The text", "> More.", "> > Deeper.", "    Lazy."]);
         let starts: Vec<usize> = rows.iter().map(|row| row.start).collect();
         assert_eq!(starts, [8, 2, 4, 0]);
         assert_eq!(rows[1].role, PROSE);
