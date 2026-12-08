@@ -179,7 +179,19 @@ fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
     (start, slice)
 }
 
-pub(crate) fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap<String, Vec<String>>) -> Vec<Finding> {
+/// Adds the prose of `doc` to `view` and the alerts of `doc` to `alerts`, for `segment`.
+pub(crate) fn absorb(
+    segment: &Segment,
+    doc: &ValeDoc,
+    terms: &BTreeMap<String, Vec<String>>,
+    view: &mut View,
+    alerts: &mut Vec<Finding>,
+) {
+    view_of(segment, &doc.prose, view);
+    alerts.extend(alert_findings(segment, doc, terms));
+}
+
+fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap<String, Vec<String>>) -> Vec<Finding> {
     let mut found = Vec::new();
     for alert in &read.alerts {
         let Some(raw_rule) = alert.check.strip_prefix("Tersely.") else {
@@ -244,11 +256,10 @@ pub(crate) fn read_prose(
     let mut alerts: BTreeMap<String, Vec<Finding>> = segments.keys().map(|p| (p.clone(), Vec::new())).collect();
 
     for ((path, segment, _), doc) in order.iter().zip(docs.iter()) {
-        if let Some(view) = views.get_mut(*path) {
-            view_of(segment, &doc.prose, view);
-        }
-        if let Some(list) = alerts.get_mut(*path) {
-            list.extend(alert_findings(segment, doc, terms));
+        if let Some(view) = views.get_mut(*path)
+            && let Some(list) = alerts.get_mut(*path)
+        {
+            absorb(segment, doc, terms, view, list);
         }
     }
     for view in views.values_mut() {

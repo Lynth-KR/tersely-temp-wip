@@ -12,12 +12,12 @@ use rayon::prelude::*;
 use crate::comments::extract::{comments_of, readable};
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, source_order, with_severity};
-use crate::document::{Segment, View, view_of};
+use crate::document::{Segment, View};
 use crate::error::Result;
 use crate::markdown;
 use crate::paths::matches;
 use crate::rules::needs_vale;
-use crate::vale::{ValeDoc, ValePool, alert_findings};
+use crate::vale::{ValeDoc, ValePool, absorb};
 
 use super::file::{Source, classify_source, markdown_findings, source_findings};
 
@@ -123,39 +123,35 @@ fn parse_candidate(
     parse_in_memory(&cand.path, &cand.kind, cand.is_markdown, &text, settings)
 }
 
+/// Returns the segments of `file` that Vale reads.
+fn file_segments(file: &ParsedFile) -> &[Segment] {
+    match file {
+        ParsedFile::Code { source, needs_vale: true, .. } => &source.classified.segments,
+        ParsedFile::Markdown { segment: Some(segment), .. } => std::slice::from_ref(segment),
+        ParsedFile::Code { needs_vale: false, .. } | ParsedFile::Markdown { segment: None, .. } => &[],
+    }
+}
+
 fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, settings: &Config) -> Vec<(String, Finding)> {
     let mut view = View::default();
     let mut file_alerts = Vec::new();
-    match file {
-        ParsedFile::Code { path, kind, source, needs_vale: needs, .. } => {
-            if needs {
-                for (seg, doc_opt) in source.classified.segments.iter().zip(docs_for_file) {
-                    if let Some(doc) = doc_opt {
-                        view_of(seg, &doc.prose, &mut view);
-                        file_alerts.extend(alert_findings(seg, &doc, &settings.terms));
-                    }
-                }
-                view.sort_units();
-            }
-            source_findings(&path, &kind, &source, &view, settings, &file_alerts)
-                .into_iter()
-                .map(|f| (path.clone(), with_severity(f, &settings.severity)))
-                .collect()
-        }
-        ParsedFile::Markdown { path, lines, segment, .. } => {
-            if let Some(seg) = segment
-                && let Some(Some(doc)) = docs_for_file.into_iter().next()
-            {
-                view_of(&seg, &doc.prose, &mut view);
-                file_alerts.extend(alert_findings(&seg, &doc, &settings.terms));
-                view.sort_units();
-            }
-            markdown_findings(&path, &lines, &mut view, &file_alerts, settings)
-                .into_iter()
-                .map(|f| (path.clone(), with_severity(f, &settings.severity)))
-                .collect()
+    for (segment, doc) in file_segments(&file).iter().zip(docs_for_file) {
+        if let Some(doc) = doc {
+            absorb(segment, &doc, &settings.terms, &mut view, &mut file_alerts);
         }
     }
+    view.sort_units();
+    let (path, found) = match file {
+        ParsedFile::Code { path, kind, source, .. } => {
+            let found = source_findings(&path, &kind, &source, &view, settings, &file_alerts);
+            (path, found)
+        }
+        ParsedFile::Markdown { path, lines, .. } => {
+            let found = markdown_findings(&path, &lines, &mut view, &file_alerts, settings);
+            (path, found)
+        }
+    };
+    found.into_iter().map(|f| (path.clone(), with_severity(f, &settings.severity))).collect()
 }
 
 fn check_batch(
@@ -164,51 +160,31 @@ fn check_batch(
     settings: &Config,
     out: &mut Vec<(String, Finding)>,
 ) -> Result<()> {
+    // Each segment with prose gets the position of its text in `texts`, and so the position of its document.
     let mut texts = Vec::new();
-    let mut flags: Vec<Vec<bool>> = Vec::with_capacity(batch.len());
+    let mut slots: Vec<Vec<Option<usize>>> = Vec::with_capacity(batch.len());
     for file in &batch {
-        let mut file_flags = Vec::new();
-        match file {
-            ParsedFile::Code { source, needs_vale: true, .. } => {
-                for seg in &source.classified.segments {
-                    let text = seg.text();
-                    let keep = !text.trim().is_empty();
-                    file_flags.push(keep);
-                    if keep {
-                        texts.push(text);
-                    }
-                }
-            }
-            ParsedFile::Markdown { segment: Some(seg), .. } => {
-                let text = seg.text();
-                let keep = !text.trim().is_empty();
-                file_flags.push(keep);
-                if keep {
+        let file_slots = file_segments(file)
+            .iter()
+            .map(|segment| {
+                let text = segment.text();
+                (!text.trim().is_empty()).then(|| {
                     texts.push(text);
-                }
-            }
-            ParsedFile::Code { needs_vale: false, .. } | ParsedFile::Markdown { segment: None, .. } => {}
-        }
-        flags.push(file_flags);
+                    texts.len() - 1
+                })
+            })
+            .collect();
+        slots.push(file_slots);
     }
 
-    let docs = if texts.is_empty() {
-        Vec::new()
-    } else {
-        let text_refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        vale.read_batch(&text_refs, &settings.terms)?
-    };
+    let text_refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let mut docs: Vec<Option<ValeDoc>> = vale.read_batch(&text_refs, &settings.terms)?.into_iter().map(Some).collect();
     drop(texts);
 
-    let mut doc_iter = docs.into_iter();
-    let mut per_file_docs: Vec<Vec<Option<ValeDoc>>> = Vec::with_capacity(batch.len());
-    for file_flags in flags {
-        let mut file_docs = Vec::with_capacity(file_flags.len());
-        for used in file_flags {
-            file_docs.push(if used { doc_iter.next() } else { None });
-        }
-        per_file_docs.push(file_docs);
-    }
+    let per_file_docs: Vec<Vec<Option<ValeDoc>>> = slots
+        .iter()
+        .map(|file_slots| file_slots.iter().map(|slot| slot.and_then(|at| docs.get_mut(at)?.take())).collect())
+        .collect();
 
     if batch.len() == 1 {
         if let Some((file, docs_for_file)) = batch.into_iter().zip(per_file_docs).next() {
