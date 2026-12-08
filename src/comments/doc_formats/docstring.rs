@@ -6,11 +6,9 @@ use std::sync::OnceLock;
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, char_to_byte_idx};
+use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row, char_to_byte_idx};
 use crate::comments::extract::DOCSTRING;
 use crate::text::{Tags, tag_of};
-
-pub(crate) const STYLES: &[&str] = &["google", "numpy", "sphinx"];
 
 const DOCTEST: &str = ">>>";
 
@@ -636,8 +634,8 @@ fn numpy_see_also(rows: &mut [Row], section: &Section) {
     }
 }
 
-fn mark_sections(rows: &mut [Row], style: &str) {
-    let google = style == "google";
+fn mark_sections(rows: &mut [Row], style: DocstringStyle) {
+    let google = style == DocstringStyle::Google;
     let sections = if google { google_sections(rows) } else { numpy_sections(rows) };
     for section in &sections {
         for row in &mut rows[section.header..section.start] {
@@ -687,14 +685,13 @@ where
 }
 
 /// Classifies every non-blank line of a Python docstring as prose, markup, or code.
-pub(crate) fn read_docstring<F>(rows: &mut [Row], style: &str, is_tag: F)
+pub(crate) fn read_docstring<F>(rows: &mut [Row], style: DocstringStyle, is_tag: F)
 where
     F: FnMut(&str) -> bool,
 {
-    assert!(STYLES.contains(&style), "unknown docstring style \"{style}\"");
     dedent(rows);
-    mark_rest(rows, style == "sphinx");
-    if style != "sphinx" {
+    mark_rest(rows, style == DocstringStyle::Sphinx);
+    if style != DocstringStyle::Sphinx {
         mark_sections(rows, style);
     }
     mark_definitions(rows, is_tag);
@@ -725,7 +722,7 @@ impl DocFormat for Docstring {
         false
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle) {
         read_docstring(rows, style.docstring, |text| tag_of(text, tags).0.is_some());
     }
 
@@ -770,7 +767,7 @@ mod tests {
             "",
             "        answer = run(url)",
         ]);
-        read_docstring(&mut rows, "google", |_| false);
+        read_docstring(&mut rows, DocstringStyle::Google, |_| false);
         assert_eq!(rows[0].role, Some(Role::Prose));
         assert_eq!(rows[2].role, Some(Role::Markup));
         assert_eq!(rows[3].role, Some(Role::Prose));
@@ -800,7 +797,7 @@ mod tests {
             "    fetch : Get the data.",
             "    post, put",
         ]);
-        read_docstring(&mut rows, "numpy", |_| false);
+        read_docstring(&mut rows, DocstringStyle::Numpy, |_| false);
         assert_eq!(rows[2].role, Some(Role::Markup));
         assert_eq!(rows[3].role, Some(Role::Markup));
         assert_eq!(rows[4].role, Some(Role::Markup));
@@ -830,7 +827,7 @@ mod tests {
             "    >>> x",
             "    1",
         ]);
-        read_docstring(&mut rows, "sphinx", |_| false);
+        read_docstring(&mut rows, DocstringStyle::Sphinx, |_| false);
         assert_eq!(rows[2].role, Some(Role::Prose));
         assert_eq!(&rows[2].text[rows[2].start..], "The :class:`Url` here.");
         assert_eq!(rows[3].role, Some(Role::Markup));
@@ -879,7 +876,7 @@ mod tests {
             "    Response:",
             "        The server response.",
         ]);
-        read_docstring(&mut rows, "google", |_| false);
+        read_docstring(&mut rows, DocstringStyle::Google, |_| false);
         assert_eq!(rows[0].role, Some(Role::Markup));
         assert_eq!(rows[1].role, Some(Role::Markup));
         assert_eq!(rows[3].role, Some(Role::Markup));
@@ -896,10 +893,10 @@ mod tests {
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     /// Returns the text that Vale gets for the comments of a Python file, as the pipeline reads it in `style`.
-    fn prose(text: &str, style: &str) -> Result<String, Box<dyn std::error::Error>> {
+    fn prose(text: &str, style: DocstringStyle) -> Result<String, Box<dyn std::error::Error>> {
         let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
         let comments = comments_of("a.py", text).ok_or("missing python comments")?;
-        let style = DocStyle { docstring: style, lua_doc: "luacats" };
+        let style = DocStyle { docstring: style, ..DocStyle::default() };
         let classified = classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some("python"), style);
         Ok(classified.segments.iter().map(crate::document::Segment::text).collect::<Vec<_>>().join("\n\n"))
     }
@@ -1084,23 +1081,23 @@ mod tests {
         "Run it twice.",
     ];
 
-    type StyleTable = (&'static str, &'static str, &'static [&'static str], &'static [&'static str]);
+    type StyleTable = (DocstringStyle, &'static str, &'static [&'static str], &'static [&'static str]);
 
     const DOCSTRINGS: [StyleTable; 3] = [
-        ("sphinx", SPHINX_DOCSTRING, SPHINX_MARKUP, SPHINX_DESCRIPTIONS),
-        ("google", GOOGLE_DOCSTRING, GOOGLE_MARKUP, GOOGLE_DESCRIPTIONS),
-        ("numpy", NUMPY_DOCSTRING, NUMPY_MARKUP, NUMPY_DESCRIPTIONS),
+        (DocstringStyle::Sphinx, SPHINX_DOCSTRING, SPHINX_MARKUP, SPHINX_DESCRIPTIONS),
+        (DocstringStyle::Google, GOOGLE_DOCSTRING, GOOGLE_MARKUP, GOOGLE_DESCRIPTIONS),
+        (DocstringStyle::Numpy, NUMPY_DOCSTRING, NUMPY_MARKUP, NUMPY_DESCRIPTIONS),
     ];
 
-    const STYLE_NAMES: [&str; 3] = ["sphinx", "google", "numpy"];
+    const STYLE_NAMES: [DocstringStyle; 3] = [DocstringStyle::Sphinx, DocstringStyle::Google, DocstringStyle::Numpy];
 
     #[test]
     fn a_prompt_marks_no_code_in_a_docstring_and_a_block_after_two_colons_does() -> TestResult {
         // The reStructuredText of a docstring has no prompt of a shell, so the doc tools read the line as text.
         let prompt = "\"\"\"Writes the file.\n\nRun it as follows:\n$ uv run x.py\n\"\"\"\n";
-        assert!(prose(prompt, "google")?.contains("uv run x.py"));
+        assert!(prose(prompt, DocstringStyle::Google)?.contains("uv run x.py"));
         let block = "\"\"\"Writes the file.\n\nRun it as follows::\n\n    $ uv run x.py\n\"\"\"\n";
-        assert!(!prose(block, "google")?.contains("uv run x.py"));
+        assert!(!prose(block, DocstringStyle::Google)?.contains("uv run x.py"));
         Ok(())
     }
 
@@ -1110,10 +1107,10 @@ mod tests {
             let source = format!("def f(url):\n    {}\n    pass\n", text.replace('\n', "\n    "));
             let got = prose(&source, style)?;
             for item in markup {
-                assert!(!got.contains(item), "{style}: markup {item:?} is prose in {got:?}");
+                assert!(!got.contains(item), "{style:?}: markup {item:?} is prose in {got:?}");
             }
             for item in descriptions {
-                assert!(got.contains(item), "{style}: description {item:?} is missing in {got:?}");
+                assert!(got.contains(item), "{style:?}: description {item:?} is missing in {got:?}");
             }
         }
         Ok(())
@@ -1123,19 +1120,19 @@ mod tests {
     fn the_style_decides_what_is_markup() -> TestResult {
         let fields = "\"\"\"Send it.\n\n:param url: The URL of the request.\n:rtype: requests.Response\n\"\"\"\n";
         let sections = "\"\"\"Send it.\n\nArgs:\n    url: The URL of the request.\n\"\"\"\n";
-        assert!(prose(fields, "google")?.contains(":param url: The URL"));
-        assert!(prose(fields, "numpy")?.contains(":rtype: requests.Response"));
-        assert!(prose(sections, "sphinx")?.contains("url: The URL of the request."));
-        assert!(!prose(sections, "google")?.contains("url:"));
+        assert!(prose(fields, DocstringStyle::Google)?.contains(":param url: The URL"));
+        assert!(prose(fields, DocstringStyle::Numpy)?.contains(":rtype: requests.Response"));
+        assert!(prose(sections, DocstringStyle::Sphinx)?.contains("url: The URL of the request."));
+        assert!(!prose(sections, DocstringStyle::Google)?.contains("url:"));
         Ok(())
     }
 
     #[test]
     fn a_block_that_the_four_space_rule_called_code_is_prose_in_a_style_that_reads_it_so() -> TestResult {
         let text = "\"\"\"Send it.\n\nArgs:\n    url: The URL.\n        It holds the host and the path.\n\"\"\"\n";
-        assert!(prose(text, "google")?.contains("The URL.\nIt holds the host and the path."));
+        assert!(prose(text, DocstringStyle::Google)?.contains("The URL.\nIt holds the host and the path."));
         let text = "\"\"\"Send it.\n\n.. note::\n    Take care with the host.\n\"\"\"\n";
-        assert!(prose(text, "sphinx")?.contains("Take care with the host."));
+        assert!(prose(text, DocstringStyle::Sphinx)?.contains("Take care with the host."));
         Ok(())
     }
 
@@ -1143,11 +1140,11 @@ mod tests {
     fn a_line_of_a_style_that_a_docstring_does_not_use_is_plain_prose() -> TestResult {
         let text =
             "\"\"\"Send it.\n\nThe notes follow.\n\n    An aside in plain prose.\n\n    >>> run()\n    1\n\"\"\"\n";
-        for style in ["google", "numpy", "sphinx"] {
+        for style in STYLE_NAMES {
             let got = prose(text, style)?;
-            assert!(got.contains("The notes follow."), "{style}: {got:?}");
-            assert!(got.contains("An aside in plain prose."), "{style}: {got:?}");
-            assert!(!got.contains(">>>"), "{style}: {got:?}");
+            assert!(got.contains("The notes follow."), "{style:?}: {got:?}");
+            assert!(got.contains("An aside in plain prose."), "{style:?}: {got:?}");
+            assert!(!got.contains(">>>"), "{style:?}: {got:?}");
         }
         Ok(())
     }
@@ -1161,10 +1158,10 @@ mod tests {
         for style in STYLE_NAMES {
             let got = prose(text, style)?;
             for markup in ["requests.utils", "~~~~", "[", "code()", "----", "::"] {
-                assert!(!got.contains(markup), "{style}: markup {markup:?} is prose in {got:?}");
+                assert!(!got.contains(markup), "{style:?}: markup {markup:?} is prose in {got:?}");
             }
             for description in ["The helpers.", "Use it:", "Done here.", "End."] {
-                assert!(got.contains(description), "{style}: description {description:?} is missing in {got:?}");
+                assert!(got.contains(description), "{style:?}: description {description:?} is missing in {got:?}");
             }
         }
         Ok(())
@@ -1175,8 +1172,8 @@ mod tests {
         let text = "\"\"\"Send it.\n\nUnix (POSIX):\n    The home folder of the user.\n\"\"\"\n";
         for style in STYLE_NAMES {
             let got = prose(text, style)?;
-            assert!(!got.contains("Unix"), "{style}: {got:?}");
-            assert!(got.contains("The home folder of the user."), "{style}: {got:?}");
+            assert!(!got.contains("Unix"), "{style:?}: {got:?}");
+            assert!(got.contains("The home folder of the user."), "{style:?}: {got:?}");
         }
         Ok(())
     }

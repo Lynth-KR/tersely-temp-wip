@@ -18,6 +18,8 @@ pub(crate) mod scaladoc;
 pub(crate) mod swift;
 pub(crate) mod yard;
 
+use serde::Serialize;
+
 use crate::text::Tags;
 
 pub(crate) use csharp::CSharpDoc;
@@ -35,17 +37,67 @@ pub(crate) use scaladoc::Scaladoc;
 pub(crate) use swift::SwiftDoc;
 pub(crate) use yard::Yard;
 
-/// Doc comment dialect selections passed to format readers without coupling to full `Config`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct DocStyle<'a> {
-    pub(crate) docstring: &'a str,
-    pub(crate) lua_doc: &'a str,
+/// Style of Python docstrings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum DocstringStyle {
+    #[default]
+    Google,
+    Numpy,
+    Sphinx,
 }
 
-impl Default for DocStyle<'_> {
-    fn default() -> Self {
-        Self { docstring: "google", lua_doc: "luacats" }
+impl DocstringStyle {
+    /// Lists every style in the order that the configuration message shows.
+    pub(crate) const ALL: [Self; 3] = [Self::Google, Self::Numpy, Self::Sphinx];
+
+    /// Returns the name of the style in the configuration.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Google => "google",
+            Self::Numpy => "numpy",
+            Self::Sphinx => "sphinx",
+        }
     }
+
+    /// Returns the style that `name` names.
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|style| style.name() == name)
+    }
+}
+
+/// Style of Lua doc comments.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum LuaDocStyle {
+    #[default]
+    LuaCats,
+    LDoc,
+}
+
+impl LuaDocStyle {
+    /// Lists every style in the order that the configuration message shows.
+    pub(crate) const ALL: [Self; 2] = [Self::LuaCats, Self::LDoc];
+
+    /// Returns the name of the style in the configuration.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::LuaCats => "luacats",
+            Self::LDoc => "ldoc",
+        }
+    }
+
+    /// Returns the style that `name` names.
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|style| style.name() == name)
+    }
+}
+
+/// Doc comment dialect selections passed to format readers without coupling to full `Config`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DocStyle {
+    pub(crate) docstring: DocstringStyle,
+    pub(crate) lua_doc: LuaDocStyle,
 }
 
 /// Role of one doc comment line after format classification.
@@ -143,7 +195,7 @@ pub(crate) trait DocFormat: Sync {
     fn markers(&self) -> &'static [&'static str];
 
     /// Reports whether this format handles the comment block under `style`.
-    fn matches(&self, _style: DocStyle<'_>, _lines: Option<&[String]>, _block: Option<&[usize]>) -> bool {
+    fn matches(&self, _style: DocStyle, _lines: Option<&[String]>, _block: Option<&[usize]>) -> bool {
         true
     }
 
@@ -158,12 +210,12 @@ pub(crate) trait DocFormat: Sync {
     }
 
     /// Reports whether a line with `marker` joins a block that opened with `first`.
-    fn joins(&self, _first: &str, _marker: &str, _style: DocStyle<'_>) -> bool {
+    fn joins(&self, _first: &str, _marker: &str, _style: DocStyle) -> bool {
         false
     }
 
     /// Classifies each row of one doc comment block using `tags` and `style`.
-    fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle<'_>);
+    fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle);
 
     /// Removes inline markup from prose and keeps source column mappings aligned.
     fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
@@ -194,7 +246,7 @@ pub(crate) static DOC_FORMATS: &[&dyn DocFormat] = &[
 pub(crate) fn reader_for(
     language: Option<&str>,
     marker: &str,
-    style: DocStyle<'_>,
+    style: DocStyle,
     lines: Option<&[String]>,
     block: Option<&[usize]>,
 ) -> Option<&'static dyn DocFormat> {
@@ -205,7 +257,7 @@ pub(crate) fn reader_for(
 }
 
 /// Reports whether a line with `marker` continues a block that opened with `first`.
-pub(crate) fn block_joins(language: Option<&str>, first: &str, marker: &str, style: DocStyle<'_>) -> bool {
+pub(crate) fn block_joins(language: Option<&str>, first: &str, marker: &str, style: DocStyle) -> bool {
     let Some(lang) = language else {
         return false;
     };
@@ -381,8 +433,8 @@ mod tests {
             }
             assert!(reader_for(Some(lang), "//", style, None, None).is_none());
         }
-        assert!(block_joins(Some("lua"), "---", "--", DocStyle { lua_doc: "luacats", ..style }));
-        assert!(block_joins(Some("lua"), "---", "--", DocStyle { lua_doc: "ldoc", ..style }));
+        assert!(block_joins(Some("lua"), "---", "--", DocStyle { lua_doc: LuaDocStyle::LuaCats, ..style }));
+        assert!(block_joins(Some("lua"), "---", "--", DocStyle { lua_doc: LuaDocStyle::LDoc, ..style }));
         assert!(!block_joins(Some("cpp"), "///", "///", style));
         Ok(())
     }

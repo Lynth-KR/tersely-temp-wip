@@ -5,7 +5,9 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, byte_to_char_idx, mark_continuation, mark_head};
+use crate::comments::doc_formats::{
+    DocFormat, DocStyle, LuaDocStyle, Role, Row, byte_to_char_idx, mark_continuation, mark_head,
+};
 use crate::text::{Tags, match_tag};
 
 fn is_named(name: &str) -> bool {
@@ -168,19 +170,20 @@ impl DocFormat for LDoc {
         &["---", "----"]
     }
 
-    fn matches(&self, style: DocStyle<'_>, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
-        style.lua_doc == "ldoc" && lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
+    fn matches(&self, style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
+        style.lua_doc == LuaDocStyle::LDoc
+            && lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
     }
 
     fn dedent(&self) -> bool {
         true
     }
 
-    fn joins(&self, first: &str, marker: &str, style: DocStyle<'_>) -> bool {
-        style.lua_doc == "ldoc" && joins(first, marker)
+    fn joins(&self, first: &str, marker: &str, style: DocStyle) -> bool {
+        style.lua_doc == LuaDocStyle::LDoc && joins(first, marker)
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_ldoc(rows, tags);
     }
 
@@ -250,7 +253,7 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn read(text: &str, tags: &Tags, style: DocStyle<'_>) -> Result<Classified, Box<dyn std::error::Error>> {
+    fn read(text: &str, tags: &Tags, style: DocStyle) -> Result<Classified, Box<dyn std::error::Error>> {
         let mut comments = comments_of("a.lua", text).ok_or("missing comments")?;
         let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
         let language = language_of("a.lua");
@@ -259,7 +262,7 @@ mod tests {
         Ok(classify(&lines, &comments, &HashSet::new(), tags, language, style))
     }
 
-    fn prose_of(text: &str, tags: &Tags, style: DocStyle<'_>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    fn prose_of(text: &str, tags: &Tags, style: DocStyle) -> Result<Vec<String>, Box<dyn std::error::Error>> {
         Ok(read(text, tags, style)?.segments.iter().map(|segment| segment.text().trim().to_string()).collect())
     }
 
@@ -274,8 +277,8 @@ mod tests {
         items.iter().map(ToString::to_string).collect()
     }
 
-    fn ldoc_style() -> DocStyle<'static> {
-        DocStyle { lua_doc: "ldoc", ..DocStyle::default() }
+    fn ldoc_style() -> DocStyle {
+        DocStyle { lua_doc: LuaDocStyle::LDoc, ..DocStyle::default() }
     }
 
     fn doc(body: &str) -> String {

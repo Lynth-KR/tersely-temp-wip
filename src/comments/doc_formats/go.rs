@@ -223,11 +223,11 @@ impl DocFormat for GoDoc {
         &["//", "/*"]
     }
 
-    fn matches(&self, _style: DocStyle<'_>, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
+    fn matches(&self, _style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
         lines.zip(block).is_some_and(|(src_lines, blk)| declares(src_lines, blk))
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_go(rows, tags);
     }
 

@@ -202,7 +202,7 @@ impl DocFormat for JsDoc {
         false
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_jsdoc(rows, tags);
     }
 }

@@ -94,7 +94,7 @@ pub(crate) fn own_code_lines(
     lines: &[String],
     comments: &BTreeMap<usize, Comment>,
     language: Option<&str>,
-    style: DocStyle<'_>,
+    style: DocStyle,
 ) -> HashSet<usize> {
     let mut found = HashSet::new();
     for block in blocks(lines, comments, None, None) {
@@ -189,7 +189,7 @@ pub(crate) fn blocks(
     lines: &[String],
     comments: &BTreeMap<usize, Comment>,
     language: Option<&str>,
-    style: Option<DocStyle<'_>>,
+    style: Option<DocStyle>,
 ) -> Vec<Vec<usize>> {
     let mut found: Vec<Vec<usize>> = Vec::new();
     for (&number, comment) in comments {
@@ -317,7 +317,7 @@ struct RowContext<'a> {
     directives: &'a HashSet<usize>,
     tags: &'a Tags,
     format: &'static dyn DocFormat,
-    style: DocStyle<'a>,
+    style: DocStyle,
 }
 
 struct RowAnalysis {
@@ -499,7 +499,7 @@ pub(crate) fn classify(
     directives: &HashSet<usize>,
     tags: &Tags,
     language: Option<&str>,
-    style: DocStyle<'_>,
+    style: DocStyle,
 ) -> Classified {
     let mut result = Classified::default();
     for block in blocks(lines, comments, language, Some(style)) {

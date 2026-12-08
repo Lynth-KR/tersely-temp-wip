@@ -353,7 +353,7 @@ impl DocFormat for Javadoc {
         &["/**"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_javadoc(rows, tags);
     }
 
@@ -374,7 +374,7 @@ impl DocFormat for JavadocMarkdown {
         &["///"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_markdown_javadoc(rows, tags);
     }
 

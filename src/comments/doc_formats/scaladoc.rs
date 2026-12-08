@@ -176,7 +176,7 @@ impl DocFormat for Scaladoc {
         &["/**"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_scaladoc(rows, tags);
     }
 

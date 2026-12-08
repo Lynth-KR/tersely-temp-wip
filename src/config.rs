@@ -11,16 +11,13 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::comments::doc_formats::DocStyle;
+use crate::comments::doc_formats::{DocStyle, DocstringStyle, LuaDocStyle};
 use crate::diagnostic::Severity;
 use crate::error::{Error, Result};
 use crate::git::git_root;
 use crate::paths::{clean_path, kind_path, matches, resolve_path};
 use crate::rules::{RuleOptions, is_suppressible};
 use crate::text::Tags;
-
-pub(crate) const DOCSTRING_STYLES: &[&str] = &["google", "numpy", "sphinx"];
-pub(crate) const LUA_STYLES: &[&str] = &["luacats", "ldoc"];
 
 pub(crate) const CONFIG_KEYS: &[&str] = &[
     "block-ignores",
@@ -64,8 +61,8 @@ pub(crate) struct Config {
     pub(crate) token_ignores: Vec<String>,
     pub(crate) terms: BTreeMap<String, Vec<String>>,
     pub(crate) extensions: BTreeMap<String, String>,
-    pub(crate) docstring_style: String,
-    pub(crate) lua_doc_style: String,
+    pub(crate) docstring_style: DocstringStyle,
+    pub(crate) lua_doc_style: LuaDocStyle,
     pub(crate) required_version: String,
     pub(crate) use_directives: bool,
 }
@@ -89,8 +86,8 @@ impl Default for Config {
             token_ignores: Vec::new(),
             terms: BTreeMap::new(),
             extensions: BTreeMap::new(),
-            docstring_style: "google".to_string(),
-            lua_doc_style: "luacats".to_string(),
+            docstring_style: DocstringStyle::Google,
+            lua_doc_style: LuaDocStyle::LuaCats,
             required_version: String::new(),
             use_directives: true,
         }
@@ -113,8 +110,8 @@ impl Config {
     }
 
     /// Returns doc comment dialect options extracted from this configuration.
-    pub(crate) fn doc_style(&self) -> DocStyle<'_> {
-        DocStyle { docstring: &self.docstring_style, lua_doc: &self.lua_doc_style }
+    pub(crate) fn doc_style(&self) -> DocStyle {
+        DocStyle { docstring: self.docstring_style, lua_doc: self.lua_doc_style }
     }
 
     /// Returns project line and paragraph tags as hash sets.
@@ -348,8 +345,8 @@ fn apply_present_keys(target: &mut Config, own: &Config, data: &toml::map::Map<S
             "token-ignores" => target.token_ignores.clone_from(&own.token_ignores),
             "terms" => target.terms.clone_from(&own.terms),
             "extensions" => target.extensions.clone_from(&own.extensions),
-            "docstring-style" => target.docstring_style.clone_from(&own.docstring_style),
-            "lua-doc-style" => target.lua_doc_style.clone_from(&own.lua_doc_style),
+            "docstring-style" => target.docstring_style = own.docstring_style,
+            "lua-doc-style" => target.lua_doc_style = own.lua_doc_style,
             "required-version" => target.required_version.clone_from(&own.required_version),
             _ => {}
         }
@@ -514,26 +511,18 @@ fn parse_styles_and_version(
 ) -> Result<()> {
     if let Some(val) = data.get("docstring-style") {
         let style = val.as_str().unwrap_or("");
-        if !DOCSTRING_STYLES.contains(&style) {
-            return Err(Error::config(format!(
-                "{prefix}docstring-style in {} must be one of {}",
-                path.display(),
-                DOCSTRING_STYLES.join(", ")
-            )));
-        }
-        cfg.docstring_style = style.to_string();
+        cfg.docstring_style = DocstringStyle::parse(style).ok_or_else(|| {
+            let names: Vec<_> = DocstringStyle::ALL.iter().map(|style| style.name()).collect();
+            Error::config(format!("{prefix}docstring-style in {} must be one of {}", path.display(), names.join(", ")))
+        })?;
     }
 
     if let Some(val) = data.get("lua-doc-style") {
         let style = val.as_str().unwrap_or("");
-        if !LUA_STYLES.contains(&style) {
-            return Err(Error::config(format!(
-                "{prefix}lua-doc-style in {} must be one of {}",
-                path.display(),
-                LUA_STYLES.join(", ")
-            )));
-        }
-        cfg.lua_doc_style = style.to_string();
+        cfg.lua_doc_style = LuaDocStyle::parse(style).ok_or_else(|| {
+            let names: Vec<_> = LuaDocStyle::ALL.iter().map(|style| style.name()).collect();
+            Error::config(format!("{prefix}lua-doc-style in {} must be one of {}", path.display(), names.join(", ")))
+        })?;
     }
 
     if let Some(val) = data.get("extensions") {
@@ -793,6 +782,6 @@ mod tests {
 
     #[test]
     fn the_default_style_is_google() {
-        assert_eq!(Config::default().docstring_style, "google");
+        assert_eq!(Config::default().docstring_style, DocstringStyle::Google);
     }
 }

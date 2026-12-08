@@ -87,7 +87,7 @@ impl DocFormat for KDoc {
         &["/**"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_kdoc(rows, tags);
     }
 

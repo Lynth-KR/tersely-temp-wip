@@ -419,7 +419,7 @@ impl DocFormat for Yard {
         &["#", "##"]
     }
 
-    fn matches(&self, _style: DocStyle<'_>, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
+    fn matches(&self, _style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
         lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
     }
 
@@ -427,7 +427,7 @@ impl DocFormat for Yard {
         true
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_yard(rows, tags);
     }
 
@@ -508,7 +508,7 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn read(text: &str, tags: &Tags, style: DocStyle<'_>) -> Result<Classified, Box<dyn std::error::Error>> {
+    fn read(text: &str, tags: &Tags, style: DocStyle) -> Result<Classified, Box<dyn std::error::Error>> {
         let mut comments = comments_of("a.rb", text).ok_or("missing comments")?;
         let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
         let language = language_of("a.rb");
@@ -517,7 +517,7 @@ mod tests {
         Ok(classify(&lines, &comments, &HashSet::new(), tags, language, style))
     }
 
-    fn prose_of(text: &str, tags: &Tags, style: DocStyle<'_>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    fn prose_of(text: &str, tags: &Tags, style: DocStyle) -> Result<Vec<String>, Box<dyn std::error::Error>> {
         Ok(read(text, tags, style)?.segments.iter().map(|segment| segment.text().trim().to_string()).collect())
     }
 

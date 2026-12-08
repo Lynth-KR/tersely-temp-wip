@@ -7,7 +7,7 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, mark_head};
+use crate::comments::doc_formats::{DocFormat, DocStyle, LuaDocStyle, Role, Row, mark_head};
 use crate::text::Tags;
 
 fn is_known_annotation(name: &str) -> bool {
@@ -510,19 +510,20 @@ impl DocFormat for LuaCats {
         &["---", "----"]
     }
 
-    fn matches(&self, style: DocStyle<'_>, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
-        style.lua_doc == "luacats" && lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
+    fn matches(&self, style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
+        style.lua_doc == LuaDocStyle::LuaCats
+            && lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
     }
 
     fn dedent(&self) -> bool {
         true
     }
 
-    fn joins(&self, first: &str, marker: &str, style: DocStyle<'_>) -> bool {
-        style.lua_doc == "luacats" && super::ldoc::joins(first, marker)
+    fn joins(&self, first: &str, marker: &str, style: DocStyle) -> bool {
+        style.lua_doc == LuaDocStyle::LuaCats && super::ldoc::joins(first, marker)
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle<'_>) {
+    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_luacats(rows, tags);
     }
 
@@ -620,7 +621,7 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn read(text: &str, tags: &Tags, style: DocStyle<'_>) -> Result<Classified, Box<dyn std::error::Error>> {
+    fn read(text: &str, tags: &Tags, style: DocStyle) -> Result<Classified, Box<dyn std::error::Error>> {
         read_file("a.lua", text, tags, style)
     }
 
@@ -628,7 +629,7 @@ mod tests {
         name: &str,
         text: &str,
         tags: &Tags,
-        style: DocStyle<'_>,
+        style: DocStyle,
     ) -> Result<Classified, Box<dyn std::error::Error>> {
         let mut comments = comments_of(name, text).ok_or("missing comments")?;
         let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
@@ -638,7 +639,7 @@ mod tests {
         Ok(classify(&lines, &comments, &HashSet::new(), tags, language, style))
     }
 
-    fn prose_of(text: &str, tags: &Tags, style: DocStyle<'_>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    fn prose_of(text: &str, tags: &Tags, style: DocStyle) -> Result<Vec<String>, Box<dyn std::error::Error>> {
         Ok(read(text, tags, style)?.segments.iter().map(|segment| segment.text().trim().to_string()).collect())
     }
 
@@ -653,8 +654,8 @@ mod tests {
         items.iter().map(ToString::to_string).collect()
     }
 
-    fn ldoc_style() -> DocStyle<'static> {
-        DocStyle { lua_doc: "ldoc", ..DocStyle::default() }
+    fn ldoc_style() -> DocStyle {
+        DocStyle { lua_doc: LuaDocStyle::LDoc, ..DocStyle::default() }
     }
 
     fn doc(body: &str) -> String {
@@ -858,7 +859,7 @@ mod tests {
         assert!(reader_for(Some("lua"), "---", style, Some(&inline), Some(&[1])).is_none());
         let bare = lines_of(&["--- Does it.", "function f() end"]);
         assert!(reader_for(Some("lua"), "---", style, Some(&bare), Some(&[1])).is_none());
-        let ldoc = DocStyle { lua_doc: "ldoc", ..style };
+        let ldoc = DocStyle { lua_doc: LuaDocStyle::LDoc, ..style };
         assert!(reader_for(Some("lua"), "---", ldoc, Some(&bare), Some(&[1])).is_some());
         assert!(reader_for(Some("lua"), "---", ldoc, Some(&inline), Some(&[1])).is_none());
     }
@@ -881,7 +882,7 @@ mod tests {
     fn a_block_with_tags_of_both_styles_is_read_by_the_style_of_the_project() -> TestResult {
         let text =
             "--- Does a thing.\n-- @tparam string url The URL.\n---@param name string The name.\nfunction f() end\n";
-        let luacats = DocStyle { lua_doc: "luacats", ..DocStyle::default() };
+        let luacats = DocStyle { lua_doc: LuaDocStyle::LuaCats, ..DocStyle::default() };
         assert_eq!(
             prose_of(text, &Tags::default(), luacats)?,
             owned(&["Does a thing.\n@tparam string url The URL.", "The name."])
@@ -895,7 +896,7 @@ mod tests {
 
     #[test]
     fn a_block_that_the_style_does_not_read_is_a_comment() -> TestResult {
-        let luacats = DocStyle { lua_doc: "luacats", ..DocStyle::default() };
+        let luacats = DocStyle { lua_doc: LuaDocStyle::LuaCats, ..DocStyle::default() };
         let text = "--- Does a thing.\n-- @tparam string url The URL.\nfunction f() end\n";
         assert_eq!(prose_of(text, &Tags::default(), luacats)?, owned(&["Does a thing.\n@tparam string url The URL."]));
         let text = "local x = 1 ---@type integer The count.\n";
