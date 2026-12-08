@@ -25,7 +25,7 @@ static NESTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s
 /// Marks CommonMark code blocks and Swift callout heads across `rows`.
 fn read_swift(rows: &mut [Row], tags: &Tags) {
     let mut parameters: Option<usize> = None;
-    let mut visit = |row: &mut Row| {
+    let visit = |row: &mut Row| {
         let indent = row.indent();
         if let Some(param_indent) = parameters
             && indent > param_indent
@@ -43,7 +43,7 @@ fn read_swift(rows: &mut [Row], tags: &Tags) {
             row.head_at(full.end());
         }
     };
-    read_commonmark(rows, tags, Some(&mut visit));
+    read_commonmark(rows, tags, visit);
 }
 
 /// Format reader for Swift markup doc comments.

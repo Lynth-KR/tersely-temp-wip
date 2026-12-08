@@ -123,7 +123,7 @@ fn read_javadoc(rows: &mut [Row], tags: &Tags) {
 /// Classifies each row of a `///` Java Markdown comment as prose, markup, or code.
 fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
     unindent(rows);
-    let mut markdown = MarkdownCode::new(Some(tags), true, 4, Some(0));
+    let mut markdown = MarkdownCode::plain().tags(tags).definitions();
     let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
     for row in rows.iter_mut() {
         if row.role.is_some() {

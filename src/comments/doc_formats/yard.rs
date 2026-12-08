@@ -223,7 +223,7 @@ fn match_meta(row: &Row, base: usize) -> Option<MetaMatch> {
 }
 
 fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
-    let mut code = MarkdownCode::new(None, false, 1, None);
+    let mut code = MarkdownCode::plain().indent(1).margin_from_first_row();
     let mut index = 0usize;
     while index < rows.len() {
         let Some(found) = match_meta(&rows[index], base) else {

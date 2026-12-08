@@ -52,7 +52,7 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
     if let Some(rest) = rows.get_mut(1..) {
         unindent(rest);
     }
-    let mut markdown = MarkdownCode::new(Some(tags), false, 4, Some(0));
+    let mut markdown = MarkdownCode::plain().tags(tags);
     let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
     for row in rows.iter_mut() {
         if row.role.is_some() {

@@ -31,7 +31,7 @@ fn clean_dart(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
 /// Marks CommonMark code blocks, dartdoc directives, and `{@tool}` or `{@inject-html}` bodies.
 fn read_dart(rows: &mut [Row], tags: &Tags) {
     let mut in_body = false;
-    let mut visit = |row: &mut Row| {
+    let visit = |row: &mut Row| {
         if in_body {
             in_body = !BODY_END_RE.is_match(&row.text);
             row.role = Some(Role::Code);
@@ -59,7 +59,7 @@ fn read_dart(rows: &mut [Row], tags: &Tags) {
             }
         }
     };
-    read_commonmark(rows, tags, Some(&mut visit));
+    read_commonmark(rows, tags, visit);
 }
 
 /// Format reader for Dart doc comments.

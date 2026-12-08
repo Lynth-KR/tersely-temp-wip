@@ -14,6 +14,11 @@ static ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,
 
 static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}\[[^\]]+\]:\s*\S"));
 
+/// Matches the fence regex against `trimmed`, after a check that skips the regex for a row that cannot hold a fence.
+fn fence_captures(trimmed: &str) -> Option<regex::Captures<'_>> {
+    trimmed.trim_start_matches(' ').starts_with(['`', '~']).then(|| FENCE_RE.captures(trimmed)).flatten()
+}
+
 /// Removes the leading whitespace indent shared by all non-blank rows.
 pub(crate) fn unindent(rows: &mut [Row]) {
     let common = rows.iter().filter(|row| !row.blank()).map(Row::indent).min().unwrap_or(0);
@@ -62,14 +67,42 @@ pub(crate) struct MarkdownCode<'a> {
 }
 
 impl<'a> MarkdownCode<'a> {
-    /// Creates a CommonMark code tracker with custom tag, definition, indent, and margin settings.
-    pub(crate) fn new(tags: Option<&'a Tags>, definitions: bool, indent: usize, margin: Option<usize>) -> Self {
-        Self { tags, definitions, width: indent, margin, fence: None, in_list: false, block: BlockState::Open }
+    /// Creates a tracker with no project tags and no link definitions.
+    /// It reads code that needs four columns of indent from a margin of zero.
+    pub(crate) fn plain() -> Self {
+        Self {
+            tags: None,
+            definitions: false,
+            width: 4,
+            margin: Some(0),
+            fence: None,
+            in_list: false,
+            block: BlockState::Open,
+        }
     }
 
-    /// Creates a tracker with default four-space indentation and zero margin.
-    pub(crate) fn plain() -> Self {
-        Self::new(None, false, 4, Some(0))
+    /// Makes a row that opens with a tag of the project no code.
+    pub(crate) fn tags(mut self, tags: &'a Tags) -> Self {
+        self.tags = Some(tags);
+        self
+    }
+
+    /// Makes the tracker read link definitions as markup.
+    pub(crate) fn definitions(mut self) -> Self {
+        self.definitions = true;
+        self
+    }
+
+    /// Sets the number of columns that an indent needs to make code.
+    pub(crate) fn indent(mut self, width: usize) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Takes the margin from the first row that is not blank, instead of zero.
+    pub(crate) fn margin_from_first_row(mut self) -> Self {
+        self.margin = None;
+        self
     }
 
     /// Updates block state from a row that another rule already decided.
@@ -82,7 +115,7 @@ impl<'a> MarkdownCode<'a> {
         let text = &row.text;
         let trimmed = text.trim_end();
         if let Some((fence_ch, fence_len)) = self.fence {
-            if let Some(close) = FENCE_RE.captures(trimmed)
+            if let Some(close) = fence_captures(trimmed)
                 && let (Some(run), Some(info)) = (close.get(2), close.get(3))
                 && run.as_str().starts_with(fence_ch)
                 && run.as_str().len() >= fence_len
@@ -98,7 +131,7 @@ impl<'a> MarkdownCode<'a> {
         }
         let size = indent_of(text);
         let margin = *self.margin.get_or_insert(size);
-        if let Some(opening) = FENCE_RE.captures(trimmed)
+        if let Some(opening) = fence_captures(trimmed)
             && let (Some(run), Some(info)) = (opening.get(2), opening.get(3))
             && let Some(ch) = run.as_str().chars().next()
             && (size < 4 || self.in_list)
@@ -118,7 +151,6 @@ impl<'a> MarkdownCode<'a> {
             return Some(Role::Code);
         }
         if self.definitions && self.block == BlockState::Open && DEFINITION_RE.is_match(text) {
-            self.block = BlockState::Open;
             return Some(Role::Markup);
         }
         if ITEM_RE.is_match(text) {
@@ -137,8 +169,9 @@ impl<'a> MarkdownCode<'a> {
 }
 
 /// Marks fenced code, indented code, and link definitions across `rows`.
-pub(crate) fn read_commonmark(rows: &mut [Row], tags: &Tags, mut visit: Option<&mut dyn FnMut(&mut Row)>) {
-    let mut code = MarkdownCode::new(Some(tags), true, 4, Some(0));
+/// `visit` sees each row that is no code and no definition, before its indent decides.
+pub(crate) fn read_commonmark(rows: &mut [Row], tags: &Tags, mut visit: impl FnMut(&mut Row)) {
+    let mut code = MarkdownCode::plain().tags(tags).definitions();
     for row in rows.iter_mut() {
         if row.role.is_some() {
             continue;
@@ -147,9 +180,7 @@ pub(crate) fn read_commonmark(rows: &mut [Row], tags: &Tags, mut visit: Option<&
             row.role = Some(kind);
             continue;
         }
-        if let Some(ref mut f) = visit {
-            f(row);
-        }
+        visit(row);
         if row.role.is_none() && indent_of(&row.text) > 0 {
             row.role = Some(Role::Prose);
         }
@@ -204,7 +235,7 @@ mod tests {
             row(11, "[ref]: https://example.com"),
             row(12, "After."),
         ];
-        read_commonmark(&mut rows, &tags, None);
+        read_commonmark(&mut rows, &tags, |_| {});
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[2].role, Some(Role::Code));
         assert_eq!(rows[5].role, Some(Role::Prose));
@@ -217,7 +248,7 @@ mod tests {
 
     #[test]
     fn margin_none_avoids_underflow_on_shallower_lines() {
-        let mut code = MarkdownCode::new(None, false, 4, None);
+        let mut code = MarkdownCode::plain().margin_from_first_row();
         assert_eq!(code.step(&row(1, "    base"), true), None);
         assert_eq!(code.step(&row(2, ""), true), None);
         assert_eq!(code.step(&row(3, "zero"), true), None);
@@ -226,7 +257,8 @@ mod tests {
     }
 
     fn roles(texts: &[&str], indent: usize, margin: Option<usize>) -> Vec<Option<Role>> {
-        let mut code = MarkdownCode::new(None, true, indent, margin);
+        let code = MarkdownCode::plain().definitions().indent(indent);
+        let mut code = if margin.is_none() { code.margin_from_first_row() } else { code };
         texts.iter().enumerate().map(|(number, text)| code.step(&row(number + 1, text), true)).collect()
     }
 
