@@ -274,7 +274,7 @@ pub(crate) fn splice(row: &mut Row, edits: &[(usize, usize, String, Vec<Option<u
 }
 
 /// Returns the line index and UTF-8 byte offset of `offset` in `texts` joined by newlines.
-pub(crate) fn locate(texts: &[&str], mut offset: usize) -> (usize, usize) {
+fn locate(texts: &[&str], mut offset: usize) -> (usize, usize) {
     for (index, text) in texts.iter().enumerate() {
         if offset <= text.len() {
             return (index, offset);
@@ -285,9 +285,25 @@ pub(crate) fn locate(texts: &[&str], mut offset: usize) -> (usize, usize) {
     (last, texts.last().map_or(0, |t| t.len()))
 }
 
-/// Decides the rows of a tag head ending at `offset` in `texts` joined by newlines.
-pub(crate) fn mark_head(rows: &mut [Row], index: usize, texts: &[&str], offset: usize, tag_end: usize) {
-    let (line, mut column) = locate(texts, offset);
+/// Decides the rows of a tag head and returns whether `find` found its end.
+/// The text of the tag is `rows[index]` after `tag_end` and the rows up to `end`, joined by newlines.
+/// `find` returns the byte offset in that text where the head ends.
+pub(crate) fn mark_head(
+    rows: &mut [Row],
+    index: usize,
+    end: usize,
+    tag_end: usize,
+    find: impl FnOnce(&str) -> Option<usize>,
+) -> bool {
+    let (line, mut column) = {
+        let texts: Vec<&str> = std::iter::once(&rows[index].text[tag_end..])
+            .chain(rows[index + 1..end].iter().map(|row| row.text.as_str()))
+            .collect();
+        let Some(offset) = find(&texts.join("\n")) else {
+            return false;
+        };
+        locate(&texts, offset)
+    };
     if line == 0 {
         column += tag_end;
     }
@@ -300,6 +316,7 @@ pub(crate) fn mark_head(rows: &mut [Row], index: usize, texts: &[&str], offset: 
     } else {
         last.decide(Role::Prose, column, true, true);
     }
+    true
 }
 
 /// Decides lines after the head of a tag, marking fenced Markdown code when `code` exists.

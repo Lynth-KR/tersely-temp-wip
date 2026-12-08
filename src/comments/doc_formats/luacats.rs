@@ -448,19 +448,15 @@ pub(crate) fn read_luacats(rows: &mut [Row], tags: &Tags) {
                     continue;
                 }
             } else if !project_tag {
-                let mut texts_owned = vec![rows[index].text[ann_end..].to_string()];
-                for later in &rows[index + 1..] {
-                    if later.marker != "---" || later.blank() || later.text.trim_start().starts_with(['@', '|']) {
-                        break;
-                    }
-                    texts_owned.push(later.text.clone());
-                }
-                let joined = texts_owned.join("\n");
-                if let Some(offset) = head_end(&name, &joined) {
-                    let start = description_start(&joined, offset);
-                    let text_refs: Vec<&str> = texts_owned.iter().map(String::as_str).collect();
-                    mark_head(rows, index, &text_refs, start, ann_end);
-                }
+                let follow = rows[index + 1..]
+                    .iter()
+                    .take_while(|later| {
+                        later.marker == "---" && !later.blank() && !later.text.trim_start().starts_with(['@', '|'])
+                    })
+                    .count();
+                mark_head(rows, index, index + 1 + follow, ann_end, |text| {
+                    head_end(&name, text).map(|offset| description_start(text, offset))
+                });
                 code.settle(&rows[index]);
                 after_type = true;
                 continue;

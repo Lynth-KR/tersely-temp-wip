@@ -300,25 +300,18 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags:
             read_region(&mut rows[index + 1..end], sub_base, tags);
         }
     } else if !directive {
-        let first = rows[index].text[found.end..].trim_start_matches([' ', '\t']).to_string();
+        let first = rows[index].text[found.end..].trim_start_matches([' ', '\t']);
         let tag_end = rows[index].text.len() - first.len();
-        let mut texts_owned = Vec::with_capacity(end - index);
-        texts_owned.push(first);
-        for later in &rows[index + 1..end] {
-            texts_owned.push(later.text.clone());
+        let typed = is_types(name) || is_types_and_name(name);
+        let found_head = mark_head(rows, index, end, tag_end, |text| match head_offset(name, text) {
+            None if typed => Some(0),
+            offset => offset,
+        });
+        if found_head {
+            mark_continuation(&mut rows[index + 1..end], Some(code));
+        } else {
+            rows[index].decide(Role::Markup, 0, false, true);
         }
-        let joined = texts_owned.join("\n");
-        let offset = match head_offset(name, &joined) {
-            Some(off) => off,
-            None if is_types(name) || is_types_and_name(name) => 0,
-            None => {
-                rows[index].decide(Role::Markup, 0, false, true);
-                return;
-            }
-        };
-        let text_refs: Vec<&str> = texts_owned.iter().map(String::as_str).collect();
-        mark_head(rows, index, &text_refs, offset, tag_end);
-        mark_continuation(&mut rows[index + 1..end], Some(code));
     } else {
         rows[index].decide(Role::Markup, 0, false, true);
     }

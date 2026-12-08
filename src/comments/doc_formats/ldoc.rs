@@ -97,20 +97,10 @@ pub(crate) fn read_ldoc(rows: &mut [Row], tags: &Tags) {
             for later in &mut rows[index + 1..end] {
                 later.decide(Role::Code, 0, false, false);
             }
+        } else if mark_head(rows, index, end, tag_end, |text| head_offset(&name, text)) {
+            mark_continuation(&mut rows[index + 1..end], None);
         } else {
-            let mut texts_owned = Vec::with_capacity(end - index);
-            texts_owned.push(rows[index].text[tag_end..].to_string());
-            for later in &rows[index + 1..end] {
-                texts_owned.push(later.text.clone());
-            }
-            let joined = texts_owned.join("\n");
-            if let Some(offset) = head_offset(&name, &joined) {
-                let text_refs: Vec<&str> = texts_owned.iter().map(String::as_str).collect();
-                mark_head(rows, index, &text_refs, offset, tag_end);
-                mark_continuation(&mut rows[index + 1..end], None);
-            } else {
-                rows[index].decide(Role::Markup, 0, false, true);
-            }
+            rows[index].decide(Role::Markup, 0, false, true);
         }
         index = end;
     }
