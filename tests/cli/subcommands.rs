@@ -299,6 +299,24 @@ fn check_msg_handles_trailers_prose_headers_and_bad_trailers_config() -> TestRes
     Ok(())
 }
 
+#[test]
+fn a_config_file_in_a_folder_scopes_its_globs_to_that_folder_in_check_msg_as_in_check() -> TestResult {
+    let repo = tempfile::tempdir()?;
+    git_init(repo.path())?;
+    write_files(
+        repo.path(),
+        &[
+            ("sub/.tersely.toml", "[per-file-ignores]\n\"msg.md\" = [\"Modals\"]\n"),
+            ("sub/msg.md", "The parser should stop here.\n"),
+        ],
+    )?;
+    for command in ["check", "check-msg"] {
+        let proc = run_cli(repo.path(), &[command, "sub/msg.md", "--config", "sub/.tersely.toml"])?;
+        assert_eq!((proc.code, proc.stdout.as_str()), (0, ""), "{command}: {}", proc.stderr);
+    }
+    Ok(())
+}
+
 fn collect_markdown_sources(dir: &Path) -> TestResult<Vec<PathBuf>> {
     let mut out = Vec::new();
     for entry in fs::read_dir(dir)? {

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use lsp_types::{CodeActionOrCommand, CodeActionParams, Diagnostic, Hover, HoverParams, Uri};
 
 use crate::baseline;
-use crate::config::{Config, ConfigArgs, Resolver, load_config_file};
+use crate::config::{Config, ConfigArgs, Resolver};
 use crate::diagnostic::Finding;
 use crate::discovery::key_of;
 use crate::engine::check_text;
@@ -42,19 +42,9 @@ pub(super) struct ServerState {
 }
 
 fn build_resolver(root: &Path, options: &ConfigArgs) -> (Resolver, Option<String>) {
-    let mut warning = None;
-    let fixed = if options.isolated {
-        Some(Config::default())
-    } else if let Some(ref cfg_path) = options.config {
-        match load_config_file(cfg_path, Some(root), 0) {
-            Ok(cfg) => Some(cfg),
-            Err(err) => {
-                warning = Some(err.to_string());
-                Some(Config::default())
-            }
-        }
-    } else {
-        None
+    let (fixed, warning) = match options.fixed(root) {
+        Ok(fixed) => (fixed, None),
+        Err(err) => (Some(Config::default()), Some(err.to_string())),
     };
     (Resolver::new(root.to_path_buf(), fixed, Box::new(Ok)), warning)
 }

@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::baseline::{self, SyncOptions};
 use crate::changes;
 use crate::cli::{ConfigArgs, OutputOptions, output::write_rendered};
-use crate::config::{Config, Resolver, load_config_file, project_root};
+use crate::config::{Config, Resolver, project_root};
 use crate::diagnostic::{Finding, Severity, source_order};
 use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, targets};
 use crate::engine::run;
@@ -275,13 +275,7 @@ where
 
 fn build_resolver(root: &Path, args: &CheckArgs) -> Result<(Resolver, Config)> {
     with_arguments(Config::default(), args)?;
-    let fixed = if args.settings.isolated {
-        Some(Config::default())
-    } else if let Some(ref cfg_path) = args.settings.config {
-        Some(load_config_file(cfg_path, Some(root), 0)?)
-    } else {
-        None
-    };
+    let fixed = args.settings.fixed(root)?;
     let adjust_args = args.clone();
     let mut resolver = Resolver::new(root.to_path_buf(), fixed, Box::new(move |cfg| with_arguments(cfg, &adjust_args)));
     let config = resolver.for_folder(root)?;

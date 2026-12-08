@@ -166,6 +166,16 @@ pub struct ConfigArgs {
     pub isolated: bool,
 }
 
+impl ConfigArgs {
+    /// Returns the settings that replace the discovered configuration under `root`, or `None` to discover it.
+    pub(crate) fn fixed(&self, root: &Path) -> Result<Option<Config>> {
+        if self.isolated {
+            return Ok(Some(Config::default()));
+        }
+        self.config.as_deref().map(|path| load_config_file(path, Some(root), 0)).transpose()
+    }
+}
+
 /// Resolves per-folder configurations up to `root` and caches loaded tables.
 pub(crate) struct Resolver {
     pub(crate) root: PathBuf,

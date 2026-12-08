@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use clap::Args;
 
 pub use crate::config::ConfigArgs;
-use crate::config::{Config, Resolver, load_config_file, project_root};
+use crate::config::{Config, Resolver, project_root};
 use crate::error::Result;
 use crate::paths::resolve_path;
 
@@ -41,13 +41,7 @@ pub struct OutputOptions {
 }
 
 pub(crate) fn load_settings(args: &ConfigArgs) -> Result<Config> {
-    if args.isolated {
-        return Ok(Config::default());
-    }
-    if let Some(path) = &args.config {
-        return load_config_file(path, None, 0);
-    }
     let root = resolve_path(&project_root());
-    let mut resolver = Resolver::new(root.clone(), None, Box::new(Ok));
+    let mut resolver = Resolver::new(root.clone(), args.fixed(&root)?, Box::new(Ok));
     resolver.for_folder(&root)
 }
