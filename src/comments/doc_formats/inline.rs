@@ -247,15 +247,7 @@ pub(crate) fn decide_tag(row: &mut Row, end: usize, words: Option<usize>) {
 #[derive(Debug)]
 pub(crate) enum Closer {
     Plain(&'static PlainRegex),
-    /// This variant matches a command that starts with `@` or a backslash and names `word`.
-    /// A `whole` word ends where no ASCII letter follows.
-    Command {
-        word: &'static str,
-        whole: bool,
-    },
-    Braces {
-        depth: usize,
-    },
+    Braces { depth: usize },
 }
 
 impl Closer {
@@ -263,13 +255,6 @@ impl Closer {
     pub(crate) fn find(&mut self, text: &str, start: usize) -> Option<(usize, usize)> {
         match self {
             Closer::Plain(re) => re.find_at(text, start).map(|m| (m.start(), m.end())),
-            Closer::Command { word, whole } => text[start..].match_indices(['@', '\\']).find_map(|(rel, _)| {
-                let at = start + rel;
-                let end = at + 1 + word.len();
-                let named = text[at + 1..].starts_with(*word);
-                (named && !(*whole && text[end..].starts_with(|ch: char| ch.is_ascii_alphabetic())))
-                    .then_some((at, end))
-            }),
             Closer::Braces { depth } => close_brace(text, start, depth).map(|at| (at, at + 1)),
         }
     }
@@ -316,11 +301,6 @@ impl Scanner {
     /// Creates a scanner that starts code blocks on `opener` and closes them via `closer_of`.
     pub(crate) fn new(opener: &'static FancyRegex, closer_of: fn(&FancyCaptures<'_, str>) -> Option<Closer>) -> Self {
         Self { opener, closer_of, closer: None }
-    }
-
-    /// Reports whether an unclosed construct from a prior line remains open.
-    pub(crate) fn is_open(&self) -> bool {
-        self.closer.is_some()
     }
 
     /// Extracts code spans on one line, updating open multiline state.

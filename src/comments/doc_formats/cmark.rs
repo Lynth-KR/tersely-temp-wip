@@ -77,6 +77,10 @@ pub(crate) enum Tool {
     /// `html_markup_markdown` in `html_helper.rb` calls `commonmarker` with the extension `table`.
     /// So this tool has the tables of GFM, and `pulldown-cmark` reads the blocks as CommonMark does.
     Yard,
+    /// The tool is Doxygen, which reads Markdown in its comments.
+    /// The page Markdown support of the manual of Doxygen lists these blocks.
+    /// They are tables, fenced and indented code blocks, headings, lists, link definitions and task lists.
+    Doxygen,
 }
 
 impl Tool {
@@ -101,6 +105,7 @@ impl Tool {
             // JEP 467 says that simple GFM pipe tables are supported.
             // The manual of LDoc names the table syntax of discount.
             Self::JavadocMarkdown | Self::Ldoc | Self::Yard => Options::ENABLE_TABLES,
+            Self::Doxygen => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
             // The `default` preset of `markdown-it` enables `table` and `strikethrough`.
             Self::MarkdownIt => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
             // `MarkdownDocument` of dartdoc adds `TableSyntax` and `AlertBlockSyntax` to the block syntaxes.
@@ -228,6 +233,11 @@ fn roles_by_tags(texts: &[&str], tool: Tool) -> Vec<Option<Role>> {
         }
     }
     roles
+}
+
+/// Returns the role of each line of `lines`, which one Markdown text of `tool` holds.
+pub(crate) fn text_roles(lines: &[&str], tool: Tool) -> Vec<Option<Role>> {
+    roles_of(lines, tool.options())
 }
 
 /// Returns the role of each line of one text that LDoc hands to its Markdown formatter.

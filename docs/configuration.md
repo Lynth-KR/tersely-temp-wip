@@ -315,44 +315,37 @@ Everything else is as in `"ldoc"`, but LDoc then hands each text to its Markdown
 In these formats, Tersely reads the tags of the project (`line-tags` and `paragraph-tags`) on top of the format.
 In a tag of LuaCATS, a fenced block is code too.
 
-In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hh` and `.hxx` files that start with `///`, `//!`, `/**` or `/*!`:
+In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hh` and `.hxx` files that start with `///`, `//!`, `/**` or `/*!`.
+It reads the commands with a port of the comment parser of Clang, and the Markdown of the paragraphs with a Markdown parser:
 
-- Doxygen reads `@` and `\` alike, and Tersely reads the command that starts a line as Doxygen reads it.
-  The argument of a command is markup, and the paragraph or the title after it is prose.
-  An option in braces, as in `@include{lineno}`, belongs to the command.
-- The text after `@brief`, `@short`, `@details`, `@return`, `@returns`, `@result`, `@pre`, `@post`, `@invariant`, `@note`, `@warning` and `@attention` is prose.
-  So is the text after `@remark`, `@remarks`, `@important`, `@todo`, `@bug`, `@test`, `@deprecated`, `@arg` and `@li`.
-- The value after `@see`, `@sa`, `@author`, `@authors`, `@since`, `@version`, `@date` and `@copyright` is markup, as a value is in every format.
-  It covers the rows of the paragraph, up to a blank line or the next command.
-- The names after `@param` (also `@param[in]` and `@param [in]`), `@tparam`, `@retval`, `@throw`, `@throws` and `@exception` are markup, and the text after them is prose.
-  A list such as `x, y`, a quoted name and a type before a variable, as in `int $x`, are names too.
-- The title after the name of `@section`, `@subsection`, `@subsubsection`, `@paragraph`, `@subparagraph` and `@subsubparagraph` is prose.
-  So is the title after the name of `@page`, `@defgroup`, `@addtogroup`, `@weakgroup`, `@requirement`, `@satisfies` and `@verifies`.
-  So is the title after `@mainpage`, `@name`, `@par` and `@vhdlflow`.
-  The rules read a title as a Markdown heading, so a title needs no stop.
-- The text after the name of `@subpage`, `@anchor`, `@ianchor` and `@doxyconfig` is prose.
-  So is the text after the condition of `@if`, `@ifnot` and `@elseif`.
-  So is the text after `@else`, `@endif` and the other commands that take no argument.
-  The key and the two quoted titles of `@xrefitem` are markup, and its text is prose.
-- The line of any other command of Doxygen, such as `@file`, `@class`, `@ingroup`, `@fn`, `@include` and `@cond`, is markup.
-- A command that Doxygen does not know is a word of the text, with `@` or with `\`.
+- Doxygen reads `@` and `\` alike, and so does Tersely.
+  A command that starts a block ends the paragraph before it, and a blank row ends a paragraph.
+- A block command is markup with its words, and its paragraph is prose.
+  The words are the name of `@param` (with a direction, as in `@param[in]`) and of `@tparam`.
+  They are the value of `@retval` and the type of `@throw`, `@throws` and `@exception` too.
+  Other commands, such as `@brief`, `@return`, `@note`, `@warning` and `@todo`, take no word.
+- A command whose paragraph is a version, a date, a name or a reference is markup, with all rows of the paragraph.
+  These are `@see`, `@sa`, `@since`, `@version`, `@date`, `@author`, `@authors`, `@copyright` and a few more.
+- The title of `@section`, `@subsection`, `@subsubsection`, `@paragraph`, `@page`, `@defgroup`, `@mainpage` and `@par` is prose.
+  The rules read it as a Markdown heading (`# Title`), so it needs no stop, and the label before it is markup.
+- The rest of the row of another command that takes a line is markup, as in `@file`, `@ingroup`, `@include` and `@cond`.
+  The declaration of `@fn` and `@var` is code.
+- A command that the table of Clang lacks is a word of the text, with `@` or with `\`.
   A project declares its own commands, which play the role of the `ALIASES` of Doxygen, with `line-tags` and `paragraph-tags`.
-  Until it does, a command such as `@contract` is prose.
-- A command inside a line of prose is markup.
-  The word after `\c` and `\p`, and the name after `\ref` and `\link`, is code.
-  The word after `\a`, `\b` and `\e` is prose.
-  The text of a link, as in `\ref name "text"`, stays prose.
+  A tag of the project wins over a command of the table with the same name.
 - The text between `@code` and `@endcode` (also `@code{.py}`) is code.
-  So is the text of `\verbatim`, `\dot`, `\msc`, `\startuml`, `\mermaid`, `\htmlonly` and the other blocks that Doxygen shows as they are.
-  An end command closes its block if no letter, digit or `_` follows it, except `@enduml`, which closes its block wherever it stands.
-  A formula, `\f$ ... \f$`, `\f[ ... \f]` or `\f{env}{ ... \f}`, is code.
-  Inside a line of prose, code that ends in the line is a span of code.
-- Fenced code and indented code are code, as Doxygen reads Markdown.
-  A fence of `~~~` or of backticks needs a run of the same length to close it, and it is code only if one follows.
-  A line after a blank line is indented code if its indent exceeds that of the line before the blank line by 4 columns.
-  A list marker does not count in that indent.
-  A line that starts with `>>>` or `$ ` is prose.
-- The `<` after `///` or `//!` in the doc comment of the member before it is markup.
+  So is the text of `\verbatim`, `\dot`, `\msc`, `\startuml`, `\htmlonly` and the other blocks that Doxygen shows as they are, and a formula, `\f$ ... \f$`.
+  An end command closes the block of its own begin command and its own marker.
+- A command inside a row of prose stays in the row.
+  The word after `\c` and `\p`, and the name after `\ref`, is code.
+  The escapes `\@`, `\\` and `\&` are the character after the backslash.
+  The text of a link, as in `\ref name "text"`, stays prose.
+- An HTML tag is markup, so a row of tags only is markup, and the text around a tag is prose.
+- The Markdown of Doxygen gives the code and the link definitions.
+  A fence is code.
+  A row after a blank row is indented code when its column is 4 beyond the column of the row before the blank row.
+  This differs from CommonMark, which counts from the margin.
+  A link definition is markup.
 
 In Javadoc, Tersely reads the `/**` comments of `.java` files.
 The grammar `tree-sitter-javadoc` reads the tags, and the rules of HTML read the text between them.

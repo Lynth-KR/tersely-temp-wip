@@ -19,7 +19,8 @@
     A new format adds a module and one entry to `DOC_FORMATS`.
     `jsdoc.rs` reads JSDoc and TSDoc, and `docstring.rs` reads the styles of Python docstrings.
     `rust.rs`, `go.rs`, `dart.rs`, `swift.rs` and `csharp.rs` read rustdoc, Go doc, Dart doc, Swift markup and C# XML comments.
-    `doxygen.rs` reads C and C++, `javadoc.rs` reads Java (`/** */` and the Markdown comments `///`), `kdoc.rs` reads Kotlin, and `scaladoc.rs` reads Scala.
+    `doxygen.rs` reads C and C++ on the port of the comment parser of Clang in `clang_comment/`.
+    `javadoc.rs` reads Java (`/** */` and the Markdown comments `///`), `kdoc.rs` reads Kotlin, and `scaladoc.rs` reads Scala.
     `go.rs` reads the `/* */` comments of Go too, and `csharp.rs` reads the `/** */` comments of C# too.
     `inline.rs` holds what the readers of Doxygen, Javadoc, KDoc and Scaladoc share.
     `commonmark.rs` holds the code and link definitions of Markdown, which the readers of Rust, Dart and Swift share.
