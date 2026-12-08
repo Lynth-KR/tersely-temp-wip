@@ -186,7 +186,7 @@ mod scaladoc_tests {
                 "@return The value, or {@code null}.",
                 "@throws IllegalStateException If the map is closed.",
                 "@see [[Map]]",
-                "@since 1.5",
+                "@since Version 1.5.",
                 "@define coll map",
             ],
         );

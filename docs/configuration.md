@@ -49,7 +49,8 @@ An indent marks code where the format says so.
 | Javadoc in the `/** */` comments of Java files | None |
 | The Markdown doc comments of Java (JEP 467) in the `///` comments of Java files | None |
 | KDoc in the `/** */` comments of Kotlin files | None |
-| Scaladoc in the `/** */` comments of Scala files | None |
+| Scaladoc in the `/** */` comments of Scala files, in the Markdown of Scala 3 | `scaladoc-style = "markdown"`, the default |
+| Scaladoc in the `/** */` comments of Scala files, in the wiki syntax of Scala 2 | `scaladoc-style = "wiki"` |
 | YARD in the `#` comments before a definition in Ruby files | None |
 | LuaCATS annotations (LuaLS, EmmyLua) in the `---` comments of Lua files | `lua-doc-style = "luacats"`, the default |
 | LDoc in the `---` comments of Lua files | `lua-doc-style = "ldoc"` |
@@ -293,27 +294,44 @@ The extensions are the tables, strikethrough and task lists of the GFM flavor of
 - A link definition is markup, and an indented line that is no code is prose.
   A line that starts with `>>>` or `$ ` is prose.
 
-In Scaladoc, Tersely reads the `/**` comments of `.scala` files as Scala 3 Scaladoc reads them with its default syntax, Markdown (`-comment-syntax`).
-Tersely reads the wiki syntax of Scala 2 where Markdown reads it the same way.
+In Scala, the project names its style with `scaladoc-style`: `"markdown"` (the default) or `"wiki"`.
+`"markdown"` is the default syntax of Scala 3 Scaladoc.
+`"wiki"` is the syntax of Scala 2 Scaladoc, and of Scala 3 with `-comment-syntax wiki`.
+Tersely never guesses the style from a comment.
+Tersely reads the `/**` comments of `.scala` files by that style.
+Both styles share these rules, which come from the cleaner and the pre-parser of the tool:
 
 - A block tag that starts a line, at any indent, is markup, except in code.
-  The text after `@see`, `@return`, `@note`, `@example`, `@todo`, `@deprecated`, `@constructor` and `@shortDescription` is prose.
+  The text after `@see`, `@return`, `@note`, `@example`, `@todo`, `@deprecated`, `@constructor`, `@shortDescription`, `@author`, `@since` and `@version` is prose.
   In `@see [[Name]] to do it instead.`, the name of the link is code.
   The first word after `@param`, `@tparam`, `@throws` and `@groupdesc` is markup.
   It names the parameter, the type, the exception or the group, and the text after it is prose.
-  The line of any other block tag, such as `@since`, `@author`, `@define`, `@usecase` and `@group`, is markup.
-- The tool parses the body before the first tag and the text of each tag as Markdown, each on its own.
+  The line of any other block tag, such as `@group`, `@groupname`, `@groupprio`, `@hideImplicitConversion`, `@define` and `@usecase`, is markup.
+  Their value is an identifier, a number or a label, or the tool takes the tag out of the text.
+- The tool parses the body before the first tag and the text of each tag on their own.
   The empty lines of a tag are no paragraph break.
-- The tool removes the star and two blanks after it from each line, so code indented by four spaces needs six blanks after the star.
-- `{{{ }}}`, `<pre>`, fenced code, code indented by four spaces after a blank line, `{@code}` and `{@literal}` are code.
-- A link definition, `[name]: address`, is markup.
+- The tool removes the star and the blanks after it from each line, and a line without a star keeps its indent.
+- `{{{ }}}`, `<pre>`, `{@code}` and `{@literal}` are code.
 - The name in `[[Name]]` and in `{@link Name}` is code.
   The text of `[[Name text]]` is prose.
 - A variable of `@define`, such as `$coll` or `${coll}`, is code.
-- A title of the wiki syntax, `= Title =`, is text, because Markdown has no such title.
-- The tool drops an HTML tag that it does not keep, such as `<ul>`.
+- The tool drops an HTML tag that it does not keep.
   It writes a paragraph break for `<p>`, `<div>`, `<li>` and the headings.
   A line that holds no text after them is markup.
+
+In the Markdown style, as Scala 3 reads it with flexmark:
+
+- The tool removes the star and two blanks, so code indented by four spaces needs six blanks after the star.
+- Fenced code and code indented by four spaces after a blank line are code.
+- A link definition, `[name]: address`, is markup.
+- A title of the wiki syntax, `= Title =`, is text.
+
+In the wiki style, as `WikiParser` of Scala 2 reads it:
+
+- The tool removes the star and one blank.
+- A fence and an indent are text, because the wiki syntax has no such code.
+- A title, `= Title =`, is a heading, and a line of dashes is markup.
+- Bold (`'''`), italic (`''`), underline (`__`), subscript (`,,`) and superscript (`^`) mark text and are no prose.
 
 In every style of a Python docstring, as in the reStructuredText that the doc tools read:
 
@@ -436,6 +454,8 @@ A folder below the root can hold its own configuration, as in ruff:
   `check --fix-dry-run`, `check --comments-only`, `check --same-structure` and `deletions` use it, and `--diff-algorithm` takes the same names and wins over the key.
 - `docstring-style` is the style of the docstrings of Python code: `"google"` (the default), `"numpy"` or `"sphinx"`.
   Tersely reads each docstring by that style (see [Doc comment formats](#doc-comment-formats)).
+- `scaladoc-style` is the style of the Scaladoc comments of Scala code: `"markdown"` (the default) or `"wiki"`.
+  Tersely reads each `/**` comment by that style.
 - `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
   Tersely reads each doc comment by that style.
   A block that the style does not take is a comment.

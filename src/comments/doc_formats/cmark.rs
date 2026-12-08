@@ -68,7 +68,9 @@ impl Tool {
     pub(crate) fn options(self) -> Options {
         match self {
             // `main_body_opts` enables tables, footnotes, strikethrough, task lists and smart punctuation.
-            Self::Rustdoc => {
+            // `mkMarkdownOptions` in `MarkdownParser.scala` of Scala 3 Scaladoc adds the same four.
+            // Its other extensions (autolinks, anchors, emoji, wiki links, front matter) change no code row.
+            Self::Rustdoc | Self::Scaladoc => {
                 Options::ENABLE_TABLES
                     | Options::ENABLE_FOOTNOTES
                     | Options::ENABLE_STRIKETHROUGH
@@ -78,14 +80,6 @@ impl Tool {
             // `GFMFlavourDescriptor` of `markdown-jvm` adds tables, strikethrough, autolinks and task list items.
             Self::Swift | Self::Kdoc => {
                 Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
-            }
-            // `mkMarkdownOptions` adds `TablesExtension`, `TaskListExtension`, `FootnoteExtension` and `StrikethroughExtension`.
-            // The other extensions there (autolinks, anchors, emoji, wiki links, YAML front matter) change no code row.
-            Self::Scaladoc => {
-                Options::ENABLE_TABLES
-                    | Options::ENABLE_FOOTNOTES
-                    | Options::ENABLE_STRIKETHROUGH
-                    | Options::ENABLE_TASKLISTS
             }
             // JEP 467 says that simple GFM pipe tables are supported.
             // The manual of LDoc names the table syntax of discount.

@@ -867,6 +867,7 @@ mod tests {
     #[test]
     fn the_default_style_is_google() {
         assert_eq!(Config::default().docstring_style, DocstringStyle::Google);
+        assert_eq!(Config::default().scaladoc_style, ScaladocStyle::Markdown);
     }
 
     #[test]

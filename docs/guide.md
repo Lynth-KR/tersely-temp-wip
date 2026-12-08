@@ -28,6 +28,7 @@ Start with these keys:
 - `markdown-line-length` only if the project breaks its Markdown at a width: by default, each sentence of Markdown takes one line.
 - `line-tags` and `paragraph-tags` for the tags and the labels of the doc comments, such as `@contract` or `Returns:`.
 - `docstring-style` for the style of the Python docstrings: `google` (the default), `numpy` or `sphinx` (see [Doc comment formats](configuration.md#doc-comment-formats)).
+- `scaladoc-style` for the style of the Scaladoc comments: `markdown` (the default) or `wiki`.
 - `lua-doc-style` for the style of the Lua doc comments: `luacats` (the default), `ldoc` or `ldoc-markdown`.
 - `block-ignores` for a license text in comments (see [Skip a license notice](configuration.md#skip-a-license-notice)).
   `token-ignores` takes a line of a Markdown dialect, such as an admonition of mkdocs.

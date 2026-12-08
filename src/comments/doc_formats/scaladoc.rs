@@ -18,13 +18,15 @@ use crate::document::places_of;
 use crate::text::{DocTag, Tags, match_tag};
 
 /// Returns how many words of a block tag the head holds, or `None` when the whole tag line is markup.
-/// `Comments.scala` of Scala 3 Scaladoc (`MarkupConversion.parse`) renders the text of `author`, `see`, `result`,
-/// `version`, `since`, `todo`, `deprecated`, `note`, `example`, `constructor` and `shortDescription` as it stands, and
-/// that of `param`, `tparam`, `throws` and `groupdesc` after the name that the tag keys.
+/// `MarkupConversion.parse` in `Comments.scala` of Scala 3 Scaladoc renders these tags as text.
+/// They are `author`, `see`, `result`, `version`, `since`, `todo`, `deprecated`, `note`, `example`, `constructor` and
+/// `shortDescription`.
+/// It renders `param`, `tparam`, `throws` and `groupdesc` as text after the name that the tag keys.
 /// The value of `group` (`markupToString`), `groupprio` (`toInt`), `groupname` (the title of a group), and
 /// `hideImplicitConversion` is an identifier, a number or a label.
-/// `define` and `usecase` leave the body (`removeSections` in `dotc/core/Comments.scala`), and `Preparser.preparse`
-/// reads no other tag into the comment: `inheritanceDiagram`, `contentDiagram`, `template`, `documentable`, `syntax`.
+/// `removeSections` in `dotc/core/Comments.scala` takes `define` and `usecase` out of the body.
+/// `Preparser.preparse` reads no other tag into the comment: `inheritanceDiagram`, `contentDiagram`, `template`,
+/// `documentable`, `syntax`.
 /// `CommentFactoryBase.scala` of Scala 2 Scaladoc builds the same comment from the same tags.
 fn prose_tag_words(name: &str) -> Option<usize> {
     match name {
@@ -169,9 +171,10 @@ impl Syntax {
     }
 }
 
-/// Returns the text and the columns of each row of the block comment `block`, as `Cleaner.clean` of the tool gives them.
-/// The tool removes `/*` and `*/` of the whole comment, the white space that ends each line, and then, on each line, the
-/// star with the blanks after it (`CleanCommentLine`).
+/// Returns the text and the columns of each row of the block comment `block`, as `Cleaner.clean` gives them.
+/// The tool removes `/*` and `*/` of the whole comment.
+/// It removes the white space that ends each line.
+/// Then it removes the star and the blanks after it from each line (`CleanCommentLine`).
 /// A line without a star keeps its indent, which the extraction of the rows does not keep.
 fn source_rows(
     syntax: Syntax,
@@ -209,8 +212,8 @@ fn source_rows(
 }
 
 /// One part of a comment that the tool parses on its own.
-/// `Preparser.preparse` of Scala 3 and `parse0` of Scala 2 split the comment into the body before the first tag and
-/// one text for each tag.
+/// `Preparser.preparse` of Scala 3 and `parse0` of Scala 2 split the comment.
+/// One part is the body before the first tag, and each tag has one part.
 #[derive(Default)]
 struct Part {
     /// The index of each row of the part, and the line of that row that the parser reads.
@@ -220,7 +223,8 @@ struct Part {
 }
 
 /// Classifies each row of a Scaladoc comment as prose, markup, or code.
-/// The steps are the cleaner, the pre-parser that cuts the tags, and the parser of the syntax on the body and on each tag.
+/// The steps are the cleaner and the pre-parser that cuts the tags.
+/// The parser of the syntax then reads the body and each tag.
 fn read_scaladoc(rows: &mut [Row], tags: &Tags, syntax: Syntax) {
     let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
     // In Scala 3, `inCodeBlock` of `Preparser.preparse` also holds while a run of backticks has opened a block.
@@ -291,7 +295,8 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags, syntax: Syntax) {
 }
 
 /// Gives a part the roles that the Markdown parser of Scala 3 Scaladoc gives it.
-/// `MarkdownParser.parseToMarkdown` uses flexmark with the CommonMark profile and the extensions of `mkMarkdownOptions`.
+/// `MarkdownParser.parseToMarkdown` uses flexmark with the CommonMark profile.
+/// `mkMarkdownOptions` adds the extensions.
 fn read_markdown_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
     let lines: Vec<Row> =
         part.lines.iter().map(|(index, text)| Row::new(rows[*index].number, text.clone(), Vec::new(), "/**")).collect();
@@ -303,19 +308,26 @@ fn read_markdown_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
             Some(Role::Code) => row.role = Some(Role::Code),
             Some(Role::Markup) if !heads[*index] => row.role = Some(Role::Markup),
             // `Preparser.preparse` appends the line to the text of the tag, so the tag continues after an empty line.
-            _ if row.role.is_none() && part.tag && !heads[*index] && !row.blank() => row.tag_continuation(),
+            _ if row.role.is_none() && part.tag && !heads[*index] && !row.blank() => continue_tag(row),
             _ if row.role.is_none() && !row.blank() && indent_of(&row.text) > 0 => row.prose(),
             _ => {}
         }
     }
 }
 
-static TABLE_DELIMITER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\|(?:\s*:?-+:?\s*\|)+\s*\z"));
+/// Makes the row continue the text of its tag, without an indent that Vale reads as code.
+fn continue_tag(row: &mut Row) {
+    row.tag_continuation();
+    if indent_of(&row.text) >= 4 {
+        row.start = indent_of(&row.text);
+    }
+}
 
 /// Gives a part the roles that `WikiParser` of Scala 2 Scaladoc gives it.
-/// `WikiParser.block` in `CommentFactoryBase.scala` reads a code block (`{{{`, which the scanner has taken), a title,
-/// a rule, a list, a table, and a paragraph.
-/// A list item and a paragraph are prose, and a line indented by any width is text: the wiki has no indented code.
+/// `WikiParser.block` in `CommentFactoryBase.scala` reads a code block, a title, a rule, a list, a table, and a
+/// paragraph.
+/// The scanner has taken the code block `{{{`.
+/// A list item and a paragraph are prose, and a line with any indent is text: the wiki has no indented code.
 fn read_wiki_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
     for (index, text) in &part.lines {
         let row = &mut rows[*index];
@@ -327,13 +339,17 @@ fn read_wiki_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
         if trimmed.starts_with('=') {
             // `block` tests `checkSkipInitWhitespace('=')`, and `title` reads the run of `=` and the text up to it.
             read_title(row, base + text.len() - trimmed.len());
-        } else if trimmed.starts_with("----") || TABLE_DELIMITER_RE.is_match(text) {
-            // `hrule` reads a line of dashes, and `table` reads the delimiter row `|---|`.
+        } else if trimmed.starts_with("----") {
+            // `hrule` reads a line of dashes.
             row.markup();
         } else if part.tag {
-            row.tag_continuation();
+            continue_tag(row);
         } else if indent_of(&row.text) > 0 {
+            // The wiki gives the indent no meaning, and Vale reads four columns as code.
             row.prose();
+            if indent_of(&row.text) >= 4 {
+                row.start = indent_of(&row.text);
+            }
         }
     }
 }
@@ -640,7 +656,7 @@ mod tests {
         fn the_text_of_a_tag_continues_on_the_next_lines() -> TestResult {
             check(
                 &["@param key the key that the map reads,", "        wrapped over", "        three lines."],
-                &["the key that the map reads,\n       wrapped over\n       three lines."],
+                &["the key that the map reads,\nwrapped over\nthree lines."],
             )
         }
 
@@ -710,7 +726,7 @@ mod tests {
         #[test]
         fn the_empty_lines_of_a_tag_are_gone_before_the_markdown_parser() -> TestResult {
             // `Preparser.preparse` drops an empty line that follows a tag, so a later line continues the tag.
-            check(&["@note First.", "", "      Second."], &["First.\n\n     Second."])
+            check(&["@note First.", "", "      Second."], &["First.\n\nSecond."])
         }
 
         #[test]
@@ -811,10 +827,9 @@ mod tests {
         }
 
         #[test]
-        fn a_rule_and_the_delimiter_of_a_table_are_markup() -> TestResult {
-            // `WikiParser.hrule` reads `----`, and `WikiParser.table` reads the row `|---|`.
+        fn a_rule_is_markup() -> TestResult {
+            // `WikiParser.hrule` reads `----`.
             assert_eq!(prose(&["Does a thing.", "----", "More."])?, ["Does a thing.", "More."]);
-            assert_eq!(prose(&["| A | B |", "|---|---|", "| 1 | 2 |"])?, ["| A | B |", "| 1 | 2 |"]);
             Ok(())
         }
 

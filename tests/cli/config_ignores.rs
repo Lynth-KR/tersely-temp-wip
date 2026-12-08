@@ -324,6 +324,54 @@ fn the_style_is_in_the_configuration() -> TestResult {
 }
 
 #[test]
+fn the_scaladoc_style_is_in_the_configuration() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    let shown = parse_json(&run_check(tmp.path(), &["--show-settings"])?.stdout)?;
+    assert_eq!(shown["scaladoc_style"], serde_json::json!("markdown"));
+    for style in ["markdown", "wiki"] {
+        write_file(tmp.path(), ".tersely.toml", &format!("scaladoc-style = \"{style}\"\n"))?;
+        let shown = parse_json(&run_check(tmp.path(), &["--show-settings"])?.stdout)?;
+        assert_eq!(shown["scaladoc_style"], serde_json::json!(style));
+    }
+    fs::remove_file(tmp.path().join(".tersely.toml"))?;
+    write_file(tmp.path(), "pyproject.toml", "[tool.tersely]\nscaladoc-style = \"wiki\"\n")?;
+    let shown = parse_json(&run_check(tmp.path(), &["--show-settings"])?.stdout)?;
+    assert_eq!(shown["scaladoc_style"], serde_json::json!("wiki"));
+    for wrong in ["\"scaladoc\"", "\"Wiki\"", "1", "true"] {
+        write_files(tmp.path(), &[("pyproject.toml", &format!("[tool.tersely]\nscaladoc-style = {wrong}\n"))])?;
+        let proc = run_check(tmp.path(), &[])?;
+        assert_eq!(proc.code, 2, "{wrong}: {}", proc.stderr);
+        assert!(proc.stderr.contains("pyproject.toml"), "{wrong}: {}", proc.stderr);
+        assert!(proc.stderr.contains(&format!("scaladoc-style = {wrong}")), "{wrong}: {}", proc.stderr);
+        if wrong.starts_with('"') {
+            assert!(proc.stderr.contains("expected `markdown` or `wiki`"), "{wrong}: {}", proc.stderr);
+        } else {
+            assert!(proc.stderr.contains("wanted string or table"), "{wrong}: {}", proc.stderr);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_scaladoc_style_decides_what_is_code() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    // Six blanks after the star are code in Markdown, and the wiki reads them as text.
+    let text = "/**\n * Does a thing.\n *\n *      Next read the rows\n */\ndef f() = 1\n";
+    write_file(tmp.path(), "A.scala", text)?;
+    let flagged = |config: &str| -> TestResult<usize> {
+        write_file(tmp.path(), ".tersely.toml", config)?;
+        let run = run_check(tmp.path(), &["--format", "json", "--min-severity", "suggestion", "A.scala"])?;
+        Ok(parse_json(&run.stdout)?.as_array().map_or(0, Vec::len))
+    };
+    let markdown = flagged("scaladoc-style = \"markdown\"\n")?;
+    let wiki = flagged("scaladoc-style = \"wiki\"\n")?;
+    assert!(wiki > markdown, "markdown {markdown}, wiki {wiki}");
+    Ok(())
+}
+
+#[test]
 fn the_diff_algorithm_flag_overrides_the_key() -> TestResult {
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
