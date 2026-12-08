@@ -222,22 +222,38 @@ In a tag of LuaCATS and YARD, a fenced block is code too.
 
 In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hh` and `.hxx` files that start with `///`, `//!`, `/**` or `/*!`:
 
-- A command, with `@` or `\`, that starts a line is markup.
-  The text after `@brief`, `@short`, `@details`, `@return`, `@returns`, `@result`, `@pre`, `@post`, `@invariant`, `@note`, `@warning` and `@attention` is prose.
+- Doxygen reads `@` and `\` alike, and Tersely reads the command that starts a line as Doxygen reads it.
+  The argument of a command is markup, and the paragraph or the title after it is prose.
+  An option in braces, as in `@include{lineno}`, belongs to the command.
+- The text after `@brief`, `@short`, `@details`, `@return`, `@returns`, `@result`, `@pre`, `@post`, `@invariant`, `@note`, `@warning` and `@attention` is prose.
   So is the text after `@remark`, `@remarks`, `@important`, `@todo`, `@bug`, `@test`, `@deprecated`, `@arg` and `@li`.
-  The first word after `@param` (also `@param[in]`), `@tparam`, `@retval`, `@throw`, `@throws` and `@exception` is markup.
-  It names the parameter, the value or the exception, and the text after it is prose.
-- The line of any other command of Doxygen, such as `@file`, `@defgroup`, `@ingroup`, `@fn`, `@see`, `@sa` and `@author`, is markup.
-  A line that starts with `@` and a word that Doxygen does not know is markup too.
-  A backslash starts a command only if Doxygen knows it, because a backslash also escapes.
+  So is the text after `@see`, `@sa`, `@author`, `@authors`, `@since`, `@version`, `@date`, `@copyright` and `@par`.
+- The names after `@param` (also `@param[in]` and `@param [in]`), `@tparam`, `@retval`, `@throw`, `@throws` and `@exception` are markup, and the text after them is prose.
+  A list such as `x, y`, a quoted name and a type before a variable, as in `int $x`, are names too.
+- The title after the name of `@section`, `@subsection`, `@subsubsection`, `@paragraph`, `@subparagraph` and `@subsubparagraph` is prose.
+  So is the title after the name of `@page`, `@defgroup`, `@addtogroup`, `@weakgroup`, `@requirement`, `@satisfies` and `@verifies`.
+  So is the title after `@mainpage`, `@name` and `@vhdlflow`.
+- The text after the name of `@subpage`, `@anchor`, `@ianchor` and `@doxyconfig` is prose.
+  So is the text after the condition of `@if`, `@ifnot` and `@elseif`.
+  So is the text after `@else`, `@endif` and the other commands that take no argument.
+  The key and the two quoted titles of `@xrefitem` are markup, and its text is prose.
+- The line of any other command of Doxygen, such as `@file`, `@class`, `@ingroup`, `@fn`, `@include` and `@cond`, is markup.
+- A command that Doxygen does not know is a word of the text, with `@` or with `\`.
+  A project declares its own commands, which play the role of the `ALIASES` of Doxygen, with `line-tags` and `paragraph-tags`.
+  Until it does, a command such as `@contract` is prose.
 - A command inside a line of prose is markup.
-  The word after `\c`, `\p` and `\a`, and the name after `\ref` and `\link`, is code.
+  The word after `\c` and `\p`, and the name after `\ref` and `\link`, is code.
+  The word after `\a`, `\b` and `\e` is prose.
   The text of a link, as in `\ref name "text"`, stays prose.
 - The text between `@code` and `@endcode` (also `@code{.py}`) is code.
   So is the text of `\verbatim`, `\dot`, `\msc`, `\startuml`, `\mermaid`, `\htmlonly` and the other blocks that Doxygen shows as they are.
+  An end command closes its block if no letter, digit or `_` follows it, except `@enduml`, which closes its block wherever it stands.
   A formula, `\f$ ... \f$`, `\f[ ... \f]` or `\f{env}{ ... \f}`, is code.
   Inside a line of prose, code that ends in the line is a span of code.
-- Fenced code and code indented by four spaces after a blank line are code, as Doxygen reads Markdown.
+- Fenced code and indented code are code, as Doxygen reads Markdown.
+  A fence of `~~~` or of backticks needs a run of the same length to close it, and it is code only if one follows.
+  A line after a blank line is indented code if its indent exceeds that of the line before the blank line by 4 columns.
+  A list marker does not count in that indent.
   A line that starts with `>>>` or `$ ` is prose.
 - The `<` after `///` or `//!` in the doc comment of the member before it is markup.
 
