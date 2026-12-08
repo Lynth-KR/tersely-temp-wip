@@ -235,7 +235,6 @@ mod tests {
     use crate::diagnostic::Severity;
     use crate::engine::{classify_source, markdown_findings, run_with_pool, source_findings};
     use crate::markdown::segment_of_file;
-    use crate::vale::{prepare_vale_styles, read_prose};
     use std::error::Error;
 
     #[test]
@@ -257,17 +256,13 @@ mod tests {
 
     #[test]
     fn edits_of_reflows_comments_with_crlf_and_unicode() -> std::result::Result<(), Box<dyn Error>> {
-        let styles = prepare_vale_styles()?;
         let text = "int x;\r\n// Café holds\r\n// one entry. It works.\r\n";
         let cfg = Config::default();
         let comments = comments_of("a.cpp", text).ok_or("expected C++ comments")?;
         let source = classify_source("a.cpp", text, &cfg, comments);
-        let mut segs = BTreeMap::new();
-        segs.insert("a.cpp".to_string(), source.classified.segments.clone());
-        let sources = BTreeMap::from([("a.cpp".to_string(), source.lines.as_slice())]);
-        let (views, alerts) = read_prose(&styles, &segs, &sources, &cfg.terms)?;
-        let found = source_findings("a.cpp", &source, &views["a.cpp"], &cfg, alerts["a.cpp"].clone());
         let mut vale = ValePool::new();
+        let (view, alerts) = vale.read_file(&source.classified.segments, &source.lines, &cfg.terms)?;
+        let found = source_findings("a.cpp", &source, &view, &cfg, alerts);
         let edits = edits_of("a.cpp", text, &found, &cfg, false, &mut vale)?;
         let after = apply(text, edits);
         assert_eq!(after, "int x;\r\n// Café holds one entry.\r\n// It works.\r\n");
@@ -276,37 +271,23 @@ mod tests {
 
     #[test]
     fn edits_of_splits_markdown_sentences_with_unicode_and_unsafe_terms() -> std::result::Result<(), Box<dyn Error>> {
-        let styles = prepare_vale_styles()?;
         let text = "> - Café audit. **Parse** it.\r\n";
         let mut terms = BTreeMap::new();
         terms.insert("check".to_string(), vec!["audit".to_string()]);
         let cfg = Config { terms, ..Config::default() };
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let mut segs = BTreeMap::new();
-        segs.insert(
-            "a.md".to_string(),
-            vec![segment_of_file(&lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags())],
-        );
-        let sources = BTreeMap::from([("a.md".to_string(), lines.as_slice())]);
-        let (views, alerts) = read_prose(&styles, &segs, &sources, &cfg.terms)?;
-        let mut view = views["a.md"].clone();
-        let found = markdown_findings("a.md", &lines, &mut view, alerts["a.md"].clone(), &cfg);
         let mut vale = ValePool::new();
+        let segment = segment_of_file(&lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
+        let (mut view, alerts) = vale.read_file(&[segment], &lines, &cfg.terms)?;
+        let found = markdown_findings("a.md", &lines, &mut view, alerts, &cfg);
         let edits = edits_of("a.md", text, &found, &cfg, true, &mut vale)?;
         let after = apply(text, edits);
         assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
 
         let second_lines: Vec<String> = after.lines().map(str::to_string).collect();
-        let mut second_segs = BTreeMap::new();
-        second_segs.insert(
-            "a.md".to_string(),
-            vec![segment_of_file(&second_lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags())],
-        );
-        let second_sources = BTreeMap::from([("a.md".to_string(), second_lines.as_slice())]);
-        let (second_views, second_alerts) = read_prose(&styles, &second_segs, &second_sources, &cfg.terms)?;
-        let mut second_view = second_views["a.md"].clone();
-        let second_found =
-            markdown_findings("a.md", &second_lines, &mut second_view, second_alerts["a.md"].clone(), &cfg);
+        let second_segment = segment_of_file(&second_lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
+        let (mut second_view, second_alerts) = vale.read_file(&[second_segment], &second_lines, &cfg.terms)?;
+        let second_found = markdown_findings("a.md", &second_lines, &mut second_view, second_alerts, &cfg);
         let second_edits = edits_of("a.md", &after, &second_found, &cfg, true, &mut vale)?;
         let second_after = apply(&after, second_edits);
         assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");

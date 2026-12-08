@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Strips Git metadata from commit messages and checks remaining prose against commit rules.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -12,7 +12,7 @@ use crate::document::markdown_segment;
 use crate::error::Result;
 use crate::git::interpret_trailers;
 use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules, sorted_unique};
-use crate::vale::{prepare_vale_styles, read_prose};
+use crate::vale::ValePool;
 
 const SCISSORS_LINE: &str = "# ------------------------ >8 ------------------------";
 
@@ -102,12 +102,7 @@ pub(crate) fn check_commit_message(
         return Ok(None);
     }
 
-    let styles = prepare_vale_styles()?;
-    let mut segments = BTreeMap::new();
-    segments.insert(file_key.to_string(), vec![markdown_segment(&lines)]);
-    let sources = BTreeMap::from([(file_key.to_string(), lines.as_slice())]);
-    let (views, alerts) = read_prose(&styles, &segments, &sources, &settings.terms)?;
-    let view = views.get(file_key).cloned().unwrap_or_default();
+    let (view, file_alerts) = ValePool::new().read_file(&[markdown_segment(&lines)], &lines, &settings.terms)?;
     let empty_breaks = HashSet::new();
     let ctx = CheckContext {
         lines: &lines,
@@ -118,7 +113,6 @@ pub(crate) fn check_commit_message(
     let msg_rules = commit_msg_rules();
     let own = sorted_unique(run_rules(&ctx, &msg_rules));
 
-    let file_alerts = alerts.into_values().next().unwrap_or_default();
     let mut found: Vec<(String, Finding)> = Vec::new();
     let filter = settings.rule_filter(file_key);
     for mut finding in file_alerts.into_iter().chain(own) {

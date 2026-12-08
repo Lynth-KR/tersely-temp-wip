@@ -572,7 +572,7 @@ fn cli_layer_delegates_check_msg_to_domain_layer() -> Result<(), Box<dyn Error>>
     let stripped = strip_rust_comments_and_literals(&source);
     assert!(stripped.contains("crate::commit_msg"), "cli/check_msg.rs must delegate to crate::commit_msg");
     assert!(!stripped.contains("crate::rules"), "cli/check_msg.rs must not evaluate rules directly");
-    assert!(!has_standalone_token(&stripped, "read_prose"), "cli/check_msg.rs must not invoke read_prose directly");
+    assert!(!has_standalone_token(&stripped, "ValePool"), "cli/check_msg.rs must not call Vale directly");
     Ok(())
 }
 

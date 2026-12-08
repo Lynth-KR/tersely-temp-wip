@@ -103,15 +103,6 @@ func (s *TerselySession) ReadBatch(docsJSON []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// TerselyBatch reads a JSON array of `TerselyInput` items with Vale and returns the `TerselyDoc` results as JSON.
-func TerselyBatch(iniPath string, docsJSON []byte) ([]byte, error) {
-	session, err := NewTerselySession(iniPath)
-	if err != nil {
-		return nil, err
-	}
-	return session.ReadBatch(docsJSON)
-}
-
 // TerselyShapeBatch returns the Markdown structure of each `TerselyInput` item in a JSON array as JSON.
 func TerselyShapeBatch(docsJSON []byte) ([]byte, error) {
 	var docs []TerselyInput

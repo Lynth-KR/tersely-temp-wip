@@ -16,7 +16,7 @@ use crate::document::{Segment, View};
 use crate::error::{Error, Result};
 use crate::text::{byte_of_char, char_column};
 
-use ffi::{RawSession, read_once, structure_once};
+use ffi::{RawSession, structure_once};
 use protocol::{RawValeAlert, encode_inputs, parse_vale_docs};
 use styles::stage_vale_config;
 use view::view_of;
@@ -120,6 +120,30 @@ impl ValePool {
         self.session(terms)?.read_batch(texts)
     }
 
+    /// Reads the non-empty `segments` of one file in one call to Vale and returns its view and alerts.
+    /// `lines` holds the source lines of the file, which turn the byte places of an alert into columns.
+    pub(crate) fn read_file(
+        &mut self,
+        segments: &[Segment],
+        lines: &[String],
+        terms: &BTreeMap<String, Vec<String>>,
+    ) -> Result<(View, Vec<Finding>)> {
+        let texts: Vec<(&Segment, String)> = segments
+            .iter()
+            .map(|segment| (segment, segment.text()))
+            .filter(|(_, text)| !text.trim().is_empty())
+            .collect();
+        let text_refs: Vec<&str> = texts.iter().map(|(_, text)| text.as_str()).collect();
+        let docs = self.read_batch(&text_refs, terms)?;
+        let mut view = View::default();
+        let mut alerts = Vec::new();
+        for ((segment, _), doc) in texts.iter().zip(docs) {
+            absorb(segment, doc, terms, lines, &mut view, &mut alerts);
+        }
+        view.sort_units();
+        Ok((view, alerts))
+    }
+
     /// Parses non-empty `segments` under `terms`, returning an empty `View` when no segment has prose.
     pub(crate) fn read_view(&mut self, segments: &[Segment], terms: &BTreeMap<String, Vec<String>>) -> Result<View> {
         if !segments.iter().any(|segment| segment.pieces.iter().any(|piece| !piece.text.trim().is_empty())) {
@@ -131,19 +155,6 @@ impl ValePool {
         }
         self.session(terms)?.read_view(segments)
     }
-}
-
-/// Calls the Go `c-archive` batch entrypoint on `texts` and returns one `ValeDoc` per input.
-pub(crate) fn run_vale(styles: &Path, texts: &[&str], terms: &BTreeMap<String, Vec<String>>) -> Result<Vec<ValeDoc>> {
-    if texts.is_empty() {
-        return Ok(Vec::new());
-    }
-    let (_tmp, ini_path) = stage_vale_config(styles, terms)?;
-    let docs_json = encode_inputs(texts)?;
-    let ini_str = ini_path.to_string_lossy();
-    let out_buf = read_once(ini_str.as_bytes(), &docs_json)?;
-    drop(docs_json);
-    parse_vale_docs(out_buf.as_slice(), texts.len())
 }
 
 /// Runs Vale structure analysis via FFI (`tersely_vale_structure`), used by `--same-structure` and tests.
@@ -196,17 +207,17 @@ pub(crate) fn absorb(
 ) {
     let read = std::mem::take(&mut doc.alerts);
     view_of(segment, doc, view);
-    alerts.extend(alert_findings(segment, &read, terms, lines));
+    alerts.extend(alert_findings(segment, read, terms, lines));
 }
 
 fn alert_findings(
     segment: &Segment,
-    read: &[RawValeAlert],
+    alerts: Vec<RawValeAlert>,
     terms: &BTreeMap<String, Vec<String>>,
     lines: &[String],
 ) -> Vec<Finding> {
     let mut found = Vec::new();
-    for alert in read {
+    for alert in alerts {
         let Some(raw_rule) = alert.check.strip_prefix("Tersely.") else {
             continue;
         };
@@ -218,8 +229,8 @@ fn alert_findings(
         // Vale counts the columns of an alert in runes.
         // Everything after this line counts bytes.
         let mut index = byte_of_char(&piece.text, alert.span[0].saturating_sub(1));
-        let mut matched = alert.matched.clone();
-        let mut message = alert.message.clone();
+        let mut matched = alert.matched;
+        let mut message = alert.message;
         if rule == "CodeName" {
             let (new_idx, name) = name_in_source(&piece.text, index, &matched);
             index = new_idx;
@@ -249,44 +260,6 @@ fn alert_findings(
     found
 }
 
-pub(crate) type ProseResult = (BTreeMap<String, View>, BTreeMap<String, Vec<Finding>>);
-
-/// Parses all non-empty segments in one Vale batch and returns file views and Vale alerts.
-/// `lines` holds the source lines of each file, which turn the byte places of an alert into columns.
-pub(crate) fn read_prose(
-    styles: &Path,
-    segments: &BTreeMap<String, Vec<Segment>>,
-    lines: &BTreeMap<String, &[String]>,
-    terms: &BTreeMap<String, Vec<String>>,
-) -> Result<ProseResult> {
-    let mut order: Vec<(&str, &Segment, String)> = Vec::new();
-    for (path, items) in segments {
-        for segment in items {
-            let text = segment.text();
-            if !text.trim().is_empty() {
-                order.push((path.as_str(), segment, text));
-            }
-        }
-    }
-    let text_refs: Vec<&str> = order.iter().map(|(_, _, t)| t.as_str()).collect();
-    let docs = run_vale(styles, &text_refs, terms)?;
-
-    let mut views: BTreeMap<String, View> = segments.keys().map(|p| (p.clone(), View::default())).collect();
-    let mut alerts: BTreeMap<String, Vec<Finding>> = segments.keys().map(|p| (p.clone(), Vec::new())).collect();
-
-    for ((path, segment, _), doc) in order.iter().zip(docs) {
-        if let Some(view) = views.get_mut(*path)
-            && let Some(list) = alerts.get_mut(*path)
-        {
-            absorb(segment, doc, terms, lines.get(*path).copied().unwrap_or_default(), view, list);
-        }
-    }
-    for view in views.values_mut() {
-        view.sort_units();
-    }
-    Ok((views, alerts))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,11 +269,11 @@ mod tests {
 
     #[test]
     fn vale_c_archive_handles_empty_and_non_empty_batches() -> std::result::Result<(), Box<dyn StdError>> {
-        let styles = prepare_vale_styles()?;
-        let empty = run_vale(&styles, &[], &BTreeMap::new())?;
+        let session = ValeSession::open(&prepare_vale_styles()?, &BTreeMap::new())?;
+        let empty = session.read_batch(&[])?;
         assert!(empty.is_empty());
 
-        let docs = run_vale(&styles, &["Note that the parser should handle it."], &BTreeMap::new())?;
+        let docs = session.read_batch(&["Note that the parser should handle it."])?;
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0].blocks.len(), 1);
         assert!(docs[0].alerts.iter().any(|a| a.check == "Tersely.Ceremony"));
@@ -309,17 +282,12 @@ mod tests {
 
     #[test]
     fn vale_c_archive_handles_terms_and_unicode_columns() -> std::result::Result<(), Box<dyn StdError>> {
-        let styles = prepare_vale_styles()?;
         let mut terms = BTreeMap::new();
         terms.insert("check".to_string(), vec!["audit".to_string()]);
         let lines = vec!["Alpha &emsp; audit.".to_string()];
-        let seg = markdown_segment(&lines);
-        let mut segs = BTreeMap::new();
-        segs.insert("a.md".to_string(), vec![seg]);
-        let sources = BTreeMap::from([("a.md".to_string(), lines.as_slice())]);
-        let (views, alerts) = read_prose(&styles, &segs, &sources, &terms)?;
-        assert_eq!(views["a.md"].units[0].text, "Alpha \u{2003} audit.");
-        let finding = alerts["a.md"].iter().find(|f| f.rule == "Terms").ok_or("missing Terms finding")?;
+        let (view, alerts) = ValePool::new().read_file(&[markdown_segment(&lines)], &lines, &terms)?;
+        assert_eq!(view.units[0].text, "Alpha \u{2003} audit.");
+        let finding = alerts.iter().find(|f| f.rule == "Terms").ok_or("missing Terms finding")?;
         assert_eq!(finding.column, 14);
         assert_eq!(finding.replacement.as_deref(), Some("check"));
         Ok(())
@@ -328,7 +296,7 @@ mod tests {
     #[test]
     fn vale_c_archive_reports_invalid_config_error() -> std::result::Result<(), Box<dyn StdError>> {
         let tmp = tempfile::tempdir()?;
-        let Err(err) = run_vale(tmp.path(), &["Hello."], &BTreeMap::new()) else {
+        let Err(err) = ValeSession::open(tmp.path(), &BTreeMap::new()) else {
             return Err("expected invalid config error".into());
         };
         assert!(matches!(&err, Error::Vale(msg) if msg.contains("tersely-vale failed")), "{err}");
@@ -353,7 +321,7 @@ mod tests {
             }],
             ..ValeDoc::default()
         };
-        let found = alert_findings(&seg, &doc.alerts, &BTreeMap::new(), &[line.to_string()]);
+        let found = alert_findings(&seg, doc.alerts, &BTreeMap::new(), &[line.to_string()]);
         assert_eq!(found[0].column, 5);
         assert_eq!(found[0].length, 11);
         assert_eq!(found[0].message, "Put '__VA_ARGS__' in backticks.");
@@ -377,7 +345,7 @@ mod tests {
             }],
             ..ValeDoc::default()
         };
-        let found = alert_findings(&seg, &doc.alerts, &BTreeMap::new(), &[line.to_string()]);
+        let found = alert_findings(&seg, doc.alerts, &BTreeMap::new(), &[line.to_string()]);
         assert_eq!((found[0].line, found[0].column, found[0].length), (1, 5, 5));
     }
 
@@ -385,9 +353,9 @@ mod tests {
     fn vale_session_matches_single_batch() -> std::result::Result<(), Box<dyn StdError>> {
         let styles = prepare_vale_styles()?;
         let texts = ["Note that the parser should handle it.", "Second sentence works."];
-        let want = run_vale(&styles, &texts, &BTreeMap::new())?;
-
         let session = ValeSession::open(&styles, &BTreeMap::new())?;
+        let want = session.read_batch(&texts)?;
+
         let mut first = session.read_batch(&texts[..1])?;
         let second = session.read_batch(&texts[1..])?;
         first.extend(second);

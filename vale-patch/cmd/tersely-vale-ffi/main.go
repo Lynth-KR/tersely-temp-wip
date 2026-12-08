@@ -76,37 +76,6 @@ func readString(ptr *C.char, length C.size_t) (string, error) {
 	return C.GoStringN(ptr, C.int(length)), nil
 }
 
-//export tersely_vale_read
-func tersely_vale_read(
-	configPtr *C.char,
-	configLen C.size_t,
-	docsPtr *C.char,
-	docsLen C.size_t,
-	outPtr **C.char,
-	outLen *C.size_t,
-	errPtr **C.char,
-	errLen *C.size_t,
-) C.int {
-	clearOut(outPtr, outLen, errPtr, errLen)
-	iniPath, err := readString(configPtr, configLen)
-	if err != nil {
-		writeBytes([]byte(err.Error()), errPtr, errLen)
-		return 1
-	}
-	docsJSON, err := readBytes(docsPtr, docsLen)
-	if err != nil {
-		writeBytes([]byte(err.Error()), errPtr, errLen)
-		return 1
-	}
-	out, err := lint.TerselyBatch(iniPath, docsJSON)
-	if err != nil {
-		writeBytes([]byte(err.Error()), errPtr, errLen)
-		return 1
-	}
-	writeBytes(out, outPtr, outLen)
-	return 0
-}
-
 //export tersely_vale_structure
 func tersely_vale_structure(
 	docsPtr *C.char,

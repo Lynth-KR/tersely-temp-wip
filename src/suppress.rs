@@ -97,11 +97,21 @@ struct Parsed<'a> {
     rules: Vec<&'a str>,
 }
 
-/// Parses the directive in `text`, or returns the message about what is wrong with it.
-fn parse_directive(text: &str) -> Result<Parsed<'_>, String> {
+/// The message about what is wrong with a directive.
+#[derive(Debug)]
+struct Problem(String);
+
+impl Problem {
+    fn new(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+}
+
+/// Parses the directive in `text`, or returns what is wrong with it.
+fn parse_directive(text: &str) -> Result<Parsed<'_>, Problem> {
     let unknown = || {
         let names: Vec<&str> = DirectiveKind::ALL.iter().map(|kind| kind.name()).collect();
-        format!("an unknown Tersely directive: use {}", names.join(", "))
+        Problem(format!("an unknown Tersely directive: use {}", names.join(", ")))
     };
     let form = DIRECTIVE_FORM_REGEX.captures(text).ok_or_else(unknown)?;
     let kind = DirectiveKind::parse(form.name("kind").map_or("", |m| m.as_str())).ok_or_else(unknown)?;
@@ -110,27 +120,29 @@ fn parse_directive(text: &str) -> Result<Parsed<'_>, String> {
     let name = kind.name();
     if kind == DirectiveKind::On {
         if rules.is_some() || !reason.trim().is_empty() {
-            return Err("tersely: on takes no rule list and no reason".to_string());
+            return Err(Problem::new("tersely: on takes no rule list and no reason"));
         }
         return Ok(Parsed { kind, rules: Vec::new() });
     }
     let rules_str = rules.filter(|rules| !rules.trim().is_empty());
     let Some(rules_str) = rules_str else {
-        return Err(format!("tersely: {name} needs a rule list in brackets, such as [Modals]"));
+        return Err(Problem::new(format!("tersely: {name} needs a rule list in brackets, such as [Modals]")));
     };
     let mut rules = Vec::new();
     for item in rules_str.split(',') {
         let item = item.trim();
         if item == "Suppression" {
-            return Err("a Suppression finding cannot be suppressed".to_string());
+            return Err(Problem::new("a Suppression finding cannot be suppressed"));
         }
         if !is_suppressible(item) {
-            return Err(format!("tersely: {name} names \"{item}\", which is not a rule ID: see `tersely rules`"));
+            return Err(Problem::new(format!(
+                "tersely: {name} names \"{item}\", which is not a rule ID: see `tersely rules`"
+            )));
         }
         rules.push(item);
     }
     if !has_words(reason) {
-        return Err(format!("tersely: {name} needs a reason of at least three words"));
+        return Err(Problem::new(format!("tersely: {name} needs a reason of at least three words")));
     }
     Ok(Parsed { kind, rules })
 }
@@ -150,7 +162,7 @@ pub(crate) fn suppressions(
         };
         let parsed = match parse_directive(&comment.text) {
             Ok(parsed) => parsed,
-            Err(error) => {
+            Err(Problem(error)) => {
                 problems.push(Suppression.finding(number, 1, error));
                 continue;
             }

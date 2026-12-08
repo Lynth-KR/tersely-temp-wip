@@ -22,7 +22,6 @@ mod tests {
     use super::{check_text, classify_source, run, run_with_pool};
     use crate::comments::extract::comments_of;
     use crate::document::Place;
-    use crate::vale::{prepare_vale_styles, read_prose};
 
     #[test]
     fn builtin_rule_docs_trigger_on_bad_and_pass_on_good() -> Result<(), Box<dyn std::error::Error>> {
@@ -79,11 +78,9 @@ mod tests {
         let config = Config::default();
         let comments = comments_of("a.py", text).ok_or("expected Python comments")?;
         let source = classify_source("a.py", text, &config, comments);
-        let segments = BTreeMap::from([("a.py".to_string(), source.classified.segments)]);
-        let lines = BTreeMap::from([("a.py".to_string(), source.lines.as_slice())]);
-        let (views, _) = read_prose(&prepare_vale_styles()?, &segments, &lines, &config.terms)?;
+        let (view, _) = ValePool::new().read_file(&source.classified.segments, &source.lines, &config.terms)?;
         let units: Vec<(&str, Option<Place>)> =
-            views["a.py"].units.iter().map(|unit| (unit.text.as_str(), unit.place(0))).collect();
+            view.units.iter().map(|unit| (unit.text.as_str(), unit.place(0))).collect();
         let masked = format!("The {}text block.", "*".repeat(19));
         assert_eq!(units, [(masked.as_str(), Some(Place::new(1, 2)))]);
         Ok(())

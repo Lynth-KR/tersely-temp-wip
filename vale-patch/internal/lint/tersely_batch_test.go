@@ -29,7 +29,11 @@ func TestTerselyBatchReadsDocsAndStructure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := TerselyBatch(ini, input)
+	session, err := NewTerselySession(ini)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := session.ReadBatch(input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +59,7 @@ func TestTerselyBatchReadsDocsAndStructure(t *testing.T) {
 	}
 }
 
-func TestTerselySessionMatchesBatch(t *testing.T) {
+func TestTerselySessionMatchesOneBatchOfAllDocs(t *testing.T) {
 	dir := t.TempDir()
 	ini := filepath.Join(dir, ".vale.ini")
 	styles, err := filepath.Abs("../../testdata/styles")
@@ -74,7 +78,11 @@ func TestTerselySessionMatchesBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantBytes, err := TerselyBatch(ini, fullJSON)
+	whole, err := NewTerselySession(ini)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBytes, err := whole.ReadBatch(fullJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +120,6 @@ func TestTerselySessionMatchesBatch(t *testing.T) {
 	}
 	gotDocs := append(gotFirst, gotSecond...)
 	if !reflect.DeepEqual(gotDocs, wantDocs) {
-		t.Fatalf("session docs %+v differ from batch %+v", gotDocs, wantDocs)
+		t.Fatalf("docs of two batches %+v differ from one batch %+v", gotDocs, wantDocs)
 	}
 }
