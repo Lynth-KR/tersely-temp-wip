@@ -209,8 +209,8 @@ Tersely reads any other block as a comment.
   The head is the types in brackets (`[String, nil]`, which can nest), and the name, in either order: `name [Type]` or `[Type] name`.
   The head of `@option` also holds the key (`:key`) and the default (`(true)`).
 - The description after the head is prose, and so are the indented lines below the tag.
-  The name after `@see` is not prose.
-  The text of `@since`, `@author`, `@api` and `@private` is prose, because the templates of YARD show it as text.
+  The text of `@api` and `@private` is prose, because the templates of YARD show it as text.
+  `@since`, `@version`, `@author` and `@see` hold a version, a name or a reference, so the whole tag is markup, though YARD shows its text.
 - YARD drops a tag that has an unknown name, or a head that it cannot read (`@return Foo[Bar] text`).
   It drops a tag whose text is `(see Name)` too.
   Every row of such a tag is markup, and so is a docstring that opens with `(see Name)`.

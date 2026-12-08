@@ -7,6 +7,7 @@
 //! The text has no fences and no indented code of Markdown.
 //! A line that starts in a column right of the one of its block is verbatim, whatever lies above it.
 
+use std::cmp::Ordering;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -14,14 +15,14 @@ use regex::Regex;
 /// This enum gives what the parser makes of a line of the text, when the line is no plain paragraph text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mark {
-    /// The line belongs to a verbatim block, which RDoc renders as code.
+    /// The line belongs to a verbatim block, which `RDoc` renders as code.
     Verbatim,
     /// The line holds syntax and no text: a rule, a block quote opener, or a heading marker without its text.
     Syntax,
     /// The line is a heading, and the byte of its text starts at the byte of the line.
     Heading(usize),
     /// The line opens a list item with a label (`[term]` or `term::`), and the byte of the text after the label.
-    /// RDoc renders the label as the term of a definition list, with the description as its text.
+    /// `RDoc` renders the label as the term of a definition list, with the description as its text.
     Label(usize),
 }
 
@@ -235,7 +236,7 @@ struct Parser {
     marks: Vec<Option<Mark>>,
 }
 
-/// This type stands for the error `ParseError` of the parser, after which the parse stops.
+/// This type is the error `ParseError` of the parser, after which the parse stops.
 type Parse = Result<(), ()>;
 
 impl Parser {
@@ -390,18 +391,18 @@ impl Parser {
                 self.mark(token, Mark::Label(token.end - self.starts[line]));
             }
             let mut column = self.peek().map(|next| next.column);
-            if matches!(token.kind, Kind::Note | Kind::Label) {
-                if self.peek().is_some_and(|next| next.kind == Kind::Newline) {
-                    // The description is not on the line of the label, so the blank lines below it are skipped.
-                    while self.peek().is_some_and(|next| next.kind == Kind::Newline) {
-                        self.get();
-                    }
-                    column = self.peek().map(|next| next.column);
-                    match self.empty_label(token.kind, margin) {
-                        Empty::Continue => continue,
-                        Empty::Yes => break,
-                        Empty::No => {}
-                    }
+            if matches!(token.kind, Kind::Note | Kind::Label)
+                && self.peek().is_some_and(|next| next.kind == Kind::Newline)
+            {
+                // The description is not on the line of the label, so the parse skips the blank lines below it.
+                while self.peek().is_some_and(|next| next.kind == Kind::Newline) {
+                    self.get();
+                }
+                column = self.peek().map(|next| next.column);
+                match self.empty_label(token.kind, margin) {
+                    Empty::Continue => continue,
+                    Empty::Yes => break,
+                    Empty::No => {}
                 }
             }
             self.parse(column.unwrap_or(0))?;
@@ -414,23 +415,16 @@ impl Parser {
         let Some(next) = self.peek() else {
             return Empty::Yes;
         };
-        if next.column < margin {
-            Empty::Yes
-        } else if next.column == margin {
-            if next.kind == kind {
-                Empty::Continue
-            } else if next.kind.is_list() {
-                Empty::Yes
-            } else {
-                Empty::No
-            }
-        } else {
-            Empty::No
+        match next.column.cmp(&margin) {
+            Ordering::Less => Empty::Yes,
+            Ordering::Equal if next.kind == kind => Empty::Continue,
+            Ordering::Equal if next.kind.is_list() => Empty::Yes,
+            Ordering::Equal | Ordering::Greater => Empty::No,
         }
     }
 }
 
-/// Parses the lines of `text` as RDoc markup, and returns the mark of each line that the parser marks.
+/// Parses the lines of `text` as `RDoc` markup, and returns the mark of each line that the parser marks.
 /// A line with no mark is text, a paragraph or the text of a list item.
 pub(super) fn marks(lines: &[&str]) -> Vec<Option<Mark>> {
     let text = lines.join("\n");
@@ -453,8 +447,9 @@ mod tests {
     const CODE: Option<Mark> = Some(Mark::Verbatim);
     const SYNTAX: Option<Mark> = Some(Mark::Syntax);
 
-    // The expected marks are the structures that `RDoc::Markup::Parser.parse` of rdoc 6.6.3.1 gives:
-    // a `para` is no mark, a `verb` holds the lines marked `CODE`, and a `rule` or a `bloc` is syntax.
+    // The expected marks follow the structures that `RDoc::Markup::Parser.parse` of rdoc 6.6.3.1 gives.
+    // A `para` has no mark, and a `verb` holds the lines marked `CODE`.
+    // A `rule` or a `bloc` is syntax.
 
     #[test]
     fn a_line_right_of_the_margin_is_verbatim_after_a_paragraph_line() {
