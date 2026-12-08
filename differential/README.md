@@ -134,5 +134,7 @@ It writes the logs to `$DIFFERENTIAL_OUT/containers`.
 | Go doc | `go/doc/comment` of Go 1.27.4 | the standard library of Go 1.27.4 and generated files | `go/README.md` |
 | Swift doc | the compiler, swift-markdown and `DocC` of the snapshot 2026-12-01-a | swift-argument-parser 1.8.2, swift-collections 1.3.0 and generated files | `swift/README.md` |
 | `LuaCATS` | `LuaLS` `a58fc7b` with markdown-it 14.3.3 | `lazy.nvim` v11.17.5, the Lua runtime of Neovim v0.12.7 and generated files | `luals/README.md` |
+| JavaScript, `js-doc-style` `jsdoc` and `jsdoc-markdown` | JSDoc 4.0.5 | lodash, the sources of JSDoc, and generated files | `jsdoc/README.md` |
+| TypeScript | `TypeDoc` 0.28.20 | zod, the sources of `TypeDoc`, and generated files | `typedoc/README.md` |
 
 The README of each format holds its results.
