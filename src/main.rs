@@ -8,6 +8,7 @@ use clap::{Args, Parser, Subcommand};
 
 use tersely::cli::check::{CheckArgs, run_cli};
 use tersely::cli::check_msg::cmd_check_msg;
+use tersely::cli::debug::cmd_debug_roles;
 use tersely::cli::deletions::cmd_deletions;
 use tersely::cli::init::cmd_init;
 use tersely::cli::rules::cmd_rules;
@@ -65,6 +66,21 @@ struct CheckMsgArgs {
     settings: ConfigArgs,
 }
 
+#[derive(Args, Clone, Debug)]
+struct RolesArgs {
+    /// Print the rows of the comments of these files and folders.
+    #[arg(required = true, value_name = "PATHS")]
+    paths: Vec<String>,
+    #[command(flatten)]
+    settings: ConfigArgs,
+}
+
+#[derive(Subcommand)]
+enum DebugCommands {
+    /// Print each row of each comment block as a JSON line: the role that its reader gives it, and its text.
+    Roles(RolesArgs),
+}
+
 #[derive(Subcommand)]
 enum Commands {
     /// Check the comments of code files and the Markdown files.
@@ -80,6 +96,10 @@ enum Commands {
     CheckMsg(CheckMsgArgs),
     /// Run the Tersely language server over standard input and output.
     Lsp(ConfigArgs),
+    /// Print what the readers decide, for the tests that compare them with the doc tools.
+    /// The output can change in any release.
+    #[command(hide = true, subcommand)]
+    Debug(DebugCommands),
 }
 
 fn main() {
@@ -91,6 +111,7 @@ fn main() {
         Commands::Deletions(args) => cmd_deletions(&args.base, &args.worktrees, &args.diff),
         Commands::CheckMsg(args) => cmd_check_msg(&args.file, &args.output, &args.settings),
         Commands::Lsp(args) => run_stdio(&args).map(|()| ExitStatus::Clean),
+        Commands::Debug(DebugCommands::Roles(args)) => cmd_debug_roles(&args.paths, &args.settings),
     };
     let code = match result {
         Ok(status) => status.code(),

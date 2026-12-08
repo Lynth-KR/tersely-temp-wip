@@ -24,6 +24,9 @@
     `inline.rs` holds what the readers of Doxygen, Javadoc, KDoc and Scaladoc share.
     `commonmark.rs` holds the code and link definitions of Markdown, which the readers of Rust, Dart and Swift share.
     `yard.rs` reads YARD, `ldoc.rs` reads LDoc, and `luacats.rs` reads LuaCATS.
+    The hidden command `tersely debug roles <path>...` prints each comment row as a JSON line.
+    A line holds the role and the prose start that the reader gives, and the text that goes to Vale.
+    The command is not in `--help`, and its output can change in any release.
   - `engine/` gives the prose of each comment block and each Markdown file to Vale as Markdown documents, in one call.
     `vale/` calls the patched Vale, which the build links into the binary.
     Vale returns the blocks that it reads, the sentences of each block, the lists and the Vale alerts.

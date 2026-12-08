@@ -3,6 +3,7 @@
 
 pub mod check;
 pub mod check_msg;
+pub mod debug;
 pub mod deletions;
 pub mod init;
 mod output;

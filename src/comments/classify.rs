@@ -542,10 +542,26 @@ impl DocFormat for PlainComment {
         true
     }
 
+    fn name(&self) -> &'static str {
+        "comment"
+    }
+
     fn read(&self, _rows: &mut [Row], _tags: &Tags, _style: DocStyle) {}
 }
 
 /// Classifies the comments of a file into prose `Segment` values and `not_prose` line reasons.
+/// Returns the reader of `block`, or the reader of plain comments when no doc format claims it.
+fn format_of(
+    lines: &SourceLines<'_>,
+    comments: &BTreeMap<usize, Comment>,
+    block: &[usize],
+    language: Option<Language>,
+    style: DocStyle,
+) -> &'static dyn DocFormat {
+    let first_marker = &comments[&block[0]].marker;
+    reader_for(language, first_marker, style, lines, block).unwrap_or(&PlainComment)
+}
+
 pub(crate) fn classify(
     lines: &[String],
     comments: &BTreeMap<usize, Comment>,
@@ -557,12 +573,39 @@ pub(crate) fn classify(
     let mut result = Classified::default();
     let lines = &SourceLines::new(lines);
     for block in blocks(lines, comments, language, Some(style)) {
-        let first_marker = &comments[&block[0]].marker;
-        let format = reader_for(language, first_marker, style, lines, &block).unwrap_or(&PlainComment);
+        let format = format_of(lines, comments, &block, language, style);
         let ctx = RowContext { lines, comments, directives, tags, format, style };
         classify_rows(&ctx, &block, &mut result);
     }
     result
+}
+
+/// This struct is a row of a comment block as its reader read it, with the block and the reader.
+pub(crate) struct ReadRow {
+    /// This is the index of the block among the comment blocks of the file.
+    pub(crate) block: usize,
+    pub(crate) format: &'static str,
+    pub(crate) row: Row,
+}
+
+/// Returns each row of each comment block as the reader of the block read it, which `classify` reads the same way.
+pub(crate) fn read_rows(
+    lines: &[String],
+    comments: &BTreeMap<usize, Comment>,
+    directives: &BTreeSet<usize>,
+    tags: &Tags,
+    language: Option<Language>,
+    style: DocStyle,
+) -> Vec<ReadRow> {
+    let lines = &SourceLines::new(lines);
+    let mut found = Vec::new();
+    for (index, block) in blocks(lines, comments, language, Some(style)).into_iter().enumerate() {
+        let format = format_of(lines, comments, &block, language, style);
+        let ctx = RowContext { lines, comments, directives, tags, format, style };
+        let name = format.name();
+        found.extend(build_rows(&ctx, &block).into_iter().map(|row| ReadRow { block: index, format: name, row }));
+    }
+    found
 }
 
 #[cfg(test)]

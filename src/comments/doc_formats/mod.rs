@@ -239,6 +239,12 @@ impl Row {
 pub(crate) trait DocFormat: Sync {
     fn languages(&self) -> &'static [Language];
 
+    /// Returns the name of this format, which is the name of its type.
+    fn name(&self) -> &'static str {
+        let path = std::any::type_name::<Self>();
+        path.rsplit("::").next().unwrap_or(path)
+    }
+
     /// Returns the comment delimiters handled by this format.
     fn markers(&self) -> &'static [&'static str];
 

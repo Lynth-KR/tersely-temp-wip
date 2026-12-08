@@ -4,6 +4,7 @@
 mod check;
 mod common;
 mod config_ignores;
+mod debug_roles;
 #[cfg(unix)]
 mod discovery_links;
 mod extract_directives;
