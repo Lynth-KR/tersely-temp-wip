@@ -31,10 +31,15 @@ fn finding_of(unit: &Unit, matched: RuleMatch, lines: &[String]) -> Option<Findi
     if matched.rule == CODE_NAME
         && let Some(source) = source
     {
-        let (start, name) = name_in_source(source, offset, &text);
-        if name != text && !text.is_empty() {
-            message = message.replacen(&format!("'{}'", one_line(&text)), &format!("'{}'", one_line(&name)), 1);
-        }
+        // The finding names the name as the source writes it, with the code, the address of a link and the HTML that
+        // the unit leaves out or masks.
+        let written = unit
+            .end_place(matched.span.end)
+            .filter(|end| end.line() == line && end.offset() > offset)
+            .and_then(|end| source.get(offset..end.offset()))
+            .unwrap_or(&text);
+        let (start, name) = name_in_source(source, offset, written);
+        message = message.replacen(&format!("'{}'", one_line(&text)), &format!("'{}'", one_line(&name)), 1);
         (offset, text) = (start, name);
     }
     let column = source.map_or(offset + 1, |source| char_column(source, offset));
@@ -44,7 +49,7 @@ fn finding_of(unit: &Unit, matched: RuleMatch, lines: &[String]) -> Option<Findi
     Some(finding)
 }
 
-/// Returns the start in `line` and the text of a name that `matched` reads at the byte `index` of `line`.
+/// Returns the start in `line` and the text of the name that `matched` is at the byte `index` of `line`.
 /// The format reads `__VA_ARGS__` as emphasis around `VA_ARGS`, so the name widens over the underscores that close it.
 fn name_in_source(line: &str, index: usize, matched: &str) -> (usize, String) {
     let bytes = line.as_bytes();
@@ -84,6 +89,20 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].line, found[0].column, found[0].length), (1, 5, 11));
         assert_eq!(found[0].message, "'__VA_ARGS__' looks like a name of code: put it in backticks.");
+    }
+
+    #[test]
+    fn a_name_is_shown_as_the_source_writes_it() {
+        let text = "Call EvalSymlinks(`c:\\a`) and BitsTo{Int<N>,Float<N>} and UnescapeString([EscapeString](s)) now.";
+        let found = check(text);
+        let names: Vec<String> = found.iter().filter(|f| f.rule == CODE_NAME).map(|f| f.message.to_string()).collect();
+        let want = |name: &str| format!("'{name}' looks like a name of code: put it in backticks.");
+        assert_eq!(
+            names,
+            [want("EvalSymlinks(`c:\\a`)"), want("BitsTo{Int<N>,Float<N>}"), want("UnescapeString([EscapeString](s))")]
+        );
+        let lengths: Vec<usize> = found.iter().filter(|f| f.rule == CODE_NAME).map(|f| f.length).collect();
+        assert_eq!(lengths, [20, 23, 33]);
     }
 
     #[test]
