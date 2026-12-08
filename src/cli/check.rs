@@ -428,10 +428,6 @@ fn report_final_findings(
 
 /// Executes `tersely check` and returns its exit status, or the error that stopped it.
 pub fn run_cli(args: &CheckArgs) -> CommandResult {
-    check(args).map_err(Into::into)
-}
-
-fn check(args: &CheckArgs) -> Result<ExitStatus> {
     if args.comments_only {
         return head_comparison(args, "--comments-only", changes::code_changes);
     }

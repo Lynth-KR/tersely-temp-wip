@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// Structured error type shared across all `tersely` layers.
 #[derive(Debug)]
-pub(crate) enum Error {
+pub enum Error {
     Io { context: String, source: io::Error },
     Config(String),
     Baseline(String),
@@ -16,6 +16,7 @@ pub(crate) enum Error {
     PathNotFound(String),
     Usage(String),
     Template(String),
+    Lsp(String),
 }
 
 /// Convenience result alias using `tersely`'s structured `Error`.
@@ -62,6 +63,11 @@ impl Error {
         Self::Usage(message.into())
     }
 
+    /// Builds a language server error.
+    pub(crate) fn lsp(message: impl Into<String>) -> Self {
+        Self::Lsp(message.into())
+    }
+
     /// Builds an embedded template expansion error.
     pub(crate) fn template(message: impl Into<String>) -> Self {
         Self::Template(message.into())
@@ -78,7 +84,8 @@ impl fmt::Display for Error {
             | Self::Git(msg)
             | Self::Vale(msg)
             | Self::Usage(msg)
-            | Self::Template(msg) => write!(f, "{msg}"),
+            | Self::Template(msg)
+            | Self::Lsp(msg) => write!(f, "{msg}"),
         }
     }
 }
@@ -114,6 +121,7 @@ mod tests {
             (Error::vale("vale failed"), "vale failed"),
             (Error::usage("bad flag"), "bad flag"),
             (Error::template("missing template"), "missing template"),
+            (Error::lsp("closed"), "closed"),
         ] {
             assert_eq!(err.to_string(), expected);
             assert!(err.source().is_none());

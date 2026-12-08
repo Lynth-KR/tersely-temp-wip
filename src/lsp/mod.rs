@@ -24,6 +24,7 @@ use lsp_types::{
 
 use crate::baseline;
 use crate::config::{CONFIG_FILE, ConfigArgs, PYPROJECT_FILE, project_root};
+use crate::error::Error;
 use crate::paths::resolve_path;
 
 use convert::FIX_ALL_KIND;
@@ -34,12 +35,12 @@ use state::{Checked, ReloadOutcome, ServerState};
 const WATCHED: [&str; 3] = [CONFIG_FILE, PYPROJECT_FILE, baseline::DEFAULT_FILE];
 
 /// Runs the Tersely LSP server over standard input and output until exit.
-pub fn run_stdio(settings: &ConfigArgs) -> Result<(), Box<dyn StdError>> {
+pub fn run_stdio(settings: &ConfigArgs) -> Result<(), Error> {
     let (connection, io_threads) = Connection::stdio();
     let res = run_connection(&connection, settings.clone());
     drop(connection);
-    io_threads.join()?;
-    res
+    io_threads.join().map_err(|err| Error::lsp(err.to_string()))?;
+    res.map_err(|err| Error::lsp(err.to_string()))
 }
 
 #[expect(deprecated, reason = "fallback for older LSP clients that only send rootUri")]

@@ -87,10 +87,6 @@ fn write_if_missing(dest: &Path, content: &str, force: bool) -> Result<Written> 
 
 /// Installs embedded Claude skills and agents into `dir` under `.claude`.
 pub fn cmd_init(dir: &Path, force: bool) -> CommandResult {
-    install(dir, force).map_err(Into::into)
-}
-
-fn install(dir: &Path, force: bool) -> Result<ExitStatus> {
     let root = resolve_path(dir);
     let mut installs: Vec<(PathBuf, &str)> = Vec::new();
     for &(rel, raw) in AI_FILES {

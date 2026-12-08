@@ -7,15 +7,11 @@ use std::io::{self, Write};
 use crate::cli::{CommandResult, ConfigArgs, ExitStatus, load_settings};
 use crate::config::Config;
 use crate::diagnostic::Severity;
-use crate::error::{Error, Result};
+use crate::error::Error;
 use crate::rules::{all_rules, default_severity, rule_text};
 
 /// Lists all rules with configured severity or prints full documentation for `rules`.
 pub fn cmd_rules(rules: &[String], config: &ConfigArgs) -> CommandResult {
-    list_rules(rules, config).map_err(Into::into)
-}
-
-fn list_rules(rules: &[String], config: &ConfigArgs) -> Result<ExitStatus> {
     let settings = load_settings(config)?;
     let known = all_rules();
     let unknown: Vec<&str> = rules.iter().map(String::as_str).filter(|rule| !known.contains_key(*rule)).collect();

@@ -43,6 +43,8 @@ mod fix;
 pub mod cli;
 pub mod lsp;
 
+pub use error::Error;
+
 #[expect(clippy::expect_used, reason = "compiled once from a static literal regex pattern")]
 pub(crate) fn compile_regex(pattern: &str) -> regex::Regex {
     regex::Regex::new(pattern).expect("valid static regex")

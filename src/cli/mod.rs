@@ -18,7 +18,7 @@ use clap::Args;
 pub use crate::config::ConfigArgs;
 use crate::config::{Config, project_root};
 use crate::diagnostic::Severity;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::paths::resolve_path;
 
 /// The exit status of a command that ran to its end.
@@ -49,7 +49,7 @@ impl ExitStatus {
 }
 
 /// The result of a command: its exit status, or the error that stopped it.
-pub type CommandResult = std::result::Result<ExitStatus, Box<dyn std::error::Error>>;
+pub type CommandResult = std::result::Result<ExitStatus, Error>;
 
 /// Output options shared between `check` and `check-msg`.
 #[derive(Args, Clone, Debug)]
