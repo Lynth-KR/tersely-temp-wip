@@ -450,7 +450,7 @@ impl Parser {
             // `@author`, `@hidden`, `@since` and `@version` take a text.
             "author" | "hidden" | "since" | "version" => {
                 self.block_content();
-                self.line_tag(pos);
+                self.value_tag(pos);
             }
             // `@deprecated`, `@serialData` and `@return` take a text.
             "deprecated" | "serialData" | "return" => {
@@ -532,7 +532,7 @@ impl Parser {
                 if self.range_text(title, self.bp).trim().is_empty() {
                     return Err(Fail);
                 }
-                self.line_tag(pos);
+                self.value_tag(pos);
             }
             // An unknown tag, as `apiNote`, `implSpec` and `implNote` of the JDK build, and any tag of the project.
             _ => {
@@ -557,14 +557,14 @@ impl Parser {
                     self.fill_text(start, end);
                     self.skip_whitespace();
                     if self.ch == '@' || (self.ch == EOI && self.bp == self.buflen) {
-                        self.line_tag(pos);
+                        self.value_tag(pos);
                         return Ok(());
                     }
                 }
             }
             '<' => {
                 self.block_content();
-                self.line_tag(pos);
+                self.value_tag(pos);
                 return Ok(());
             }
             '@' | EOI => {}
@@ -572,7 +572,7 @@ impl Parser {
                 if is_java_identifier_start(ch) || ch == '#' {
                     self.reference(true, Mode::Optional)?;
                     self.block_content();
-                    self.line_tag(pos);
+                    self.value_tag(pos);
                     return Ok(());
                 }
             }
@@ -587,7 +587,15 @@ impl Parser {
         self.fill(pos, end, Kind::Head);
     }
 
-    /// Marks a block tag whose first line is markup, and whose other lines are text.
+    /// Marks a block tag whose value is a version, a date, a name or a reference, as markup to its end.
+    /// This is the rule of Tersely (ADR 22) for `@since`, `@version`, `@author`, `@hidden`, `@spec` and `@see`.
+    /// Javadoc shows the value as text.
+    fn value_tag(&mut self, pos: isize) {
+        let end = self.trimmed_end(pos, self.bp);
+        self.fill(pos, end, Kind::Head);
+    }
+
+    /// Marks a block tag that the parser does not know, whose first line is markup and whose other lines are text.
     fn line_tag(&mut self, pos: isize) {
         let mut end = pos;
         while end < self.bp && !matches!(self.at(end), '\n' | '\r') {
@@ -1450,7 +1458,7 @@ mod tests {
                 "PPP PPPPPPP",
                 "P P P PPP P PP PPP PPPPP PPPPPP PPPP PPPPP",
                 "BBBB BBB",
-                "PPPPPPPPP PPPP PP PPP",
+                "BBBBBBBBB BBBB BB BBB",
                 "BBBB BB BBBBBBB",
                 "BBBB BB BBBBBBBBBBBBBBBBBBB",
                 "BBBBBBB BBBBBBB BBBB",

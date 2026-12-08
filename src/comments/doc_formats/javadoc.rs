@@ -914,6 +914,8 @@ mod tests {
             // `@throws` reads a reference with `reference`, which skips the spaces inside `<>` and `()`.
             check(&["Does a thing.", "", "@throws Foo<A, B> If it fails."], &["Does a thing.", "If it fails."])?;
             check(&["Does a thing.", "", "@see #get(int, String) The getter."], &["Does a thing."])?;
+            // The value of `@see` and `@since` is markup to the end of the tag, by the rule of Tersely (ADR 22).
+            check(&["Does a thing.", "", "@see Other", "  and its second line.", "@since 1.2"], &["Does a thing."])?;
             // `ReferenceParser.parse` rejects the reference `{@code`.
             // So the tag is an `ErroneousTree`, whose text is the source text as it is.
             check(&["Does a thing.", "", "@throws {@code Foo} if bad."], &["Does a thing.", "{@code Foo} if bad."])?;
