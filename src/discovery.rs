@@ -88,8 +88,8 @@ fn files_under(root: &Path, in_git: bool, folder: &Path) -> Result<Vec<PathBuf>>
     let folder_resolved = resolve_path(folder);
     if in_git && folder_resolved.starts_with(&root_resolved) {
         let sub = key_of(&root_resolved, &folder_resolved);
-        let listed =
-            if sub == "." { git_files(&root_resolved, &[])? } else { git_files(&root_resolved, &[sub.as_str()])? };
+        let subpaths: &[&str] = if sub == "." { &[] } else { &[sub.as_str()] };
+        let listed = git_files(&root_resolved, subpaths)?;
         return Ok(listed.into_iter().map(|name| root_resolved.join(name)).collect());
     }
     let mut found = Vec::new();

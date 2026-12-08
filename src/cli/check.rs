@@ -18,7 +18,7 @@ use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, target
 use crate::engine::run;
 use crate::error::{Error, Result};
 use crate::fix;
-use crate::git::{git_root, has_head, toplevel as git_toplevel};
+use crate::git::{git_root, has_head};
 use crate::paths::{relative_posix, resolve_path};
 use crate::rules::is_suppressible;
 use crate::structure;
@@ -247,13 +247,12 @@ where
     } else {
         start.parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| cwd.clone(), Path::to_path_buf)
     };
-    let Ok(raw_top) = git_toplevel(&folder) else {
+    let Some(root) = git_root(&folder) else {
         eprintln!("error: {} is not in a git repository", folder.display());
         return 2;
     };
-    let root = PathBuf::from(&raw_top);
     if !has_head(&root) {
-        eprintln!("error: {raw_top} has no commit to compare with");
+        eprintln!("error: {} has no commit to compare with", root.display());
         return 2;
     }
     let root_resolved = resolve_path(&root);
@@ -476,7 +475,7 @@ pub fn run_cli(args: &CheckArgs) -> i32 {
     if args.same_structure {
         return head_comparison(args, "--same-structure", structure::structure_changes);
     }
-    let git = git_root();
+    let git = git_root(Path::new("."));
     let root = resolve_path(&project_root());
     let (mut resolver, config) = match build_resolver(&root, args) {
         Ok(pair) => pair,

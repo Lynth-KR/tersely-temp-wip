@@ -24,29 +24,14 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
 
 /// Reports whether the repository at `root` contains a `HEAD` commit.
 pub(crate) fn has_head(root: &Path) -> bool {
-    Command::new("git")
-        .args(["rev-parse", "--verify", "HEAD"])
-        .current_dir(root)
-        .output()
-        .is_ok_and(|out| out.status.success())
+    git(root, &["rev-parse", "--verify", "HEAD"]).is_ok()
 }
 
-/// Returns the root of the enclosing git repository if present.
-pub(crate) fn git_root() -> Option<PathBuf> {
-    let output = Command::new("git").args(["rev-parse", "--show-toplevel"]).output().ok()?;
-    if output.status.success() {
-        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if !text.is_empty() {
-            return Some(PathBuf::from(text));
-        }
-    }
-    None
-}
-
-/// Returns the repository root directory reported by `git rev-parse --show-toplevel` from `folder`.
-pub(crate) fn toplevel(folder: &Path) -> Result<String> {
-    let out = git(folder, &["rev-parse", "--show-toplevel"])?;
-    Ok(out.trim().to_string())
+/// Returns the root of the git repository that holds `folder`, if there is one.
+pub(crate) fn git_root(folder: &Path) -> Option<PathBuf> {
+    let out = git(folder, &["rev-parse", "--show-toplevel"]).ok()?;
+    let text = out.trim();
+    (!text.is_empty()).then(|| PathBuf::from(text))
 }
 
 /// Lists tracked and untracked non-ignored files under `subpaths` via `git ls-files`.

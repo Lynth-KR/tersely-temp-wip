@@ -138,7 +138,7 @@ impl Config {
 
 /// Finds the repository or project root whose configuration applies.
 pub(crate) fn project_root() -> PathBuf {
-    if let Some(root) = git_root() {
+    if let Some(root) = git_root(Path::new(".")) {
         return root;
     }
     let here = resolve_path(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
