@@ -393,7 +393,7 @@ mod tests {
         let mut unit = Unit::new(
             true,
             "This should fail; yes.".to_string(),
-            (0..22).map(|c| Some(Place::new(1, c + 2))).collect(),
+            (0..22).map(|c| Some(Place::on(1, c + 2))).collect(),
             vec![Span::new(0, 22)],
         );
         Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: "This should fail; yes.".to_string(), first_offset: 2 });

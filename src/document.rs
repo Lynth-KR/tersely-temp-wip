@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::io;
+use std::num::NonZeroU32;
 use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
@@ -78,20 +79,27 @@ pub(crate) fn ensure_placeable(path: &str, len: usize) -> Result<()> {
 }
 
 /// A source place: the 1-based line and the byte offset in that line.
+/// The line is never 0, so an `Option<Place>` takes 8 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Place {
-    pub(crate) line: u32,
+    pub(crate) line: NonZeroU32,
     pub(crate) offset: u32,
 }
 
 impl Place {
-    pub(crate) fn new(line: u32, offset: u32) -> Self {
+    pub(crate) fn new(line: NonZeroU32, offset: u32) -> Self {
         Self { line, offset }
+    }
+
+    /// Builds a place on a line that a test names, where 0 means the first line.
+    #[cfg(test)]
+    pub(crate) fn on(line: u32, offset: u32) -> Self {
+        Self { line: NonZeroU32::new(line).unwrap_or(NonZeroU32::MIN), offset }
     }
 
     /// Returns the line as an index.
     pub(crate) fn line(self) -> usize {
-        widen(self.line)
+        widen(self.line.get())
     }
 
     /// Returns the offset as an index.
@@ -398,8 +406,13 @@ mod tests {
 
     fn unit_on(line: u32, text: &str) -> Unit {
         let places =
-            places_of(text, 0).into_iter().map(|column| column.map(|column| Place::new(line, column))).collect();
+            places_of(text, 0).into_iter().map(|column| column.map(|column| Place::on(line, column))).collect();
         Unit::new(true, text.to_string(), places, Vec::new())
+    }
+
+    #[test]
+    fn an_optional_place_takes_8_bytes() {
+        assert_eq!(size_of::<Option<Place>>(), 8);
     }
 
     #[test]
@@ -434,20 +447,20 @@ mod tests {
         let text = "a\u{e9}b\nc d";
         let mut places: Vec<Option<Place>> = vec![None; text.len()];
         // `a` and `\u{e9}` (two bytes) are on line 3 from offset 4, `b` is on line 3, and `c d` is on line 5.
-        places[0] = Some(Place::new(3, 4));
-        places[1..3].fill(Some(Place::new(3, 5)));
-        places[3] = Some(Place::new(3, 7));
-        places[5..].fill(Some(Place::new(5, 2)));
-        places[6] = Some(Place::new(5, 3));
-        places[7] = Some(Place::new(5, 4));
+        places[0] = Some(Place::on(3, 4));
+        places[1..3].fill(Some(Place::on(3, 5)));
+        places[3] = Some(Place::on(3, 7));
+        places[5..].fill(Some(Place::on(5, 2)));
+        places[6] = Some(Place::on(5, 3));
+        places[7] = Some(Place::on(5, 4));
         let unit = Unit::new(true, text.to_string(), places, vec![Span::new(0, text.len())]);
         assert_eq!(unit.line_numbers().collect::<Vec<_>>(), [3, 5]);
         assert_eq!((unit.first_line(), unit.last_line()), (3, 5));
         assert_eq!((unit.first_offset(3), unit.end_offset(3)), (4, 8));
         assert_eq!((unit.first_offset(5), unit.end_offset(5)), (2, 5));
         assert_eq!((unit.first_offset(4), unit.end_offset(4)), (0, 0));
-        assert_eq!(unit.place(4), Some(Place::new(5, 2)));
-        assert_eq!(unit.end_place(text.len()), Some(Place::new(5, 5)));
+        assert_eq!(unit.place(4), Some(Place::on(5, 2)));
+        assert_eq!(unit.end_place(text.len()), Some(Place::on(5, 5)));
     }
 
     #[test]

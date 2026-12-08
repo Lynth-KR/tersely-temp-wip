@@ -81,7 +81,7 @@ mod tests {
         let units: Vec<(&str, Option<Place>)> =
             view.units.iter().map(|unit| (unit.text.as_str(), unit.place(0))).collect();
         let masked = format!("The {}text block.", "*".repeat(19));
-        assert_eq!(units, [(masked.as_str(), Some(Place::new(1, 2)))]);
+        assert_eq!(units, [(masked.as_str(), Some(Place::on(1, 2)))]);
         Ok(())
     }
 

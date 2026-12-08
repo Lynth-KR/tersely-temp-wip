@@ -225,7 +225,7 @@ mod tests {
         let mut unit = Unit::new(
             true,
             "Alpha.".to_string(),
-            (0..6).map(|c| Some(Place::new(1, c + 4))).collect(),
+            (0..6).map(|c| Some(Place::on(1, c + 4))).collect(),
             vec![Span::new(0, 6)],
         );
         let lines = vec!["> - Alpha.".to_string()];

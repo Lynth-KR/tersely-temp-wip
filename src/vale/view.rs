@@ -2,6 +2,7 @@
 //! Puts the blocks that Vale parsed on the text model: the places of their bytes and the lists.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::document::{Place, ProseList, RawLine, Segment, Span, Unit, View, narrow, widen};
@@ -14,7 +15,7 @@ fn doc_places_of(segment: &Segment) -> Vec<Option<Place>> {
     for (index, piece) in segment.pieces.iter().enumerate() {
         for offset in 0..piece.text.len() {
             let col = piece.columns.get(offset).copied().flatten();
-            found.push(col.map(|c| Place::new(narrow(piece.line), c)));
+            found.push(NonZeroU32::new(narrow(piece.line)).zip(col).map(|(line, c)| Place::new(line, c)));
         }
         if index + 1 < segment.pieces.len() {
             found.push(None);
@@ -254,6 +255,6 @@ mod tests {
             assert!(bytes.iter().all(|place| *place == bytes[0]), "{ch:?}: {bytes:?}");
         }
         let end = text.find("end").unwrap_or_default();
-        assert_eq!(unit.place(end), Some(Place::new(1, narrow(end))));
+        assert_eq!(unit.place(end), Some(Place::on(1, narrow(end))));
     }
 }
