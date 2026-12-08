@@ -13,7 +13,8 @@ use crate::document::{Piece, RawLine, Segment, Unit, View, markdown_segment};
 use crate::ignores::{IgnorePattern, blank, mask};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
-static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*<!--\s*(tersely:.*?)\s*-->\s*\z"));
+static DIRECTIVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\s*(?:<!--\s*(tersely:.*?)\s*-->|\.\.\s+(tersely:.*?))\s*\z"));
 
 static VALE_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(<!--\s*)(vale)\b"));
 
@@ -22,24 +23,39 @@ pub(crate) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compi
 static TRAILING_DIRECTIVE_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"));
 
+/// Reports whether `path` matches a reStructuredText extension.
+pub(crate) fn is_rst(path: &str) -> bool {
+    std::path::Path::new(path).extension().is_some_and(|extension| extension == "rst")
+}
+
+/// Reports whether `path` is a document that Tersely reads whole, in Markdown or in reStructuredText.
+pub(crate) fn is_document(path: &str) -> bool {
+    is_markdown(path) || is_rst(path)
+}
+
 /// Reports whether `path` matches a Markdown extension.
 pub(crate) fn is_markdown(path: &str) -> bool {
     [".md", ".markdown"].iter().any(|extension| path.ends_with(extension))
 }
 
-/// Extracts `tersely:` directive comments from Markdown HTML blocks and inline HTML.
+/// Extracts `tersely:` directive comments from Markdown HTML blocks and inline HTML, and from the comments of
+/// reStructuredText.
 pub(crate) fn directive_comments(view: &View) -> BTreeMap<usize, Comment> {
     let mut found = BTreeMap::new();
     let re = &*DIRECTIVE_RE;
     for (&number, text) in &view.html {
-        if let Some(caps) = re.captures(text.trim_end_matches('\n')) {
-            found.insert(number, Comment::directive(&caps[1]));
+        if let Some(caps) = re.captures(text.trim_end_matches('\n'))
+            && let Some(directive) = caps.get(1).or_else(|| caps.get(2))
+        {
+            found.insert(number, Comment::directive(directive.as_str()));
         }
     }
     for (&number, pieces) in &view.inline_html {
         for text in pieces {
-            if let Some(caps) = re.captures(text) {
-                found.insert(number, Comment::directive(&caps[1]));
+            if let Some(caps) = re.captures(text)
+                && let Some(directive) = caps.get(1).or_else(|| caps.get(2))
+            {
+                found.insert(number, Comment::directive(directive.as_str()));
             }
         }
     }
@@ -183,7 +199,7 @@ pub(crate) fn hard_break_lines(lines: &[String]) -> HashSet<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::{Place, Span, narrow};
+    use crate::document::{Place, Scope, Span, narrow};
     use crate::ignores::compile_ignore_patterns;
     use std::error::Error;
 
@@ -224,7 +240,7 @@ mod tests {
     #[test]
     fn lead_free_records_unicode_char_column() -> Result<(), Box<dyn Error>> {
         let mut unit = Unit::new(
-            true,
+            Scope::Paragraph,
             "Alpha.".to_string(),
             (0..6).map(|c| Some(Place::on(1, c + 4))).collect(),
             vec![Span::new(0, 6)],
@@ -236,5 +252,14 @@ mod tests {
         unit = units.pop().ok_or("missing unit")?;
         assert_eq!(unit.line_numbers().collect::<Vec<_>>(), vec![1]);
         Ok(())
+    }
+
+    #[test]
+    fn a_directive_comment_of_reststructuredtext_is_a_directive() {
+        let mut view = View::default();
+        view.html.insert(3, ".. tersely: off[Modals] quotes a guide".to_string());
+        view.html.insert(5, ".. other: off".to_string());
+        let found = directive_comments(&view);
+        assert_eq!(found.keys().copied().collect::<Vec<_>>(), [3]);
     }
 }

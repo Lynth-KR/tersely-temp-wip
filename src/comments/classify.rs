@@ -187,7 +187,7 @@ pub(crate) fn mark_code(comments: &mut BTreeMap<usize, Comment>, own: &HashSet<u
     }
 }
 
-fn dedent_pieces(pieces: Vec<Piece>, skip: usize) -> Vec<Piece> {
+pub(crate) fn dedent_pieces(pieces: Vec<Piece>, skip: usize) -> Vec<Piece> {
     let mut result = Vec::with_capacity(pieces.len());
     let mut run: Vec<(usize, Piece)> = Vec::new();
 

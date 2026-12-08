@@ -352,7 +352,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::{Place, RawLine, Span, Unit};
+    use crate::document::{Place, RawLine, Scope, Span, Unit};
     use std::sync::Arc;
 
     #[test]
@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn disabled_rules_do_not_run() {
         let mut unit = Unit::new(
-            true,
+            Scope::Paragraph,
             "This should fail; yes.".to_string(),
             (0..22).map(|c| Some(Place::on(1, c + 2))).collect(),
             vec![Span::new(0, 22)],
@@ -427,7 +427,7 @@ mod tests {
                     twenty-five twenty-six. And a second sentence follows here.";
         let first = text.find(". And").map_or(0, |at| at + 1);
         let unit = Unit::new(
-            true,
+            Scope::Paragraph,
             text.to_string(),
             vec![None; text.len()],
             vec![Span::new(0, first), Span::new(first + 1, text.len())],

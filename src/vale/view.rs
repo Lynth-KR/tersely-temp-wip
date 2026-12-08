@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use crate::document::{Place, ProseList, RawLine, Segment, Span, Unit, View, narrow, widen};
+use crate::document::{Place, ProseList, RawLine, Scope, Segment, Span, Unit, View, narrow, widen};
 
 use super::protocol::{ProseBlock, ValeDoc};
 
@@ -48,8 +48,13 @@ fn unit_of(block: ProseBlock, doc_text: &str, doc_places: &[Option<Place>]) -> U
 
     let sentences = block.sentences.iter().map(|&[start, end]| Span::new(start.min(len), end.min(len))).collect();
     let bare = block.scope.strip_suffix(".md").unwrap_or(&block.scope);
-    let holds_sentences = matches!(bare, "text" | "text.list" | "text.blockquote");
-    Unit::new(holds_sentences, block.text, places, sentences)
+    let scope = match bare {
+        "text" => Scope::Paragraph,
+        "text.list" => Scope::ListItem,
+        "text.blockquote" => Scope::Quote,
+        _ => Scope::FrontMatter,
+    };
+    Unit::new(scope, block.text, places, sentences)
 }
 
 fn closing_of(ch: u8) -> Option<u8> {

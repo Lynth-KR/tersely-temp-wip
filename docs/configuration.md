@@ -4,7 +4,9 @@ This page describes which files Tersely reads and the settings of a project.
 
 ## Files that Tersely reads
 
-Tersely reads the comments of code files, and the whole text of Markdown files (`*.md`, `*.markdown`).
+Tersely reads the comments of code files, and the whole text of Markdown files (`*.md`, `*.markdown`) and of reStructuredText files (`*.rst`).
+The rules of prose apply to a `*.rst` file as they apply to a Markdown file.
+`--fix` and `--same-structure` do not change a `*.rst` file.
 In a code file, it reads only the comments, docstrings and doc comments, never the code or its strings.
 
 | Kind | Files |

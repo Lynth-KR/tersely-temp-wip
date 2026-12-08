@@ -82,7 +82,7 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::Classified;
-    use crate::document::{Place, RawLine, Span, Unit, View, places_of};
+    use crate::document::{Place, RawLine, Scope, Span, Unit, View, places_of};
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
 
     #[test]
@@ -91,7 +91,7 @@ mod tests {
         let columns = [0, 1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17];
         let places =
             text.chars().zip(columns).flat_map(|(ch, col)| vec![Some(Place::on(1, col)); ch.len_utf8()]).collect();
-        let mut unit = Unit::new(true, text.to_string(), places, vec![Span::new(0, text.len())]);
+        let mut unit = Unit::new(Scope::Paragraph, text.to_string(), places, vec![Span::new(0, text.len())]);
         Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: "Alpha &emsp; beta.".to_string(), first_offset: 0 });
         assert!(written_in_ascii(&unit, 6));
     }
@@ -100,7 +100,7 @@ mod tests {
     fn ascii_and_modals_map_unicode_char_columns_correctly() {
         let text = "Café should pass; café.";
         let places = places_of(text, 2).into_iter().map(|column| column.map(|column| Place::on(1, column))).collect();
-        let mut unit = Unit::new(true, text.to_string(), places, vec![Span::new(0, text.len())]);
+        let mut unit = Unit::new(Scope::Paragraph, text.to_string(), places, vec![Span::new(0, text.len())]);
         Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: text.to_string(), first_offset: 2 });
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec![format!("# {text}")];

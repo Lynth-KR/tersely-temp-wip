@@ -4,36 +4,19 @@
 use std::fs;
 use std::path::Path;
 
-use serde::Deserialize;
-
 use crate::config::Resolver;
 use crate::diff::differences;
 use crate::error::{Error, Result};
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_texts};
 use crate::markdown;
-use crate::vale::run_vale_structure;
+use crate::prose::markdown::shape;
 
 /// The finding reports this message when the structure of the Markdown changes.
 pub(crate) const EDITS: &str = "the change edits the structure of the Markdown, not only its prose";
 
-#[derive(Deserialize)]
-struct ValeShapeMark {
-    line: usize,
-    key: String,
-}
-
 /// Returns the structural marks of each Markdown text in document order.
-pub(crate) fn shapes(texts: &[&str]) -> Result<Vec<Vec<(usize, String)>>> {
-    if texts.is_empty() {
-        return Ok(Vec::new());
-    }
-    let value = run_vale_structure(texts)?;
-    let parsed: Vec<Option<Vec<ValeShapeMark>>> =
-        serde_json::from_value(value).map_err(|err| Error::vale(format!("failed to parse structure marks: {err}")))?;
-    Ok(parsed
-        .into_iter()
-        .map(|marks| marks.unwrap_or_default().into_iter().map(|mark| (mark.line, mark.key)).collect())
-        .collect())
+pub(crate) fn shapes(texts: &[&str]) -> Vec<Vec<(usize, String)>> {
+    texts.iter().map(|text| shape(text)).collect()
 }
 
 /// A modified Markdown file with its text at `HEAD` and in the working tree.
@@ -74,14 +57,7 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String], resolver: &mut Re
             texts.push(pair.old.as_str());
             texts.push(pair.new.as_str());
         }
-        let found = shapes(&texts)?;
-        if found.len() != pairs.len() * 2 {
-            return Err(Error::vale(format!(
-                "tersely-vale structure returned {} shapes for {} documents",
-                found.len(),
-                pairs.len() * 2
-            )));
-        }
+        let found = shapes(&texts);
         for (index, pair) in pairs.iter().enumerate() {
             let mut lines =
                 differences(&found[2 * index], &found[2 * index + 1], resolver.for_path(&pair.path)?.diff_algorithm);
@@ -102,15 +78,14 @@ mod tests {
     use crate::git::git;
 
     #[test]
-    fn shapes_detects_prose_preservation_and_structural_edits() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    fn shapes_detects_prose_preservation_and_structural_edits() {
         let base = "# Title\n\nA **bold** claim with `code` and a [link](http://a.example).\n";
         let prose = "# Title\n\nSee [the page](http://a.example) for `code`, a plain claim.\n";
         let heading = "## Title\n\nA **bold** claim with `code` and a [link](http://a.example).\n";
 
-        let found = shapes(&[base, prose, heading])?;
+        let found = shapes(&[base, prose, heading]);
         assert_eq!(differences(&found[0], &found[1], DiffAlgorithm::default()), Vec::<usize>::new());
         assert_eq!(differences(&found[0], &found[2], DiffAlgorithm::default()), vec![1]);
-        Ok(())
     }
 
     #[test]

@@ -17,8 +17,10 @@ mod text;
 // Layer 2 extracts and classifies source comments.
 mod comments;
 
-// Layer 3 adapts Markdown files and the Vale FFI engine.
+// Layer 3 adapts Markdown files, the formats of prose and the Vale FFI engine.
 mod markdown;
+#[expect(dead_code, reason = "the engine reads the formats of prose in a later change")]
+mod prose;
 mod vale;
 
 // Layer 4 defines the extensible rule trait and built-in rules.

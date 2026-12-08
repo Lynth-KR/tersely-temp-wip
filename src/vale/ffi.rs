@@ -11,15 +11,6 @@ use crate::error::{Error, Result};
     reason = "Go c-archive functions are imported through an extern block and operate only on borrowed input slices and Go-allocated output buffers"
 )]
 unsafe extern "C" {
-    fn tersely_vale_structure(
-        docs_ptr: *const u8,
-        docs_len: usize,
-        out_ptr: *mut *mut u8,
-        out_len: *mut usize,
-        err_ptr: *mut *mut u8,
-        err_len: *mut usize,
-    ) -> c_int;
-
     fn tersely_vale_open(
         config_ptr: *const u8,
         config_len: usize,
@@ -156,23 +147,4 @@ impl Drop for RawSession {
             tersely_vale_close(self.handle);
         }
     }
-}
-
-/// Runs a one-shot Vale structure analysis over `docs_json`.
-pub(super) fn structure_once(docs_json: &[u8]) -> Result<CBuffer> {
-    let mut out = Out::new();
-
-    // SAFETY: Pointers and lengths address valid Rust slices for the duration of the FFI call.
-    #[expect(unsafe_code, reason = "borrowed JSON byte slice remains valid during the synchronous FFI call")]
-    let rc = unsafe {
-        tersely_vale_structure(
-            docs_json.as_ptr(),
-            docs_json.len(),
-            &raw mut out.ptr,
-            &raw mut out.len,
-            &raw mut out.err_ptr,
-            &raw mut out.err_len,
-        )
-    };
-    out.finish(rc, "tersely-vale structure failed")
 }

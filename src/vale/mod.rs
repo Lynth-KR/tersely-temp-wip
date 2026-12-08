@@ -15,7 +15,7 @@ use crate::document::{Segment, View, widen};
 use crate::error::{Error, Result};
 use crate::text::{byte_of_char, char_column};
 
-use ffi::{RawSession, structure_once};
+use ffi::RawSession;
 use protocol::{RawValeAlert, encode_inputs, parse_vale_docs};
 use styles::stage_vale_config;
 use view::view_of;
@@ -157,14 +157,6 @@ impl ValePool {
         }
         self.session(terms)?.read_view(segments)
     }
-}
-
-/// Runs Vale structure analysis via FFI (`tersely_vale_structure`), used by `--same-structure` and tests.
-pub(crate) fn run_vale_structure(texts: &[&str]) -> Result<serde_json::Value> {
-    let docs_json = encode_inputs(texts)?;
-    let out_buf = structure_once(&docs_json)?;
-    serde_json::from_slice(out_buf.as_slice())
-        .map_err(|err| Error::vale(format!("failed to parse structure JSON: {err}")))
 }
 
 /// Maps the lowercase form of each other name in `terms` to its term.

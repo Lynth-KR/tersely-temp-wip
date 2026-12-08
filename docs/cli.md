@@ -11,7 +11,7 @@ uvx tersely rules
 uvx tersely check-msg .git/COMMIT_EDITMSG
 ```
 
-- `check` checks the comments of the code files and the Markdown files (`*.md`, `*.markdown`) under the paths that you name.
+- `check` checks the comments of the code files and the Markdown files (`*.md`, `*.markdown`) and the reStructuredText files (`*.rst`) under the paths that you name.
   - Without a path, it checks the current folder.
   - In a git repository, a folder yields the files that git tracks or lists as new.
     Outside one, a folder yields the files under it, except those in a folder whose name starts with a dot.
@@ -35,6 +35,7 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   - `--suppress-all`, `--suppress-rule`, `--prune-suppressions`, `--suppressions-location` and `--pass-on-unpruned-suppressions` manage the suppressions file (see [Suppressions file](#suppressions-file)).
   - `--fix` fixes the findings that a safe fix covers, and writes the files (see [Fixes](#fixes)).
     `--unsafe-fixes` adds the fixes that change words.
+    `--fix` changes no reStructuredText file.
     `--fix-dry-run` prints the changes of the fixes as a unified diff, changes no file, and exits 1 if there is a change.
   - `--diff-algorithm NAME` diffs with `myers`, `minimal`, `patience` or `histogram`, in place of the `diff-algorithm` of the configuration (see [Configuration](configuration.md#settings)).
     `--fix-dry-run`, `--comments-only` and `--same-structure` use it.
@@ -56,11 +57,12 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
     It does not go with `-`, the fixes, the options that write the suppressions file, `--show-settings` or `--show-files`.
   - `--same-structure` checks no rule.
     It compares the Markdown files of the working tree with `HEAD`, and prints each place where they differ in more than prose.
-    The structure holds each block with its kind and its depth, and the text of each block of code, math or HTML.
+    The structure holds each block with its kind and its depth, and the text of each block of code or HTML.
     It also holds inline code, the targets of links and images, inline HTML and hard line breaks.
     Each of these can move within its block.
     Plain text, emphasis, the text of a link and soft line breaks are prose.
-    A new or a deleted Markdown file counts as such a place, and the check skips each file that is not Markdown.
+    A new or a deleted Markdown file counts as such a place.
+    The check skips every file of another kind, a reStructuredText file too.
     The repository and the paths work as for `--comments-only`, and so do the exit status and the options that it does not go with.
     It does not go with `--comments-only` either.
 - `rules` prints each rule ID with its severity and a description.

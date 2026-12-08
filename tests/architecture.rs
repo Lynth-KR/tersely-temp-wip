@@ -18,6 +18,7 @@ const LAYERS: &[(&str, usize)] = &[
     ("text", 1),
     ("comments", 2),
     ("markdown", 3),
+    ("prose", 3),
     ("vale", 3),
     ("rules", 4),
     ("baseline", 5),
@@ -33,6 +34,9 @@ const LAYERS: &[(&str, usize)] = &[
     ("cli", 8),
     ("lsp", 8),
 ];
+
+/// `document` re-exports `Scope` of `prose` for the modules that read units, so this one edge points up.
+const ALLOWED_EDGES: &[(&str, &str)] = &[("document", "prose")];
 
 const IGNORED_CRATE_ITEMS: &[&str] = &["compile_regex", "compile_fancy_regex", "self"];
 
@@ -424,7 +428,7 @@ fn crate_dependencies_form_strict_unidirectional_dag() -> Result<(), Box<dyn Err
         let source = fs::read_to_string(&path)?;
         let stripped = strip_rust_comments_and_literals(&source);
         for (line, target) in extract_crate_targets(&stripped) {
-            if target == src_mod {
+            if target == src_mod || ALLOWED_EDGES.contains(&(src_mod, target.as_str())) {
                 continue;
             }
             match layers.get(target.as_str()) {

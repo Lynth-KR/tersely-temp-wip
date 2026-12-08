@@ -9,6 +9,7 @@ use std::sync::{Arc, LazyLock};
 use regex::Regex;
 
 use crate::error::{Error, Result};
+pub(crate) use crate::prose::Scope;
 
 /// A piece is one line of a document passed to Vale, with the 0-based byte offset in the source line of each byte.
 /// Every byte of a character holds the offset of that character, so `columns.len() == text.len()`.
@@ -178,7 +179,7 @@ fn line_table(text: &str, places: &[Option<Place>]) -> Vec<LineSpan> {
 /// `places` holds one place for each byte of `text`, and every byte of a character holds the place of that character.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Unit {
-    holds_sentences: bool,
+    pub(crate) scope: Scope,
     pub(crate) text: String,
     places: Vec<Option<Place>>,
     lines: Vec<LineSpan>,
@@ -188,15 +189,15 @@ pub(crate) struct Unit {
 }
 
 impl Unit {
-    /// Builds a unit, where `holds_sentences` tells whether its block is text, a list item or a quotation.
-    pub(crate) fn new(holds_sentences: bool, text: String, places: Vec<Option<Place>>, sentences: Vec<Span>) -> Self {
+    /// Builds a unit of the block kind `scope`.
+    pub(crate) fn new(scope: Scope, text: String, places: Vec<Option<Place>>, sentences: Vec<Span>) -> Self {
         let lines = line_table(&text, &places);
-        Self { holds_sentences, text, places, lines, sentences, raw: Arc::new(BTreeMap::new()), tag: Tag::None }
+        Self { scope, text, places, lines, sentences, raw: Arc::new(BTreeMap::new()), tag: Tag::None }
     }
 
-    /// Reports whether this block holds sentences (`text`, `text.list`, or `text.blockquote`).
+    /// Reports whether this block holds sentences: a paragraph, a list item or a quote.
     pub(crate) fn holds_sentences(&self) -> bool {
-        self.holds_sentences
+        matches!(self.scope, Scope::Paragraph | Scope::ListItem | Scope::Quote)
     }
 
     /// Returns the source place of each byte of `self.text`.
@@ -404,7 +405,7 @@ mod tests {
     fn unit_on(line: u32, text: &str) -> Unit {
         let places =
             places_of(text, 0).into_iter().map(|column| column.map(|column| Place::on(line, column))).collect();
-        Unit::new(true, text.to_string(), places, Vec::new())
+        Unit::new(Scope::Paragraph, text.to_string(), places, Vec::new())
     }
 
     #[test]
@@ -450,7 +451,7 @@ mod tests {
         places[5..].fill(Some(Place::on(5, 2)));
         places[6] = Some(Place::on(5, 3));
         places[7] = Some(Place::on(5, 4));
-        let unit = Unit::new(true, text.to_string(), places, vec![Span::new(0, text.len())]);
+        let unit = Unit::new(Scope::Paragraph, text.to_string(), places, vec![Span::new(0, text.len())]);
         assert_eq!(unit.line_numbers().collect::<Vec<_>>(), [3, 5]);
         assert_eq!((unit.first_line(), unit.last_line()), (3, 5));
         assert_eq!((unit.first_offset(3), unit.end_offset(3)), (4, 8));
@@ -462,7 +463,7 @@ mod tests {
 
     #[test]
     fn a_unit_without_places_has_no_place_and_no_line() {
-        let unit = Unit::new(true, "Text.".to_string(), vec![None; 5], vec![Span::new(0, 5)]);
+        let unit = Unit::new(Scope::Paragraph, "Text.".to_string(), vec![None; 5], vec![Span::new(0, 5)]);
         assert_eq!(unit.place(0), None);
         assert_eq!(unit.end_place(5), None);
         assert_eq!(unit.line_numbers().count(), 0);

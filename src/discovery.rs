@@ -34,10 +34,10 @@ pub(crate) struct TargetDiscovery {
     pub(crate) skipped: Vec<SkippedTarget>,
 }
 
-/// Reports whether Tersely reads `path` as code comments or Markdown after applying `extensions`.
+/// Reports whether Tersely reads `path` as code comments or as a document after applying `extensions`.
 pub(crate) fn supported(path: &str, extensions: &BTreeMap<String, String>) -> bool {
     let kind = kind_path(path, extensions);
-    readable(&kind) || markdown::is_markdown(&kind)
+    readable(&kind) || markdown::is_document(&kind)
 }
 
 /// Reports whether `key` exists on disk under `root` and is readable and not excluded under `settings`.
