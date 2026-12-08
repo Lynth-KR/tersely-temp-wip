@@ -85,12 +85,15 @@ pub(crate) enum JsDocStyle {
 
 /// This enum names the style of the Ruby doc comments.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub(crate) enum RubyDocStyle {
-    /// YARD with the markup `rdoc`, which `RDoc::Markup::Parser` parses.
+    /// YARD 0.9.46 with its own provider `HybridMarkdown`, which reads `--markup rdoc` and `--markup markdown`.
     #[default]
+    #[serde(rename = "yard")]
     Yard,
-    /// YARD with `--markup markdown`.
+    /// YARD with the `rdoc` library as the provider: `--markup-provider rdoc`, or YARD before 0.9.40.
+    #[serde(rename = "yard-rdoc")]
+    YardRdoc,
+    /// YARD with a CommonMark provider such as `commonmarker`, which `--markup-provider` names.
     #[serde(rename = "yard-markdown")]
     YardMarkdown,
 }

@@ -13,6 +13,7 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, RubyD
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
+mod hybrid;
 mod rdoc;
 
 const TYPES_OPEN: &str = "[({<";
@@ -358,9 +359,11 @@ fn split(rows: &[Row], base: usize, tags: &Tags) -> Vec<Piece> {
 /// This enum names the markup that YARD reads the text of a docstring in.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Syntax {
+    /// `HybridMarkdown` of YARD 0.9.46 reads the text, and it is the default for `rdoc` and `markdown`.
+    Hybrid,
     /// The text is `RDoc`, which `RDoc::Markup::Parser` parses.
     Rdoc,
-    /// The text is Markdown, which `HybridMarkdown` of YARD formats.
+    /// The text is Markdown of a CommonMark provider, which `pulldown-cmark` parses.
     Markdown,
 }
 
@@ -396,9 +399,9 @@ fn strip(rows: &[Row], lines: &mut Vec<Line>) {
 
 /// Gives the marks that the parser of the markup gives the text of the lines.
 fn marks_of(rows: &[Row], lines: &[Line], syntax: Syntax) -> Vec<Option<rdoc::Mark>> {
-    if syntax == Syntax::Rdoc {
+    if syntax != Syntax::Markdown {
         let texts: Vec<&str> = lines.iter().map(|line| line.text(rows)).collect();
-        return rdoc::marks(&texts);
+        return if syntax == Syntax::Hybrid { hybrid::marks(&texts) } else { rdoc::marks(&texts) };
     }
     let text: Vec<Row> = lines
         .iter()
@@ -427,13 +430,12 @@ fn apply(rows: &mut [Row], lines: &[Line], tagged: bool, syntax: Syntax) {
             Some(rdoc::Mark::Syntax) if tagged => row.tag_markup(),
             Some(rdoc::Mark::Syntax) => row.markup(),
             Some(rdoc::Mark::Heading(start)) if line.head => row.prose_from(skip + start, true),
+            // ADR 22 of Tersely: a title that the tool renders is prose, and Vale reads it as a Markdown heading.
             Some(rdoc::Mark::Heading(start)) => {
+                retitle(row, skip + start);
                 if tagged {
                     row.tag_continuation();
-                } else {
-                    row.prose();
                 }
-                row.start = skip + start;
             }
             Some(rdoc::Mark::Label(start)) => {
                 // The label is the term of a definition list, as the head of a tag is the name of its tag.
@@ -529,9 +531,9 @@ fn read_described(rows: &mut [Row], base: usize, tag: &TagPiece, shape: Shape, s
     apply(rows, &lines, true, syntax);
 }
 
-/// Reads the title of `@example`, which starts after the name of the tag at byte `from` of `row`.
-/// `example.erb` shows the title as text, so the row becomes a Markdown heading that the classifier reads as one.
-fn read_title(row: &mut Row, from: usize) {
+/// Makes the text of `row` from byte `from` a Markdown heading, so that Vale reads a rendered title as a heading.
+/// The title of `@example` starts after the name of the tag, because `example.erb` shows it as text.
+fn retitle(row: &mut Row, from: usize) {
     let rest = row.text[from..].trim_start_matches(is_space);
     let start = row.text.len() - rest.len();
     let title = rest.trim_end_matches(is_space);
@@ -567,7 +569,7 @@ fn read_tag(rows: &mut [Row], base: usize, tag: &TagPiece, tags: &Tags, syntax: 
         }
         Some(Shape::Example) if !directive => {
             // `example.erb` shows the title as text and the rest of the tag as code.
-            read_title(&mut rows[index], found.end);
+            retitle(&mut rows[index], found.end);
             for later in &mut rows[index + 1..end] {
                 later.code();
             }
@@ -768,7 +770,11 @@ impl DocFormat for Yard {
     }
 
     fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle) {
-        let syntax = if style.ruby_doc == RubyDocStyle::YardMarkdown { Syntax::Markdown } else { Syntax::Rdoc };
+        let syntax = match style.ruby_doc {
+            RubyDocStyle::Yard => Syntax::Hybrid,
+            RubyDocStyle::YardRdoc => Syntax::Rdoc,
+            RubyDocStyle::YardMarkdown => Syntax::Markdown,
+        };
         read_yard_as(rows, tags, syntax);
     }
 
@@ -810,6 +816,10 @@ mod tests {
     // The cases of `roles` ran on YARD 0.9.46 with rdoc 6.6.3.1.
     // The string of each case shows what the tool renders: a verbatim block for `c`, text for `p`, and `m` for a drop.
     // Each test line had a closing word, and `YARD::Registry` with `RDoc::Markup::Parser.parse` said where it went.
+
+    fn rdoc_style() -> DocStyle {
+        DocStyle { ruby_doc: RubyDocStyle::YardRdoc, ..DocStyle::default() }
+    }
 
     fn read_yard(rows: &mut [Row], tags: &Tags) {
         read_yard_as(rows, tags, Syntax::Rdoc);
@@ -891,7 +901,8 @@ mod tests {
         let mut rows = vec![row(1, "== Title"), row(2, "text"), row(3, "---"), row(4, ">>>"), row(5, "quoted")];
         read_yard(&mut rows, &Tags::default());
         assert_eq!(rows[0].role, Some(Role::Prose));
-        assert_eq!(&rows[0].text[rows[0].start..], "Title");
+        // ADR 22 turns a rendered title into a Markdown heading.
+        assert_eq!(&rows[0].text[rows[0].start..], "# Title");
         assert_eq!(rows[1].role, None);
         assert_eq!(rows[2].role, Some(Role::Markup));
         assert_eq!(rows[3].role, Some(Role::Markup));
@@ -1099,7 +1110,12 @@ mod tests {
         // The head has no types here, because `extract_types_and_name_from_text` ends at the newline of the name.
         // RDoc reads the text `[String] The URL of the request.` as an item with the label `[String]`.
         let text = doc("@param url\n  [String] The URL of the request.");
-        assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "The URL of the request."]));
+        assert_eq!(prose_of(&text, &tags, rdoc_style())?, owned(&["Does a thing.", "The URL of the request."]));
+        // `HybridMarkdown` has no item with a `[label]`.
+        assert_eq!(
+            prose_of(&text, &tags, DocStyle::default())?,
+            owned(&["Does a thing.", "[String] The URL of the request."])
+        );
         Ok(())
     }
 
@@ -1288,20 +1304,38 @@ mod tests {
         // RDoc makes a term of `term::` and `[term]`, and a description of the text that follows.
         let text = "# Does it:\n#\n# term::\n#   A description of it.\n# [other] Another description.\ndef f; end\n";
         assert_eq!(
-            prose_of(text, &Tags::default(), DocStyle::default())?,
+            prose_of(text, &Tags::default(), rdoc_style())?,
             owned(&["Does it:", "A description of it.", "Another description."])
         );
         Ok(())
     }
 
     #[test]
-    fn an_indented_block_in_a_description_is_code_and_a_fence_is_text() -> TestResult {
-        // The default markup of YARD is `RDoc`.
+    fn the_default_reads_the_text_as_hybrid_markdown_of_yard() -> TestResult {
+        // `MARKUP_PROVIDERS` in `markup_helper.rb` lists `HybridMarkdown` first for `rdoc` and for `markdown`.
+        // It reads a fence and two columns after a blank row as code, and an indented row of a paragraph as text.
+        let text = "# Does it:\n#\n# ```ruby\n# client.get(url)\n# ```\n#\n#   puts client.body\n#\n\
+                    # Then it ends.\n#   And its next row.\ndef f; end\n";
+        assert_eq!(
+            prose_of(text, &Tags::default(), DocStyle::default())?,
+            owned(&["Does it:", "Then it ends.\n  And its next row."])
+        );
+        // Each style reads the same docstring in its own way.
+        let text = "# Does it:\n#\n#   f(1)\n#\n# Then it ends.\ndef f; end\n";
+        assert_eq!(prose_of(text, &Tags::default(), DocStyle::default())?, owned(&["Does it:", "Then it ends."]));
+        let markdown = DocStyle { ruby_doc: RubyDocStyle::YardMarkdown, ..DocStyle::default() };
+        assert_eq!(prose_of(text, &Tags::default(), markdown)?, owned(&["Does it:\n\nf(1)\n\nThen it ends."]));
+        Ok(())
+    }
+
+    #[test]
+    fn in_rdoc_an_indented_block_in_a_description_is_code_and_a_fence_is_text() -> TestResult {
+        // With the `rdoc` library as the provider of YARD, the markup is `RDoc`.
         // It has no fences, and it reads an indented block after a blank row as code.
         let text = "# Does it.\n#\n# ```ruby\n# client.get(url)\n# ```\n#\n#     puts client.body\n#\n# Then it ends.\n\
                     def f; end\n";
         assert_eq!(
-            prose_of(text, &Tags::default(), DocStyle::default())?,
+            prose_of(text, &Tags::default(), rdoc_style())?,
             owned(&["Does it.\n\n```ruby\nclient.get(url)\n```", "Then it ends."])
         );
         Ok(())
@@ -1342,19 +1376,15 @@ mod tests {
     }
 
     #[test]
-    fn yard_reads_rdoc_so_an_indent_of_one_to_three_spaces_after_a_blank_line_is_code() -> TestResult {
+    fn rdoc_reads_an_indent_of_one_to_three_spaces_after_a_blank_line_as_code() -> TestResult {
         let tags = Tags::default();
         for indent in 1..=4 {
             let text = format!("# Does it:\n#\n#{}f(1)\n#\n# Then it ends.\ndef f; end\n", " ".repeat(indent + 1));
-            assert_eq!(
-                prose_of(&text, &tags, DocStyle::default())?,
-                owned(&["Does it:", "Then it ends."]),
-                "indent {indent}"
-            );
+            assert_eq!(prose_of(&text, &tags, rdoc_style())?, owned(&["Does it:", "Then it ends."]), "indent {indent}");
         }
         let text = "# Does it:\n#   f(1)\n#\n# Then it ends.\ndef f; end\n";
-        assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it:", "Then it ends."]));
-        assert_eq!(read(text, &tags, DocStyle::default())?.not_prose, BTreeMap::from([(2, NotProseReason::Code)]));
+        assert_eq!(prose_of(text, &tags, rdoc_style())?, owned(&["Does it:", "Then it ends."]));
+        assert_eq!(read(text, &tags, rdoc_style())?.not_prose, BTreeMap::from([(2, NotProseReason::Code)]));
         Ok(())
     }
 

@@ -53,8 +53,9 @@ An indent marks code where the format says so.
 | KDoc in the `/** */` comments of Kotlin files | None |
 | Scaladoc in the `/** */` comments of Scala files, in the Markdown of Scala 3 | `scaladoc-style = "markdown"`, the default |
 | Scaladoc in the `/** */` comments of Scala files, in the wiki syntax of Scala 2 | `scaladoc-style = "wiki"` |
-| YARD in the `#` comments before a definition in Ruby files, in RDoc | `ruby-doc-style = "yard"`, the default |
-| YARD with `--markup markdown` in the `#` comments of Ruby files | `ruby-doc-style = "yard-markdown"` |
+| YARD 0.9.46 in the `#` comments of Ruby files, with its own `HybridMarkdown` for `--markup rdoc` and `--markup markdown` | `ruby-doc-style = "yard"`, the default |
+| YARD with the `rdoc` library, as with `--markup-provider rdoc` or YARD before 0.9.40 | `ruby-doc-style = "yard-rdoc"` |
+| YARD with a CommonMark provider, as with `--markup-provider commonmarker` | `ruby-doc-style = "yard-markdown"` |
 | LuaCATS annotations (LuaLS, EmmyLua) in the `---` comments of Lua files | `lua-doc-style = "luacats"`, the default |
 | LDoc in the `---` comments of Lua files | `lua-doc-style = "ldoc"` |
 | LDoc with a Markdown `format` in its `config.ld` | `lua-doc-style = "ldoc-markdown"` |
@@ -221,9 +222,21 @@ Tersely reads any other block as a comment.
 - Tersely reads a link `{Name}` as code, and `{Name text}` as its text.
   `\{Name}` and `!{Name}` are text.
   It reads a word between plus signs (`+code+`) as code.
-- The project names the markup with `ruby-doc-style`: `"yard"` (the default) reads the text as RDoc, and `"yard-markdown"` reads it as YARD does with `--markup markdown`.
+- The project names the YARD setup with `ruby-doc-style`.
   Tersely does not read `.yardopts`.
-- In RDoc, a line that starts right of the paragraph or the list item above it is code, even without a blank line before it.
+  `"yard"` (the default) is YARD 0.9.46 as it is: `HybridMarkdown`, the formatter of YARD, reads `--markup rdoc` and `--markup markdown` alike.
+  `"yard-rdoc"` is YARD with the `rdoc` library as the provider.
+  That is `--markup-provider rdoc`, or YARD before 0.9.40.
+  `"yard-markdown"` is YARD with a CommonMark provider such as `commonmarker`, which `--markup-provider` names.
+- In `"yard"`, a row is code in these cases.
+  It is in a fence, or it starts a block with four columns of indent, or two columns after a blank row.
+  A line that ends with a colon makes the indented rows below it code, and so does a row `!!!lang`.
+  A row of a paragraph never starts code, and no indent makes code in the body of a label (`term::`).
+  Tersely reads the text of a list item again, with the indent of its content removed.
+- In `"yard"`, a row with `=`, a row under which `===` or `---` stands, and a Markdown heading are titles.
+  A row `term::` is a label, and a row `[ref]: url` is syntax.
+  A table, an HTML block and a blockquote keep their text.
+- In `"yard-rdoc"`, a line that starts right of the paragraph or the list item above it is code, even without a blank line before it.
   YARD strips the first line of a docstring and not the lines below it.
   So a docstring with one space of indent on every line has code from its second line.
   A tag loses the indent of its first line below the tag, so a deeper line of its description is code.
@@ -604,7 +617,7 @@ A folder below the root can hold its own configuration, as in ruff:
   Tersely reads each `/**` comment by that style.
 - `js-doc-style` is the style of the JSDoc comments of JavaScript code: `"jsdoc"` (the default) or `"jsdoc-markdown"`.
   Tersely reads each `/**` comment by that style, and TypeScript follows TypeDoc whatever the key says.
-- `ruby-doc-style` is the style of the doc comments of Ruby code: `"yard"` (the default) or `"yard-markdown"`.
+- `ruby-doc-style` is the style of the doc comments of Ruby code: `"yard"` (the default), `"yard-rdoc"` or `"yard-markdown"`.
   Tersely reads each block that YARD documents by that style.
 - `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
   Tersely reads each doc comment by that style.

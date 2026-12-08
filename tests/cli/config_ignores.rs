@@ -363,7 +363,7 @@ fn the_ruby_doc_style_is_in_the_configuration() -> TestResult {
     git_init(tmp.path())?;
     let shown = parse_json(&run_check(tmp.path(), &["--show-settings"])?.stdout)?;
     assert_eq!(shown["ruby_doc_style"], serde_json::json!("yard"));
-    for style in ["yard", "yard-markdown"] {
+    for style in ["yard", "yard-rdoc", "yard-markdown"] {
         write_file(tmp.path(), ".tersely.toml", &format!("ruby-doc-style = \"{style}\"\n"))?;
         let shown = parse_json(&run_check(tmp.path(), &["--show-settings"])?.stdout)?;
         assert_eq!(shown["ruby_doc_style"], serde_json::json!(style));
@@ -379,7 +379,11 @@ fn the_ruby_doc_style_is_in_the_configuration() -> TestResult {
         assert!(proc.stderr.contains("pyproject.toml"), "{wrong}: {}", proc.stderr);
         assert!(proc.stderr.contains(&format!("ruby-doc-style = {wrong}")), "{wrong}: {}", proc.stderr);
         if wrong.starts_with('"') {
-            assert!(proc.stderr.contains("expected `yard` or `yard-markdown`"), "{wrong}: {}", proc.stderr);
+            assert!(
+                proc.stderr.contains("expected one of `yard`, `yard-rdoc`, `yard-markdown`"),
+                "{wrong}: {}",
+                proc.stderr
+            );
         } else {
             assert!(proc.stderr.contains("wanted string or table"), "{wrong}: {}", proc.stderr);
         }
@@ -391,18 +395,23 @@ fn the_ruby_doc_style_is_in_the_configuration() -> TestResult {
 fn the_ruby_doc_style_decides_what_is_code() -> TestResult {
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
-    // A row right of the paragraph above it is code in RDoc, and it continues the paragraph in Markdown.
-    let text = "# Does a thing.\n#\n# It reads this line\n#   and this line has no stop\ndef f; end\n";
-    write_file(tmp.path(), "a.rb", text)?;
-    let lines = |config: &str| -> TestResult<Vec<u64>> {
+    // A row right of the paragraph above it is code in RDoc, and it continues the paragraph in the two other styles.
+    // A row indented after a line that ends with a colon is code in `HybridMarkdown` and text in CommonMark.
+    let lines = |config: &str, text: &str| -> TestResult<Vec<u64>> {
+        write_file(tmp.path(), "a.rb", text)?;
         write_file(tmp.path(), ".tersely.toml", config)?;
         let run = run_check(tmp.path(), &["--format", "json", "--min-severity", "suggestion", "a.rb"])?;
         Ok(parse_json(&run.stdout)?
             .as_array()
             .map_or_else(Vec::new, |items| items.iter().filter_map(|item| item["line"].as_u64()).collect()))
     };
-    assert_eq!(lines("ruby-doc-style = \"yard\"\n")?, [3]);
-    assert_eq!(lines("ruby-doc-style = \"yard-markdown\"\n")?, [4]);
+    let paragraph = "# Does a thing.\n#\n# It reads this line\n#   and this line has no stop\ndef f; end\n";
+    assert_eq!(lines("ruby-doc-style = \"yard-rdoc\"\n", paragraph)?, [3]);
+    assert_eq!(lines("ruby-doc-style = \"yard\"\n", paragraph)?, [4]);
+    assert_eq!(lines("ruby-doc-style = \"yard-markdown\"\n", paragraph)?, [4]);
+    let colon = "# Does a thing.\n#\n# It reads this:\n#   and this line has no stop\ndef f; end\n";
+    assert_eq!(lines("ruby-doc-style = \"yard\"\n", colon)?, Vec::<u64>::new());
+    assert_eq!(lines("ruby-doc-style = \"yard-markdown\"\n", colon)?, [3, 4]);
     Ok(())
 }
 

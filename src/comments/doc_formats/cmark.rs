@@ -70,15 +70,12 @@ pub(crate) enum Tool {
     /// The tool is LuaLS, which gives the description to the client as Markdown and has no Markdown parser.
     /// `normalizeComment` in `script/core/hover/description.lua` cuts one dash from each line.
     LuaLs,
-    /// The tool is YARD with `--markup markdown`.
-    /// `MARKUP_PROVIDERS` in `markup_helper.rb` of YARD 0.9.46 lists `HybridMarkdown` first for `markdown`.
-    /// YARD loads it at once, because `lib/yard/templates/helpers/markup/hybrid_markdown.rb` is a part of YARD.
-    /// It is a formatter in Ruby of about 2100 lines, and no crate has its rules.
-    /// `pulldown-cmark` agrees with it where it follows CommonMark: fences, and tables.
-    /// It differs in the indented blocks: `indented_code_block_start?` takes four columns anywhere, and two columns
-    /// after a blank row, as code.
-    /// `html_markup_markdown` in `html_helper.rb` gives the provider `commonmarker` the extension `table`, and so the
-    /// options of this tool are the tables of GFM.
+    /// The tool is YARD with a CommonMark provider, which `--markup-provider` names.
+    /// `MARKUP_PROVIDERS` in `markup_helper.rb` of YARD 0.9.46 lists `commonmarker` and `kramdown` for `markdown`.
+    /// YARD reads the text with its own `HybridMarkdown` unless the project names a provider, and `yard/hybrid.rs`
+    /// follows that formatter.
+    /// `html_markup_markdown` in `html_helper.rb` calls `commonmarker` with the extension `table`.
+    /// So this tool has the tables of GFM, and `pulldown-cmark` reads the blocks as CommonMark does.
     Yard,
 }
 
