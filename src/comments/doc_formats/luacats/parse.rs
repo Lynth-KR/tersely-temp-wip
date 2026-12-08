@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! This module ports the annotation parser of LuaLS, `script/parser/luadoc.lua`.
+//! This module ports the annotation parser of `LuaLS`, `script/parser/luadoc.lua`.
 //!
 //! The port keeps the state machine of the original.
 //! It has a token list with a cursor, the slide of a type to the next comment line, and the `---|` lines after a type.
@@ -202,6 +202,8 @@ pub(super) struct Parsed {
     /// The annotation `source` takes the rest of its line as the path.
     pub(super) whole: bool,
     /// The end of the consumed text in the line of each row, `None` for a row that the parse did not reach.
+    /// `buildLuaDoc` keeps no tail comment: the finish of the annotation is not in its first line.
+    pub(super) dropped: bool,
     pub(super) ends: Vec<Option<usize>>,
     /// The rows that hold a `---|` value.
     pub(super) values: Vec<bool>,
@@ -211,7 +213,7 @@ struct Parser<'a> {
     lines: &'a [String],
     numbers: &'a [usize],
     tokens: Vec<Token>,
-    /// This is `Ci`: the count of tokens that the parse consumed.
+    /// This is `Ci`, the count of tokens that the parse consumed.
     cursor: usize,
     row: usize,
     /// This is `Offset`.
@@ -220,6 +222,10 @@ struct Parser<'a> {
     next: usize,
     /// This is `lockResume`.
     lock: bool,
+    /// This is the `firstFinish` of the last type that `parseType` parsed.
+    first_finish: Place,
+    /// This is the finish that `buildLuaDoc` reads from `firstFinish` when the annotation has one.
+    finish_at: Option<Place>,
     ends: Vec<Option<usize>>,
     values: Vec<bool>,
 }
@@ -643,7 +649,7 @@ impl Parser<'_> {
             };
             self.next = index + 1;
             *line += offset + 1;
-            // `nextComm.text:find('#', #resumeHead + 1)`: the substring ends at the `#`, which it holds.
+            // `nextComm.text:find('#', #resumeHead + 1)` cuts the substring at the `#`, and the substring holds it.
             let until = text[head..].find('#').map_or(text.len(), |at| head + at + 1);
             self.values[index] = true;
             self.parse_tokens(index, head, Some(until));
@@ -670,6 +676,7 @@ impl Parser<'_> {
         }
         self.eat("?");
         let (row, _) = self.finish();
+        self.first_finish = self.finish();
         let mut line = self.numbers[row];
         if !self.lock {
             self.lock = true;
@@ -821,8 +828,11 @@ impl Parser<'_> {
                 if !self.parse_type() {
                     return false;
                 }
+                self.finish_at = Some(self.first_finish);
                 while self.eat(",") {
-                    self.parse_type();
+                    if self.parse_type() {
+                        self.finish_at = Some(self.first_finish);
+                    }
                 }
                 true
             }
@@ -839,7 +849,8 @@ impl Parser<'_> {
                     return false;
                 }
                 self.eat("?");
-                self.parse_type();
+                let typed = self.parse_type();
+                self.finish_at = Some(if typed { self.first_finish } else { self.finish() });
                 true
             }
             "return" => self.tag_return(),
@@ -910,6 +921,8 @@ pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Opt
         base: from,
         next: row + 1,
         lock: false,
+        first_finish: (row, from),
+        finish_at: None,
         ends: vec![None; lines.len()],
         values: vec![false; lines.len()],
     };
@@ -920,13 +933,13 @@ pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Opt
     let ok = match first {
         Some(token) if token.kind == Kind::Name => {
             if name == "source" {
-                // `docSwitch` case `source`: the rest of the line is the path.
+                // In the `docSwitch` case `source`, the rest of the line is the path.
                 whole = !lines[row][token.end..].trim().is_empty();
                 whole
             } else {
                 let ok = parser.tag(&name);
                 // `see` and `version` take a reference and a version.
-                // LuaLS shows the text after them as a comment.
+                // `LuaLS` shows the text after them as a comment.
                 // Tersely reads a tag whose value is a reference, a version or a name as markup (ADR 22).
                 whole = ok && matches!(name.as_str(), "see" | "version");
                 ok
@@ -934,8 +947,9 @@ pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Opt
         }
         _ => false,
     };
+    let dropped = parser.finish_at.unwrap_or_else(|| parser.finish()).0 > row;
     parser.flush();
-    Some(Parsed { name, ok, whole, ends: parser.ends, values: parser.values })
+    Some(Parsed { name, ok, whole, dropped, ends: parser.ends, values: parser.values })
 }
 
 /// Returns the byte where the prose of a tail comment starts in `line`, after the consumed end `from`.
@@ -955,27 +969,13 @@ pub(super) fn tail_start(line: &str, from: usize) -> usize {
     }
     // `trimTailComment` removes one of `@`, `#` and `--` that leads the text.
     let rest = &line[begin..];
-    let begin = if rest.starts_with("--") {
+    if rest.starts_with("--") {
         skip(begin + 2)
     } else if rest.starts_with(['@', '#']) {
         skip(begin + 1)
     } else {
         begin
-    };
-    let body = line[begin..].trim_end_matches(|ch: char| u8::try_from(ch).is_ok_and(is_lua_space));
-    // A tail that is one string literal loses its quotes: `compile(comment, 'String')`.
-    let first = body.as_bytes().first().copied();
-    if matches!(first, Some(b'"' | b'\'')) && quoted_end(body, 0) == body.len() && body.len() > 1 {
-        return begin + 1;
     }
-    if first == Some(b'[')
-        && let Some(end) = long_end(body, 0)
-        && end == body.len()
-    {
-        let equals = body[1..].bytes().take_while(|&b| b == b'=').count();
-        return begin + 2 + equals;
-    }
-    begin
 }
 
 /// Returns the byte where the comment of a `---|` value starts in `line`.
@@ -993,4 +993,26 @@ pub(super) fn value_tail_start(line: &str, from: usize) -> usize {
         at += 1;
     }
     at.min(bytes.len())
+}
+
+/// Returns the lengths of the opening and the closing quotes of `text` when it is one string literal.
+/// `trimTailComment` passes such a comment to `compile` with the type `String`, which removes the quotes.
+pub(super) fn quoted_span(text: &str) -> Option<(usize, usize)> {
+    let body = text.trim_end_matches(|ch: char| u8::try_from(ch).is_ok_and(is_lua_space));
+    let first = *body.as_bytes().first()?;
+    if (first == b'"' || first == b'\'')
+        && body.len() > 1
+        && quoted_end(body, 0) == body.len()
+        && body.as_bytes().last() == Some(&first)
+    {
+        return Some((1, 1));
+    }
+    if first == b'['
+        && let Some(end) = long_end(body, 0)
+        && end == body.len()
+    {
+        let equals = body[1..].bytes().take_while(|&b| b == b'=').count();
+        return Some((2 + equals, 2 + equals));
+    }
+    None
 }

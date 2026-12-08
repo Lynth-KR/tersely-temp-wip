@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! This module reads LuaCATS annotations (EmmyLua and LuaLS) in Lua.
 //!
-//! `buildLuaDoc` in `script/parser/luadoc.lua` of LuaLS reads a comment line as an annotation.
+//! `buildLuaDoc` in `script/parser/luadoc.lua` of `LuaLS` reads a comment line as an annotation.
 //! The text of such a line starts with `@` and a name after the first dash.
 //! Any other line is a description.
 //! The parser in `parse.rs` ports that file.
@@ -9,13 +9,16 @@
 
 mod parse;
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::comments::doc_formats::cmark::{Tool, body_roles};
-use crate::comments::doc_formats::{DocFormat, DocStyle, LuaDocStyle, Role, Row};
-use crate::comments::extract::Language;
+use crate::comments::doc_formats::inline::Edit;
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Role, Row};
+use crate::comments::extract::{Comment, Language};
+use crate::document::places_of;
 use crate::text::Tags;
 
 /// Reports whether `docSwitch` in `script/parser/luadoc.lua` has a case for the annotation `name`.
@@ -58,6 +61,8 @@ static ANNOTATION_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_reg
 
 /// Decides the rows of the annotation at `index` and returns the rows that its parse consumed.
 /// The text after the consumed end of a row is the tail comment that `buildLuaDoc` keeps, so it is prose.
+/// When `buildLuaDoc` keeps no tail comment, `LuaLS` shows that text nowhere, and it is markup.
+/// `shifts` holds the length of the char that leads the text of each row in `lines`.
 fn read_annotation(
     rows: &mut [Row],
     lines: &[String],
@@ -65,6 +70,10 @@ fn read_annotation(
     index: usize,
 ) -> Option<(Vec<usize>, String)> {
     let parsed = parse::annotation(lines, numbers, index)?;
+    if !parsed.ok && !rows[index].text.starts_with('@') {
+        // `normalizeComment` drops a text that starts with `@` and shows the rest, so `--- @foo` is a description.
+        return Some((Vec::new(), parsed.name));
+    }
     if !parsed.ok || parsed.whole {
         rows[index].tag_markup();
         return Some((Vec::new(), parsed.name));
@@ -83,7 +92,7 @@ fn read_annotation(
         } else {
             parse::tail_start(&lines[at], end)
         };
-        if start >= lines[at].len() {
+        if start >= lines[at].len() || (parsed.dropped && !parsed.values[at]) {
             rows[at].tag_markup();
         } else {
             // The text of a line has one char in front of `rows[at].text`.
@@ -96,8 +105,9 @@ fn read_annotation(
 /// Classifies each row of a LuaCATS comment block as prose, markup, or code.
 fn read_luacats(rows: &mut [Row], tags: &Tags) {
     // `comment.text` in `script/parser/compile.lua` is the text after `--`: a dash of `---` is in it.
+    // `source_text` keeps the text after the marker, so a `---` row needs the dash in front.
     let lines: Vec<String> =
-        rows.iter().map(|row| format!("{}{}", if row.triple_dash { '-' } else { ' ' }, row.text)).collect();
+        rows.iter().map(|row| if row.triple_dash { format!("-{}", row.text) } else { row.text.clone() }).collect();
     let numbers: Vec<usize> = rows.iter().map(|row| row.number).collect();
     let mut separators = Vec::new();
     let mut skipped = vec![false; rows.len()];
@@ -121,6 +131,9 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
         for &at in &touched {
             skipped[at] = true;
         }
+        if rows[index].role.is_none() {
+            continue;
+        }
         skipped[index] = true;
         // A line that `buildLuaDoc` makes a plain comment of, or that has no tail, adds nothing to the Markdown.
         // `markdown:string` in `script/provider/markdown.lua` starts a block around each line that begins with `@`.
@@ -135,7 +148,7 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
 
 /// Gives the rows of the description the roles of its Markdown.
 /// `normalizeComment` in `script/core/hover/description.lua` removes one dash from each line and no more.
-/// So the Markdown has the space that `Row::new` has already cut.
+/// The text of a row has its space, because `source_text` cuts the marker only.
 fn read_description(rows: &mut [Row], skipped: &[bool], separators: &[usize]) {
     let mut texts: Vec<Row> = Vec::new();
     let mut origin: Vec<usize> = Vec::new();
@@ -147,7 +160,7 @@ fn read_description(rows: &mut [Row], skipped: &[bool], separators: &[usize]) {
         if row.role.is_some() && !separators.contains(&index) {
             continue;
         }
-        let text = if blank { String::new() } else { format!(" {}", row.text) };
+        let text = if blank { String::new() } else { row.text.clone() };
         texts.push(Row::new(row.number, text, Vec::new(), "---"));
         origin.push(index);
     }
@@ -162,7 +175,7 @@ fn read_description(rows: &mut [Row], skipped: &[bool], separators: &[usize]) {
             Some(Role::Markup) => row.markup(),
             _ => {
                 if row.indent() > 0 {
-                    row.prose();
+                    row.prose_at(row.indent());
                 }
             }
         }
@@ -200,8 +213,44 @@ impl DocFormat for LuaCats {
         style.lua_doc == LuaDocStyle::LuaCats && super::ldoc::joins(first, marker)
     }
 
+    /// Reads the text of each row as `normalizeComment` in `script/core/hover/description.lua` does.
+    /// The comment text of `compile.lua` is the source after `--`, and `normalizeComment` cuts one dash.
+    /// So the text is the source after the marker with its space, and the Markdown counts the indent from it.
+    fn source_text(
+        &self,
+        lines: &[String],
+        comments: &BTreeMap<usize, Comment>,
+        block: &[usize],
+    ) -> Option<Vec<Edited>> {
+        block
+            .iter()
+            .map(|&number| {
+                let comment = comments.get(&number)?;
+                if comment.after_code.is_some() {
+                    return None;
+                }
+                let line = lines.get(number - 1)?;
+                let stripped = line.trim_start();
+                let start = line.len() - stripped.len() + comment.marker.len();
+                stripped
+                    .starts_with(&comment.marker)
+                    .then(|| (line[start..].to_string(), places_of(&line[start..], start)))
+            })
+            .collect()
+    }
+
     fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_luacats(rows, tags);
+    }
+
+    /// Removes the quotes of a tail comment that is one string, as `trimTailComment` does with `compile`.
+    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
+        let (open, close) = parse::quoted_span(text)?;
+        let mut edit = Edit::new(text, columns);
+        edit.drop(open);
+        edit.keep(text.trim_end().len() - close);
+        edit.drop(text.trim_end().len());
+        edit.done()
     }
 }
 
@@ -239,8 +288,8 @@ mod tests {
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[1].role, Some(Role::Markup));
         assert_eq!(rows[2].role, Some(Role::Markup));
-        assert_eq!(rows[3].role, Some(Role::Prose));
-        assert_eq!(&rows[3].text[rows[3].start..], "The options.");
+        // `buildLuaDoc` keeps no tail comment after a type of many lines, so `LuaLS` shows `The options.` nowhere.
+        assert_eq!(rows[3].role, Some(Role::Markup));
 
         assert_eq!(rows[4].role, Some(Role::Prose));
         assert_eq!(&rows[4].text[rows[4].start..], ": Number of non-nil values");
@@ -547,7 +596,7 @@ mod tests {
         let lua = "--- Does it.\n---@param url string The URL.\n---  More of the URL.\nfunction f() end\n";
         assert_eq!(
             prose_of(lua, &Tags::default(), DocStyle::default())?,
-            owned(&["Does it.", "The URL.\n More of the URL."])
+            owned(&["Does it.", "The URL.\nMore of the URL."])
         );
         Ok(())
     }
@@ -603,7 +652,8 @@ mod tests {
         assert!(!parse::annotation(&lines, &[1], 0).ok_or("an annotation")?.ok);
         let lines = vec!["-@field x".to_string()];
         assert!(!parse::annotation(&lines, &[1], 0).ok_or("an annotation")?.ok);
-        // `headPos` is `^%-%s*@`: a text that does not start with one dash and `@` is no annotation.
+        // `headPos` is `^%-%s*@`.
+        // A text that does not start with one dash and `@` is no annotation.
         assert!(parse::annotation(&["--@param x number".to_string()], &[1], 0).is_none());
         Ok(())
     }
@@ -615,8 +665,8 @@ mod tests {
             ("@param x number @The x.", "The x."),
             ("@param x number # The x.", "The x."),
             ("@param x number -- The x.", "The x."),
-            ("@param x number \"The x.\"", "The x.\""),
-            ("@param x number 'The x.'", "The x.'"),
+            ("@param x number \"The x.\"", "\"The x.\""),
+            ("@param x number 'The x.'", "'The x.'"),
             ("@return string @The text.", "The text."),
             ("@field x string The x.", "The x."),
             ("@type string The x.", "The x."),
@@ -648,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_tag_with_a_reference_or_a_version_is_markup_to_its_end() -> TestResult {
-        // This is the rule of Tersely (ADR 22): LuaLS shows the text after `@see` as a comment.
+        // This is the rule of Tersely (ADR 22): `LuaLS` shows the text after `@see` as a comment.
         let text = doc("@see foo The foo.\n@version >5.1 For Lua.");
         assert_eq!(roles_of(&text)?, [(1, None), (2, MARKUP), (3, MARKUP), (4, None)]);
         Ok(())
@@ -660,13 +710,13 @@ mod tests {
         let text = doc("@param opts {\n  id: number,\n  names: string[],\n} The options.\n@return string");
         assert_eq!(
             roles_of(&text)?,
-            [(1, None), (2, MARKUP), (3, MARKUP), (4, MARKUP), (5, None), (6, MARKUP), (7, None)]
+            [(1, None), (2, MARKUP), (3, MARKUP), (4, MARKUP), (5, MARKUP), (6, MARKUP), (7, None)]
         );
-        // The text after the type on the last line is the tail comment that the original drops, and it stays prose.
-        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The options."]));
+        // `buildLuaDoc` keeps no tail comment after a type of many lines, so the text after it is markup.
+        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing."]));
         // `fun(` takes its arguments from the next line too.
         let text = doc("@param cb fun(\n  a: integer,\n  b: string,\n): boolean The callback.");
-        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The callback."]));
+        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing."]));
         // An annotation line stops the slide, so the table stays open and the parser reads the annotation.
         let text = doc("@param opts {\n@return string # The text.");
         assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The text."]));
@@ -719,6 +769,36 @@ mod tests {
         // With no tail comment the line is no `@*param*` entry, so the paragraph continues.
         let text = "--- Does it.\n---@param x number\n---    code\nfunction f(x) end\n";
         assert_eq!(roles_of(text)?, [(1, None), (2, MARKUP), (3, None), (4, None)]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_tail_comment_that_buildluadoc_drops_is_markup() -> TestResult {
+        // `buildLuaDoc` reads `result.firstFinish or result.finish`.
+        // An alias has no `firstFinish`, so its finish is on the last `---|` line.
+        // A param has one, so it keeps its tail comment in the first line.
+        let text = doc("@alias Mode 'r'|'w' The mode.\n| 'x'");
+        assert_eq!(roles_of(&text)?, [(1, None), (2, MARKUP), (3, MARKUP), (4, None)]);
+        let text = doc("@param mode 'r'|'w' The mode.\n| 'x'");
+        assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The mode."]));
+        Ok(())
+    }
+
+    #[test]
+    fn an_unknown_annotation_with_a_space_is_a_description() -> TestResult {
+        // `normalizeComment` returns nil for a text that starts with `@`, and `--- @foo` starts with a space.
+        let text = "---@foo bar\n--- @foo bar\n---@param x number\nlocal x = 1\n";
+        assert_eq!(roles_of(text)?, [(1, MARKUP), (2, None), (3, MARKUP), (4, None)]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_quotes_of_a_tail_comment_that_is_one_string_are_no_prose() -> TestResult {
+        let text = doc("@param x number \"The x.\"\n@param y number \"A \" and \"B\".");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), DocStyle::default())?,
+            owned(&["Does a thing.", "The x.", "\"A \" and \"B\"."])
+        );
         Ok(())
     }
 }

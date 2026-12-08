@@ -234,12 +234,17 @@ A line of `---` alone is an empty line, and the `--` lines below the block are d
   The head is not prose.
 - The text after the head is prose, without the `@`, `#` or `--` that can open it.
   This holds for `@deprecated`, `@async`, `@nodiscard`, `@private`, `@protected`, `@public` and `@package` too.
-  When the whole comment is a string in quotes, its prose starts after the opening quote.
+  A comment that is one string in quotes loses both quotes.
+  LuaLS shows no text after a type of many lines.
+  It shows none after the type of an `@alias` or `@field` that has `---|` lines either.
+  So that text is markup.
 - A `---|` line after a type is a value of the type: it is markup, and the comment after it is prose.
   LuaLS reads these lines after the type of any annotation, and plain lines can stand between them.
 - The line of an annotation that LuaLS does not read is markup.
   That is an unknown name, a name with `.` in it, or a tag that lacks its name or its type, such as `@field x`.
-  So is the line of `@source`.
+  So is the line of `@source`, and the text after `@see` and `@version`, because their values are a reference and a version.
+  An unknown `@foo` is markup only when `@` follows the dashes at once.
+  LuaLS shows `--- @foo` with a space as a description, and so does Tersely.
 - LuaLS shows the descriptions as Markdown, and cuts one dash from each line.
   So a fenced block, and four spaces after the dashes with a blank line before, are code.
   A line after `@param` or `@return` with a description starts a new paragraph in LuaLS.
