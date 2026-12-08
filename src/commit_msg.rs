@@ -65,8 +65,17 @@ fn strip_trailers(lines: Vec<String>, extra: &HashSet<String>) -> Vec<String> {
     rest
 }
 
-/// Extracts checkable commit message lines, subject index, and stripped prefix character length.
-pub(crate) fn message_lines(raw: &str, extra_trailers: &HashSet<String>) -> (Vec<String>, usize, usize) {
+/// The lines of a commit message that Tersely checks.
+struct Message {
+    lines: Vec<String>,
+    /// The index of the subject line.
+    subject: usize,
+    /// The number of characters that the type prefix took off the subject.
+    prefix_chars: usize,
+}
+
+/// Extracts the checkable lines of a commit message, without the comments, the trailers and the type prefix.
+fn message_lines(raw: &str, extra_trailers: &HashSet<String>) -> Message {
     let mut lines: Vec<String> = Vec::new();
     for line in raw.lines() {
         if line.starts_with(SCISSORS_LINE) {
@@ -88,7 +97,7 @@ pub(crate) fn message_lines(raw: &str, extra_trailers: &HashSet<String>) -> (Vec
     } else {
         0
     };
-    (lines, subject, prefix_chars)
+    Message { lines, subject, prefix_chars }
 }
 
 /// Checks a raw commit message and returns `Ok(None)` when no checkable lines remain.
@@ -98,7 +107,7 @@ pub(crate) fn check_commit_message(
     settings: &Config,
 ) -> Result<Option<Vec<(String, Finding)>>> {
     let extra_trailers: HashSet<String> = settings.trailers.iter().map(|key| key.trim().to_lowercase()).collect();
-    let (lines, subject, prefix) = message_lines(raw, &extra_trailers);
+    let Message { lines, subject, prefix_chars } = message_lines(raw, &extra_trailers);
     if !lines.iter().any(|line| !line.trim().is_empty()) {
         return Ok(None);
     }
@@ -121,7 +130,7 @@ pub(crate) fn check_commit_message(
             continue;
         }
         if finding.line == subject + 1 {
-            finding.column += prefix;
+            finding.column += prefix_chars;
         }
         let adjusted = with_severity(finding, &settings.severity);
         found.push((file_key.to_string(), adjusted));
@@ -134,8 +143,7 @@ mod tests {
     use super::*;
 
     fn clean_commit_message(raw: &str, extra_trailers: &HashSet<String>) -> String {
-        let (lines, _, _) = message_lines(raw, extra_trailers);
-        format!("{}\n", lines.join("\n").trim())
+        format!("{}\n", message_lines(raw, extra_trailers).lines.join("\n").trim())
     }
 
     #[test]
@@ -160,10 +168,10 @@ mod tests {
         assert!(!without_jira.contains("Diff output"));
 
         let with_jira = HashSet::from(["jira".to_string()]);
-        let (lines, subject, prefix) = message_lines(raw, &with_jira);
-        assert_eq!(subject, 1);
-        assert_eq!(prefix, 12);
-        assert_eq!(lines[1], "add widget");
+        let message = message_lines(raw, &with_jira);
+        assert_eq!(message.subject, 1);
+        assert_eq!(message.prefix_chars, 12);
+        assert_eq!(message.lines[1], "add widget");
         assert_eq!(clean_commit_message(raw, &with_jira), "add widget\n\n\nNote: keep this line in body.\n");
     }
 }
