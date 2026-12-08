@@ -46,8 +46,9 @@ static XREF_OR_CODE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
 /// Returns the byte index of the first `:` in `text` that has no `:` next to it.
 fn single_colon(text: &str) -> Option<usize> {
     let bytes = text.as_bytes();
-    (0..bytes.len())
-        .find(|&at| bytes[at] == b':' && (at == 0 || bytes[at - 1] != b':') && bytes.get(at + 1) != Some(&b':'))
+    text.match_indices(':')
+        .find(|&(at, _)| (at == 0 || bytes[at - 1] != b':') && bytes.get(at + 1) != Some(&b':'))
+        .map(|(at, _)| at)
 }
 
 static GOOGLE_SECTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:\s|\w)+:\s*\z"));
@@ -62,102 +63,63 @@ static SEE_ALSO_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static LIST_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:[-*+]|\d+[.)]|#\.)\s"));
 
-fn is_code_directive(name: &str) -> bool {
-    matches!(
-        name,
-        "code"
-            | "code-block"
-            | "sourcecode"
-            | "doctest"
-            | "testcode"
-            | "testoutput"
-            | "testsetup"
-            | "testcleanup"
-            | "math"
-            | "raw"
-            | "parsed-literal"
-            | "csv-table"
-            | "productionlist"
-            | "graphviz"
-            | "digraph"
-            | "index"
-            | "meta"
-    )
+/// What a directive of reStructuredText does to the rows of its body.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Directive {
+    /// The body is code.
+    Code,
+    /// The body is markup, and so is the argument.
+    Markup,
+    /// The argument and the body are prose.
+    Admonition,
+    /// The first word of the argument is a version, and the rest is prose.
+    Version,
+    /// The argument is markup, and the body is prose.
+    Other,
 }
 
-fn is_admonition(name: &str) -> bool {
-    matches!(
-        name,
-        "attention"
-            | "caution"
-            | "danger"
-            | "error"
-            | "hint"
-            | "important"
-            | "note"
-            | "tip"
-            | "warning"
-            | "seealso"
-            | "todo"
-    )
-}
-
-fn is_version_directive(name: &str) -> bool {
-    matches!(name, "versionadded" | "versionchanged" | "deprecated")
+fn directive_kind(name: &str) -> Directive {
+    match name {
+        "index" | "meta" => Directive::Markup,
+        "code" | "code-block" | "sourcecode" | "doctest" | "testcode" | "testoutput" | "testsetup" | "testcleanup"
+        | "math" | "raw" | "parsed-literal" | "csv-table" | "productionlist" | "graphviz" | "digraph" => {
+            Directive::Code
+        }
+        "attention" | "caution" | "danger" | "error" | "hint" | "important" | "note" | "tip" | "warning"
+        | "seealso" | "todo" => Directive::Admonition,
+        "versionadded" | "versionchanged" | "deprecated" => Directive::Version,
+        _ => Directive::Other,
+    }
 }
 
 fn is_type_field(name: &str) -> bool {
     matches!(name, "type" | "paramtype" | "vartype" | "rtype" | "meta")
 }
 
-fn is_field_section(name: &str) -> bool {
-    matches!(
-        name,
-        "args"
-            | "arguments"
-            | "attributes"
-            | "keyword args"
-            | "keyword arguments"
-            | "methods"
-            | "other parameters"
-            | "parameters"
-            | "raise"
-            | "raises"
-            | "receive"
-            | "receives"
-            | "warn"
-            | "warns"
-    )
+/// What the rows of a docstring section hold.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SectionKind {
+    /// A list of names with descriptions.
+    Fields,
+    /// What a function returns or yields.
+    Returns,
+    /// The functions of a NumPy "See Also" section.
+    SeeAlso,
+    /// Free text.
+    Text,
 }
 
-fn is_return_section(name: &str) -> bool {
-    matches!(name, "return" | "returns" | "yield" | "yields")
-}
-
-fn is_text_section(name: &str) -> bool {
-    matches!(
-        name,
-        "attention"
-            | "caution"
-            | "danger"
-            | "error"
-            | "example"
-            | "examples"
-            | "hint"
-            | "important"
-            | "note"
-            | "notes"
-            | "references"
-            | "see also"
-            | "tip"
-            | "todo"
-            | "warning"
-            | "warnings"
-    )
-}
-
-fn is_section(name: &str) -> bool {
-    is_field_section(name) || is_return_section(name) || is_text_section(name)
+/// Returns the kind of the section that `name`, in lowercase, titles, or `None` when it titles no section.
+fn section_kind(name: &str) -> Option<SectionKind> {
+    match name {
+        "args" | "arguments" | "attributes" | "keyword args" | "keyword arguments" | "methods" | "other parameters"
+        | "parameters" | "raise" | "raises" | "receive" | "receives" | "warn" | "warns" => Some(SectionKind::Fields),
+        "return" | "returns" | "yield" | "yields" => Some(SectionKind::Returns),
+        "see also" => Some(SectionKind::SeeAlso),
+        "attention" | "caution" | "danger" | "error" | "example" | "examples" | "hint" | "important" | "note"
+        | "notes" | "references" | "tip" | "todo" | "warning" | "warnings" => Some(SectionKind::Text),
+        _ => None,
+    }
 }
 
 /// Removes `reStructuredText` role prefixes before backtick spans while keeping `columns`.
@@ -171,7 +133,7 @@ fn drop_roles(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
 }
 
 /// Removes the shared indent from lines after the first, matching `inspect.cleandoc`.
-pub(crate) fn dedent(rows: &mut [Row]) {
+fn dedent(rows: &mut [Row]) {
     let Some((first, rest)) = rows.split_first_mut() else {
         return;
     };
@@ -208,26 +170,19 @@ fn title_underline(title: &str, line: &str) -> bool {
 }
 
 fn mark_literal(rows: &mut [Row], index: usize) {
-    let keep_len = {
-        let text = rows[index].text.trim_end();
-        if !text.ends_with("::") || (index + 1 < rows.len() && !rows[index + 1].blank()) {
-            return;
-        }
-        if text == "::" {
-            None
-        } else {
-            let head = &text[..text.len() - 2];
-            let keep_bytes = if head.ends_with(' ') { head.trim_end().len() } else { head.len() + 1 };
-            Some(keep_bytes)
-        }
-    };
-    match keep_len {
+    let text = rows[index].text.trim_end();
+    if !text.ends_with("::") || (index + 1 < rows.len() && !rows[index + 1].blank()) {
+        return;
+    }
+    let keep = (text != "::").then(|| {
+        let head = &text[..text.len() - 2];
+        if head.ends_with(' ') { head.trim_end().len() } else { head.len() + 1 }
+    });
+    match keep {
         None => rows[index].markup(),
         Some(bytes) => {
-            let trimmed = rows[index].text.trim_end();
-            let kept_text = trimmed[..bytes].to_string();
-            rows[index].columns.truncate(kept_text.len());
-            rows[index].text = kept_text;
+            rows[index].text.truncate(bytes);
+            rows[index].columns.truncate(bytes);
         }
     }
     let indent = rows[index].indent();
@@ -243,16 +198,15 @@ fn mark_explicit(rows: &mut [Row], explicit: &mut [bool], index: usize) -> usize
     explicit[index] = true;
     let indent = rows[index].indent();
     let end = block_end(rows, index + 1, indent);
-    let byte_indent = indent;
-    let dir_match = DIRECTIVE_RE.captures(&rows[index].text[byte_indent..]).and_then(|caps| {
+    let trimmed_len = rows[index].text.trim_end().len();
+    let dir_match = DIRECTIVE_RE.captures(&rows[index].text[indent..]).and_then(|caps| {
         let full = caps.get(0)?;
         let name = caps.get(1)?;
-        Some((byte_indent + full.end(), name.as_str().to_lowercase()))
+        Some((indent + full.end(), directive_kind(&name.as_str().to_lowercase())))
     });
-    let foot_end = FOOTNOTE_RE.find(&rows[index].text[byte_indent..]).map(|m| byte_indent + m.end());
 
-    let Some((dir_end, name)) = dir_match else {
-        let trimmed_len = rows[index].text.trim_end().len();
+    let Some((dir_end, kind)) = dir_match else {
+        let foot_end = FOOTNOTE_RE.find(&rows[index].text[indent..]).map(|m| indent + m.end());
         if let Some(f_end) = foot_end
             && f_end < trimmed_len
         {
@@ -268,12 +222,11 @@ fn mark_explicit(rows: &mut [Row], explicit: &mut [bool], index: usize) -> usize
         return end;
     };
 
-    let trimmed_len = rows[index].text.trim_end().len();
     let mut start = dir_end;
-    if is_version_directive(&name) {
+    if kind == Directive::Version {
         let argument = &rows[index].text[dir_end..trimmed_len];
         start += VERSION_RE.find(argument).map_or(argument.len(), |m| m.end());
-    } else if !is_admonition(&name) {
+    } else if kind != Directive::Admonition {
         start = rows[index].text.len();
     }
     if start < trimmed_len {
@@ -293,10 +246,10 @@ fn mark_explicit(rows: &mut [Row], explicit: &mut [bool], index: usize) -> usize
         options += 1;
     }
 
-    let body_role = if is_code_directive(&name) {
-        Some(if name == "index" || name == "meta" { Role::Markup } else { Role::Code })
-    } else {
-        None
+    let body_role = match kind {
+        Directive::Code => Some(Role::Code),
+        Directive::Markup => Some(Role::Markup),
+        _ => None,
     };
     explicit[index + 1..end].fill(true);
     for body in &mut rows[index + 1..end] {
@@ -390,7 +343,7 @@ fn mark_rest(rows: &mut [Row], explicit: &mut [bool], fields: bool) {
                 following = mark_field(rows, explicit, index, byte_indent + m.start(), byte_indent + m.end());
             }
         }
-        if rows[index].role == Some(Role::Prose) || rows[index].role.is_none() {
+        if !matches!(rows[index].role, Some(Role::Markup | Role::Code)) {
             mark_literal(rows, index);
         }
         index = following.max(index + 1);
@@ -411,7 +364,7 @@ fn colon_of(text: &str) -> Option<usize> {
 }
 
 struct Section {
-    name: String,
+    kind: SectionKind,
     header: usize,
     start: usize,
     end: usize,
@@ -422,58 +375,48 @@ fn next_content(rows: &[Row], index: usize) -> Option<usize> {
 }
 
 fn google_sections(rows: &[Row]) -> Vec<Section> {
-    let mut headers = Vec::new();
+    let mut sections = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         if row.role == Some(Role::Code) || !GOOGLE_SECTION_RE.is_match(&row.text) {
             continue;
         }
-        let name = row.text.trim().trim_end_matches(':').to_lowercase();
-        if !is_section(&name) {
+        let Some(kind) = section_kind(&row.text.trim().trim_end_matches(':').to_lowercase()) else {
             continue;
-        }
+        };
         if let Some(below) = next_content(rows, index + 1)
             && rows[below].indent() > row.indent()
         {
-            headers.push((name, index));
+            sections.push(Section { kind, header: index, start: index + 1, end: rows.len() });
         }
     }
-    let mut found = Vec::with_capacity(headers.len());
-    for (position, (name, header)) in headers.iter().enumerate() {
-        let limit = headers.get(position + 1).map_or(rows.len(), |(_, idx)| *idx);
-        let first = next_content(rows, header + 1);
-        let end = match first {
-            Some(first_idx) => {
-                let base = rows[first_idx].indent();
-                (first_idx..limit).find(|&at| !rows[at].blank() && rows[at].indent() < base).unwrap_or(limit)
-            }
-            None => limit,
-        };
-        found.push(Section { name: name.clone(), header: *header, start: header + 1, end });
+    for position in 0..sections.len() {
+        let limit = sections.get(position + 1).map_or(rows.len(), |next| next.header);
+        if let Some(first) = next_content(rows, sections[position].start) {
+            let base = rows[first].indent();
+            sections[position].end =
+                (first..limit).find(|&at| !rows[at].blank() && rows[at].indent() < base).unwrap_or(limit);
+        } else {
+            sections[position].end = limit;
+        }
     }
-    found
+    sections
 }
 
 fn numpy_sections(rows: &[Row]) -> Vec<Section> {
-    let mut headers = Vec::new();
+    let mut sections = Vec::new();
     for index in 0..rows.len().saturating_sub(1) {
         let row = &rows[index];
-        if row.role != Some(Role::Code) && NUMPY_UNDERLINE_RE.is_match(rows[index + 1].text.trim()) {
-            let name = row.text.trim().to_lowercase();
-            if is_section(&name) {
-                headers.push((name, index));
-            }
+        if row.role != Some(Role::Code)
+            && NUMPY_UNDERLINE_RE.is_match(rows[index + 1].text.trim())
+            && let Some(kind) = section_kind(&row.text.trim().to_lowercase())
+        {
+            sections.push(Section { kind, header: index, start: index + 2, end: rows.len() });
         }
     }
-    headers
-        .iter()
-        .enumerate()
-        .map(|(position, (name, header))| Section {
-            name: name.clone(),
-            header: *header,
-            start: header + 2,
-            end: headers.get(position + 1).map_or(rows.len(), |(_, idx)| *idx),
-        })
-        .collect()
+    for position in 1..sections.len() {
+        sections[position - 1].end = sections[position].header;
+    }
+    sections
 }
 
 fn split_field(rows: &mut [Row], index: usize) -> bool {
@@ -527,10 +470,13 @@ fn google_returns(rows: &mut [Row], section: &Section) {
     }
 }
 
+/// Returns the smallest indent of the rows of `section` that no earlier rule decided.
+fn base_indent(rows: &[Row], section: &Section) -> Option<usize> {
+    rows[section.start..section.end].iter().filter(|row| !row.blank() && row.role.is_none()).map(Row::indent).min()
+}
+
 fn numpy_fields(rows: &mut [Row], section: &Section) {
-    let base =
-        rows[section.start..section.end].iter().filter(|row| !row.blank() && row.role.is_none()).map(Row::indent).min();
-    let Some(base) = base else {
+    let Some(base) = base_indent(rows, section) else {
         return;
     };
     let mut waiting = false;
@@ -549,9 +495,7 @@ fn numpy_fields(rows: &mut [Row], section: &Section) {
 }
 
 fn numpy_see_also(rows: &mut [Row], section: &Section) {
-    let base =
-        rows[section.start..section.end].iter().filter(|row| !row.blank() && row.role.is_none()).map(Row::indent).min();
-    let Some(base) = base else {
+    let Some(base) = base_indent(rows, section) else {
         return;
     };
     let mut waiting = false;
@@ -588,20 +532,12 @@ fn mark_sections(rows: &mut [Row], style: DocstringStyle) {
         for row in &mut rows[section.header..section.start] {
             row.markup();
         }
-        if is_field_section(&section.name) {
-            if google {
-                google_fields(rows, section);
-            } else {
-                numpy_fields(rows, section);
-            }
-        } else if is_return_section(&section.name) {
-            if google {
-                google_returns(rows, section);
-            } else {
-                numpy_fields(rows, section);
-            }
-        } else if section.name == "see also" && !google {
-            numpy_see_also(rows, section);
+        match (section.kind, google) {
+            (SectionKind::Fields, true) => google_fields(rows, section),
+            (SectionKind::Fields | SectionKind::Returns, false) => numpy_fields(rows, section),
+            (SectionKind::Returns, true) => google_returns(rows, section),
+            (SectionKind::SeeAlso, false) => numpy_see_also(rows, section),
+            _ => {}
         }
     }
 }
