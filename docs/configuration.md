@@ -37,7 +37,9 @@ An indent marks code where the format says so.
 | Python docstrings in the Google style, as Sphinx napoleon reads them | `docstring-style = "google"`, the default |
 | Python docstrings in the NumPy style, as numpydoc and napoleon read them | `docstring-style = "numpy"` |
 | Python docstrings in the Sphinx style, the field lists of the Python domain | `docstring-style = "sphinx"` |
-| JSDoc and TSDoc in the `/** */` comments of JavaScript and TypeScript files | None |
+| JSDoc 4 in the `/** */` comments of JavaScript files, with HTML descriptions | `js-doc-style = "jsdoc"`, the default |
+| JSDoc 4 with its `markdown` plugin in the `/** */` comments of JavaScript files | `js-doc-style = "jsdoc-markdown"` |
+| TypeDoc in the `/** */` comments of TypeScript files | None |
 | rustdoc in the `///`, `//!`, `/** */` and `/*! */` comments of Rust files | None |
 | Go doc in the `//` comment right before a package clause, an import or a top-level declaration of a Go file | None |
 | Go doc in the `/* */` comment right before a package clause, an import or a top-level declaration of a Go file | None |
@@ -64,24 +66,44 @@ Tersely does not support the other doc comment formats yet, such as these:
 It reads them as comments (see `line-tags` and `paragraph-tags` for their tags).
 Tersely never guesses the style of a Python docstring.
 
-In JSDoc and TSDoc, Tersely reads a `/** */` comment in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` files.
-It cuts the comment into tags as JSDoc does.
+In JavaScript, Tersely reads a `/** */` comment in `.js`, `.mjs`, `.cjs` and `.jsx` files as JSDoc 4 does.
+The project names its style with `js-doc-style`: `"jsdoc"` (the default) or `"jsdoc-markdown"`.
 A tag starts at each line that opens with `@` and a character, and it ends at the next such line.
 
 - The text before the first tag is the description.
-  Tersely reads the description and the text of a tag as Markdown with `pulldown-cmark`.
-  An indented block, as CommonMark has it, and a link definition are not prose.
-- The head of `@param`, `@property`, `@typeParam`, `@returns`, `@throws` and `@yields` is not prose.
+  In the style `"jsdoc"`, the default template of JSDoc inserts it as HTML, so only a `<pre>` element is code.
+  In the style `"jsdoc-markdown"`, the plugin `markdown` of JSDoc reads the descriptions of `@description`, `@param`, `@property`, `@returns` and `@throws` as Markdown with `markdown-it`.
+  Tersely reads them with `pulldown-cmark` and the options of `markdown-it`.
+  A fence, an indented block and a link definition are not prose there.
+- The head of `@param`, `@property`, `@returns`, `@throws` and `@yields` is not prose.
   The head is the type in braces, which can nest and take many lines.
   It is also the name (`url`, `[mode="fast"]`, `options.name`) and the dash after it.
   The type can stand after the name, as JSDoc finds it.
 - The description after the head is prose, and an inline tag such as `{@link Name}` stays in it.
-- The text of `@description`, `@summary`, `@deprecated`, `@todo` and `@remarks` is prose.
+- The text of `@description`, `@summary`, `@deprecated` and `@todo` is prose.
   The text of every other tag is a name, a type or a value, and it is not prose.
-  Such a tag is `@see`, `@author`, `@since`, `@memberof`, `@typedef`, `@type`, `@template` or a custom tag such as `@category`.
+  Such a tag is `@since`, `@version`, `@date`, `@author`, `@copyright`, `@see`, `@memberof`, `@typedef`, `@type`, `@template`, or a custom tag such as `@category`.
 - The text of `@example` is code up to the next tag.
-- A fence of three backticks that opens at the start of a line and closes later is code.
-  A tag line in it starts no tag, as in TSDoc.
+- A tag line starts a tag also in a fence, because JSDoc has no rule for a fence.
+- A tag of the project (see `line-tags` and `paragraph-tags`) goes to the rules of comments.
+
+In TypeScript, Tersely reads a `/** */` comment in `.ts`, `.mts`, `.cts` and `.tsx` files as TypeDoc does.
+It follows the lexer and the parser of TypeDoc, and it reads the Markdown with `pulldown-cmark` and the options of `markdown-it`.
+
+- The text before the first block tag is the summary, and it is Markdown.
+  A fence, an indented block and a link definition are not prose.
+- A fence opens with three backticks or more at the start of a line.
+  It ends at the next run of as many backticks, and a fence that never ends takes the rest of the comment.
+  A tag line in it starts no tag.
+- A block tag starts at a line that opens with `@` and a word.
+  A modifier tag such as `@internal`, `@beta` or `@public` is no block tag, and the text after it stays in the block before it.
+  The text after a tag that TypeDoc does not know is prose.
+- The type in braces after a tag is not prose.
+  The head of `@param`, `@typeParam`, `@property` and `@template` also has the name and the dash after it.
+- The text of `@since`, `@version`, `@date`, `@author`, `@copyright`, `@see`, `@sa`, `@category`, `@group`, `@type` and `@satisfies` is not prose.
+- The text of `@example` is code, as TypeDoc takes it.
+  When the text has a fence, its first line is the name of the example and the rest is Markdown.
+- The text of `@default` and `@defaultValue` is code, unless it has inline code or an inline tag.
 - A tag of the project (see `line-tags` and `paragraph-tags`) goes to the rules of comments.
 
 In rustdoc, Tersely reads the comment as rustdoc does.
@@ -512,6 +534,8 @@ A folder below the root can hold its own configuration, as in ruff:
 - `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
   Tersely reads each doc comment by that style.
   A block that the style does not take is a comment.
+- `js-doc-style` is the style of the JSDoc comments of JavaScript code: `"jsdoc"` (the default) or `"jsdoc-markdown"`.
+  The default reads a description as HTML, as JSDoc does without a plugin, and `"jsdoc-markdown"` reads it as Markdown, as the plugin `markdown` does.
 - `extensions` is a table from an extension to an extension that Tersely reads, such as `inc = "cpp"` or `mdx = "md"`.
   Tersely reads a file of the first extension as a file of the second.
   The globs of `exclude` and `per-file-ignores` still match the real path.

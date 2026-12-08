@@ -17,6 +17,7 @@ pub(crate) mod luacats;
 pub(crate) mod rust;
 pub(crate) mod scaladoc;
 pub(crate) mod swift;
+pub(crate) mod typedoc;
 pub(crate) mod yard;
 
 use std::collections::BTreeMap;
@@ -39,6 +40,7 @@ use luacats::LuaCats;
 use rust::RustDoc;
 use scaladoc::{Scaladoc, ScaladocWiki};
 use swift::SwiftDoc;
+use typedoc::TypeDoc;
 use yard::Yard;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +72,17 @@ pub(crate) enum ScaladocStyle {
     Wiki,
 }
 
+/// This enum names the style of the JSDoc comments of JavaScript.
+/// JSDoc 4 reads a description as HTML, and as Markdown when its `markdown` plugin is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum JsDocStyle {
+    #[default]
+    #[serde(rename = "jsdoc")]
+    JsDoc,
+    #[serde(rename = "jsdoc-markdown")]
+    JsDocMarkdown,
+}
+
 /// This struct passes the selections of the doc comment dialects to the format readers.
 /// It keeps the readers free of the full `Config`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -77,6 +90,7 @@ pub(crate) struct DocStyle {
     pub(crate) docstring: DocstringStyle,
     pub(crate) lua_doc: LuaDocStyle,
     pub(crate) scaladoc: ScaladocStyle,
+    pub(crate) js_doc: JsDocStyle,
 }
 
 /// An `Edited` value holds a line and its columns after an edit, with one place for each byte of the line.
@@ -264,6 +278,7 @@ pub(crate) trait DocFormat: Sync {
 pub(crate) static DOC_FORMATS: &[&dyn DocFormat] = &[
     &Docstring,
     &JsDoc,
+    &TypeDoc,
     &Doxygen,
     &Javadoc,
     &JavadocMarkdown,

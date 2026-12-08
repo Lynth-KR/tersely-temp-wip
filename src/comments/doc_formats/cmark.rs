@@ -60,6 +60,12 @@ pub(crate) enum Tool {
     /// `mkMarkdownOptions` in `MarkdownParser.scala` starts from the CommonMark profile and adds the extensions.
     /// `WikiCodeBlockParser` makes `{{{` a fenced block, and the reader of Scaladoc takes those rows before the parse.
     Scaladoc,
+    /// The tool is `markdown-it`, which JSDoc reads with its `markdown` plugin and `TypeDoc` reads in its default theme.
+    /// `getParseFunction` in `lib/jsdoc/util/markdown.js` of JSDoc passes `html: true`.
+    /// `setupParser` in `src/lib/output/themes/MarkedPlugin.tsx` of `TypeDoc` passes `html: true` and `linkify: true`.
+    /// The `default` preset of `markdown-it` has CommonMark, tables and strikethrough, and it has no task list.
+    /// `linkify` and `html` change no block, so the roles of code agree with CommonMark.
+    MarkdownIt,
 }
 
 impl Tool {
@@ -84,6 +90,8 @@ impl Tool {
             // JEP 467 says that simple GFM pipe tables are supported.
             // The manual of LDoc names the table syntax of discount.
             Self::JavadocMarkdown | Self::Ldoc => Options::ENABLE_TABLES,
+            // The `default` preset of `markdown-it` enables `table` and `strikethrough`.
+            Self::MarkdownIt => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
             // `MarkdownDocument` of dartdoc adds `TableSyntax` and `AlertBlockSyntax` to the block syntaxes.
             // `AlertBlockSyntax` reads the quote tags of GFM.
             // The strikethrough and autolink syntaxes of dartdoc are inline, and they change no line.

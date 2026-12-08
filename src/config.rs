@@ -12,7 +12,7 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::comments::doc_formats::{DocStyle, DocstringStyle, LuaDocStyle, ScaladocStyle};
+use crate::comments::doc_formats::{DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, ScaladocStyle};
 use crate::diagnostic::Severity;
 use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
@@ -51,6 +51,7 @@ pub(crate) struct Config {
     pub(crate) docstring_style: DocstringStyle,
     pub(crate) lua_doc_style: LuaDocStyle,
     pub(crate) scaladoc_style: ScaladocStyle,
+    pub(crate) js_doc_style: JsDocStyle,
     pub(crate) required_version: String,
     pub(crate) use_directives: bool,
     #[serde(skip)]
@@ -98,6 +99,7 @@ impl Default for Config {
             docstring_style: DocstringStyle::Google,
             lua_doc_style: LuaDocStyle::LuaCats,
             scaladoc_style: ScaladocStyle::Markdown,
+            js_doc_style: JsDocStyle::JsDoc,
             required_version: String::new(),
             use_directives: true,
             compiled: Compiled::default(),
@@ -126,7 +128,12 @@ impl Config {
     }
 
     pub(crate) fn doc_style(&self) -> DocStyle {
-        DocStyle { docstring: self.docstring_style, lua_doc: self.lua_doc_style, scaladoc: self.scaladoc_style }
+        DocStyle {
+            docstring: self.docstring_style,
+            lua_doc: self.lua_doc_style,
+            scaladoc: self.scaladoc_style,
+            js_doc: self.js_doc_style,
+        }
     }
 
     /// Returns the project line and paragraph tags, which a `Config` builds once.
@@ -398,6 +405,7 @@ struct RawConfig {
     #[serde(default, deserialize_with = "at_least::<_, 0>")]
     fragment_words: Option<usize>,
     ignore: Option<Vec<String>>,
+    js_doc_style: Option<JsDocStyle>,
     #[serde(default, deserialize_with = "at_least::<_, 1>")]
     line_length: Option<usize>,
     line_tags: Option<Vec<String>>,
@@ -469,6 +477,7 @@ impl RawConfig {
             line_tags: self.line_tags.or(base.line_tags),
             lua_doc_style: self.lua_doc_style.or(base.lua_doc_style),
             scaladoc_style: self.scaladoc_style.or(base.scaladoc_style),
+            js_doc_style: self.js_doc_style.or(base.js_doc_style),
             markdown_line_length: self.markdown_line_length.or(base.markdown_line_length),
             min_severity: self.min_severity.or(base.min_severity),
             paragraph_tags: self.paragraph_tags.or(base.paragraph_tags),
@@ -506,6 +515,7 @@ impl RawConfig {
             docstring_style: self.docstring_style.unwrap_or(default.docstring_style),
             lua_doc_style: self.lua_doc_style.unwrap_or(default.lua_doc_style),
             scaladoc_style: self.scaladoc_style.unwrap_or(default.scaladoc_style),
+            js_doc_style: self.js_doc_style.unwrap_or(default.js_doc_style),
             required_version: self.required_version.unwrap_or(default.required_version),
             use_directives: default.use_directives,
             compiled: Compiled::default(),

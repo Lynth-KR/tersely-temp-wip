@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! This module reads JSDoc and TSDoc comments (`/** */`) as the two tools read them.
+//! This module reads the JSDoc comments (`/** */`) of JavaScript as JSDoc 4 reads them.
 //!
 //! JSDoc 4 cuts the comment into tags (`toTags` in `lib/jsdoc/doclet.js`).
 //! Its dictionary says what the text of each tag is (`lib/jsdoc/tag/dictionary/definitions.js`).
-//! TSDoc adds its own tags and its own rules for code fences (`NodeParser.ts`).
-//! One reader serves both, because the comment carries no sign of its tool.
-//! Where the two tools give a different role to the same text, the comment of the rule names the tool that it follows.
+//! The description is HTML, and it is Markdown when the `markdown` plugin is on (`js-doc-style`).
+//! The comments of TypeScript belong to `typedoc.rs`.
 
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -14,7 +13,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::cmark::{Tool, body_roles};
 use crate::comments::doc_formats::inline::skip_spaces;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Row, head_place};
+use crate::comments::doc_formats::{DocFormat, DocStyle, JsDocStyle, Role, Row, head_place};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -42,88 +41,59 @@ enum Text {
     Value,
 }
 
+/// These tags give a version, a date, a name or a reference.
+/// Every format reads them as markup, also where its tool renders them as text.
+pub(crate) const VALUE_TAGS: &[&str] = &["since", "version", "date", "author", "copyright", "see", "sa"];
+
 /// Returns what the text of the tag `name` is.
 fn text_of(name: &str) -> Text {
     // JSDoc lowers the title of a tag (`normalise` in `lib/jsdoc/tag/dictionary.js`).
-    // TSDoc finds a definition without regard to case (`tryGetTagDefinitionWithUpperCase` in `TSDocConfiguration.ts`).
-    // `@defaultValue` is the one name that the two tools give a different role.
-    // JSDoc takes it as a synonym of `@default`, and TSDoc defines it as a block of text.
-    // The spelling of TSDoc decides.
-    if name == "defaultValue" {
-        return Text::Prose(Head::NONE);
-    }
     let lower = name.to_lowercase();
+    if VALUE_TAGS.contains(&lower.as_str()) {
+        return Text::Value;
+    }
     match lower.as_str() {
         // The tags of `baseTags` and `closureTags` in `definitions.js` that take a name and a description.
         // `onTagged` of each sets the `params` or `properties` of the doclet, which the template renders.
-        // TSDoc reads `@param` and `@typeParam` with the same function, `_parseParamBlock` in `NodeParser.ts`.
-        "param" | "arg" | "argument" | "property" | "prop" | "typeparam" => Text::Prose(Head::TYPE_AND_NAME),
+        "param" | "arg" | "argument" | "property" | "prop" => Text::Prose(Head::TYPE_AND_NAME),
         // These take a type and a description: `canHaveType` without `canHaveName` in `definitions.js`.
         "returns" | "return" | "yields" | "yield" | "throws" | "exception" => Text::Prose(Head::TYPE),
         // `@example` keeps its whitespace, and its text is code (`keepsWhitespace` in `definitions.js`).
-        // TSDoc reads the text of `@example` as a block of text, and the fence of TSDoc is code in both tools.
         "example" => Text::Code,
-        _ if DESCRIPTIONS.contains(&lower.as_str()) || MODIFIERS.contains(&lower.as_str()) => Text::Prose(Head::NONE),
-        // The text of every other tag is a name, a type or a value, and no tool renders it as prose.
+        // These tags render a description or a note.
+        // They are `description`, `classdesc`, `summary`, `deprecated`, `todo` and `file`.
+        "description" | "desc" | "classdesc" | "summary" | "deprecated" | "todo" | "file" | "fileoverview"
+        | "overview" => Text::Prose(Head::NONE),
+        // The text of every other tag is a name, a type or a value, and the template renders it as no prose.
         // `onTagged` of such a tag in `definitions.js` does not pass its text to the description.
-        // The template renders `see` as a link target (`linkto` in `details.tmpl`), and `author` as a name.
-        // The default template of JSDoc renders no tag that no dictionary defines, and `tags` of the doclet holds it.
-        // TSDoc reads the text of such a tag as a block of text (`_pushNode(docBlockTag)` in `_parseAndPushBlock`).
-        // The text of a custom tag is mostly a value, such as `@category Util`, so JSDoc decides.
+        // A tag with no value (`mustNotHaveValue`), such as `@private` or `@static`, drops its text.
+        // The default template renders no tag that no dictionary defines, and `tags` of the doclet holds it.
+        // The tags of TSDoc, such as `@remarks` and `@typeParam`, are no tags of JSDoc.
         _ => Text::Value,
     }
 }
 
-/// These tags render a description or a note.
-/// They are `description`, `classdesc`, `summary`, `deprecated`, `todo` and `file` in `baseTags` of JSDoc.
-/// They are also `remarks` and `decorator` in `StandardTags.ts` of TSDoc.
-const DESCRIPTIONS: &[&str] = &[
-    "description",
-    "desc",
-    "classdesc",
-    "summary",
-    "deprecated",
-    "todo",
-    "file",
-    "fileoverview",
-    "overview",
-    "remarks",
-    "privateremarks",
-    "decorator",
-];
-
-/// A modifier tag of TSDoc leaves the text after it in the block that it ends.
-/// This is `TSDocTagSyntaxKind.ModifierTag` in `_parseAndPushBlock` of `NodeParser.ts`.
-/// JSDoc has the same names as tags with no value (`mustNotHaveValue` in `definitions.js`).
-const MODIFIERS: &[&str] = &[
-    "abstract",
-    "virtual",
-    "async",
-    "generator",
-    "global",
-    "hideconstructor",
-    "ignore",
-    "inheritdoc",
-    "inner",
-    "instance",
-    "static",
-    "undocumented",
-    "public",
-    "private",
-    "protected",
-    "package",
-    "readonly",
-    "final",
-    "override",
-    "internal",
-    "alpha",
-    "beta",
-    "experimental",
-    "sealed",
-    "eventproperty",
-    "packagedocumentation",
-    "export",
-];
+/// Returns whether the plugin `markdown` of JSDoc reads the text of the tag `name` as Markdown.
+/// `defaultTags` in `plugins/markdown.js` names `author`, `classdesc`, `description`, `exceptions`, `params`,
+/// `properties`, `returns`, `see` and `summary`, which are the doclet properties of these tags.
+fn markdown_tag(name: &str) -> bool {
+    matches!(
+        name.to_lowercase().as_str(),
+        "description"
+            | "desc"
+            | "classdesc"
+            | "summary"
+            | "param"
+            | "arg"
+            | "argument"
+            | "property"
+            | "prop"
+            | "returns"
+            | "return"
+            | "throws"
+            | "exception"
+    )
+}
 
 /// Returns the name of the tag that opens `text` and the byte where the name ends.
 /// `toTags` in `lib/jsdoc/doclet.js` splits the text of a comment before each line that matches `^(\s*)@(\S)`.
@@ -232,29 +202,13 @@ fn description_of(text: &str) -> Option<usize> {
     (end < text.len()).then(|| description_after(&text[end..]).map(|found| end + found)).flatten()
 }
 
-/// Returns the offset after the block tags that stand at `at` in `text`, one after the other.
-/// TSDoc reads a tag in the middle of a line when a space or a line break precedes it.
-/// This is `_parseBlockTag` in `NodeParser.ts`.
-/// The name has a letter and then letters and digits, and a space or the end of the text follows it.
-fn skip_tags(text: &str, mut at: usize) -> usize {
-    while let Some(rest) = text[at..].strip_prefix('@') {
-        let length = rest.len() - rest.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric()).len();
-        let ends = rest[length..].chars().next().is_none_or(char::is_whitespace);
-        if !rest.starts_with(|ch: char| ch.is_ascii_alphabetic()) || !ends {
-            break;
-        }
-        at = skip_spaces(text, at + 1 + length);
-    }
-    at
-}
-
 /// Returns the byte offset where the description of a tag starts in `text`.
 /// The `text` is the rows of the tag after its name, joined by newlines.
 /// `getTagInfo` in `lib/jsdoc/tag/type.js` takes the head from the text: the type, and then the name.
 fn head_offset(text: &str, head: Head) -> usize {
     // `trim` in `lib/jsdoc/tag.js` removes the whitespace that leads the text of a tag.
     if head == Head::NONE {
-        return skip_tags(text, skip_spaces(text, 0));
+        return skip_spaces(text, 0);
     }
     let span = if head.has_type { type_span(text) } else { None };
     // The type leaves the text, and the offsets after it move back by its length.
@@ -265,30 +219,6 @@ fn head_offset(text: &str, head: Head) -> usize {
     let rest = without[from..].trim_end();
     let found = if head.has_name { description_of(rest) } else { (!rest.is_empty()).then_some(0) };
     found.map_or(text.len(), |found| back(from + found))
-}
-
-/// Returns whether a row of `text` opens a code fence of TSDoc.
-/// `_parseFencedCode` in `NodeParser.ts` wants three backticks at the start of the line and no backtick after them.
-fn opens_fence(text: &str) -> bool {
-    text.strip_prefix("```").is_some_and(|rest| !rest.contains('`'))
-}
-
-/// Returns, for each row, whether it belongs to a code fence of TSDoc.
-/// The fence closes at a row of three backticks after optional spaces, and a fence that never closes is no fence.
-fn fenced_rows(rows: &[Row]) -> Vec<bool> {
-    let mut inside = vec![false; rows.len()];
-    let mut index = 0;
-    while index < rows.len() {
-        if opens_fence(&rows[index].text)
-            && let Some(close) =
-                (index + 1..rows.len()).find(|&at| rows[at].text.trim_start_matches([' ', '\t']).starts_with("```"))
-        {
-            inside[index..=close].fill(true);
-            index = close;
-        }
-        index += 1;
-    }
-    inside
 }
 
 static CONSTRUCTOR_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?i)@construct(?:s|or)\b"));
@@ -308,22 +238,33 @@ fn class_text(rows: &[Row], index: usize, end: usize, tag_end: usize) -> Text {
     }
 }
 
-/// Gives the rows from `from` to `end` the roles that a Markdown parser gives them, and skips the rows with a role.
+/// This enum names how JSDoc renders the text of a tag.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Body {
+    /// The template inserts the text as HTML.
+    Html,
+    /// The plugin `markdown` turns the text into HTML with `markdown-it`.
+    Markdown,
+}
+
+/// Gives the rows from `from` to `end` the roles of the body that `body` names, and skips the rows with a role.
 /// The text of the row `from` starts at `column`, and the row has its role already when `skip_first` holds.
-/// JSDoc hands the description of a tag to `markdown-it` (`lib/jsdoc/util/markdown.js`, `plugins/markdown.js`).
-/// With `html: true` it has the tables and the strikethrough of the options of `Tool::Swift`.
 /// A row with an indent that has no role is prose, because the indent of a line after a paragraph continues it.
-fn read_body(rows: &mut [Row], from: usize, column: usize, end: usize, skip_first: bool) {
+fn read_body(rows: &mut [Row], from: usize, column: usize, end: usize, skip_first: bool, body: Body) {
     let mut part = rows[from..end].to_vec();
     part[0].trim_leading(column);
-    // A row that a rule has decided, such as a fence of TSDoc, is no text for the parser.
+    // A row that a rule has decided is no text for the parser.
     for (offset, row) in part.iter_mut().enumerate() {
         if row.role.is_some() && !(skip_first && offset == 0) {
             row.text.clear();
             row.columns.clear();
         }
     }
-    for (offset, role) in body_roles(&part, Tool::Swift).into_iter().enumerate() {
+    let roles = match body {
+        Body::Markdown => body_roles(&part, Tool::MarkdownIt),
+        Body::Html => html_roles(&part),
+    };
+    for (offset, role) in roles.into_iter().enumerate() {
         let row = &mut rows[from + offset];
         if row.role.is_some() || (skip_first && offset == 0) {
             continue;
@@ -336,8 +277,39 @@ fn read_body(rows: &mut [Row], from: usize, column: usize, end: usize, skip_firs
     }
 }
 
+/// Returns the role of each row of an HTML text: a row from `<pre` to `</pre>` is code.
+/// The default template inserts a description as it is (`<?js= data.description ?>` in `method.tmpl`).
+/// The browser shows the text of `<pre>` as preformatted text, and HTML has no other block of code.
+fn html_roles(rows: &[Row]) -> Vec<Option<Role>> {
+    let mut inside = false;
+    rows.iter()
+        .map(|row| {
+            let was_inside = inside;
+            let mut touched = false;
+            let lower = row.text.to_ascii_lowercase();
+            let bytes = lower.as_bytes();
+            let ends_name = |at: usize| bytes.get(at).is_none_or(|byte| !byte.is_ascii_alphanumeric());
+            for at in 0..bytes.len() {
+                if bytes[at..].starts_with(b"</pre") && ends_name(at + 5) {
+                    inside = false;
+                    touched = true;
+                } else if bytes[at..].starts_with(b"<pre") && ends_name(at + 4) {
+                    inside = true;
+                    touched = true;
+                }
+            }
+            (was_inside || touched).then_some(Role::Code)
+        })
+        .collect()
+}
+
+/// Gives the rows from `from` to `end` the roles of Markdown, as `read_body` does.
+pub(crate) fn read_markdown(rows: &mut [Row], from: usize, column: usize, end: usize, skip_first: bool) {
+    read_body(rows, from, column, end, skip_first, Body::Markdown);
+}
+
 /// Decides the rows of the tag that opens at `index` and ends before `end`.
-fn read_tag(rows: &mut [Row], index: usize, end: usize, tags: &Tags) {
+fn read_tag(rows: &mut [Row], index: usize, end: usize, tags: &Tags, style: JsDocStyle) {
     let Some((name, found_end)) = tag_of(&rows[index].text) else {
         return;
     };
@@ -347,6 +319,7 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, tags: &Tags) {
         return;
     }
     let project = tags.contains(&name);
+    let body = if style == JsDocStyle::JsDocMarkdown && markdown_tag(&name) { Body::Markdown } else { Body::Html };
     let text = if matches!(name.to_lowercase().as_str(), "class" | "constructor") {
         class_text(rows, index, end, found_end)
     } else {
@@ -373,7 +346,7 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, tags: &Tags) {
         Text::Prose(head) => {
             // The classifier reads the tag row of a project tag that has no head.
             if project && head == Head::NONE {
-                read_body(rows, index, found_end, end, true);
+                read_body(rows, index, found_end, end, true, body);
                 return;
             }
             let Some((last, column)) = head_place(rows, index, end, found_end, |text| Some(head_offset(text, head)))
@@ -388,30 +361,24 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, tags: &Tags) {
             } else {
                 rows[last].tag_markup();
             }
-            read_body(rows, last, column, end, true);
+            read_body(rows, last, column, end, true, body);
         }
     }
 }
 
-/// Classifies the rows of a JSDoc or TSDoc comment as prose, markup, or code.
-fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
-    let fenced = fenced_rows(rows);
-    for (row, &inside) in rows.iter_mut().zip(&fenced) {
-        if inside && !row.blank() && row.role.is_none() {
-            row.code();
-        }
-    }
-    // A fence of TSDoc hides the lines in it from the tags (`_parseFencedCode`), and `toTags` has no such rule.
-    // The fence wins, because the text in it is code in both tools.
-    let starts: Vec<usize> = (0..rows.len()).filter(|&at| !fenced[at] && tag_of(&rows[at].text).is_some()).collect();
+/// Classifies the rows of a JSDoc comment as prose, markup, or code.
+fn read_jsdoc(rows: &mut [Row], tags: &Tags, style: JsDocStyle) {
+    // `toTags` of JSDoc splits at each tag line, and it has no rule for a fence or any other code.
+    let starts: Vec<usize> = (0..rows.len()).filter(|&at| tag_of(&rows[at].text).is_some()).collect();
     let first = starts.first().copied().unwrap_or(rows.len());
     // `fixDescription` in `doclet.js` gives the text before the first tag to `@description` or `@classdesc`.
     if first > 0 {
-        read_body(rows, 0, 0, first, false);
+        let body = if style == JsDocStyle::JsDocMarkdown { Body::Markdown } else { Body::Html };
+        read_body(rows, 0, 0, first, false, body);
     }
     for (position, &index) in starts.iter().enumerate() {
         let end = starts.get(position + 1).copied().unwrap_or(rows.len());
-        read_tag(rows, index, end, tags);
+        read_tag(rows, index, end, tags, style);
     }
 }
 
@@ -419,15 +386,15 @@ pub(crate) struct JsDoc;
 
 impl DocFormat for JsDoc {
     fn languages(&self) -> &'static [Language] {
-        &[Language::JavaScript, Language::TypeScript, Language::Tsx]
+        &[Language::JavaScript]
     }
 
     fn markers(&self) -> &'static [&'static str] {
         &["/**"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_jsdoc(rows, tags);
+    fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle) {
+        read_jsdoc(rows, tags, style.js_doc);
     }
 }
 
@@ -443,23 +410,27 @@ mod tests {
     const MARKUP: Option<Role> = Some(Role::Markup);
     const PROSE: Option<Role> = Some(Role::Prose);
 
-    fn rows_of(texts: &[&str], tags: &Tags) -> Vec<Row> {
+    fn rows_of(texts: &[&str], tags: &Tags, style: JsDocStyle) -> Vec<Row> {
         let mut rows: Vec<Row> = texts
             .iter()
             .enumerate()
             .map(|(number, text)| Row::new(number + 1, (*text).to_string(), places_of(text, 0), "/**"))
             .collect();
-        read_jsdoc(&mut rows, tags);
+        read_jsdoc(&mut rows, tags, style);
         rows
     }
 
     fn roles(texts: &[&str]) -> Vec<Option<Role>> {
-        rows_of(texts, &Tags::default()).iter().map(|row| row.role).collect()
+        rows_of(texts, &Tags::default(), JsDocStyle::JsDoc).iter().map(|row| row.role).collect()
+    }
+
+    fn roles_markdown(texts: &[&str]) -> Vec<Option<Role>> {
+        rows_of(texts, &Tags::default(), JsDocStyle::JsDocMarkdown).iter().map(|row| row.role).collect()
     }
 
     /// Returns the text of the row `index` from the start of its prose.
     fn prose_start(texts: &[&str], index: usize) -> String {
-        let rows = rows_of(texts, &Tags::default());
+        let rows = rows_of(texts, &Tags::default(), JsDocStyle::JsDoc);
         assert_eq!(rows[index].role, PROSE, "{texts:?}");
         rows[index].text[rows[index].start..].to_string()
     }
@@ -478,7 +449,6 @@ mod tests {
             ("@param {Array<{id: number}>} items - The items.", "The items."),
             ("@arg {number} [count=1] - The count.", "The count."),
             ("@prop {number=} size - The size.", "The size."),
-            ("@typeParam T - The type.", "The type."),
             ("@param \u{03b1} - The \u{03b2} parameter.", "The \u{03b2} parameter."),
             // `splitName` takes a hyphen with no space after it as the dash, as `[ \t]*\-\s*` does.
             ("@param x -The value.", "The value."),
@@ -605,27 +575,25 @@ mod tests {
 
     #[test]
     fn a_tag_that_renders_its_text_gives_prose() {
-        for tag in ["description", "desc", "classdesc", "summary", "deprecated", "todo", "remarks", "privateRemarks"] {
+        for tag in ["description", "desc", "classdesc", "summary", "deprecated", "todo"] {
             let text = format!("@{tag} The text of it.");
             assert_eq!(prose_start(&[&text], 0), "The text of it.", "{tag}");
         }
-        // `@default` is a value in JSDoc and `@defaultValue` a block of text in TSDoc.
+        // `@default` and `@defaultValue` are one tag in JSDoc, and its text is a value.
         assert_eq!(roles(&["@default 5"]), [MARKUP]);
-        assert_eq!(roles(&["@defaultvalue 5"]), [MARKUP]);
-        assert_eq!(prose_start(&["@defaultValue The count of rows."], 0), "The count of rows.");
-        // The text after a modifier tag stays in the block that the tag ends in TSDoc.
-        assert_eq!(prose_start(&["@internal Do not use it."], 0), "Do not use it.");
+        assert_eq!(roles(&["@defaultValue 5"]), [MARKUP]);
+        // A tag of TSDoc is no tag of JSDoc, and a tag with no value drops its text.
+        assert_eq!(
+            roles(&["@remarks Text of it.", "@internal Text.", "@private Text.", "@typeParam T - Text."]),
+            [MARKUP; 4]
+        );
         // A tag has no case in the dictionary of JSDoc.
         assert_eq!(prose_start(&["@Returns {number} The sum."], 0), "The sum.");
-    }
-
-    #[test]
-    fn a_tag_in_the_middle_of_a_line_is_no_text() {
-        // `_parseBlockTag` in `NodeParser.ts` of TSDoc reads `@sealed` as a tag after a space.
-        assert_eq!(prose_start(&["@override @sealed"], 0), "");
-        assert_eq!(prose_start(&["@beta @customModifier The text of it."], 0), "The text of it.");
-        // A character before the `@` makes it part of the text.
-        assert_eq!(prose_start(&["@private (@public in the browser)"], 0), "(@public in the browser)");
+        // The tags that give a version, a date, a name or a reference are markup in every format.
+        assert_eq!(
+            roles(&["@since 1.0", "@version 2", "@date 2020", "@author A B", "@copyright A", "@see x", "@sa x"]),
+            [MARKUP; 7]
+        );
     }
 
     #[test]
@@ -650,30 +618,42 @@ mod tests {
         assert_eq!(roles(&["@example", "x();", "@deprecated", "y();"]), [MARKUP, CODE, MARKUP, PROSE]);
     }
 
-    // `_parseFencedCode` in `NodeParser.ts` of TSDoc 0.18.0, and the cases of `NodeParserCode.test.ts`.
+    // `toTags` has no rule for a fence, and the default style has no Markdown.
 
     #[test]
-    fn a_fence_of_tsdoc_is_code_and_hides_its_lines_from_the_tags() {
-        let texts = ["The text:", "```ts", "@Component({", "  a: 1", "})", "```", "@returns The value."];
-        assert_eq!(roles(&texts), [None, CODE, CODE, CODE, CODE, CODE, PROSE]);
-        // The closing fence can have an indent and a word after it, and it still closes.
-        assert_eq!(roles(&["```", "code", "     ```"]), [CODE, CODE, CODE]);
-        assert_eq!(roles(&["```", "code", "```  a", "Text."]), [CODE, CODE, CODE, None]);
+    fn a_tag_line_in_a_fence_starts_a_tag_and_the_default_style_has_no_fence() {
+        let texts = ["The text:", "```ts", "@Component({", "```", "More text."];
+        assert_eq!(roles(&texts), [None, None, MARKUP, MARKUP, MARKUP]);
+        assert_eq!(roles_markdown(&texts), [None, CODE, MARKUP, MARKUP, MARKUP]);
     }
+
+    // The default template inserts the description as it is, and the browser shows `<pre>` as code.
 
     #[test]
-    fn a_fence_that_tsdoc_does_not_open_does_not_hide_a_tag_and_markdown_reads_it() {
-        // `CodeFenceOpeningIndent` is the indent of the fence, so `@param` after it is a tag.
-        // `markdown-it` has a fence there.
-        assert_eq!(roles(&["Text:", "   ```", "@param x - The value."]), [None, CODE, PROSE]);
-        // `CodeFenceSpecifierSyntax` is a language with backticks, and CommonMark has no fence either.
-        assert_eq!(roles(&["``` some stuff ```", "Text."]), [None, None]);
-        // `CodeFenceMissingDelimiter` is a fence that never closes.
-        // TSDoc reads the lines after it as text, and CommonMark reads them as code up to the next tag.
-        assert_eq!(roles(&["```", "@param x - The value."]), [CODE, PROSE]);
+    fn a_pre_element_of_a_description_is_code_in_the_default_style() {
+        let texts = [
+            "Text.",
+            "<pre>",
+            "  a < b",
+            "",
+            "  c",
+            "</pre>",
+            "More text.",
+            "<pre>x</pre> and <PRE class=a>",
+            "y",
+            "</Pre>",
+            "Z.",
+        ];
+        assert_eq!(roles(&texts), [None, CODE, CODE, CODE, CODE, CODE, None, CODE, CODE, CODE, None]);
+        // An indented block and a link definition are no code and no markup in HTML.
+        assert_eq!(
+            roles(&["Text.", "", "    code();", "", "[Name]: https://example.com"]),
+            [None, None, PROSE, None, None]
+        );
     }
 
-    // The description is Markdown (`plugins/markdown.js`), and `markdown-it` has the indented code of CommonMark.
+    // With `js-doc-style = "jsdoc-markdown"` the description is Markdown (`plugins/markdown.js`).
+    // `markdown-it` has the indented code of CommonMark.
 
     #[test]
     fn the_description_is_read_as_markdown() {
@@ -690,26 +670,30 @@ mod tests {
             "",
             "      code",
         ];
-        assert_eq!(roles(&texts), [None, None, CODE, None, MARKUP, None, None, None, PROSE, None, CODE]);
+        assert_eq!(roles_markdown(&texts), [None, None, CODE, None, MARKUP, None, None, None, PROSE, None, CODE]);
         // The line after a paragraph that has an indent continues the paragraph.
-        assert_eq!(roles(&["Text", "    more"]), [None, PROSE]);
+        assert_eq!(roles_markdown(&["Text", "    more"]), [None, PROSE]);
+        // A tag that `defaultTags` of the plugin lacks stays HTML.
+        assert_eq!(roles_markdown(&["@deprecated Text.", "", "    code();"]), [PROSE, None, PROSE]);
     }
 
     #[test]
     fn the_description_of_a_tag_is_read_as_markdown() {
         let texts = ["@param x - The value.", "", "    code();", "", "  Text."];
-        assert_eq!(roles(&texts), [PROSE, None, CODE, None, PROSE]);
+        assert_eq!(roles_markdown(&texts), [PROSE, None, CODE, None, PROSE]);
     }
 
     #[test]
     fn the_tags_of_the_project_keep_their_rows() {
         let tags = Tags::new(["customLine"], ["contract"]);
-        let rows = rows_of(&["@customLine value", "  more", "@contract The invariant.", "  more", "@since 1.0"], &tags);
+        let texts = ["@customLine value", "  more", "@contract The invariant.", "  more", "@since 1.0"];
+        let rows = rows_of(&texts, &tags, JsDocStyle::JsDoc);
         let found: Vec<_> = rows.iter().map(|row| row.role).collect();
         assert_eq!(found, [None, None, None, PROSE, MARKUP]);
         // A tag of the project that JSDoc knows keeps its head, and a value tag of the project is no markup.
         let tags = Tags::new([], ["param", "since"]);
-        let rows = rows_of(&["@param {{id: number,", "  name: string}} user - The user.", "@since 1.0"], &tags);
+        let texts = ["@param {{id: number,", "  name: string}} user - The user.", "@since 1.0"];
+        let rows = rows_of(&texts, &tags, JsDocStyle::JsDoc);
         let found: Vec<_> = rows.iter().map(|row| row.role).collect();
         assert_eq!(found, [MARKUP, PROSE, None]);
     }
@@ -724,12 +708,11 @@ mod tests {
             ("@param url - ", "The URL of the request."),
             ("@param {string} [mode=\"fast\"] - ", "The mode of the request."),
             ("@param {{a: {b: number}}} options.name ", "The name."),
-            ("@typeParam T - ", "The type of the item."),
             ("@returns {Promise<Response>} ", "The response of the server."),
             ("@throws {TypeError} ", "If the value is no number."),
             ("@returns ", "The response of the server."),
         ];
-        for name in ["a.js", "a.mjs", "a.cjs", "a.jsx", "a.ts", "a.mts", "a.cts", "a.tsx"] {
+        for name in ["a.js", "a.mjs", "a.cjs", "a.jsx"] {
             for (head, description) in heads {
                 let text = format!("/**\n * Does a thing.\n *\n * {head}{description}\n */\nfunction f() {{}}\n");
                 assert_eq!(js_prose(name, &text)?, ["Does a thing.", description], "{name} {head}");
@@ -753,11 +736,11 @@ mod tests {
     }
 
     #[test]
-    fn a_prompt_line_is_no_code_and_a_fence_is() -> TestResult {
-        let text = "/**\n * Run it.\n *\n * ```sh\n * $ run it\n * ```\n *\n * $ is a sign.\n */\n";
+    fn a_prompt_line_and_a_fence_are_no_code_in_the_default_style() -> TestResult {
+        let text = "/**\n * Run it.\n *\n * ```sh\n * $ run it\n * ```\n *\n * <pre>\n * x\n * </pre>\n */\n";
         let reasons = reasons_of("a.js", text, &Tags::default())?;
-        assert_eq!(reasons.get(&5), Some(&NotProseReason::Code));
-        assert_eq!(reasons.get(&8), None);
+        assert_eq!(reasons.get(&5), None);
+        assert_eq!(reasons.get(&9), Some(&NotProseReason::Code));
         Ok(())
     }
 }

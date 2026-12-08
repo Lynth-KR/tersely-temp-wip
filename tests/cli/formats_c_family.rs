@@ -147,3 +147,34 @@ fn a_fragment_after_markup_is_found_on_its_line() -> TestResult {
     assert_eq!(fragments("a.cs", param)?, [2]);
     Ok(())
 }
+
+#[test]
+fn the_js_doc_style_takes_two_values_and_the_default_is_jsdoc() -> TestResult {
+    let text = "/**\n * Does a thing.\n *\n * <pre>\n * foo(1)\n * </pre>\n */\nfunction f() {}\n";
+    let codes = |config: Option<&str>| -> TestResult<Vec<i32>> {
+        let tmp = tempfile::tempdir()?;
+        git_init(tmp.path())?;
+        write_file(tmp.path(), "a.js", text)?;
+        if let Some(toml) = config {
+            write_file(tmp.path(), ".tersely.toml", toml)?;
+        }
+        Ok(vec![run_check(tmp.path(), &["a.js"])?.code])
+    };
+    assert_eq!(codes(None)?, [0]);
+    assert_eq!(codes(Some("js-doc-style = \"jsdoc\"\n"))?, [0]);
+    assert_eq!(codes(Some("js-doc-style = \"jsdoc-markdown\"\n"))?, [0]);
+
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    write_file(tmp.path(), "a.js", text)?;
+    write_file(tmp.path(), ".tersely.toml", "js-doc-style = \"typedoc\"\n")?;
+    let run = run_check(tmp.path(), &["a.js"])?;
+    assert_eq!(run.code, 2, "{}", run.stderr);
+    assert!(
+        run.stderr.contains("js-doc-style = \"typedoc\"")
+            && run.stderr.contains("expected `jsdoc` or `jsdoc-markdown`"),
+        "{}",
+        run.stderr
+    );
+    Ok(())
+}
