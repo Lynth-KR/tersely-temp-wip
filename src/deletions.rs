@@ -114,7 +114,7 @@ pub(crate) fn collect(base: &str, worktrees: &[(String, PathBuf)]) -> Result<(Ve
     let mut unread: BTreeSet<String> = BTreeSet::new();
 
     for (label, folder) in worktrees {
-        let mut resolver = Resolver::new(folder.clone(), None, Box::new(Ok));
+        let mut resolver = Resolver::new(folder.clone(), None);
         let diff_out = git(folder, &["diff", "--name-only", base])?;
         for path in splitlines(&diff_out) {
             let file = folder.join(path);

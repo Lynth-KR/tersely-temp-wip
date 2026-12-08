@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use clap::Args;
 use fancy_regex::Regex as FancyRegex;
@@ -163,26 +163,60 @@ pub struct ConfigArgs {
 
 impl ConfigArgs {
     /// Returns the settings that replace the discovered configuration under `root`, or `None` to discover it.
-    pub(crate) fn fixed(&self, root: &Path) -> Result<Option<Config>> {
+    fn fixed(&self, root: &Path) -> Result<Option<Config>> {
         if self.isolated {
             return Ok(Some(Config::default()));
         }
         self.config.as_deref().map(|path| load_config_file(path, Some(root), 0)).transpose()
     }
+
+    /// Returns the resolver of the configuration under `root` that these options select.
+    pub(crate) fn resolver(&self, root: &Path) -> Result<Resolver> {
+        Ok(Resolver::new(root.to_path_buf(), self.fixed(root)?))
+    }
+}
+
+/// Settings from the command line that apply on top of each configuration that the resolver loads.
+#[derive(Clone, Debug)]
+pub(crate) struct CliOverrides {
+    pub(crate) exclude: Vec<String>,
+    pub(crate) select: Vec<String>,
+    pub(crate) ignore: Vec<String>,
+    pub(crate) use_directives: bool,
+}
+
+impl CliOverrides {
+    fn apply(&self, config: &mut Config) {
+        config.exclude.extend(self.exclude.iter().cloned());
+        if !self.select.is_empty() {
+            config.select.clone_from(&self.select);
+        }
+        config.ignore.extend(self.ignore.iter().cloned());
+        config.use_directives = self.use_directives;
+    }
 }
 
 /// Resolves per-folder configurations up to `root` and caches loaded tables.
 pub(crate) struct Resolver {
-    pub(crate) root: PathBuf,
-    pub(crate) fixed: Option<Config>,
-    adjust: Box<dyn Fn(Config) -> Result<Config>>,
-    cache: HashMap<Option<PathBuf>, Config>,
+    root: PathBuf,
+    root_resolved: PathBuf,
+    fixed: Option<Config>,
+    overrides: Option<CliOverrides>,
+    cache: HashMap<Option<PathBuf>, Arc<Config>>,
     folders: HashMap<PathBuf, Option<PathBuf>>,
 }
 
 impl Resolver {
-    pub(crate) fn new(root: PathBuf, fixed: Option<Config>, adjust: Box<dyn Fn(Config) -> Result<Config>>) -> Self {
-        Self { root, fixed, adjust, cache: HashMap::new(), folders: HashMap::new() }
+    pub(crate) fn new(root: PathBuf, fixed: Option<Config>) -> Self {
+        let root_resolved = resolve_path(&root);
+        Self { root, root_resolved, fixed, overrides: None, cache: HashMap::new(), folders: HashMap::new() }
+    }
+
+    /// Applies `overrides` to each configuration that this resolver loads.
+    #[must_use]
+    pub(crate) fn with_overrides(mut self, overrides: CliOverrides) -> Self {
+        self.overrides = Some(overrides);
+        self
     }
 
     pub(crate) fn source(&mut self, key: &str) -> Option<PathBuf> {
@@ -195,17 +229,16 @@ impl Resolver {
     }
 
     pub(crate) fn folder_source(&mut self, folder: &Path) -> Option<PathBuf> {
-        let root_resolved = resolve_path(&self.root);
         let mut cur = resolve_path(folder);
-        if !cur.starts_with(&root_resolved) {
-            cur.clone_from(&root_resolved);
+        if !cur.starts_with(&self.root_resolved) {
+            cur.clone_from(&self.root_resolved);
         }
         if let Some(cached) = self.folders.get(&cur) {
             return cached.clone();
         }
         let mut found = folder_config(&cur);
         if found.is_none()
-            && cur != root_resolved
+            && cur != self.root_resolved
             && let Some(parent) = cur.parent()
         {
             found = self.folder_source(parent);
@@ -214,29 +247,32 @@ impl Resolver {
         found
     }
 
-    pub(crate) fn load(&mut self, source: Option<&Path>) -> Result<Config> {
+    pub(crate) fn load(&mut self, source: Option<&Path>) -> Result<Arc<Config>> {
         let key = source.map(Path::to_path_buf);
         if let Some(cfg) = self.cache.get(&key) {
-            return Ok(cfg.clone());
+            return Ok(Arc::clone(cfg));
         }
-        let base = if let Some(fixed) = &self.fixed {
+        let mut config = if let Some(fixed) = &self.fixed {
             fixed.clone()
         } else if let Some(path) = source {
             load_config_file(path, Some(&self.root), 0)?
         } else {
             Config::default()
         };
-        let adjusted = (self.adjust)(base)?;
-        self.cache.insert(key, adjusted.clone());
-        Ok(adjusted)
+        if let Some(overrides) = &self.overrides {
+            overrides.apply(&mut config);
+        }
+        let config = Arc::new(config);
+        self.cache.insert(key, Arc::clone(&config));
+        Ok(config)
     }
 
-    pub(crate) fn for_path(&mut self, key: &str) -> Result<Config> {
+    pub(crate) fn for_path(&mut self, key: &str) -> Result<Arc<Config>> {
         let src = self.source(key);
         self.load(src.as_deref())
     }
 
-    pub(crate) fn for_folder(&mut self, folder: &Path) -> Result<Config> {
+    pub(crate) fn for_folder(&mut self, folder: &Path) -> Result<Arc<Config>> {
         let src = if self.fixed.is_some() { None } else { self.folder_source(folder) };
         self.load(src.as_deref())
     }

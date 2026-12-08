@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::comments::extract::readable;
 use crate::config::Config;
@@ -100,7 +101,7 @@ fn files_under(root: &Path, in_git: bool, folder: &Path) -> Result<Vec<PathBuf>>
 /// Discovers target file keys from `given` paths and records skipped explicit files without printing.
 pub(crate) fn targets<F>(root: &Path, in_git: bool, given: &[String], config_of: &mut F) -> Result<TargetDiscovery>
 where
-    F: FnMut(&str) -> Result<Config>,
+    F: FnMut(&str) -> Result<Arc<Config>>,
 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let root_resolved = resolve_path(root);
@@ -152,8 +153,8 @@ mod tests {
             root.join("skip.py").display().to_string(),
             root.join("data.bin").display().to_string(),
         ];
-        let cfg = Config { exclude: vec!["skip.py".to_string()], ..Config::default() };
-        let discovered = targets(&root, false, &given, &mut |_| Ok(cfg.clone()))?;
+        let cfg = Arc::new(Config { exclude: vec!["skip.py".to_string()], ..Config::default() });
+        let discovered = targets(&root, false, &given, &mut |_| Ok(Arc::clone(&cfg)))?;
         assert_eq!(discovered.paths, vec!["keep.py".to_string()]);
         assert_eq!(
             discovered.skipped,

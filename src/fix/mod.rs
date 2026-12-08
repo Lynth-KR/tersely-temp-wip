@@ -282,7 +282,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
         let cfg = Config { terms, ..Config::default() };
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg), Box::new(Ok));
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
         let texts = BTreeMap::from([
             ("a.md".to_string(), "- Run audit. Check output.\n".to_string()),
             ("b.md".to_string(), "Do not leave out a step.\n".to_string()),
@@ -305,7 +305,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
         let cfg = Config { terms, ..Config::default() };
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg), Box::new(Ok));
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
         let texts = BTreeMap::from([("a.md".to_string(), "- Run audit. Check output.\n".to_string())]);
         let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut resolver, &texts, true)?;
         assert_eq!(outcome.changed["a.md"].1, "- Run check.\n  Check output.\n");

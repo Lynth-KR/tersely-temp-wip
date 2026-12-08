@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use clap::Args;
 use serde::Serialize;
@@ -12,7 +13,7 @@ use serde::Serialize;
 use crate::baseline::{self, SyncOptions};
 use crate::changes;
 use crate::cli::{ConfigArgs, OutputOptions, output::write_rendered};
-use crate::config::{Config, Resolver, project_root};
+use crate::config::{CliOverrides, Config, Resolver, project_root};
 use crate::diagnostic::{Finding, Severity, source_order};
 use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, targets};
 use crate::engine::run;
@@ -117,16 +118,15 @@ fn rule_list(values: &[String], option: &str) -> Result<Vec<String>> {
     Ok(rules)
 }
 
-fn with_arguments(mut config: Config, args: &CheckArgs) -> Result<Config> {
+fn overrides_of(args: &CheckArgs) -> Result<CliOverrides> {
     let selected = rule_list(&args.select, "--select")?;
     let ignored = rule_list(&args.ignore, "--ignore")?;
-    config.exclude.extend(args.exclude.iter().cloned());
-    if !selected.is_empty() {
-        config.select = selected;
-    }
-    config.ignore.extend(ignored);
-    config.use_directives = !args.ignore_directives;
-    Ok(config)
+    Ok(CliOverrides {
+        exclude: args.exclude.clone(),
+        select: selected,
+        ignore: ignored,
+        use_directives: !args.ignore_directives,
+    })
 }
 
 fn map_shown_paths(root: &Path, cwd: &Path, found: &mut [(String, Finding)]) {
@@ -272,21 +272,19 @@ where
     i32::from(!found.is_empty())
 }
 
-fn build_resolver(root: &Path, args: &CheckArgs) -> Result<(Resolver, Config)> {
-    with_arguments(Config::default(), args)?;
-    let fixed = args.settings.fixed(root)?;
-    let adjust_args = args.clone();
-    let mut resolver = Resolver::new(root.to_path_buf(), fixed, Box::new(move |cfg| with_arguments(cfg, &adjust_args)));
+fn build_resolver(root: &Path, args: &CheckArgs) -> Result<(Resolver, Arc<Config>)> {
+    let overrides = overrides_of(args)?;
+    let mut resolver = args.settings.resolver(root)?.with_overrides(overrides);
     let config = resolver.for_folder(root)?;
     Ok((resolver, config))
 }
 
-fn print_settings(root: &Path, cwd: &Path, args: &CheckArgs, resolver: &mut Resolver, config: &Config) -> i32 {
+fn print_settings(root: &Path, cwd: &Path, args: &CheckArgs, resolver: &mut Resolver, config: &Arc<Config>) -> i32 {
     let given: Vec<&String> = args.paths.iter().filter(|p| p.as_str() != STDIN).collect();
     let key = given.first().map(|p| key_of(root, &resolve_path(&cwd.join(p))));
     let shown = match &key {
         Some(k) => resolver.for_path(k),
-        None => Ok(config.clone()),
+        None => Ok(Arc::clone(config)),
     };
     let shown = match shown {
         Ok(cfg) => cfg,

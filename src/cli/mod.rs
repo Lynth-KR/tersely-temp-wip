@@ -11,11 +11,12 @@ pub mod rules;
 pub use output::OutputFormat;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use clap::Args;
 
 pub use crate::config::ConfigArgs;
-use crate::config::{Config, Resolver, project_root};
+use crate::config::{Config, project_root};
 use crate::diagnostic::Severity;
 use crate::error::Result;
 use crate::paths::resolve_path;
@@ -43,8 +44,7 @@ pub struct OutputOptions {
     pub exit_zero: bool,
 }
 
-pub(crate) fn load_settings(args: &ConfigArgs) -> Result<Config> {
+pub(crate) fn load_settings(args: &ConfigArgs) -> Result<Arc<Config>> {
     let root = resolve_path(&project_root());
-    let mut resolver = Resolver::new(root.clone(), args.fixed(&root)?, Box::new(Ok));
-    resolver.for_folder(&root)
+    args.resolver(&root)?.for_folder(&root)
 }

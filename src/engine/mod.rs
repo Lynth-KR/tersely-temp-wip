@@ -37,7 +37,7 @@ mod tests {
             texts.insert(good_key.clone(), doc.good);
             pairs.push((rule.id(), bad_key, good_key));
         }
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(Config::default()), Box::new(Ok));
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(Config::default()));
         let found = run(dir.path(), &paths, &mut resolver, &texts)?;
         for (id, bad_key, good_key) in pairs {
             assert!(
@@ -60,7 +60,7 @@ mod tests {
             ("b.md".to_string(), "Do not leave out a step.\n".to_string()),
         ]);
         let paths: Vec<String> = texts.keys().cloned().collect();
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(Config::default()), Box::new(Ok));
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(Config::default()));
         let mut vale = ValePool::new();
         let found = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut vale)?;
         let phrasal: Vec<&str> =
@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(check_text("skip.py", py_text, &cfg, &mut vale)?, Vec::new());
         assert_eq!(check_text("data.bin", "binary\n", &cfg, &mut vale)?, Vec::new());
 
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg), Box::new(Ok));
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
         let texts = BTreeMap::from([("a.py".to_string(), py_text.to_string())]);
         let run_py: Vec<_> = run(dir.path(), &["a.py".to_string()], &mut resolver, &texts)?
             .into_iter()

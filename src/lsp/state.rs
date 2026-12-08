@@ -42,11 +42,10 @@ pub(super) struct ServerState {
 }
 
 fn build_resolver(root: &Path, options: &ConfigArgs) -> (Resolver, Option<String>) {
-    let (fixed, warning) = match options.fixed(root) {
-        Ok(fixed) => (fixed, None),
-        Err(err) => (Some(Config::default()), Some(err.to_string())),
-    };
-    (Resolver::new(root.to_path_buf(), fixed, Box::new(Ok)), warning)
+    match options.resolver(root) {
+        Ok(resolver) => (resolver, None),
+        Err(err) => (Resolver::new(root.to_path_buf(), Some(Config::default())), Some(err.to_string())),
+    }
 }
 
 fn load_baseline(root: &Path) -> (baseline::Table, Option<String>) {
