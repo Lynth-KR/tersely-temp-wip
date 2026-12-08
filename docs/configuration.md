@@ -65,19 +65,23 @@ It reads them as comments (see `line-tags` and `paragraph-tags` for their tags).
 Tersely never guesses the style of a Python docstring.
 
 In JSDoc and TSDoc, Tersely reads a `/** */` comment in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` files.
-It cuts the comment into tags as JSDoc does: a tag starts at each line that opens with `@` and a character, and a tag ends at the next such line.
+It cuts the comment into tags as JSDoc does.
+A tag starts at each line that opens with `@` and a character, and it ends at the next such line.
 
 - The text before the first tag is the description.
-  The description and the text of a tag are read as Markdown with `pulldown-cmark`: an indented block, as CommonMark has it, and a link definition are not prose.
+  Tersely reads the description and the text of a tag as Markdown with `pulldown-cmark`.
+  An indented block, as CommonMark has it, and a link definition are not prose.
 - The head of `@param`, `@property`, `@typeParam`, `@returns`, `@throws` and `@yields` is not prose.
-  The head is the type in braces, which can nest and take many lines, the name (`url`, `[mode="fast"]`, `options.name`) and the dash after it.
+  The head is the type in braces, which can nest and take many lines.
+  It is also the name (`url`, `[mode="fast"]`, `options.name`) and the dash after it.
   The type can stand after the name, as JSDoc finds it.
 - The description after the head is prose, and an inline tag such as `{@link Name}` stays in it.
-- The text of `@description`, `@summary`, `@deprecated`, `@see`, `@remarks` and the other tags that a tool renders as text is prose.
+- The text of `@description`, `@summary`, `@deprecated`, `@see` and `@remarks` is prose.
+  So is the text of every tag that a tool renders as text, and of a tag that no tool knows.
   The text of a tag that gives a name, a type or a value (`@since`, `@memberof`, `@typedef`, `@type`, `@template`) is not prose.
-  The text after a tag that no tool knows is prose.
 - The text of `@example` is code up to the next tag.
-- A fence of three backticks that opens at the start of a line and closes later is code, and a tag line in it starts no tag, as in TSDoc.
+- A fence of three backticks that opens at the start of a line and closes later is code.
+  A tag line in it starts no tag, as in TSDoc.
 - A tag of the project (see `line-tags` and `paragraph-tags`) goes to the rules of comments.
 
 In rustdoc, Tersely reads the comment as rustdoc does.
