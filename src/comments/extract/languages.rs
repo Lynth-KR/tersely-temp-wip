@@ -46,11 +46,11 @@ const SYNTAXES: &[(&[&str], Syntax)] = &[
         Syntax { line: Some("#"), blocks: &[], quotes: "\"'", chars: false, one_line_quotes: true },
     ),
     (
-        &[".gitignore", ".dockerignore", "*.prettierignore", "*.vscodeignore", "_headers", "*/_headers"],
+        &[".gitignore", ".dockerignore", "*.prettierignore", "*.vscodeignore", "_headers"],
         Syntax { line: Some("#"), blocks: &[], quotes: "", chars: false, one_line_quotes: false },
     ),
     (
-        &["*.jsonc", ".devcontainer/devcontainer.json", ".vscode/*.json", "*/.vscode/*.json"],
+        &["*.jsonc", ".devcontainer/devcontainer.json", ".vscode/*.json"],
         Syntax { line: Some("//"), blocks: C_BLOCK, quotes: "\"", chars: false, one_line_quotes: false },
     ),
     (&["*.tex"], Syntax { line: Some("%"), blocks: &[], quotes: "", chars: false, one_line_quotes: false }),
@@ -117,10 +117,15 @@ pub(crate) fn language_of(path: &str) -> Option<Language> {
     None
 }
 
+/// Reports whether `pat` matches `path` or the part of `path` after a `/`, so a file kind matches in any folder.
+fn matches_in_any_folder(path: &str, pat: &str) -> bool {
+    fnmatchcase(path, pat) || path.match_indices('/').any(|(slash, _)| fnmatchcase(&path[slash + 1..], pat))
+}
+
 /// Returns the fallback `Syntax` for `path` when `SYNTAXES` matches.
 pub(super) fn syntax_of(path: &str) -> Option<&'static Syntax> {
     for (patterns, syntax) in SYNTAXES {
-        if patterns.iter().any(|pat| fnmatchcase(path, pat)) {
+        if patterns.iter().any(|pat| matches_in_any_folder(path, pat)) {
             return Some(syntax);
         }
     }

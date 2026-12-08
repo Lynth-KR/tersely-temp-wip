@@ -20,6 +20,8 @@ In a code file, it reads only the comments, docstrings and doc comments, never t
 | Ignore lists | `.gitignore`, `.dockerignore`, `.prettierignore`, `.vscodeignore`, `_headers` |
 | TeX | `*.tex`, only its `%` comments |
 
+A name in this table matches in any folder, so `sub/.gitignore` and `app/.vscode/settings.json` count.
+
 `extensions` in the configuration reads another extension as one of these (see [Settings](#settings)).
 
 ## Doc comment formats

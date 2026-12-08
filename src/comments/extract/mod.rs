@@ -110,6 +110,23 @@ mod tests {
     }
 
     #[test]
+    fn a_file_kind_with_a_fixed_name_matches_in_any_folder() {
+        for name in [
+            ".gitignore",
+            ".dockerignore",
+            ".clang-format",
+            ".clangd",
+            "_headers",
+            ".vscode/settings.json",
+            ".devcontainer/devcontainer.json",
+        ] {
+            assert!(readable(name), "{name} at the root");
+            let nested = format!("sub/dir/{name}");
+            assert!(readable(&nested), "{nested}");
+        }
+    }
+
+    #[test]
     fn extracts_rust_doc_comments_and_nested_blocks() -> Result<(), Box<dyn std::error::Error>> {
         let src = concat!(
             "//! Crate doc.\n",
