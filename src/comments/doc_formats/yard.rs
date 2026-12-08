@@ -703,9 +703,10 @@ impl DocFormat for Yard {
         &["#", "##"]
     }
 
-    /// `on_comment` in `ruby_parser.rb` joins lines of `#` signs of any count that start in one column.
+    /// `on_comment` in `ruby_parser.rb` joins the lines of `#` signs that start in one column.
+    /// A line of `###` or more stays a block of its own, because it is mostly a banner.
     fn joins(&self, first: &str, marker: &str, _style: DocStyle) -> bool {
-        first.starts_with('#') && marker.starts_with('#')
+        matches!(first, "#" | "##") && matches!(marker, "#" | "##")
     }
 
     fn matches(&self, _style: DocStyle, lines: &[String], block: &[usize]) -> bool {
