@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+use crate::comments::doc_formats::char_to_byte_idx;
 use crate::document::Unit;
 use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop};
 use crate::text::unit_re;
@@ -203,12 +204,9 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
 }
 
 pub(super) fn char_range_to_bytes(line: &str, start_char: usize, len_chars: usize) -> Option<(usize, usize)> {
-    let start_byte = line.char_indices().nth(start_char).map(|(b, _)| b)?;
-    let rest = &line[start_byte..];
-    let end_rel = match rest.char_indices().nth(len_chars) {
-        Some((rel, _)) => rel,
-        None if rest.chars().count() == len_chars => rest.len(),
-        None => return None,
-    };
-    Some((start_byte, start_byte + end_rel))
+    let end_char = start_char.checked_add(len_chars)?;
+    if start_char >= line.chars().count() || end_char > line.chars().count() {
+        return None;
+    }
+    Some((char_to_byte_idx(line, start_char), char_to_byte_idx(line, end_char)))
 }

@@ -59,10 +59,13 @@ pub(crate) fn edits_of(
     unsafe_fixes: bool,
     vale: &mut ValePool,
 ) -> Result<Vec<Edit>> {
+    let layout: HashSet<usize> = found.iter().filter(|f| is_layout_rule(&f.rule)).map(|f| f.line).collect();
+    if layout.is_empty() && !unsafe_fixes {
+        return Ok(Vec::new());
+    }
     let starts = line_starts(text);
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let lines: Vec<String> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect();
-    let layout: HashSet<usize> = found.iter().filter(|f| is_layout_rule(&f.rule)).map(|f| f.line).collect();
     let kind = config.kind(path);
     let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
 
@@ -79,21 +82,19 @@ pub(crate) fn edits_of(
     Ok(edits)
 }
 
-/// Applies non-overlapping `edits` to `text` in reverse byte order after deduplicating via `BTreeSet`.
+/// Applies `edits` to `text` in byte order after dropping the repeats, and skips an edit that overlaps an earlier one.
 pub(crate) fn apply(text: &str, edits: Vec<Edit>) -> String {
-    let mut kept: Vec<Edit> = Vec::new();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
     for edit in sorted_unique(edits) {
-        if let Some(prev) = kept.last()
-            && edit.start < prev.end
-        {
+        if edit.start < at {
             continue;
         }
-        kept.push(edit);
+        out.push_str(&text[at..edit.start]);
+        out.push_str(&edit.text);
+        at = edit.end;
     }
-    let mut out = text.to_string();
-    for edit in kept.into_iter().rev() {
-        out.replace_range(edit.start..edit.end, &edit.text);
-    }
+    out.push_str(&text[at..]);
     out
 }
 

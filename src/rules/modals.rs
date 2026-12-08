@@ -17,8 +17,8 @@ fn modal_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r"\b(?:[Ss]hould|[Ww]ould|may|[Mm]ight|[Cc]ould|[Ss]hall)\b"))
 }
 
-fn modal_fix(word: &str) -> &'static str {
-    match word {
+fn modal_fix(word: &str) -> Option<&'static str> {
+    Some(match word {
         "should" => {
             "use \"must\" for what a caller or a user has to do, or state the reason that makes an expectation true, and ask for the reason if the code does not show it"
         }
@@ -30,8 +30,8 @@ fn modal_fix(word: &str) -> &'static str {
         }
         "may" => "use \"can\" for a possibility or a permission",
         "shall" => "use \"must\" for a requirement, or \"will\" for a fact",
-        _ => "",
-    }
+        _ => return None,
+    })
 }
 
 impl Rule for Modals {
@@ -68,7 +68,9 @@ impl Rule for Modals {
         for unit in &ctx.view.units {
             for m in modal_re().find_iter(&unit.text) {
                 let word = m.as_str();
-                let fix = modal_fix(&word.to_lowercase());
+                let Some(fix) = modal_fix(&word.to_ascii_lowercase()) else {
+                    continue;
+                };
                 let char_idx = unit.char_of_byte(m.start());
                 push_unit_finding(out, unit, char_idx, self, format!("the modal verb \"{word}\": {fix}"));
             }

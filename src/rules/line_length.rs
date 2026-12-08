@@ -2,6 +2,7 @@
 //! Implements the `LineLength` layout rule checking maximum columns in comments and Markdown.
 
 use crate::comments::classify::NotProseReason;
+use crate::comments::doc_formats::char_to_byte_idx;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::byte_chars;
 use crate::rules::helpers::{continuation_lead_re, line_lead_re, line_marker_re, sentence_units};
@@ -10,6 +11,26 @@ use crate::text::{MARKERS, unit_re};
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
+
+/// A word of a line, with the character where it ends.
+struct Word<'a> {
+    end: usize,
+    text: &'a str,
+}
+
+/// The words of a line and the position of the first word that ends past the width.
+struct Crossing<'a> {
+    words: Vec<Word<'a>>,
+    index: usize,
+}
+
+/// Finds the first word of `rest` that ends past `width` when `rest` starts at the character `start_chars`.
+fn crossing_word(rest: &str, start_chars: usize, width: usize) -> Option<Crossing<'_>> {
+    let bc = byte_chars(rest);
+    let words: Vec<Word<'_>> = unit_re().find_iter(rest).map(|m| Word { end: bc[m.end()], text: m.as_str() }).collect();
+    let index = words.iter().position(|word| start_chars + word.end > width)?;
+    Some(Crossing { words, index })
+}
 
 fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) {
     for (_, _, numbers) in sentence_units(ctx.view) {
@@ -23,13 +44,13 @@ fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) 
             let start_byte = lead_re.find(line).map_or(0, |m| m.end());
             let start_chars = line[..start_byte].chars().count();
             let rest_str = &line[start_byte..];
-            let bc = byte_chars(rest_str);
-            let words: Vec<(usize, &str)> = unit_re().find_iter(rest_str).map(|m| (bc[m.end()], m.as_str())).collect();
-            let crossing = words.iter().position(|&(end_c, _)| start_chars + end_c > width).unwrap_or(0);
-            if crossing == 0 {
+            let Some(Crossing { words, index }) = crossing_word(rest_str, start_chars, width) else {
+                continue;
+            };
+            if index == 0 {
                 continue;
             }
-            let word_chars = words[crossing].1.chars().count();
+            let word_chars = words[index].text.chars().count();
             if start_chars + word_chars > width {
                 continue;
             }
@@ -61,21 +82,18 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         if start_chars >= width {
             continue;
         }
-        let start_byte = line.char_indices().nth(start_chars).map_or(line.len(), |(b, _)| b);
-        let rest = &line[start_byte..];
-        let bc = byte_chars(rest);
-        let words: Vec<(usize, &str)> = unit_re().find_iter(rest).map(|m| (bc[m.end()], m.as_str())).collect();
-        let Some(crossing) = words.iter().position(|&(end_c, _)| start_chars + end_c > width) else {
+        let rest = &line[char_to_byte_idx(line, start_chars)..];
+        let Some(Crossing { words, index }) = crossing_word(rest, start_chars, width) else {
             continue;
         };
-        let first_word = words[0].1;
+        let first_word = words[0].text;
         let has_marker = MARKERS.contains(&first_word) || line_marker_re().is_match(first_word);
         let first = usize::from(has_marker);
-        if crossing <= first {
+        if index <= first {
             continue;
         }
         let marker_chars = if has_marker { first_word.chars().count() } else { 0 };
-        let crossing_chars = words[crossing].1.chars().count();
+        let crossing_chars = words[index].text.chars().count();
         if start_chars + marker_chars + 1 + crossing_chars > width {
             continue;
         }

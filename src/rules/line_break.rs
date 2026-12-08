@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use crate::comments::doc_formats::char_to_byte_idx;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::Unit;
 use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop, sentence_spans, sentence_units};
@@ -27,7 +28,7 @@ fn joined_text(unit: &Unit, line: usize, lines: &[String]) -> String {
         return word.to_string();
     }
     let source = &lines[line - 1];
-    let col_byte = source.char_indices().nth(column).map_or(source.len(), |(b, _)| b);
+    let col_byte = char_to_byte_idx(source, column);
     let Some(rel) = source[col_byte..].find(word) else {
         return word.to_string();
     };

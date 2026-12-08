@@ -40,6 +40,7 @@ pub(crate) struct RuleOptions {
     pub(crate) fragment_words: usize,
 }
 
+#[cfg(test)]
 impl Default for RuleOptions {
     fn default() -> Self {
         Self { line_length: 120, markdown_line_length: None, fragment_words: 3 }
@@ -170,11 +171,6 @@ pub(crate) fn find_rule(id: &str) -> Option<&'static dyn Rule> {
     BUILTIN_RULES.iter().copied().find(|rule| rule.id() == id)
 }
 
-/// Reports whether `rule` names a built-in rule.
-fn is_builtin_rule(rule: &str) -> bool {
-    find_rule(rule).is_some()
-}
-
 /// Reports whether configuration or directives can suppress `rule`.
 pub(crate) fn is_suppressible(rule: &str) -> bool {
     find_rule(rule).map_or_else(|| is_vale_rule(rule), Rule::suppressible)
@@ -205,11 +201,6 @@ pub(crate) fn rule_description(rule: &str) -> &str {
     vale_rules().get(rule).map_or(rule, String::as_str)
 }
 
-/// Returns the documentation payload for a built-in rule.
-fn rule_doc(rule: &str) -> Option<RuleDoc> {
-    find_rule(rule).map(Rule::doc)
-}
-
 /// Returns every built-in and Vale rule identifier mapped to its short description.
 pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
     let mut known: BTreeMap<String, &'static str> = BTreeMap::new();
@@ -224,7 +215,8 @@ pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
 
 /// Formats the explanation, examples, and remedy of `rule` at `shown` severity.
 pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> String {
-    let kind = if is_builtin_rule(rule) { "structural" } else { "Vale" };
+    let builtin = find_rule(rule);
+    let kind = if builtin.is_some() { "structural" } else { "Vale" };
     let note = if shown == default { String::new() } else { format!(", default {}", default.as_str()) };
     let mut lines = vec![format!("{rule} ({kind}, {}{note})", shown.as_str()), rule_description(rule).to_string()];
     if is_layout_rule(rule) {
@@ -232,7 +224,7 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
     } else if rule == TERMS {
         lines.push("Fix: unsafe, with `tersely check --fix --unsafe-fixes`.".to_string());
     }
-    if let Some(doc) = rule_doc(rule) {
+    if let Some(doc) = builtin.map(Rule::doc) {
         lines.push(String::new());
         lines.push("Not this:".to_string());
         for line in splitlines(&doc.bad) {
@@ -267,18 +259,16 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
         }
     }
     let cases = vale_cases();
-    let bad: Vec<&str> = files
-        .iter()
-        .flat_map(|&name| {
-            cases.get(name).and_then(|entry| entry.get("positive")).into_iter().flatten().map(String::as_str)
-        })
-        .collect();
-    let good: Vec<&str> = files
-        .iter()
-        .flat_map(|&name| {
-            cases.get(name).and_then(|entry| entry.get("negative")).into_iter().flatten().map(String::as_str)
-        })
-        .collect();
+    let examples = |key: &str| -> Vec<&str> {
+        files
+            .iter()
+            .flat_map(|&name| {
+                cases.get(name).and_then(|entry| entry.get(key)).into_iter().flatten().map(String::as_str)
+            })
+            .collect()
+    };
+    let bad = examples("positive");
+    let good = examples("negative");
     if !bad.is_empty() {
         lines.push(String::new());
         lines.push("Not this:".to_string());
@@ -376,7 +366,7 @@ mod tests {
         assert!(is_layout_rule("OneSentencePerLine"));
         assert!(is_layout_rule("LineLength"));
         assert!(!is_layout_rule("Modals"));
-        assert!(rule_doc("UnknownRule").is_none());
+        assert!(find_rule("UnknownRule").is_none());
     }
 
     #[test]
