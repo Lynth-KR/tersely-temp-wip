@@ -10,10 +10,7 @@ use crate::comments::extract::Comment;
 use crate::diagnostic::{Finding, Severity};
 use crate::document::{Piece, Segment, Unit, View, byte_spans_to_char, markdown_segment};
 use crate::ignores::{blank, compile_ignore_patterns, mask};
-use crate::paths::fnmatchcase;
 use crate::text::{TagKind, Tags, label_of};
-
-const MARKDOWN_GLOBS: &[&str] = &["*.md", "*.markdown"];
 
 fn directive_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -47,7 +44,7 @@ fn trailing_directive_re() -> &'static Regex {
 
 /// Reports whether `path` matches a Markdown extension.
 pub(crate) fn is_markdown(path: &str) -> bool {
-    MARKDOWN_GLOBS.iter().any(|pat| fnmatchcase(path, pat))
+    [".md", ".markdown"].iter().any(|extension| path.ends_with(extension))
 }
 
 /// Extracts `tersely:` directive comments from Markdown HTML blocks and inline HTML.

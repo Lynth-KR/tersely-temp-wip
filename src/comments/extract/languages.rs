@@ -2,7 +2,6 @@
 //! Defines supported programming languages, Tree-sitter grammar caches, and fallback lexer specs.
 
 use std::collections::BTreeSet;
-use std::path::Path;
 use std::sync::OnceLock;
 
 use tree_sitter::{Language as TsLanguage, Query};
@@ -82,39 +81,37 @@ pub(crate) enum Language {
     Python,
 }
 
+/// The file extensions of each language that Tersely reads through a grammar.
 pub(super) const TS_LANGUAGES: &[(&[&str], Language)] = &[
-    (&["*.rs"], Language::Rust),
-    (&["*.c", "*.h"], Language::C),
-    (&["*.hpp", "*.cpp", "*.cc", "*.cxx", "*.hh", "*.hxx"], Language::Cpp),
-    (&["*.go"], Language::Go),
-    (&["*.js", "*.mjs", "*.cjs", "*.jsx"], Language::JavaScript),
-    (&["*.ts", "*.mts", "*.cts"], Language::TypeScript),
-    (&["*.tsx"], Language::Tsx),
-    (&["*.java"], Language::Java),
-    (&["*.kt", "*.kts"], Language::Kotlin),
-    (&["*.cs"], Language::CSharp),
-    (&["*.swift"], Language::Swift),
-    (&["*.scala"], Language::Scala),
-    (&["*.dart"], Language::Dart),
-    (&["*.zig"], Language::Zig),
-    (&["*.sh", "*.bash", "*.zsh"], Language::Bash),
-    (&["*.rb"], Language::Ruby),
-    (&["*.lua"], Language::Lua),
-    (&["*.sql"], Language::Sql),
-    (&["*.css"], Language::Css),
-    (&["*.scss"], Language::Scss),
-    (&["*.py"], Language::Python),
+    (&[".rs"], Language::Rust),
+    (&[".c", ".h"], Language::C),
+    (&[".hpp", ".cpp", ".cc", ".cxx", ".hh", ".hxx"], Language::Cpp),
+    (&[".go"], Language::Go),
+    (&[".js", ".mjs", ".cjs", ".jsx"], Language::JavaScript),
+    (&[".ts", ".mts", ".cts"], Language::TypeScript),
+    (&[".tsx"], Language::Tsx),
+    (&[".java"], Language::Java),
+    (&[".kt", ".kts"], Language::Kotlin),
+    (&[".cs"], Language::CSharp),
+    (&[".swift"], Language::Swift),
+    (&[".scala"], Language::Scala),
+    (&[".dart"], Language::Dart),
+    (&[".zig"], Language::Zig),
+    (&[".sh", ".bash", ".zsh"], Language::Bash),
+    (&[".rb"], Language::Ruby),
+    (&[".lua"], Language::Lua),
+    (&[".sql"], Language::Sql),
+    (&[".css"], Language::Css),
+    (&[".scss"], Language::Scss),
+    (&[".py"], Language::Python),
 ];
 
 /// Returns the language of a supported source path.
 pub(crate) fn language_of(path: &str) -> Option<Language> {
-    let name = Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path);
-    for &(patterns, lang) in TS_LANGUAGES {
-        if patterns.iter().any(|pat| fnmatchcase(name, pat) || fnmatchcase(path, pat)) {
-            return Some(lang);
-        }
-    }
-    None
+    TS_LANGUAGES
+        .iter()
+        .find(|(extensions, _)| extensions.iter().any(|extension| path.ends_with(extension)))
+        .map(|&(_, lang)| lang)
 }
 
 /// Reports whether `pat` matches `path` or the part of `path` after a `/`, so a file kind matches in any folder.
