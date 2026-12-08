@@ -30,6 +30,9 @@ static LINK_DEFINITION_RE: LazyLock<Regex> =
 
 static GO_OUTPUT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:Unordered output|Output):"));
 
+/// A character of a Go identifier: a letter (`L`), a decimal digit (`Nd`) or `_`, as the Go specification defines it.
+static IDENTIFIER_CHAR_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[\p{L}\p{Nd}_]\z"));
+
 static FIRST_WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:(?:A|An|The)\s+)?(\w+)"));
 
 /// Marks expected output lines in Go example tests as code.
@@ -49,7 +52,7 @@ pub(crate) fn mark_example_output(comments: &mut BTreeMap<usize, Comment>) {
 
 /// Reports whether `line` holds `word` as a whole word, with no word character on either side.
 fn has_word(line: &str, word: &str) -> bool {
-    let is_word = |ch: char| ch == '_' || ch.is_alphanumeric();
+    let is_word = |ch: char| IDENTIFIER_CHAR_RE.is_match(ch.encode_utf8(&mut [0; 4]));
     line.match_indices(word).any(|(at, _)| {
         !line[..at].chars().next_back().is_some_and(is_word)
             && !line[at + word.len()..].chars().next().is_some_and(is_word)
@@ -458,5 +461,10 @@ mod tests {
         assert!(!has_word("Name1 is", "Name"));
         assert!(has_word("Name\u{301} is", "Name"));
         assert!(has_word("Name\u{203f}x is", "Name"));
+        assert!(has_word("Name\u{b2} is", "Name"));
+        assert!(has_word("Name\u{2167} is", "Name"));
+        assert!(!has_word("Name\u{628} is", "Name"));
+        assert!(!has_word("Name\u{663} is", "Name"));
+        assert!(!has_word("\u{628}Name is", "Name"));
     }
 }
