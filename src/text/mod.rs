@@ -79,6 +79,24 @@ pub(crate) fn byte_of_char(text: &str, char_idx: usize) -> usize {
     text.char_indices().nth(char_idx).map_or(text.len(), |(byte, _)| byte)
 }
 
+/// Returns the byte range of the `len_chars` characters of `line` from character `start_char`, or `None` when it is not
+/// inside `line`.
+pub(crate) fn char_range_to_bytes(line: &str, start_char: usize, len_chars: usize) -> Option<(usize, usize)> {
+    let end_char = start_char.checked_add(len_chars)?;
+    let mut start = None;
+    let mut count = 0;
+    for (index, (byte, _)) in line.char_indices().enumerate() {
+        if index == start_char {
+            start = Some(byte);
+        }
+        if index == end_char {
+            return start.map(|start| (start, byte));
+        }
+        count = index + 1;
+    }
+    if end_char == count { start.map(|start| (start, line.len())) } else { None }
+}
+
 /// Returns the 1-based character column of the byte `offset` in `line`.
 /// The offset can lie past the end of `line`.
 /// A finding reports this column, which counts characters.
@@ -166,6 +184,18 @@ mod tests {
         assert_eq!(byte_of_char("aé b", 2), 3);
         assert_eq!(byte_of_char("aé b", 4), 5);
         assert_eq!(byte_of_char("aé b", 9), 5);
+    }
+
+    #[test]
+    fn char_range_to_bytes_maps_characters_and_rejects_a_range_outside_the_line() {
+        assert_eq!(char_range_to_bytes("aé b", 1, 2), Some((1, 4)));
+        assert_eq!(char_range_to_bytes("aé b", 0, 4), Some((0, 5)));
+        assert_eq!(char_range_to_bytes("aé b", 3, 1), Some((4, 5)));
+        assert_eq!(char_range_to_bytes("aé b", 1, 0), Some((1, 1)));
+        assert_eq!(char_range_to_bytes("aé b", 3, 2), None);
+        assert_eq!(char_range_to_bytes("aé b", 4, 0), None);
+        assert_eq!(char_range_to_bytes("", 0, 0), None);
+        assert_eq!(char_range_to_bytes("ab", usize::MAX, 2), None);
     }
 
     #[test]

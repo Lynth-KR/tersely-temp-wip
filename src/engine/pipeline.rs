@@ -172,7 +172,7 @@ fn check_one_file(
     let mut file_alerts = Vec::new();
     for (segment, doc) in file_segments(&file).iter().zip(docs_for_file) {
         if let Some(doc) = doc {
-            absorb(segment, doc, &settings.terms, file_lines(&file), &mut view, &mut file_alerts);
+            absorb(segment, doc, settings.term_aliases(), file_lines(&file), &mut view, &mut file_alerts);
         }
     }
     view.sort_units();

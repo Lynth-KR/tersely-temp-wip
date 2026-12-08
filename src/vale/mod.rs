@@ -6,8 +6,8 @@ mod protocol;
 mod styles;
 mod view;
 
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::assets::{TERMS, vale_alias};
@@ -135,10 +135,11 @@ impl ValePool {
             .collect();
         let text_refs: Vec<&str> = texts.iter().map(|(_, text)| text.as_str()).collect();
         let docs = self.read_batch(&text_refs, terms)?;
+        let aliases = alias_map(terms);
         let mut view = View::default();
         let mut alerts = Vec::new();
         for ((segment, _), doc) in texts.iter().zip(docs) {
-            absorb(segment, doc, terms, lines, &mut view, &mut alerts);
+            absorb(segment, doc, &aliases, lines, &mut view, &mut alerts);
         }
         view.sort_units();
         Ok((view, alerts))
@@ -165,23 +166,29 @@ pub(crate) fn run_vale_structure(texts: &[&str]) -> Result<serde_json::Value> {
         .map_err(|err| Error::vale(format!("failed to parse structure JSON: {err}")))
 }
 
-fn replacement_of(matched: &str, terms: &BTreeMap<String, Vec<String>>) -> Option<String> {
-    let target = matched.to_lowercase();
+/// Maps the lowercase form of each other name in `terms` to its term.
+/// When two terms list the same name, the first term in the order of the map wins.
+pub(crate) fn alias_map(terms: &BTreeMap<String, Vec<String>>) -> HashMap<String, String> {
+    let mut aliases = HashMap::new();
     for (term, others) in terms {
-        if others.iter().any(|o| o.to_lowercase() == target) {
-            let first_upper = matched.chars().next().is_some_and(char::is_uppercase);
-            if first_upper {
-                let mut chars = term.chars();
-                if let Some(first) = chars.next() {
-                    let mut out: String = first.to_uppercase().collect();
-                    out.push_str(chars.as_str());
-                    return Some(out);
-                }
-            }
-            return Some(term.clone());
+        for other in others {
+            aliases.entry(other.to_lowercase()).or_insert_with(|| term.clone());
         }
     }
-    None
+    aliases
+}
+
+fn replacement_of(matched: &str, aliases: &HashMap<String, String>) -> Option<String> {
+    let term = aliases.get(&matched.to_lowercase())?;
+    if matched.chars().next().is_some_and(char::is_uppercase) {
+        let mut chars = term.chars();
+        if let Some(first) = chars.next() {
+            let mut out: String = first.to_uppercase().collect();
+            out.push_str(chars.as_str());
+            return Some(out);
+        }
+    }
+    Some(term.clone())
 }
 
 fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
@@ -200,20 +207,20 @@ fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
 pub(crate) fn absorb(
     segment: &Segment,
     mut doc: ValeDoc,
-    terms: &BTreeMap<String, Vec<String>>,
+    aliases: &HashMap<String, String>,
     lines: &[String],
     view: &mut View,
     alerts: &mut Vec<Finding>,
 ) {
     let read = std::mem::take(&mut doc.alerts);
     view_of(segment, doc, view);
-    alerts.extend(alert_findings(segment, read, terms, lines));
+    alerts.extend(alert_findings(segment, read, aliases, lines));
 }
 
 fn alert_findings(
     segment: &Segment,
     alerts: Vec<RawValeAlert>,
-    terms: &BTreeMap<String, Vec<String>>,
+    aliases: &HashMap<String, String>,
     lines: &[String],
 ) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -249,7 +256,7 @@ fn alert_findings(
             .and_then(|slice| slice.iter().flatten().next().copied())
             .or_else(|| piece.columns.iter().rev().flatten().next().copied())
             .unwrap_or(0);
-        let replacement = if rule == TERMS { replacement_of(&matched, terms) } else { None };
+        let replacement = if rule == TERMS { replacement_of(&matched, aliases) } else { None };
         // The column of a finding counts characters, and the place of a byte counts bytes of the source line.
         let column = lines.get(piece.line.wrapping_sub(1)).map_or(col + 1, |line| char_column(line, col));
         let mut finding = Finding::new(piece.line, rule, message, alert.severity, column);
@@ -304,6 +311,18 @@ mod tests {
     }
 
     #[test]
+    fn an_alias_stands_for_its_term_in_any_case_and_the_first_term_wins() {
+        let terms = BTreeMap::from([
+            ("check".to_string(), vec!["Audit".to_string(), "review".to_string()]),
+            ("inspect".to_string(), vec!["REVIEW".to_string()]),
+        ]);
+        let aliases = alias_map(&terms);
+        assert_eq!(replacement_of("audit", &aliases).as_deref(), Some("check"));
+        assert_eq!(replacement_of("Review", &aliases).as_deref(), Some("Check"));
+        assert_eq!(replacement_of("other", &aliases), None);
+    }
+
+    #[test]
     fn name_in_source_recovers_surrounding_underscores() {
         let line = "Use __VA_ARGS__ here.";
         let seg = Segment {
@@ -321,7 +340,7 @@ mod tests {
             }],
             ..ValeDoc::default()
         };
-        let found = alert_findings(&seg, doc.alerts, &BTreeMap::new(), &[line.to_string()]);
+        let found = alert_findings(&seg, doc.alerts, &HashMap::new(), &[line.to_string()]);
         assert_eq!(found[0].column, 5);
         assert_eq!(found[0].length, 11);
         assert_eq!(found[0].message, "Put '__VA_ARGS__' in backticks.");
@@ -345,7 +364,7 @@ mod tests {
             }],
             ..ValeDoc::default()
         };
-        let found = alert_findings(&seg, doc.alerts, &BTreeMap::new(), &[line.to_string()]);
+        let found = alert_findings(&seg, doc.alerts, &HashMap::new(), &[line.to_string()]);
         assert_eq!((found[0].line, found[0].column, found[0].length), (1, 5, 5));
     }
 

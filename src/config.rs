@@ -20,6 +20,7 @@ use crate::ignores::{IgnorePattern, compile_ignore_patterns};
 use crate::paths::{clean_path, kind_path, matches, resolve_path};
 use crate::rules::{RuleOptions, is_suppressible};
 use crate::text::Tags;
+use crate::vale::alias_map;
 
 /// The name of the Tersely configuration file of a folder.
 pub(crate) const CONFIG_FILE: &str = ".tersely.toml";
@@ -60,6 +61,7 @@ pub(crate) struct Compiled {
     tags: OnceLock<Tags>,
     block_ignores: OnceLock<Vec<IgnorePattern>>,
     token_ignores: OnceLock<Vec<IgnorePattern>>,
+    term_aliases: OnceLock<HashMap<String, String>>,
 }
 
 impl PartialEq for Compiled {
@@ -102,6 +104,12 @@ impl Config {
     /// Returns the path that determines the file kind after applying `extensions`.
     pub(crate) fn kind<'a>(&self, path: &'a str) -> Cow<'a, str> {
         kind_path(path, &self.extensions)
+    }
+
+    /// Returns the lowercase form of each other name in `terms` with its term, built on first use.
+    /// A change to `terms` after the first call does not reach the result.
+    pub(crate) fn term_aliases(&self) -> &HashMap<String, String> {
+        self.compiled.term_aliases.get_or_init(|| alias_map(&self.terms))
     }
 
     /// Returns rule limit options extracted from this configuration.

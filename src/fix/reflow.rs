@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::document::{Place, Span, Unit};
-use crate::text::{UNIT_RE, byte_of_char};
+use crate::text::UNIT_RE;
 
 /// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
 pub(super) struct Shape {
@@ -172,12 +172,4 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
     } else {
         None
     }
-}
-
-pub(super) fn char_range_to_bytes(line: &str, start_char: usize, len_chars: usize) -> Option<(usize, usize)> {
-    let end_char = start_char.checked_add(len_chars)?;
-    if start_char >= line.chars().count() || end_char > line.chars().count() {
-        return None;
-    }
-    Some((byte_of_char(line, start_char), byte_of_char(line, end_char)))
 }

@@ -3,9 +3,9 @@
 
 use crate::config::Config;
 use crate::diagnostic::Finding;
+use crate::text::char_range_to_bytes;
 
 use super::Edit;
-use super::reflow::char_range_to_bytes;
 
 /// Builds byte-range replacements for `Terms` findings that match configured project term aliases.
 pub(super) fn unsafe_term_edits(
@@ -15,6 +15,7 @@ pub(super) fn unsafe_term_edits(
     found: &[Finding],
     config: &Config,
 ) -> Vec<Edit> {
+    let aliases = config.term_aliases();
     let mut edits = Vec::new();
     for f in found {
         let Some(ref replacement) = f.replacement else {
@@ -30,11 +31,9 @@ pub(super) fn unsafe_term_edits(
         };
         let start = starts[f.line - 1] + rel_start;
         let end = starts[f.line - 1] + rel_end;
-        let other = text[start..end].to_lowercase();
-        let rep_lower = replacement.to_lowercase();
-        let is_term_alias = config.terms.iter().any(|(term, others)| {
-            term.to_lowercase() == rep_lower && others.iter().any(|name| name.to_lowercase() == other)
-        });
+        let is_term_alias = aliases
+            .get(&text[start..end].to_lowercase())
+            .is_some_and(|term| term.to_lowercase() == replacement.to_lowercase());
         if is_term_alias {
             edits.push(Edit { start, end, text: replacement.clone() });
         }
