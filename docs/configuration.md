@@ -177,8 +177,9 @@ A line of `---` alone is an empty line.
 - The head of a tag is not prose: the name of `@param` and `@field`, and the type and the name of `@tparam` and `@tfield`.
   The short forms of `@tparam`, such as `@string`, `@int` and `@bool`, take the name alone.
 - The description after the head is prose.
-  So is the text of `@return`, `@treturn` after its type, `@error`, `@raise`, `@summary`, `@description`, `@todo`, `@warning`, `@fixme`, `@author`, `@copyright`, `@release` and `@license`.
+  So is the text of `@return`, `@treturn` after its type, `@error`, `@raise`, `@summary`, `@description`, `@todo`, `@warning` and `@fixme`.
 - The value of every other tag, up to the next tag, is markup.
+  LDoc shows the value of `@author`, `@copyright`, `@release` and `@license`, but a name or a version is no sentence.
   LDoc keeps the name of `@see`, `@module`, `@function`, `@section` and `@within`, and keeps no value for `@local`.
   It drops the value of a tag that it does not know.
   A project that defines tags in its `config.ld` lists them in `line-tags` and `paragraph-tags`.

@@ -34,6 +34,9 @@ enum Shape {
     Code,
     /// LDoc does not render the value: it keeps a name, a flag or a setting, or drops the tag.
     Hidden,
+    /// LDoc renders the value, but the value is a version, a date, a name or a reference.
+    /// Tersely reads such a value as markup in every format, because a value is no sentence.
+    Value,
 }
 
 /// Returns how LDoc handles the value of the tag `name`.
@@ -41,8 +44,10 @@ fn shape_of(name: &str) -> Shape {
     match name {
         // The template `ldoc/html/ldoc_ltp.lua` shows these values through `M(...)`.
         // The function `doc.error_macro` in `ldoc/doc.lua` makes `@error` a `return` with a string type.
-        "return" | "raise" | "error" | "description" | "summary" | "fixme" | "todo" | "warning" | "author"
-        | "copyright" | "release" | "license" => Shape::Text,
+        "return" | "raise" | "error" | "description" | "summary" | "fixme" | "todo" | "warning" => Shape::Text,
+        // The template `ldoc/html/ldoc_ltp.lua` shows these values through `M(...)` too, but they hold a name or a
+        // version.
+        "author" | "copyright" | "release" | "license" => Shape::Value,
         // The function `ldoc.tparam_alias` in `ldoc.lua` makes these `param` tags with a fixed type.
         // So a name comes first.
         "param" | "field" | "string" | "number" | "int" | "bool" | "func" | "tab" | "thread" => Shape::Named,
@@ -299,7 +304,7 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags, markdown: bool) {
                     later.code();
                 }
             }
-            Shape::Hidden => {
+            Shape::Hidden | Shape::Value => {
                 for hidden in &mut rows[index..end] {
                     hidden.tag_markup();
                 }
@@ -618,14 +623,12 @@ mod tests {
     }
 
     #[test]
-    fn the_text_of_the_tags_that_ldoc_shows_is_prose() -> TestResult {
+    fn the_text_of_the_tags_that_ldoc_shows_is_prose_unless_it_is_a_value() -> TestResult {
         // The template `ldoc/html/ldoc_ltp.lua` shows `@author`, `@copyright`, `@release` and `@license` with `M(...)`.
+        // Their values are names and versions, so Tersely reads them as markup.
         // The function `doc.error_macro` in `ldoc/doc.lua` makes `@error` a `return`.
-        let text = doc("@author Jane Doe\n@copyright 2020 Jane\n@license MIT\n@error If it fails.");
-        assert_eq!(
-            prose_of(&text, &Tags::default(), ldoc_style())?,
-            owned(&["Does a thing.", "Jane Doe", "2020 Jane", "MIT", "If it fails."])
-        );
+        let text = doc("@author Jane Doe\n@copyright 2020 Jane\n@license MIT\n@release 1.2\n@error If it fails.");
+        assert_eq!(prose_of(&text, &Tags::default(), ldoc_style())?, owned(&["Does a thing.", "If it fails."]));
         Ok(())
     }
 
