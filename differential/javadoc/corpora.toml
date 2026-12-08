@@ -1,0 +1,23 @@
+# Guava, whose Javadoc uses the tags and the HTML of a large library.
+[[corpus]]
+name = "guava"
+url = "https://repo1.maven.org/maven2/com/google/guava/guava/33.4.8-jre/guava-33.4.8-jre-sources.jar"
+version = "33.4.8-jre"
+sha256 = "9d3c6aad893daac9d4812eb9fa4c3f7956a9f2e472eb7df2fea0e467fed7e766"
+root = "."
+
+# Apache Commons Lang.
+[[corpus]]
+name = "commons-lang3"
+url = "https://repo1.maven.org/maven2/org/apache/commons/commons-lang3/3.17.0/commons-lang3-3.17.0-sources.jar"
+version = "3.17.0"
+sha256 = "5fdcac21ad329766054a95367d7583dfcdca737d221d5e01a5f2a198c04c6b18"
+root = "."
+
+# The `java.base` module of JDK 21, which only serves as input: the helper and Tersely read its comments.
+[[corpus]]
+name = "jdk-java-base"
+url = "https://github.com/openjdk/jdk21u/archive/refs/tags/jdk-21.0.5-ga.tar.gz"
+version = "jdk-21.0.5-ga"
+sha256 = "1dcf54fe0d4263a0fb95290a77dac9e4ff81761ed234daadfbab781f1779bf0b"
+root = "jdk21u-jdk-21.0.5-ga/src/java.base/share/classes"
