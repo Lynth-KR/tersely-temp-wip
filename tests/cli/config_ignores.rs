@@ -312,8 +312,13 @@ fn the_style_is_in_the_configuration() -> TestResult {
         write_files(tmp.path(), &[("pyproject.toml", &format!("[tool.tersely]\ndocstring-style = {wrong}\n"))])?;
         let proc = run_check(tmp.path(), &[])?;
         assert_eq!(proc.code, 2, "{wrong}: {}", proc.stderr);
-        assert!(proc.stderr.contains("docstring-style"), "{wrong}: {}", proc.stderr);
-        assert!(proc.stderr.contains("google, numpy, sphinx"), "{wrong}: {}", proc.stderr);
+        assert!(proc.stderr.contains("pyproject.toml"), "{wrong}: {}", proc.stderr);
+        assert!(proc.stderr.contains(&format!("docstring-style = {wrong}")), "{wrong}: {}", proc.stderr);
+        if wrong.starts_with('"') {
+            assert!(proc.stderr.contains("expected one of `google`, `numpy`, `sphinx`"), "{wrong}: {}", proc.stderr);
+        } else {
+            assert!(proc.stderr.contains("wanted string or table"), "{wrong}: {}", proc.stderr);
+        }
     }
     Ok(())
 }

@@ -592,8 +592,8 @@ fn the_documents_name_each_key_rule_directive_and_format() -> TestResult {
         &[(".tersely.toml", "nosuchkey = 1\n"), ("a.py", "# tersely: bogus[Modals] a reason here\n")],
     )?;
     let proc = run_check(tmp.path(), &["a.py"])?;
-    let keys = proc.stderr.split_once("the keys are ").ok_or_else(|| format!("no key list: {}", proc.stderr))?.1;
-    let keys: Vec<&str> = keys.trim().split(", ").collect();
+    let keys = proc.stderr.split_once("expected one of ").ok_or_else(|| format!("no key list: {}", proc.stderr))?.1;
+    let keys: Vec<&str> = keys.lines().next().unwrap_or("").split(", ").map(|key| key.trim_matches('`')).collect();
     assert!(keys.len() > 10, "{keys:?}");
     fs::remove_file(tmp.path().join(".tersely.toml"))?;
     let proc = run_check(tmp.path(), &["a.py"])?;

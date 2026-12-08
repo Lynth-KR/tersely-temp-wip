@@ -513,7 +513,9 @@ fn the_configuration_sets_the_words_of_a_fragment() -> TestResult {
         write_file(tmp.path(), ".tersely.toml", &format!("fragment-words = {wrong}\n"))?;
         let proc = run_check(tmp.path(), &["a.py"])?;
         assert_eq!(proc.code, 2, "{wrong}: {}", proc.stdout);
-        assert!(proc.stderr.contains("fragment-words"), "{wrong}: {}", proc.stderr);
+        assert!(proc.stderr.contains(".tersely.toml"), "{wrong}: {}", proc.stderr);
+        assert!(proc.stderr.contains(&format!("fragment-words = {wrong}")), "{wrong}: {}", proc.stderr);
+        assert!(proc.stderr.contains("expected an integer of 0 or more"), "{wrong}: {}", proc.stderr);
     }
     Ok(())
 }

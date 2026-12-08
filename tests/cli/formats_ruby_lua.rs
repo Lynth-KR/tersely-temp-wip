@@ -148,7 +148,9 @@ fn the_default_style_is_luacats_and_the_setting_takes_two_values() -> TestResult
     let run = run_check(tmp.path(), &["a.lua"])?;
     assert_eq!(run.code, 2, "{}", run.stderr);
     assert!(
-        run.stderr.contains("lua-doc-style") && run.stderr.contains("must be one of luacats, ldoc"),
+        run.stderr.contains(".tersely.toml")
+            && run.stderr.contains("lua-doc-style = \"emmylua\"")
+            && run.stderr.contains("expected `luacats` or `ldoc`"),
         "{}",
         run.stderr
     );

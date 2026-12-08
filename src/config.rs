@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock};
 use clap::Args;
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::comments::doc_formats::{DocStyle, DocstringStyle, LuaDocStyle};
 use crate::diagnostic::Severity;
@@ -19,29 +19,6 @@ use crate::git::git_root;
 use crate::paths::{clean_path, kind_path, matches, resolve_path};
 use crate::rules::{RuleOptions, is_suppressible};
 use crate::text::Tags;
-
-pub(crate) const CONFIG_KEYS: &[&str] = &[
-    "block-ignores",
-    "docstring-style",
-    "exclude",
-    "extend",
-    "extensions",
-    "fragment-words",
-    "ignore",
-    "line-length",
-    "line-tags",
-    "lua-doc-style",
-    "markdown-line-length",
-    "min-severity",
-    "paragraph-tags",
-    "per-file-ignores",
-    "required-version",
-    "select",
-    "severity",
-    "terms",
-    "token-ignores",
-    "trailers",
-];
 
 /// Settings for a repository or folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -285,7 +262,7 @@ fn folder_config(folder: &Path) -> Option<PathBuf> {
     }
     let pyproject = folder.join("pyproject.toml");
     if pyproject.is_file() {
-        match read_table(&pyproject) {
+        match read_raw(&pyproject) {
             Ok(Some(_)) | Err(_) => return Some(pyproject),
             Ok(None) => {}
         }
@@ -293,108 +270,230 @@ fn folder_config(folder: &Path) -> Option<PathBuf> {
     None
 }
 
-type RawConfigTable = (toml::map::Map<String, toml::Value>, &'static str);
-
-fn read_table(path: &Path) -> Result<Option<RawConfigTable>> {
-    if !path.is_file() {
-        return Err(Error::config(format!("{} does not exist", path.display())));
-    }
-    let raw = fs::read_to_string(path).map_err(|err| Error::path_io(path, err))?;
-    let table: toml::Table =
-        toml::from_str(&raw).map_err(|err| Error::config(format!("{} is not valid TOML: {err}", path.display())))?;
-    if path.file_name().and_then(|s| s.to_str()) != Some("pyproject.toml") {
-        return Ok(Some((table, "")));
-    }
-    let Some(tool_val) = table.get("tool") else {
-        return Ok(None);
-    };
-    let Some(tool) = tool_val.as_table() else {
-        return Err(Error::config(format!("[tool] in {} must be a table", path.display())));
-    };
-    let Some(tersely_val) = tool.get("tersely") else {
-        return Ok(None);
-    };
-    let Some(tersely) = tersely_val.as_table() else {
-        return Err(Error::config(format!("[tool.tersely] in {} must be a table", path.display())));
-    };
-    Ok(Some((tersely.clone(), "[tool.tersely] ")))
+/// The keys of a configuration file as written, each present only when the file sets it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case", expecting = "a table of settings")]
+struct RawConfig {
+    block_ignores: Option<Vec<String>>,
+    docstring_style: Option<DocstringStyle>,
+    exclude: Option<Vec<String>>,
+    extend: Option<String>,
+    extensions: Option<BTreeMap<String, String>>,
+    #[serde(default, deserialize_with = "at_least::<_, 0>")]
+    fragment_words: Option<usize>,
+    ignore: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "at_least::<_, 1>")]
+    line_length: Option<usize>,
+    line_tags: Option<Vec<String>>,
+    lua_doc_style: Option<LuaDocStyle>,
+    #[serde(default, deserialize_with = "at_least::<_, 1>")]
+    markdown_line_length: Option<usize>,
+    min_severity: Option<Severity>,
+    paragraph_tags: Option<Vec<String>>,
+    per_file_ignores: Option<BTreeMap<String, Vec<String>>>,
+    required_version: Option<String>,
+    select: Option<Vec<String>>,
+    severity: Option<BTreeMap<String, Severity>>,
+    terms: Option<BTreeMap<String, Vec<String>>>,
+    token_ignores: Option<Vec<String>>,
+    trailers: Option<Vec<String>>,
 }
 
-/// Loads settings from `path`, resolving relative `extend` chains and subdirectory globs.
-pub(crate) fn load_config_file(path: &Path, root: Option<&Path>, depth: usize) -> Result<Config> {
-    let Some((data, prefix)) = read_table(path)? else {
-        return Ok(Config::default());
-    };
-    let mut own = parse_config(&data, path, prefix)?;
-    let folder = resolve_path(path).parent().unwrap_or(path).to_path_buf();
-    let mut base = String::new();
-    if let Some(r) = root {
-        let root_resolved = resolve_path(r);
-        if folder != root_resolved
-            && folder.starts_with(&root_resolved)
-            && let Ok(rel) = folder.strip_prefix(&root_resolved)
-        {
-            base = format!("{}/", rel.to_string_lossy().replace('\\', "/"));
+/// Reads a count that is at least `MIN`, and says so in the error for any other value.
+fn at_least<'de, D: serde::Deserializer<'de>, const MIN: usize>(
+    deserializer: D,
+) -> std::result::Result<Option<usize>, D::Error> {
+    struct AtLeast<const MIN: usize>;
+
+    impl<const MIN: usize> serde::de::Visitor<'_> for AtLeast<MIN> {
+        type Value = usize;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            if MIN == 0 { f.write_str("an integer of 0 or more") } else { f.write_str("a positive integer") }
+        }
+
+        fn visit_i64<E: serde::de::Error>(self, value: i64) -> std::result::Result<usize, E> {
+            usize::try_from(value)
+                .ok()
+                .filter(|&count| count >= MIN)
+                .ok_or_else(|| E::invalid_value(serde::de::Unexpected::Signed(value), &self))
         }
     }
-    if !base.is_empty() {
-        own.exclude = own.exclude.into_iter().map(|g| format!("{base}{g}")).collect();
-        own.per_file_ignores =
-            own.per_file_ignores.into_iter().map(|(g, rules)| (format!("{base}{g}"), rules)).collect();
-    }
-    let Some(extend_val) = data.get("extend") else {
-        return Ok(own);
-    };
-    let Some(extend) = extend_val.as_str() else {
-        return Err(Error::config(format!(
-            "{prefix}extend in {} must be the path of another configuration file",
-            path.display()
-        )));
-    };
-    if depth >= 10 {
-        return Err(Error::config(format!("{prefix}extend in {} goes through more than 10 files", path.display())));
-    }
-    let parent_path = clean_path(&path.parent().unwrap_or_else(|| Path::new(".")).join(extend));
-    let mut merged = load_config_file(&parent_path, root, depth + 1)?;
-    apply_present_keys(&mut merged, &own, &data);
-    Ok(merged)
+
+    deserializer.deserialize_any(AtLeast::<MIN>).map(Some)
 }
 
-fn apply_present_keys(target: &mut Config, own: &Config, data: &toml::map::Map<String, toml::Value>) {
-    for key in data.keys() {
-        match key.as_str() {
-            "exclude" => target.exclude.clone_from(&own.exclude),
-            "select" => target.select.clone_from(&own.select),
-            "ignore" => target.ignore.clone_from(&own.ignore),
-            "trailers" => target.trailers.clone_from(&own.trailers),
-            "per-file-ignores" => target.per_file_ignores.clone_from(&own.per_file_ignores),
-            "severity" => target.severity.clone_from(&own.severity),
-            "min-severity" => target.min_severity = own.min_severity,
-            "line-length" => target.line_length = own.line_length,
-            "markdown-line-length" => target.markdown_line_length = own.markdown_line_length,
-            "fragment-words" => target.fragment_words = own.fragment_words,
-            "line-tags" => target.line_tags.clone_from(&own.line_tags),
-            "paragraph-tags" => target.paragraph_tags.clone_from(&own.paragraph_tags),
-            "block-ignores" => target.block_ignores.clone_from(&own.block_ignores),
-            "token-ignores" => target.token_ignores.clone_from(&own.token_ignores),
-            "terms" => target.terms.clone_from(&own.terms),
-            "extensions" => target.extensions.clone_from(&own.extensions),
-            "docstring-style" => target.docstring_style = own.docstring_style,
-            "lua-doc-style" => target.lua_doc_style = own.lua_doc_style,
-            "required-version" => target.required_version.clone_from(&own.required_version),
-            _ => {}
+/// The part of `pyproject.toml` that holds the configuration.
+#[derive(Deserialize)]
+#[serde(expecting = "a table")]
+struct Pyproject {
+    tool: Option<PyprojectTool>,
+}
+
+#[derive(Deserialize)]
+#[serde(expecting = "a table")]
+struct PyprojectTool {
+    tersely: Option<RawConfig>,
+}
+
+impl RawConfig {
+    /// Lets each key of `self` win over the same key of `base`.
+    fn overlay(self, base: Self) -> Self {
+        Self {
+            block_ignores: self.block_ignores.or(base.block_ignores),
+            docstring_style: self.docstring_style.or(base.docstring_style),
+            exclude: self.exclude.or(base.exclude),
+            extend: None,
+            extensions: self.extensions.or(base.extensions),
+            fragment_words: self.fragment_words.or(base.fragment_words),
+            ignore: self.ignore.or(base.ignore),
+            line_length: self.line_length.or(base.line_length),
+            line_tags: self.line_tags.or(base.line_tags),
+            lua_doc_style: self.lua_doc_style.or(base.lua_doc_style),
+            markdown_line_length: self.markdown_line_length.or(base.markdown_line_length),
+            min_severity: self.min_severity.or(base.min_severity),
+            paragraph_tags: self.paragraph_tags.or(base.paragraph_tags),
+            per_file_ignores: self.per_file_ignores.or(base.per_file_ignores),
+            required_version: self.required_version.or(base.required_version),
+            select: self.select.or(base.select),
+            severity: self.severity.or(base.severity),
+            terms: self.terms.or(base.terms),
+            token_ignores: self.token_ignores.or(base.token_ignores),
+            trailers: self.trailers.or(base.trailers),
         }
     }
+
+    /// Gives each key that the file does not set its default.
+    fn into_config(self) -> Config {
+        let default = Config::default();
+        Config {
+            exclude: self.exclude.unwrap_or(default.exclude),
+            select: self.select.unwrap_or(default.select),
+            ignore: self.ignore.unwrap_or(default.ignore),
+            trailers: self.trailers.unwrap_or(default.trailers),
+            per_file_ignores: self.per_file_ignores.unwrap_or(default.per_file_ignores),
+            severity: self.severity.unwrap_or(default.severity),
+            min_severity: self.min_severity.unwrap_or(default.min_severity),
+            line_length: self.line_length.unwrap_or(default.line_length),
+            markdown_line_length: self.markdown_line_length.or(default.markdown_line_length),
+            fragment_words: self.fragment_words.unwrap_or(default.fragment_words),
+            line_tags: self.line_tags.unwrap_or(default.line_tags),
+            paragraph_tags: self.paragraph_tags.unwrap_or(default.paragraph_tags),
+            block_ignores: self.block_ignores.unwrap_or(default.block_ignores),
+            token_ignores: self.token_ignores.unwrap_or(default.token_ignores),
+            terms: self.terms.unwrap_or(default.terms),
+            extensions: self.extensions.unwrap_or(default.extensions),
+            docstring_style: self.docstring_style.unwrap_or(default.docstring_style),
+            lua_doc_style: self.lua_doc_style.unwrap_or(default.lua_doc_style),
+            required_version: self.required_version.unwrap_or(default.required_version),
+            use_directives: default.use_directives,
+        }
+    }
+
+    /// Puts `base` before the globs that name a path, for a file in a subfolder of the root.
+    fn under(&mut self, base: &str) {
+        if let Some(exclude) = self.exclude.take() {
+            self.exclude = Some(exclude.into_iter().map(|glob| format!("{base}{glob}")).collect());
+        }
+        if let Some(ignores) = self.per_file_ignores.take() {
+            self.per_file_ignores =
+                Some(ignores.into_iter().map(|(glob, rules)| (format!("{base}{glob}"), rules)).collect());
+        }
+    }
+
+    /// Checks what serde cannot, and drops the marker of each tag.
+    fn check(&mut self, path: &Path) -> Result<()> {
+        let shown = path.display();
+        for (key, tags) in [("line-tags", &mut self.line_tags), ("paragraph-tags", &mut self.paragraph_tags)] {
+            for tag in tags.iter().flatten() {
+                if !TAG_RE.is_match(tag) {
+                    return Err(Error::config(format!(
+                        "invalid tag \"{tag}\" in {key} of {shown}: write a name such as \"@contract\", or a label such as \"Returns:\""
+                    )));
+                }
+            }
+            if let Some(tags) = tags {
+                for tag in tags {
+                    *tag = tag.trim_start_matches(['@', '\\']).to_string();
+                }
+            }
+        }
+        for (key, list) in [("block-ignores", &self.block_ignores), ("token-ignores", &self.token_ignores)] {
+            for pattern in list.iter().flatten() {
+                if let Err(err) = FancyRegex::new(pattern) {
+                    return Err(Error::config(format!(
+                        "invalid regular expression \"{pattern}\" in {key} of {shown}: {err}"
+                    )));
+                }
+            }
+        }
+        for (key, list) in [("ignore", &self.ignore), ("select", &self.select)] {
+            for rule in list.iter().flatten() {
+                if !is_suppressible(rule) {
+                    return Err(Error::config(format!("unknown rule \"{rule}\" in {key} of {shown}")));
+                }
+            }
+        }
+        for rule in self.severity.iter().flat_map(BTreeMap::keys) {
+            if !is_suppressible(rule) {
+                return Err(Error::config(format!("unknown rule \"{rule}\" in severity of {shown}")));
+            }
+        }
+        for (glob, rules) in self.per_file_ignores.iter().flatten() {
+            for rule in rules {
+                if !is_suppressible(rule) {
+                    return Err(Error::config(format!(
+                        "unknown rule \"{rule}\" for \"{glob}\" in per-file-ignores of {shown}"
+                    )));
+                }
+            }
+        }
+        for (ext, target) in self.extensions.iter().flatten() {
+            if !EXT_RE.is_match(ext) || !EXT_RE.is_match(target) {
+                return Err(Error::config(format!(
+                    "extensions in {shown} must be a table from an extension to an extension, such as inc = \"cpp\""
+                )));
+            }
+        }
+        if let Some(terms) = &self.terms {
+            check_terms(terms, path)?;
+        }
+        if let Some(required) = self.required_version.as_deref().filter(|required| !required.is_empty()) {
+            let current = env!("CARGO_PKG_VERSION");
+            let meets = version_meets(current, required)
+                .map_err(|err| Error::config(format!("required-version in {shown}: {err}")))?;
+            if !meets {
+                return Err(Error::config(format!(
+                    "required-version in {shown} asks for Tersely {required}, and this is {current}"
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
-fn parse_string_list(val: &toml::Value) -> Option<Vec<String>> {
-    let arr = val.as_array()?;
-    arr.iter().map(|item| item.as_str().map(str::to_string)).collect()
-}
-
-fn parse_min_usize(val: &toml::Value, min: i64) -> Option<usize> {
-    let num = val.as_integer().filter(|&v| v >= min)?;
-    usize::try_from(num).ok()
+/// Checks that each name of `terms` is not empty and appears once.
+fn check_terms(terms: &BTreeMap<String, Vec<String>>, path: &Path) -> Result<()> {
+    let shown = path.display();
+    let mut seen: HashSet<String> = HashSet::new();
+    let lower_keys: HashSet<String> = terms.keys().map(|k| k.to_lowercase()).collect();
+    for (term, others) in terms {
+        for name in std::iter::once(term).chain(others.iter()) {
+            if name.trim().is_empty() {
+                return Err(Error::config(format!("an empty name for \"{term}\" in terms of {shown}")));
+            }
+        }
+        for other in others {
+            let low = other.to_lowercase();
+            if seen.contains(&low) || lower_keys.contains(&low) {
+                return Err(Error::config(format!(
+                    "\"{other}\" in terms of {shown} is in two places: name it once, as a term or as another name"
+                )));
+            }
+            seen.insert(low);
+        }
+    }
+    Ok(())
 }
 
 static TAG_RE: LazyLock<Regex> =
@@ -407,273 +506,48 @@ static VERSION_RE: LazyLock<Regex> =
 
 static SPEC_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(==|!=|>=|<=|>|<)\s*(\S+?)\s*\z"));
 
-fn parse_list_fields(
-    data: &toml::map::Map<String, toml::Value>,
-    cfg: &mut Config,
-    path: &Path,
-    prefix: &str,
-) -> Result<()> {
-    for key in
-        ["block-ignores", "exclude", "ignore", "line-tags", "paragraph-tags", "select", "token-ignores", "trailers"]
-    {
-        if let Some(val) = data.get(key) {
-            let list = parse_string_list(val).ok_or_else(|| {
-                Error::config(format!("{prefix}{key} in {} must be a list of strings", path.display()))
-            })?;
-            match key {
-                "block-ignores" => cfg.block_ignores = list,
-                "exclude" => cfg.exclude = list,
-                "ignore" => cfg.ignore = list,
-                "line-tags" => cfg.line_tags = list,
-                "paragraph-tags" => cfg.paragraph_tags = list,
-                "select" => cfg.select = list,
-                "token-ignores" => cfg.token_ignores = list,
-                "trailers" => cfg.trailers = list,
-                _ => {}
-            }
-        }
+fn read_raw(path: &Path) -> Result<Option<RawConfig>> {
+    if !path.is_file() {
+        return Err(Error::config(format!("{} does not exist", path.display())));
     }
-
-    let re = &*TAG_RE;
-    for (key, list) in [("line-tags", &cfg.line_tags), ("paragraph-tags", &cfg.paragraph_tags)] {
-        for tag in list {
-            if !re.is_match(tag) {
-                return Err(Error::config(format!(
-                    "invalid tag \"{tag}\" in {prefix}{key} of {}: write a name such as \"@contract\", or a label such as \"Returns:\"",
-                    path.display()
-                )));
-            }
-        }
+    let raw = fs::read_to_string(path).map_err(|err| Error::path_io(path, err))?;
+    let invalid =
+        |err: toml::de::Error| Error::config(format!("{} is not a valid configuration: {err}", path.display()));
+    if path.file_name().and_then(|s| s.to_str()) == Some("pyproject.toml") {
+        let pyproject: Pyproject = toml::from_str(&raw).map_err(invalid)?;
+        return Ok(pyproject.tool.and_then(|tool| tool.tersely));
     }
-    cfg.line_tags = cfg.line_tags.iter().map(|t| t.trim_start_matches(['@', '\\']).to_string()).collect();
-    cfg.paragraph_tags = cfg.paragraph_tags.iter().map(|t| t.trim_start_matches(['@', '\\']).to_string()).collect();
-
-    for (key, list) in [("block-ignores", &cfg.block_ignores), ("token-ignores", &cfg.token_ignores)] {
-        for pattern in list {
-            if let Err(err) = FancyRegex::new(pattern) {
-                return Err(Error::config(format!(
-                    "invalid regular expression \"{pattern}\" in {prefix}{key} of {}: {err}",
-                    path.display()
-                )));
-            }
-        }
-    }
-
-    for (key, list) in [("ignore", &cfg.ignore), ("select", &cfg.select)] {
-        for rule in list {
-            if !is_suppressible(rule) {
-                return Err(Error::config(format!("unknown rule \"{rule}\" in {prefix}{key} of {}", path.display())));
-            }
-        }
-    }
-    Ok(())
+    toml::from_str(&raw).map(Some).map_err(invalid)
 }
 
-fn parse_severity_and_limits(
-    data: &toml::map::Map<String, toml::Value>,
-    cfg: &mut Config,
-    path: &Path,
-    prefix: &str,
-) -> Result<()> {
-    if let Some(val) = data.get("severity") {
-        let tbl = val.as_table().ok_or_else(|| {
-            Error::config(format!("{prefix}severity in {} must be a table of rule IDs", path.display()))
-        })?;
-        for (rule, level_val) in tbl {
-            if !is_suppressible(rule) {
-                return Err(Error::config(format!(
-                    "unknown rule \"{rule}\" in {prefix}severity of {}",
-                    path.display()
-                )));
-            }
-            let level_str = level_val.as_str().unwrap_or("");
-            let sev = Severity::parse(level_str).ok_or_else(|| {
-                Error::config(format!(
-                    "{prefix}severity.{rule} in {} must be one of suggestion, warning, error",
-                    path.display()
-                ))
-            })?;
-            cfg.severity.insert(rule.clone(), sev);
-        }
-    }
-
-    if let Some(val) = data.get("min-severity") {
-        let level = val.as_str().unwrap_or("");
-        cfg.min_severity = Severity::parse(level).ok_or_else(|| {
-            Error::config(format!(
-                "{prefix}min-severity in {} must be one of suggestion, warning, error",
-                path.display()
-            ))
-        })?;
-    }
-
-    if let Some(val) = data.get("line-length") {
-        cfg.line_length = parse_min_usize(val, 1).ok_or_else(|| {
-            Error::config(format!("{prefix}line-length in {} must be a positive integer", path.display()))
-        })?;
-    }
-
-    if let Some(val) = data.get("markdown-line-length") {
-        cfg.markdown_line_length = Some(parse_min_usize(val, 1).ok_or_else(|| {
-            Error::config(format!("{prefix}markdown-line-length in {} must be a positive integer", path.display()))
-        })?);
-    }
-
-    if let Some(val) = data.get("fragment-words") {
-        cfg.fragment_words = parse_min_usize(val, 0).ok_or_else(|| {
-            Error::config(format!("{prefix}fragment-words in {} must be an integer of 0 or more", path.display()))
-        })?;
-    }
-    Ok(())
+/// Loads settings from `path`, resolving relative `extend` chains and subdirectory globs.
+pub(crate) fn load_config_file(path: &Path, root: Option<&Path>, depth: usize) -> Result<Config> {
+    Ok(load_raw(path, root, depth)?.into_config())
 }
 
-fn parse_styles_and_version(
-    data: &toml::map::Map<String, toml::Value>,
-    cfg: &mut Config,
-    path: &Path,
-    prefix: &str,
-) -> Result<()> {
-    if let Some(val) = data.get("docstring-style") {
-        let style = val.as_str().unwrap_or("");
-        cfg.docstring_style = DocstringStyle::parse(style).ok_or_else(|| {
-            let names: Vec<_> = DocstringStyle::ALL.iter().map(|style| style.name()).collect();
-            Error::config(format!("{prefix}docstring-style in {} must be one of {}", path.display(), names.join(", ")))
-        })?;
-    }
-
-    if let Some(val) = data.get("lua-doc-style") {
-        let style = val.as_str().unwrap_or("");
-        cfg.lua_doc_style = LuaDocStyle::parse(style).ok_or_else(|| {
-            let names: Vec<_> = LuaDocStyle::ALL.iter().map(|style| style.name()).collect();
-            Error::config(format!("{prefix}lua-doc-style in {} must be one of {}", path.display(), names.join(", ")))
-        })?;
-    }
-
-    if let Some(val) = data.get("extensions") {
-        let err_msg = || {
-            Error::config(format!(
-                "{prefix}extensions in {} must be a table from an extension to an extension, such as inc = \"cpp\"",
-                path.display()
-            ))
-        };
-        let tbl = val.as_table().ok_or_else(err_msg)?;
-        let re = &*EXT_RE;
-        for (k, v_val) in tbl {
-            let v = v_val.as_str().ok_or_else(err_msg)?;
-            if !re.is_match(k) || !re.is_match(v) {
-                return Err(err_msg());
-            }
-            cfg.extensions.insert(k.clone(), v.to_string());
+fn load_raw(path: &Path, root: Option<&Path>, depth: usize) -> Result<RawConfig> {
+    let Some(mut own) = read_raw(path)? else {
+        return Ok(RawConfig::default());
+    };
+    own.check(path)?;
+    let folder = resolve_path(path).parent().unwrap_or(path).to_path_buf();
+    if let Some(r) = root {
+        let root_resolved = resolve_path(r);
+        if folder != root_resolved
+            && folder.starts_with(&root_resolved)
+            && let Ok(rel) = folder.strip_prefix(&root_resolved)
+        {
+            own.under(&format!("{}/", rel.to_string_lossy().replace('\\', "/")));
         }
     }
-
-    if let Some(val) = data.get("required-version") {
-        let required = val.as_str().ok_or_else(|| {
-            Error::config(format!(
-                "{prefix}required-version in {} must be a string, such as \">=0.0.4\"",
-                path.display()
-            ))
-        })?;
-        cfg.required_version = required.to_string();
-        if !required.is_empty() {
-            let current = env!("CARGO_PKG_VERSION");
-            let meets = version_meets(current, required)
-                .map_err(|err| Error::config(format!("{prefix}required-version in {}: {err}", path.display())))?;
-            if !meets {
-                return Err(Error::config(format!(
-                    "{prefix}required-version in {} asks for Tersely {required}, and this is {current}",
-                    path.display()
-                )));
-            }
-        }
+    let Some(extend) = own.extend.take() else {
+        return Ok(own);
+    };
+    if depth >= 10 {
+        return Err(Error::config(format!("extend in {} goes through more than 10 files", path.display())));
     }
-    Ok(())
-}
-
-fn parse_terms_and_ignores(
-    data: &toml::map::Map<String, toml::Value>,
-    cfg: &mut Config,
-    path: &Path,
-    prefix: &str,
-) -> Result<()> {
-    if let Some(val) = data.get("terms") {
-        let err_msg = || {
-            Error::config(format!(
-                "{prefix}terms in {} must be a table from a term to a list of other names",
-                path.display()
-            ))
-        };
-        let tbl = val.as_table().ok_or_else(err_msg)?;
-        let mut parsed_terms = BTreeMap::new();
-        for (term, others_val) in tbl {
-            let others = parse_string_list(others_val).ok_or_else(err_msg)?;
-            parsed_terms.insert(term.clone(), others);
-        }
-        let mut seen: HashSet<String> = HashSet::new();
-        let lower_keys: HashSet<String> = parsed_terms.keys().map(|k| k.to_lowercase()).collect();
-        for (term, others) in &parsed_terms {
-            for name in std::iter::once(term).chain(others.iter()) {
-                if name.trim().is_empty() {
-                    return Err(Error::config(format!(
-                        "an empty name for \"{term}\" in {prefix}terms of {}",
-                        path.display()
-                    )));
-                }
-            }
-            for other in others {
-                let low = other.to_lowercase();
-                if seen.contains(&low) || lower_keys.contains(&low) {
-                    return Err(Error::config(format!(
-                        "\"{other}\" in {prefix}terms of {} is in two places: name it once, as a term or as another name",
-                        path.display()
-                    )));
-                }
-                seen.insert(low);
-            }
-        }
-        cfg.terms = parsed_terms;
-    }
-
-    if let Some(val) = data.get("per-file-ignores") {
-        let err_msg = || {
-            Error::config(format!(
-                "{prefix}per-file-ignores in {} must be a table of lists of rule IDs",
-                path.display()
-            ))
-        };
-        let tbl = val.as_table().ok_or_else(err_msg)?;
-        for (glob, rules_val) in tbl {
-            let rules = parse_string_list(rules_val).ok_or_else(err_msg)?;
-            for rule in &rules {
-                if !is_suppressible(rule) {
-                    return Err(Error::config(format!(
-                        "unknown rule \"{rule}\" for \"{glob}\" in {prefix}per-file-ignores of {}",
-                        path.display()
-                    )));
-                }
-            }
-            cfg.per_file_ignores.insert(glob.clone(), rules);
-        }
-    }
-    Ok(())
-}
-
-fn parse_config(data: &toml::map::Map<String, toml::Value>, path: &Path, prefix: &str) -> Result<Config> {
-    for key in data.keys() {
-        if !CONFIG_KEYS.contains(&key.as_str()) {
-            return Err(Error::config(format!(
-                "unknown key \"{key}\" in {prefix}{}: the keys are {}",
-                path.display(),
-                CONFIG_KEYS.join(", ")
-            )));
-        }
-    }
-    let mut cfg = Config::default();
-    parse_list_fields(data, &mut cfg, path, prefix)?;
-    parse_severity_and_limits(data, &mut cfg, path, prefix)?;
-    parse_styles_and_version(data, &mut cfg, path, prefix)?;
-    parse_terms_and_ignores(data, &mut cfg, path, prefix)?;
-    Ok(cfg)
+    let parent_path = clean_path(&path.parent().unwrap_or_else(|| Path::new(".")).join(extend));
+    Ok(own.overlay(load_raw(&parent_path, root, depth + 1)?))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

@@ -18,7 +18,7 @@ pub(crate) mod scaladoc;
 pub(crate) mod swift;
 pub(crate) mod yard;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::comments::extract::Language;
 use crate::text::Tags;
@@ -39,7 +39,7 @@ pub(crate) use swift::SwiftDoc;
 pub(crate) use yard::Yard;
 
 /// Style of Python docstrings.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum DocstringStyle {
     #[default]
@@ -48,50 +48,13 @@ pub(crate) enum DocstringStyle {
     Sphinx,
 }
 
-impl DocstringStyle {
-    /// Lists every style in the order that the configuration message shows.
-    pub(crate) const ALL: [Self; 3] = [Self::Google, Self::Numpy, Self::Sphinx];
-
-    /// Returns the name of the style in the configuration.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Google => "google",
-            Self::Numpy => "numpy",
-            Self::Sphinx => "sphinx",
-        }
-    }
-
-    /// Returns the style that `name` names.
-    pub(crate) fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|style| style.name() == name)
-    }
-}
-
 /// Style of Lua doc comments.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum LuaDocStyle {
     #[default]
     LuaCats,
     LDoc,
-}
-
-impl LuaDocStyle {
-    /// Lists every style in the order that the configuration message shows.
-    pub(crate) const ALL: [Self; 2] = [Self::LuaCats, Self::LDoc];
-
-    /// Returns the name of the style in the configuration.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::LuaCats => "luacats",
-            Self::LDoc => "ldoc",
-        }
-    }
-
-    /// Returns the style that `name` names.
-    pub(crate) fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|style| style.name() == name)
-    }
 }
 
 /// Doc comment dialect selections passed to format readers without coupling to full `Config`.

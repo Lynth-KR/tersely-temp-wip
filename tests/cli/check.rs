@@ -37,11 +37,13 @@ fn outside_git_repository_without_a_path_checks_the_current_folder() -> TestResu
 
 #[test]
 fn pyproject_tool_not_a_table_is_an_error() -> TestResult {
-    for text in ["tool = \"x\"\n", "[tool]\ntersely = \"x\"\n"] {
+    for (text, key) in [("tool = \"x\"\n", "tool"), ("[tool]\ntersely = \"x\"\n", "tersely")] {
         let tmp = make_bad_repo(Some(text))?;
         let proc = run_check(tmp.path(), &[])?;
         assert_eq!(proc.code, 2, "{}", proc.stderr);
-        assert!(proc.stderr.contains("must be a table"), "{}", proc.stderr);
+        assert!(proc.stderr.contains("pyproject.toml"), "{}", proc.stderr);
+        assert!(proc.stderr.contains(&format!("{key} = \"x\"")), "{}", proc.stderr);
+        assert!(proc.stderr.contains("invalid type: string \"x\""), "{}", proc.stderr);
     }
     Ok(())
 }
@@ -101,8 +103,9 @@ fn pyproject_exclude_and_cli_exclude_work_and_bad_exclude_errors() -> TestResult
         let bad = make_bad_repo(Some(&format!("[tool.tersely]\nexclude = {value}\n")))?;
         let proc = run_check(bad.path(), &[])?;
         assert_eq!(proc.code, 2, "{}", proc.stderr);
-        assert!(proc.stderr.contains("exclude"), "{}", proc.stderr);
-        assert!(proc.stderr.contains("list of strings"), "{}", proc.stderr);
+        assert!(proc.stderr.contains("pyproject.toml"), "{}", proc.stderr);
+        assert!(proc.stderr.contains(&format!("exclude = {value}")), "{}", proc.stderr);
+        assert!(proc.stderr.contains("invalid type"), "{}", proc.stderr);
     }
     Ok(())
 }
@@ -183,30 +186,34 @@ fn configuration_has_one_loader_for_trailers_too() -> TestResult {
 #[test]
 fn bad_configuration_is_an_error() -> TestResult {
     let cases = [
-        ("unknown = 1\n", "unknown key \"unknown\""),
+        ("unknown = 1\n", "unknown field `unknown`"),
         ("exclude = 1\n", "exclude"),
         ("trailers = [1]\n", "trailers"),
         ("per-file-ignores = [\"a\"]\n", "per-file-ignores"),
-        ("ignore = \"Modals\"\n", "list of strings"),
-        ("ignore = [1]\n", "list of strings"),
+        ("ignore = \"Modals\"\n", "invalid type: string \"Modals\", expected a sequence"),
+        ("ignore = [1]\n", "invalid type: integer `1`, expected a string"),
         ("ignore = [\"NoSuchRule\"]\n", "unknown rule \"NoSuchRule\""),
         ("ignore = [\"Suppression\"]\n", "unknown rule \"Suppression\""),
         ("per-file-ignores = {\"*.py\" = \"Modals\"}\n", "per-file-ignores"),
         ("per-file-ignores = {\"*.py\" = [\"NoSuchRule\"]}\n", "unknown rule \"NoSuchRule\""),
         ("per-file-ignores = {\"*.py\" = [\"Suppression\"]}\n", "unknown rule \"Suppression\""),
-        ("severity = [\"Modals\"]\n", "table of rule IDs"),
+        ("severity = [\"Modals\"]\n", "invalid type: sequence, expected a map"),
         ("severity = {NoSuchRule = \"warning\"}\n", "unknown rule \"NoSuchRule\" in"),
         ("severity = {Suppression = \"warning\"}\n", "unknown rule \"Suppression\""),
-        ("severity = {Modals = 1}\n", "must be one of suggestion, warning, error"),
-        ("severity = {Modals = \"fatal\"}\n", "must be one of suggestion, warning, error"),
-        ("min-severity = \"fatal\"\n", "min-severity"),
-        ("warn = [\"Modals\"]\n", "unknown key \"warn\""),
-        ("line-length = \"120\"\n", "line-length"),
-        ("line-length = 0\n", "positive integer"),
-        ("line-length = true\n", "positive integer"),
-        ("line-length = 1.5\n", "positive integer"),
-        ("markdown-line-length = 0\n", "markdown-line-length in"),
-        ("markdown-line-length = true\n", "markdown-line-length in"),
+        ("severity = {Modals = 1}\n", "wanted string or table"),
+        (
+            "severity = {Modals = \"fatal\"}\n",
+            "unknown variant `fatal`, expected one of `suggestion`, `warning`, `error`",
+        ),
+        ("min-severity = \"fatal\"\n", "unknown variant `fatal`"),
+        ("warn = [\"Modals\"]\n", "unknown field `warn`"),
+        ("line-length = \"120\"\n", "invalid type: string \"120\", expected a positive integer"),
+        ("line-length = 0\n", "invalid value: integer `0`, expected a positive integer"),
+        ("line-length = true\n", "invalid type: boolean `true`, expected a positive integer"),
+        ("line-length = -1\n", "invalid value: integer `-1`, expected a positive integer"),
+        ("line-length = 1.5\n", "invalid type: floating point `1.5`, expected a positive integer"),
+        ("markdown-line-length = 0\n", "invalid value: integer `0`, expected a positive integer"),
+        ("markdown-line-length = true\n", "invalid type: boolean `true`, expected a positive integer"),
     ];
     for (text, message) in cases {
         for (name, body) in [(".tersely.toml", text.to_string()), ("pyproject.toml", format!("[tool.tersely]\n{text}"))]
@@ -216,6 +223,9 @@ fn bad_configuration_is_an_error() -> TestResult {
             let proc = run_check(tmp.path(), &[])?;
             assert_eq!(proc.code, 2, "{name} {text}: {}", proc.stderr);
             assert!(proc.stderr.contains(message), "{name} {text}: {}", proc.stderr);
+            assert!(proc.stderr.contains(name), "{name} {text}: {}", proc.stderr);
+            let key = text.split([' ', '=']).next().unwrap_or(text);
+            assert!(proc.stderr.contains(key), "{name} {text}: {}", proc.stderr);
         }
     }
     Ok(())

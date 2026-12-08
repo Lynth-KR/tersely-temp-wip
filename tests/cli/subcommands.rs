@@ -294,8 +294,9 @@ fn check_msg_handles_trailers_prose_headers_and_bad_trailers_config() -> TestRes
     write_file(repo.path(), "pyproject.toml", "[tool.tersely]\ntrailers = \"Jira\"\n")?;
     let bad = run_cli(repo.path(), &["check-msg", "msg.txt"])?;
     assert_eq!(bad.code, 2);
-    assert!(bad.stderr.contains("trailers"), "{}", bad.stderr);
-    assert!(bad.stderr.contains("list of strings"), "{}", bad.stderr);
+    assert!(bad.stderr.contains("pyproject.toml"), "{}", bad.stderr);
+    assert!(bad.stderr.contains("trailers = \"Jira\""), "{}", bad.stderr);
+    assert!(bad.stderr.contains("expected a sequence"), "{}", bad.stderr);
     Ok(())
 }
 
