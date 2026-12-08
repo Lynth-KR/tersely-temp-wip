@@ -79,31 +79,46 @@ fn strip_leading_star(line: &str) -> &str {
     trimmed
 }
 
+/// Reports whether a line of a block comment carries no leading star.
+fn is_plain(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    !trimmed.starts_with('*') || trimmed.starts_with("*/")
+}
+
+/// Returns `lines`, or one empty line when `lines` is empty.
+fn or_blank(mut lines: Vec<String>) -> Vec<String> {
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+/// Returns the lines of `body` trimmed, and one empty line for an empty body.
+fn trimmed_lines(body: &str) -> Vec<String> {
+    or_blank(splitlines(body).into_iter().map(|line| line.trim().to_string()).collect())
+}
+
 fn block_lines(body: &str) -> Vec<String> {
     let raw = splitlines(body);
     if raw.is_empty() {
         return Vec::new();
     }
-    let mut is_plain = Vec::with_capacity(raw.len().saturating_sub(1));
-    let mut plain_inputs = Vec::new();
-    for &line in &raw[1..] {
-        let trimmed = line.trim_start();
-        if trimmed.starts_with('*') && !trimmed.starts_with("*/") {
-            is_plain.push(false);
-        } else {
-            is_plain.push(true);
-            plain_inputs.push(line.to_string());
-        }
-    }
-    let mut plain = dedent_lines(&plain_inputs).into_iter();
-    let mut middle = Vec::with_capacity(raw.len().saturating_sub(1));
-    for (&line, plain_flag) in raw[1..].iter().zip(is_plain) {
-        if plain_flag {
-            middle.push(plain.next().unwrap_or_default());
-        } else {
-            middle.push(strip_leading_star(line).to_string());
-        }
-    }
+    let common = raw[1..]
+        .iter()
+        .filter(|line| is_plain(line) && !line.trim().is_empty())
+        .map(|line| indent_chars(line))
+        .min()
+        .unwrap_or(0);
+    let middle: Vec<String> = raw[1..]
+        .iter()
+        .map(|&line| {
+            if is_plain(line) {
+                line[byte_of_char(line, common)..].to_string()
+            } else {
+                strip_leading_star(line).to_string()
+            }
+        })
+        .collect();
     let mut result = vec![raw[0].trim().to_string()];
     for line in dedent_lines(&middle) {
         result.push(line.trim_end().to_string());
@@ -159,11 +174,7 @@ pub(super) fn strip_comment_delimiters(raw: &str) -> (String, Vec<String>) {
         let eq = caps.get(1).map_or("", |m| m.as_str());
         let suffix = format!("]{eq}]");
         let body = raw[full..].strip_suffix(&suffix).unwrap_or(&raw[full..]);
-        let mut lines: Vec<String> = splitlines(body).into_iter().map(|s| s.trim().to_string()).collect();
-        if lines.is_empty() {
-            lines.push(String::new());
-        }
-        return ("--[[".to_string(), lines);
+        return ("--[[".to_string(), trimmed_lines(body));
     }
     if raw.starts_with("--") {
         let (marker, text) = split_line_comment(raw, "--");
@@ -171,11 +182,7 @@ pub(super) fn strip_comment_delimiters(raw: &str) -> (String, Vec<String>) {
     }
     if let Some(rest) = raw.strip_prefix("<!--") {
         let body = rest.strip_suffix("-->").unwrap_or(rest);
-        let mut lines: Vec<String> = splitlines(body).into_iter().map(|s| s.trim().to_string()).collect();
-        if lines.is_empty() {
-            lines.push(String::new());
-        }
-        return ("<!--".to_string(), lines);
+        return ("<!--".to_string(), trimmed_lines(body));
     }
     if raw.starts_with("/*") {
         let doc = doc_block_marker(raw);
@@ -186,9 +193,7 @@ pub(super) fn strip_comment_delimiters(raw: &str) -> (String, Vec<String>) {
         if doc.is_none() && !lines.is_empty() {
             strip_star_runs(raw, body, &mut lines);
         }
-        if lines.is_empty() {
-            lines.push(String::new());
-        }
+        let lines = or_blank(lines);
         let marker = match doc {
             Some(m) => format!("/*{m}"),
             None => "/*".to_string(),

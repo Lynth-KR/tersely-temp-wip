@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -316,30 +317,23 @@ pub(super) fn treesitter_comments(text: &str, lang: Language) -> BTreeMap<usize,
         for (offset, part) in parts.into_iter().enumerate() {
             let line_no = start_row + 1 + offset;
             let is_after_code = offset == 0 && after_code;
-            if let Some(prev) = found.get(&line_no).cloned() {
-                let joined =
-                    if part.is_empty() { prev.text } else { format!("{} {}", prev.text, part).trim().to_string() };
-                found.insert(
-                    line_no,
-                    Comment {
-                        text: joined,
-                        marker: prev.marker,
-                        code: false,
-                        after_code: prev.after_code,
-                        column: prev.column,
-                    },
-                );
-            } else {
-                found.insert(
-                    line_no,
-                    Comment {
+            match found.entry(line_no) {
+                Entry::Occupied(mut slot) => {
+                    let prev = slot.get_mut();
+                    if !part.is_empty() {
+                        prev.text = format!("{} {}", prev.text, part).trim().to_string();
+                    }
+                    prev.code = false;
+                }
+                Entry::Vacant(slot) => {
+                    slot.insert(Comment {
                         text: part,
                         marker: marker.clone(),
                         code: false,
                         after_code: is_after_code,
                         column: if is_after_code { column } else { 0 },
-                    },
-                );
+                    });
+                }
             }
         }
     }
