@@ -144,7 +144,7 @@ impl Unit {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct View {
     pub(crate) units: Vec<Unit>,
-    pub(crate) lists: Vec<(Option<usize>, Vec<usize>)>,
+    pub(crate) lists: Vec<ProseList>,
     pub(crate) html: BTreeMap<usize, String>,
     pub(crate) inline_html: BTreeMap<usize, Vec<String>>,
 }
@@ -163,11 +163,11 @@ impl View {
             new_pos[old] = dst;
         }
         self.units = keyed.into_iter().map(|(_, _, unit)| unit).collect();
-        for (lead, items) in &mut self.lists {
-            if let Some(idx) = lead {
+        for list in &mut self.lists {
+            if let Some(idx) = &mut list.lead {
                 *idx = new_pos[*idx];
             }
-            for idx in items {
+            for idx in &mut list.items {
                 *idx = new_pos[*idx];
             }
         }
@@ -433,7 +433,7 @@ pub(crate) fn view_of(segment: &Segment, read: &ProseDoc, view: &mut View) {
         let lead = found.lead.filter(|&idx| idx < units.len()).map(|idx| base + idx);
         let items: Vec<usize> =
             found.items.iter().copied().filter(|&idx| idx < units.len()).map(|idx| base + idx).collect();
-        view.lists.push((lead, items));
+        view.lists.push(ProseList { lead, items });
     }
     view.units.extend(units);
 
@@ -547,12 +547,15 @@ mod tests {
     fn sort_units_orders_by_first_line_and_remaps_the_lists() {
         let mut view = View {
             units: vec![unit_on(3, "c"), unit_on(1, "a"), unit_on(2, "b"), unit_on(1, "d")],
-            lists: vec![(Some(0), vec![2, 3]), (None, vec![1])],
+            lists: vec![ProseList { lead: Some(0), items: vec![2, 3] }, ProseList { lead: None, items: vec![1] }],
             ..View::default()
         };
         view.sort_units();
         let texts: Vec<&str> = view.units.iter().map(|unit| unit.text.as_str()).collect();
         assert_eq!(texts, ["a", "d", "b", "c"]);
-        assert_eq!(view.lists, vec![(Some(3), vec![2, 1]), (None, vec![0])]);
+        assert_eq!(
+            view.lists,
+            vec![ProseList { lead: Some(3), items: vec![2, 1] }, ProseList { lead: None, items: vec![0] }]
+        );
     }
 }

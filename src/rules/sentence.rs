@@ -50,15 +50,18 @@ impl Rule for Sentence {
         }
         let mut continued = vec![false; units.len()];
 
-        for (lead, listed) in &ctx.view.lists {
-            let Some(lead_idx) = *lead else {
+        for list in &ctx.view.lists {
+            let Some(lead_idx) = list.lead else {
                 continue;
             };
             if !units[lead_idx].text.trim_end().ends_with(':') {
                 continue;
             }
-            let items: Vec<(usize, Prose)> =
-                listed.iter().filter_map(|&idx| prose.get(idx).copied().flatten().map(|item| (idx, item))).collect();
+            let items: Vec<(usize, Prose)> = list
+                .items
+                .iter()
+                .filter_map(|&idx| prose.get(idx).copied().flatten().map(|item| (idx, item)))
+                .collect();
             let Some(&(_, first)) = items.first() else {
                 continue;
             };

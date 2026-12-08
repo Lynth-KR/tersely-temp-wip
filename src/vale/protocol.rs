@@ -121,6 +121,21 @@ mod tests {
     }
 
     #[test]
+    fn a_doc_reads_the_blocks_of_vale_as_prose_blocks() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let json = r#"[{"alerts":[],"blocks":[{"scope":"text","text":"Hi.","map":[[0,0,3]],"sentences":[[0,3]]}],
+            "lists":[],"html":[]}]"#;
+        let docs = parse_vale_docs(json.as_bytes(), 1)?;
+        let expected = ProseBlock {
+            scope: "text".to_string(),
+            text: "Hi.".to_string(),
+            map: vec![[0, 0, 3]],
+            sentences: vec![[0, 3]],
+        };
+        assert_eq!(docs[0].prose.blocks, [expected]);
+        Ok(())
+    }
+
+    #[test]
     fn a_severity_that_vale_does_not_emit_is_an_error() {
         assert!(parse_vale_docs(doc("critical").as_bytes(), 1).is_err());
     }
