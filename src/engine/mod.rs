@@ -19,6 +19,7 @@ mod tests {
 
     use super::{check_text, classify_source, run, run_with_pool};
     use crate::comments::extract::comments_of;
+    use crate::document::Place;
     use crate::vale::{prepare_vale_styles, read_prose};
 
     #[test]
@@ -79,10 +80,10 @@ mod tests {
         let segments = BTreeMap::from([("a.py".to_string(), source.classified.segments)]);
         let lines = BTreeMap::from([("a.py".to_string(), source.lines.as_slice())]);
         let (views, _) = read_prose(&prepare_vale_styles()?, &segments, &lines, &config.terms)?;
-        let units: Vec<(&str, (usize, usize))> =
+        let units: Vec<(&str, Option<Place>)> =
             views["a.py"].units.iter().map(|unit| (unit.text.as_str(), unit.place(0))).collect();
         let masked = format!("The {}text block.", "*".repeat(19));
-        assert_eq!(units, [(masked.as_str(), (1, 2))]);
+        assert_eq!(units, [(masked.as_str(), Some(Place::new(1, 2)))]);
         Ok(())
     }
 

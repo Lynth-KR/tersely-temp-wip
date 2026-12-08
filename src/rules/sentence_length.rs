@@ -2,7 +2,7 @@
 //! Implements the `SentenceLength` rule capping prose sentences at 25 words.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::document::sentence_words;
+use crate::document::{Span, sentence_words};
 use crate::rules::{CheckContext, Rule};
 
 const MAX_WORDS: usize = 25;
@@ -46,18 +46,16 @@ impl Rule for SentenceLength {
             if !unit.holds_sentences() {
                 continue;
             }
-            for &(start, end) in &unit.sentences {
+            for &Span { start, end } in &unit.sentences {
                 let text = &unit.text[start..end];
                 let words = sentence_words(text);
-                if words > MAX_WORDS {
-                    let (line, offset) = unit.place(start);
-                    if line == 0 {
-                        continue;
-                    }
+                if words > MAX_WORDS
+                    && let Some(place) = unit.place(start)
+                {
                     let message = format!(
                         "a sentence of {words} words, more than {MAX_WORDS}: split it into full sentences, each with a verb, or cut the words that add nothing"
                     );
-                    out.push(self.finding(line, ctx.column(line, offset), message));
+                    out.push(self.finding(place.line, ctx.column(place.line, place.offset), message));
                 }
             }
         }

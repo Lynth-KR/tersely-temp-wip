@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Prose segments, units, and byte-to-source-column mapping from parsed prose blocks.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
@@ -36,6 +36,88 @@ impl Segment {
     }
 }
 
+/// A source place: the 1-based line and the byte offset in that line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Place {
+    pub(crate) line: usize,
+    pub(crate) offset: usize,
+}
+
+impl Place {
+    pub(crate) fn new(line: usize, offset: usize) -> Self {
+        Self { line, offset }
+    }
+}
+
+/// A range of a text, from `start` to `end`.
+/// The bounds are byte offsets of the text of a unit, unless the type says otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Span<T = usize> {
+    pub(crate) start: T,
+    pub(crate) end: T,
+}
+
+impl<T> Span<T> {
+    pub(crate) fn new(start: T, end: T) -> Self {
+        Self { start, end }
+    }
+}
+
+/// One source line of a unit, with the byte offset in the line where its text starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RawLine {
+    pub(crate) text: String,
+    pub(crate) first_offset: usize,
+}
+
+/// The part of one source line that a unit covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LineSpan {
+    pub(crate) line: usize,
+    /// The byte offset in `line` of the first character of the unit on it.
+    pub(crate) first: usize,
+    /// The byte offset in `line` after the last character of the unit on it.
+    pub(crate) end: usize,
+}
+
+/// The closing marks that can follow the stop of a sentence.
+const CLOSERS: &str = r#"["')\]`*_]*"#;
+
+static SENTENCE_STOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"[.!?:]{CLOSERS}\z")));
+
+static LINE_STOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"[.!?]{CLOSERS}\z")));
+
+static URL_END_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"<?[a-z][a-z0-9+.-]*://\S+\z"));
+
+/// Returns the lines that `places` cover, in order of line number, from one pass over `text`.
+fn line_table(text: &str, places: &[Option<Place>]) -> Vec<LineSpan> {
+    let mut table: Vec<LineSpan> = Vec::new();
+    for (at, place) in places.iter().enumerate() {
+        let Some(place) = place else {
+            continue;
+        };
+        let end = if text.is_char_boundary(at) {
+            text.get(at..).and_then(|rest| rest.chars().next()).map(|ch| place.offset + ch.len_utf8())
+        } else {
+            None
+        };
+        let index = match table.last() {
+            Some(last) if last.line == place.line => table.len() - 1,
+            _ => match table.binary_search_by_key(&place.line, |span| span.line) {
+                Ok(index) => index,
+                Err(index) => {
+                    table.insert(index, LineSpan { line: place.line, first: place.offset, end: 0 });
+                    index
+                }
+            },
+        };
+        let span = &mut table[index];
+        span.first = span.first.min(place.offset);
+        span.end = span.end.max(end.unwrap_or(0));
+    }
+    table
+}
+
 /// A block of prose returned by Vale, with source places and sentence byte spans.
 ///
 /// `places` holds one place for each byte of `text`, and every byte of a character holds the place of that character.
@@ -43,22 +125,28 @@ impl Segment {
 pub(crate) struct Unit {
     holds_sentences: bool,
     pub(crate) text: String,
-    pub(crate) places: Vec<Option<(usize, usize)>>,
-    pub(crate) sentences: Vec<(usize, usize)>,
-    pub(crate) raw: Arc<BTreeMap<usize, (String, usize)>>,
+    places: Vec<Option<Place>>,
+    lines: Vec<LineSpan>,
+    pub(crate) sentences: Vec<Span>,
+    pub(crate) raw: Arc<BTreeMap<usize, RawLine>>,
     pub(crate) tagged: bool,
     pub(crate) tag_line: Option<usize>,
 }
 
 impl Unit {
     /// Builds a unit, where `holds_sentences` tells whether its block is text, a list item or a quotation.
-    pub(crate) fn new(
-        holds_sentences: bool,
-        text: String,
-        places: Vec<Option<(usize, usize)>>,
-        sentences: Vec<(usize, usize)>,
-    ) -> Self {
-        Self { holds_sentences, text, places, sentences, raw: Arc::new(BTreeMap::new()), tagged: false, tag_line: None }
+    pub(crate) fn new(holds_sentences: bool, text: String, places: Vec<Option<Place>>, sentences: Vec<Span>) -> Self {
+        let lines = line_table(&text, &places);
+        Self {
+            holds_sentences,
+            text,
+            places,
+            lines,
+            sentences,
+            raw: Arc::new(BTreeMap::new()),
+            tagged: false,
+            tag_line: None,
+        }
     }
 
     /// Reports whether this block holds sentences (`text`, `text.list`, or `text.blockquote`).
@@ -66,67 +154,104 @@ impl Unit {
         self.holds_sentences
     }
 
+    /// Returns the source place of each byte of `self.text`.
+    pub(crate) fn places(&self) -> &[Option<Place>] {
+        &self.places
+    }
+
     /// Returns the width of the character that starts at the byte `at` of `self.text`.
     fn width_at(&self, at: usize) -> usize {
         self.text.get(at..).and_then(|rest| rest.chars().next()).map_or(1, char::len_utf8)
     }
 
-    /// Returns the source line and the byte offset in it of the character at byte `index` of `self.text`.
+    /// Returns the place after the character at the byte `last`, which has a place.
+    fn after(&self, last: usize) -> Option<Place> {
+        let place = self.places[last]?;
+        Some(Place::new(place.line, place.offset + self.width_at(self.text.floor_char_boundary(last))))
+    }
+
+    /// Returns the source place of the character at byte `index` of `self.text`.
     /// A character without a place takes the place of the next character that has one.
     /// The end of the unit takes the offset after the last placed character.
-    pub(crate) fn place(&self, index: usize) -> (usize, usize) {
+    /// A unit without a place has no place for any character.
+    pub(crate) fn place(&self, index: usize) -> Option<Place> {
         if index < self.places.len()
             && let Some(place) = self.places[index..].iter().flatten().next().copied()
         {
-            return place;
+            return Some(place);
         }
-        if let Some(last) = self.places.iter().rposition(Option::is_some) {
-            let (line, offset) = self.places[last].unwrap_or_default();
-            return (line, offset + self.width_at(self.text.floor_char_boundary(last)));
-        }
-        (0, 0)
+        self.after(self.places.iter().rposition(Option::is_some)?)
     }
 
-    /// Returns the source line and the byte offset after the last placed character before byte `index`.
-    pub(crate) fn end_place(&self, index: usize) -> (usize, usize) {
+    /// Returns the source place after the last placed character before byte `index`.
+    pub(crate) fn end_place(&self, index: usize) -> Option<Place> {
         let stop = index.min(self.places.len());
         if let Some(last) = self.places[..stop].iter().rposition(Option::is_some) {
-            let (line, offset) = self.places[last].unwrap_or_default();
-            return (line, offset + self.width_at(self.text.floor_char_boundary(last)));
+            return self.after(last);
         }
         self.place(index)
     }
 
-    /// Returns the smallest source line number in `self.places`, or 0 when no character has a place.
-    fn first_line(&self) -> usize {
-        self.places.iter().flatten().map(|&(line, _)| line).min().unwrap_or(0)
+    /// Returns the lines that this unit covers, in order of line number.
+    pub(crate) fn lines(&self) -> &[LineSpan] {
+        &self.lines
     }
 
-    /// Returns sorted unique 1-based source line numbers appearing in `self.places`.
-    pub(crate) fn line_numbers(&self) -> Vec<usize> {
-        let lines: BTreeSet<usize> = self.places.iter().flatten().map(|&(line, _)| line).collect();
-        lines.into_iter().collect()
+    /// Returns the 1-based source line numbers that this unit covers, in order.
+    pub(crate) fn line_numbers(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+        self.lines.iter().map(|span| span.line)
+    }
+
+    /// Returns the largest source line number of this unit, or 0 when no character has a place.
+    pub(crate) fn last_line(&self) -> usize {
+        self.lines.last().map_or(0, |span| span.line)
+    }
+
+    /// Returns the smallest source line number of this unit, or 0 when no character has a place.
+    pub(crate) fn first_line(&self) -> usize {
+        self.lines.first().map_or(0, |span| span.line)
+    }
+
+    fn span_of(&self, line: usize) -> Option<&LineSpan> {
+        self.lines.binary_search_by_key(&line, |span| span.line).ok().map(|index| &self.lines[index])
     }
 
     /// Returns the byte offset in `line` of the first character of this unit on `line`.
     pub(crate) fn first_offset(&self, line: usize) -> usize {
-        self.places.iter().flatten().filter(|&&(l, _)| l == line).map(|&(_, offset)| offset).min().unwrap_or(0)
+        self.span_of(line).map_or(0, |span| span.first)
     }
 
     /// Returns the byte offset in `line` after the last character of this unit on `line`.
     pub(crate) fn end_offset(&self, line: usize) -> usize {
-        self.text
-            .char_indices()
-            .filter_map(|(at, ch)| {
-                self.places
-                    .get(at)
-                    .copied()
-                    .flatten()
-                    .filter(|&(l, _)| l == line)
-                    .map(|(_, offset)| offset + ch.len_utf8())
-            })
-            .max()
-            .unwrap_or(0)
+        self.span_of(line).map_or(0, |span| span.end)
+    }
+
+    /// Reports whether this unit ends with a sentence stop or a URL in its last source line `last_line`.
+    pub(crate) fn ends_with_stop(&self, last_line: usize) -> bool {
+        if SENTENCE_STOP_RE.is_match(self.text.trim_end()) {
+            return true;
+        }
+        let raw = self.raw.get(&last_line).map_or("", |line| line.text.as_str());
+        URL_END_RE.is_match(raw.trim_end())
+    }
+
+    /// Returns the source lines of this unit whose text ends with a sentence stop.
+    pub(crate) fn lines_ending_with_stop(&self) -> HashSet<usize> {
+        let mut texts: BTreeMap<usize, String> = BTreeMap::new();
+        for (at, ch) in self.text.char_indices() {
+            if let Some(place) = self.places[at] {
+                texts.entry(place.line).or_default().push(ch);
+            }
+        }
+        texts.into_iter().filter(|(_, text)| LINE_STOP_RE.is_match(text.trim_end())).map(|(line, _)| line).collect()
+    }
+
+    /// Returns the places of the start and of the end of each sentence that has them.
+    pub(crate) fn sentence_spans(&self) -> Vec<Span<Place>> {
+        self.sentences
+            .iter()
+            .filter_map(|span| Some(Span::new(self.place(span.start)?, self.end_place(span.end)?)))
+            .collect()
     }
 }
 
@@ -227,7 +352,8 @@ mod tests {
     }
 
     fn unit_on(line: usize, text: &str) -> Unit {
-        let places = places_of(text, 0).into_iter().map(|column| column.map(|column| (line, column))).collect();
+        let places =
+            places_of(text, 0).into_iter().map(|column| column.map(|column| Place::new(line, column))).collect();
         Unit::new(true, text.to_string(), places, Vec::new())
     }
 
@@ -245,5 +371,35 @@ mod tests {
             view.lists,
             vec![ProseList { lead: Some(3), items: vec![2, 1] }, ProseList { lead: None, items: vec![0] }]
         );
+    }
+
+    #[test]
+    fn the_line_table_gives_the_offsets_of_each_line_of_a_unit() {
+        let text = "a\u{e9}b\nc d";
+        let mut places: Vec<Option<Place>> = vec![None; text.len()];
+        // `a` and `\u{e9}` (two bytes) are on line 3 from offset 4, `b` is on line 3, and `c d` is on line 5.
+        places[0] = Some(Place::new(3, 4));
+        places[1..3].fill(Some(Place::new(3, 5)));
+        places[3] = Some(Place::new(3, 7));
+        places[5..].fill(Some(Place::new(5, 2)));
+        places[6] = Some(Place::new(5, 3));
+        places[7] = Some(Place::new(5, 4));
+        let unit = Unit::new(true, text.to_string(), places, vec![Span::new(0, text.len())]);
+        assert_eq!(unit.line_numbers().collect::<Vec<_>>(), [3, 5]);
+        assert_eq!((unit.first_line(), unit.last_line()), (3, 5));
+        assert_eq!((unit.first_offset(3), unit.end_offset(3)), (4, 8));
+        assert_eq!((unit.first_offset(5), unit.end_offset(5)), (2, 5));
+        assert_eq!((unit.first_offset(4), unit.end_offset(4)), (0, 0));
+        assert_eq!(unit.place(4), Some(Place::new(5, 2)));
+        assert_eq!(unit.end_place(text.len()), Some(Place::new(5, 5)));
+    }
+
+    #[test]
+    fn a_unit_without_places_has_no_place_and_no_line() {
+        let unit = Unit::new(true, "Text.".to_string(), vec![None; 5], vec![Span::new(0, 5)]);
+        assert_eq!(unit.place(0), None);
+        assert_eq!(unit.end_place(5), None);
+        assert_eq!(unit.line_numbers().count(), 0);
+        assert_eq!((unit.first_line(), unit.last_line(), unit.first_offset(1)), (0, 0, 0));
     }
 }

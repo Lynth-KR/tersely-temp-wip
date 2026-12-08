@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use crate::config::Config;
 use crate::diagnostic::Finding;
-use crate::document::{Unit, View};
+use crate::document::{Place, Unit, View};
 use crate::error::Result;
 use crate::markdown::{directive_comments, inline_directive_lines, lead_free, segment_of_file};
 use crate::suppress::suppressions;
@@ -123,10 +123,11 @@ fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> V
             continue;
         }
         for pair in unit.sentences.windows(2) {
-            let end = pair[0].1;
-            let start = pair[1].0;
-            let (end_line, end_column) = unit.end_place(end);
-            let (line_number, column) = unit.place(start);
+            let (Some(end_place), Some(start_place)) = (unit.end_place(pair[0].end), unit.place(pair[1].start)) else {
+                continue;
+            };
+            let (Place { line: end_line, offset: end_column }, Place { line: line_number, offset: column }) =
+                (end_place, start_place);
             if line_number != end_line || !rows.contains(&line_number) || line_number == 0 || line_number > lines.len()
             {
                 continue;

@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::extract::Comment;
 use crate::diagnostic::{Finding, Severity};
-use crate::document::{Piece, Segment, Unit, View, markdown_segment};
+use crate::document::{Piece, RawLine, Segment, Unit, View, markdown_segment};
 use crate::ignores::{blank, compile_ignore_patterns, mask};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
@@ -136,13 +136,13 @@ pub(crate) fn segment_of_file(
 /// Populates `unit.raw` with lead-stripped line text and the byte offset where each text starts in its line.
 pub(crate) fn lead_free(units: &mut [Unit], lines: &[String]) {
     for unit in units {
-        let numbers = unit.line_numbers();
+        let first = unit.first_line();
         let mut unit_raw = BTreeMap::new();
-        for &number in &numbers {
+        for number in unit.line_numbers() {
             let line = &lines[number - 1];
-            let re = if number == numbers[0] { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
+            let re = if number == first { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
             let end_byte = re.find(line).map_or(0, |m| m.end());
-            unit_raw.insert(number, (line[end_byte..].to_string(), end_byte));
+            unit_raw.insert(number, RawLine { text: line[end_byte..].to_string(), first_offset: end_byte });
         }
         unit.raw = Arc::new(unit_raw);
     }
@@ -171,6 +171,7 @@ pub(crate) fn hard_break_lines(lines: &[String]) -> HashSet<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::{Place, Span};
     use std::error::Error;
 
     #[test]
@@ -208,13 +209,18 @@ mod tests {
 
     #[test]
     fn lead_free_records_unicode_char_column() -> Result<(), Box<dyn Error>> {
-        let mut unit = Unit::new(true, "Alpha.".to_string(), (0..6).map(|c| Some((1, c + 4))).collect(), vec![(0, 6)]);
+        let mut unit = Unit::new(
+            true,
+            "Alpha.".to_string(),
+            (0..6).map(|c| Some(Place::new(1, c + 4))).collect(),
+            vec![Span::new(0, 6)],
+        );
         let lines = vec!["> - Alpha.".to_string()];
         let mut units = vec![unit];
         lead_free(&mut units, &lines);
-        assert_eq!(units[0].raw.get(&1), Some(&("Alpha.".to_string(), 4)));
+        assert_eq!(units[0].raw.get(&1), Some(&RawLine { text: "Alpha.".to_string(), first_offset: 4 }));
         unit = units.pop().ok_or("missing unit")?;
-        assert_eq!(unit.line_numbers(), vec![1]);
+        assert_eq!(unit.line_numbers().collect::<Vec<_>>(), vec![1]);
         Ok(())
     }
 }

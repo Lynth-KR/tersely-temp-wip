@@ -17,8 +17,16 @@ struct ValeInput<'a> {
 pub(super) struct ProseBlock {
     pub(super) scope: String,
     pub(super) text: String,
-    pub(super) map: Vec<[usize; 3]>,
+    pub(super) map: Vec<MapRun>,
     pub(super) sentences: Vec<[usize; 2]>,
+}
+
+/// A run of `len` bytes that starts at the byte `at` of the text of a block and at the byte `src` of its document.
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+pub(super) struct MapRun {
+    pub(super) at: usize,
+    pub(super) src: usize,
+    pub(super) len: usize,
 }
 
 /// The blocks of one list that Vale read, as indices into the blocks of its document.
@@ -111,7 +119,7 @@ mod tests {
         let expected = ProseBlock {
             scope: "text".to_string(),
             text: "Hi.".to_string(),
-            map: vec![[0, 0, 3]],
+            map: vec![MapRun { at: 0, src: 0, len: 3 }],
             sentences: vec![[0, 3]],
         };
         assert_eq!(docs[0].blocks, [expected]);

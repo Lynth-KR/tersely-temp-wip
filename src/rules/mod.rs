@@ -352,7 +352,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::Unit;
+    use crate::document::{Place, RawLine, Span, Unit};
     use std::sync::Arc;
 
     #[test]
@@ -392,10 +392,10 @@ mod tests {
         let mut unit = Unit::new(
             true,
             "This should fail; yes.".to_string(),
-            (0..22).map(|c| Some((1, c + 2))).collect(),
-            vec![(0, 22)],
+            (0..22).map(|c| Some(Place::new(1, c + 2))).collect(),
+            vec![Span::new(0, 22)],
         );
-        Arc::make_mut(&mut unit.raw).insert(1, ("This should fail; yes.".to_string(), 2));
+        Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: "This should fail; yes.".to_string(), first_offset: 2 });
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec!["# This should fail; yes.".to_string()];
         let comments = BTreeMap::new();
@@ -426,7 +426,12 @@ mod tests {
                     sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four \
                     twenty-five twenty-six. And a second sentence follows here.";
         let first = text.find(". And").map_or(0, |at| at + 1);
-        let unit = Unit::new(true, text.to_string(), vec![None; text.len()], vec![(0, first), (first + 1, text.len())]);
+        let unit = Unit::new(
+            true,
+            text.to_string(),
+            vec![None; text.len()],
+            vec![Span::new(0, first), Span::new(first + 1, text.len())],
+        );
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec![text.to_string()];
         let comments = BTreeMap::new();

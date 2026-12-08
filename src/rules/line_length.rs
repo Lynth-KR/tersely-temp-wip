@@ -38,14 +38,15 @@ fn crossing_word(rest: &str, start_chars: usize, width: usize) -> Option<Crossin
 }
 
 fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) {
-    for (_, _, numbers) in sentence_units(ctx.view) {
-        for &number in &numbers {
+    for (_, unit) in sentence_units(ctx.view) {
+        let first = unit.first_line();
+        for number in unit.line_numbers() {
             let line = ctx.lines[number - 1].trim_end();
             let line_chars = line.chars().count();
             if line_chars <= width {
                 continue;
             }
-            let lead_re = if number == numbers[0] { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
+            let lead_re = if number == first { &LINE_LEAD_RE } else { &CONTINUATION_LEAD_RE };
             let start_byte = lead_re.find(line).map_or(0, |m| m.end());
             let start_chars = line[..start_byte].chars().count();
             let rest_str = &line[start_byte..];

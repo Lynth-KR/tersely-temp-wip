@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::Unit;
-use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop, sentence_spans, sentence_units};
+use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 use crate::text::UNIT_RE;
 
@@ -13,7 +13,7 @@ use crate::text::UNIT_RE;
 pub(crate) struct LineBreak;
 
 fn next_word(unit: &Unit, line: usize) -> &str {
-    let raw = unit.raw.get(&line).map_or("", |(s, _)| s.as_str());
+    let raw = unit.raw.get(&line).map_or("", |raw| raw.text.as_str());
     UNIT_RE.find(raw).map_or("", |m| m.as_str())
 }
 
@@ -22,7 +22,7 @@ fn joined_text(unit: &Unit, line: usize, lines: &[String]) -> String {
     if word.is_empty() {
         return String::new();
     }
-    let (raw, column) = unit.raw.get(&line).map_or(("", 0), |(s, c)| (s.as_str(), *c));
+    let (raw, column) = unit.raw.get(&line).map_or(("", 0), |raw| (raw.text.as_str(), raw.first_offset));
     if raw.trim() != word {
         return word.to_string();
     }
@@ -70,30 +70,30 @@ impl Rule for LineBreak {
             ctx.options.line_length
         };
         let message = "a sentence breaks before its line is full: join the next line to it";
-        for (_, unit, numbers) in sentence_units(ctx.view) {
-            if !ends_with_stop(unit, numbers[numbers.len() - 1]) {
+        for (_, unit) in sentence_units(ctx.view) {
+            if !unit.ends_with_stop(unit.last_line()) {
                 continue;
             }
             if let Some(tag_line) = unit.tag_line {
                 let tag_end = ctx.lines[tag_line - 1].trim_end().chars().count();
-                let word_len = next_word(unit, numbers[0]).chars().count();
+                let word_len = next_word(unit, unit.first_line()).chars().count();
                 if tag_end.saturating_add(1).saturating_add(word_len) <= width && !ctx.has_hard_break(tag_line) {
                     out.push(self.finding(tag_line, tag_end + 1, message));
                 }
             }
-            let spans = sentence_spans(unit);
+            let spans = unit.sentence_spans();
             let mut boundaries: HashSet<usize> = spans
                 .windows(2)
                 .filter_map(|win| {
-                    let end_line = win[0].1.0;
-                    let start_line = win[1].0.0;
+                    let end_line = win[0].end.line;
+                    let start_line = win[1].start.line;
                     if start_line > end_line { Some(end_line) } else { None }
                 })
                 .collect();
-            boundaries.extend(lines_ending_with_stop(unit));
-            for win in numbers.windows(2) {
-                let number = win[0];
-                let following = win[1];
+            boundaries.extend(unit.lines_ending_with_stop());
+            for win in unit.lines().windows(2) {
+                let number = win[0].line;
+                let following = win[1].line;
                 if boundaries.contains(&number) {
                     continue;
                 }
@@ -103,7 +103,7 @@ impl Rule for LineBreak {
                 let cur_len = ctx.lines[number - 1].trim_end().chars().count();
                 let join_len = joined_text(unit, following, ctx.lines).chars().count();
                 if cur_len.saturating_add(1).saturating_add(join_len) <= width {
-                    out.push(self.finding(number, ctx.column(number, unit.first_offset(number)), message));
+                    out.push(self.finding(number, ctx.column(number, win[0].first), message));
                 }
             }
         }

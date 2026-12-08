@@ -2,7 +2,7 @@
 //! Implements the `Sentence` rule checking sentence stops and uniform list item endings.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::helpers::{ends_with_stop, sentence_units};
+use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 
 /// Whether a prose unit ends with a stop, and the last line of its text.
@@ -44,9 +44,9 @@ impl Rule for Sentence {
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         let units = &ctx.view.units;
         let mut prose: Vec<Option<Prose>> = vec![None; units.len()];
-        for (idx, unit, numbers) in sentence_units(ctx.view) {
-            let last = numbers[numbers.len() - 1];
-            prose[idx] = Some(Prose { stop: ends_with_stop(unit, last), last });
+        for (idx, unit) in sentence_units(ctx.view) {
+            let last = unit.last_line();
+            prose[idx] = Some(Prose { stop: unit.ends_with_stop(last), last });
         }
         let mut continued = vec![false; units.len()];
 

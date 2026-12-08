@@ -16,17 +16,17 @@ pub(crate) struct Ascii;
 static NON_ASCII_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[^\x00-\x7f]+"));
 
 fn written_in_ascii(unit: &Unit, at: usize) -> bool {
-    let Some(place) = unit.places.get(at).copied().flatten() else {
+    let Some(place) = unit.places().get(at).copied().flatten() else {
         return false;
     };
-    let Some((text, first)) = unit.raw.get(&place.0) else {
+    let Some(raw) = unit.raw.get(&place.line) else {
         return false;
     };
-    if place.1 < *first {
+    if place.offset < raw.first_offset {
         return false;
     }
-    let offset = place.1 - *first;
-    text.get(offset..).and_then(|rest| rest.chars().next()).is_some_and(|ch| ch.is_ascii())
+    let offset = place.offset - raw.first_offset;
+    raw.text.get(offset..).and_then(|rest| rest.chars().next()).is_some_and(|ch| ch.is_ascii())
 }
 
 impl Rule for Ascii {
@@ -82,25 +82,26 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::Classified;
-    use crate::document::{Unit, View, places_of};
+    use crate::document::{Place, RawLine, Span, Unit, View, places_of};
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
 
     #[test]
     fn written_in_ascii_accepts_html_character_reference() {
         let text = "Alpha \u{2003} beta.";
         let columns = [0, 1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17];
-        let places = text.chars().zip(columns).flat_map(|(ch, col)| vec![Some((1, col)); ch.len_utf8()]).collect();
-        let mut unit = Unit::new(true, text.to_string(), places, vec![(0, text.len())]);
-        Arc::make_mut(&mut unit.raw).insert(1, ("Alpha &emsp; beta.".to_string(), 0));
+        let places =
+            text.chars().zip(columns).flat_map(|(ch, col)| vec![Some(Place::new(1, col)); ch.len_utf8()]).collect();
+        let mut unit = Unit::new(true, text.to_string(), places, vec![Span::new(0, text.len())]);
+        Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: "Alpha &emsp; beta.".to_string(), first_offset: 0 });
         assert!(written_in_ascii(&unit, 6));
     }
 
     #[test]
     fn ascii_and_modals_map_unicode_char_columns_correctly() {
         let text = "Café should pass; café.";
-        let places = places_of(text, 2).into_iter().map(|column| column.map(|column| (1, column))).collect();
-        let mut unit = Unit::new(true, text.to_string(), places, vec![(0, text.len())]);
-        Arc::make_mut(&mut unit.raw).insert(1, (text.to_string(), 2));
+        let places = places_of(text, 2).into_iter().map(|column| column.map(|column| Place::new(1, column))).collect();
+        let mut unit = Unit::new(true, text.to_string(), places, vec![Span::new(0, text.len())]);
+        Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: text.to_string(), first_offset: 2 });
         let view = View { units: vec![unit], ..View::default() };
         let lines = vec![format!("# {text}")];
         let comments = BTreeMap::new();

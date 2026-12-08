@@ -6,8 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::document::Unit;
-use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop};
+use crate::document::{Place, Span, Unit};
 use crate::text::{UNIT_RE, byte_of_char};
 
 /// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
@@ -44,7 +43,7 @@ pub(super) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compi
 ///
 /// Such a unit holds sentences, ends with a stop, covers consecutive lines, and shares no line with another unit.
 pub(super) fn single_owner_runs(units: &[Unit]) -> Vec<(&Unit, Vec<usize>)> {
-    let numbers: Vec<Vec<usize>> = units.iter().map(Unit::line_numbers).collect();
+    let numbers: Vec<Vec<usize>> = units.iter().map(|unit| unit.line_numbers().collect()).collect();
     let mut owners: HashMap<usize, usize> = HashMap::new();
     for number in numbers.iter().flatten() {
         *owners.entry(*number).or_insert(0) += 1;
@@ -53,7 +52,7 @@ pub(super) fn single_owner_runs(units: &[Unit]) -> Vec<(&Unit, Vec<usize>)> {
         .iter()
         .zip(numbers)
         .filter(|(unit, numbers)| {
-            numbers.last().is_some_and(|&last| unit.holds_sentences() && ends_with_stop(unit, last))
+            numbers.last().is_some_and(|&last| unit.holds_sentences() && unit.ends_with_stop(last))
                 && numbers.windows(2).all(|w| w[1] == w[0] + 1)
                 && numbers.iter().all(|n| owners.get(n).copied().unwrap_or(0) <= 1)
         })
@@ -125,8 +124,8 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
     }
 
     let mut starts = BTreeSet::new();
-    for &(start, _) in unit.sentences.get(1..).unwrap_or(&[]) {
-        let (number, column) = unit.place(start);
+    for &Span { start, .. } in unit.sentences.get(1..).unwrap_or(&[]) {
+        let Place { line: number, offset: column } = unit.place(start)?;
         let index = numbers.iter().position(|&n| n == number)?;
         let Some(at) = (offsets[index] + column).checked_sub(columns[index]).filter(|&v| v > 0) else {
             continue;
@@ -144,7 +143,7 @@ pub(super) fn reflow_unit(block: &Block<'_>, shape: Shape, width: usize, split: 
             starts.insert(at);
         }
     }
-    let stops = lines_ending_with_stop(unit);
+    let stops = unit.lines_ending_with_stop();
     for (index, &number) in numbers[..numbers.len() - 1].iter().enumerate() {
         if stops.contains(&number) && offsets[index + 1] > 0 {
             starts.insert(offsets[index + 1]);

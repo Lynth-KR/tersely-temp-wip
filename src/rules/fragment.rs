@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope, Severity};
-use crate::document::sentence_words;
+use crate::document::{Span, sentence_words};
 use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 
@@ -67,12 +67,14 @@ impl Rule for Fragment {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         let limit = ctx.options.fragment_words;
-        for (_, unit, _) in sentence_units(ctx.view) {
-            for &(start, end) in &unit.sentences {
-                let (line, offset) = unit.place(start);
+        for (_, unit) in sentence_units(ctx.view) {
+            for &Span { start, end } in &unit.sentences {
+                let Some(place) = unit.place(start) else {
+                    continue;
+                };
                 let text = &unit.text[start..end];
                 for message in fragments(text, limit) {
-                    out.push(self.finding(line, ctx.column(line, offset), message));
+                    out.push(self.finding(place.line, ctx.column(place.line, place.offset), message));
                 }
             }
         }

@@ -4,17 +4,17 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::document::{ProseList, Segment, Unit, View};
+use crate::document::{Place, ProseList, RawLine, Segment, Span, Unit, View};
 
 use super::protocol::{ProseBlock, ValeDoc};
 
 /// Returns the source place of each byte of the text of `segment`, with no place for a line feed between two pieces.
-fn doc_places_of(segment: &Segment) -> Vec<Option<(usize, usize)>> {
+fn doc_places_of(segment: &Segment) -> Vec<Option<Place>> {
     let mut found = Vec::new();
     for (index, piece) in segment.pieces.iter().enumerate() {
         for offset in 0..piece.text.len() {
             let col = piece.columns.get(offset).copied().flatten();
-            found.push(col.map(|c| (piece.line, c)));
+            found.push(col.map(|c| Place::new(piece.line, c)));
         }
         if index + 1 < segment.pieces.len() {
             found.push(None);
@@ -27,14 +27,14 @@ fn doc_places_of(segment: &Segment) -> Vec<Option<(usize, usize)>> {
 /// The source places of its bytes come from `doc_places`.
 ///
 /// Vale gives each position as a byte offset in the text of the block or in the document, so no offset changes unit.
-fn unit_of(block: ProseBlock, doc_text: &str, doc_places: &[Option<(usize, usize)>]) -> Unit {
+fn unit_of(block: ProseBlock, doc_text: &str, doc_places: &[Option<Place>]) -> Unit {
     let len = block.text.len();
-    let mut places: Vec<Option<(usize, usize)>> = vec![None; len];
+    let mut places: Vec<Option<Place>> = vec![None; len];
     let mut sources: Vec<Option<usize>> = vec![None; len];
 
-    for &[at, src, length] in &block.map {
-        for step in 0..length {
-            let (byte, doc_byte) = (at + step, src + step);
+    for run in &block.map {
+        for step in 0..run.len {
+            let (byte, doc_byte) = (run.at + step, run.src + step);
             if byte < len && doc_byte < doc_places.len() {
                 places[byte] = doc_places[doc_byte];
                 sources[byte] = Some(doc_byte);
@@ -45,7 +45,7 @@ fn unit_of(block: ProseBlock, doc_text: &str, doc_places: &[Option<(usize, usize
     place_code(&block.text, &mut places, &sources, doc_text, doc_places);
     fill_masks(&block.text, &mut places);
 
-    let sentences = block.sentences.iter().map(|&[start, end]| (start.min(len), end.min(len))).collect();
+    let sentences = block.sentences.iter().map(|&[start, end]| Span::new(start.min(len), end.min(len))).collect();
     let bare = block.scope.strip_suffix(".md").unwrap_or(&block.scope);
     let holds_sentences = matches!(bare, "text" | "text.list" | "text.blockquote");
     Unit::new(holds_sentences, block.text, places, sentences)
@@ -61,10 +61,10 @@ fn closing_of(ch: u8) -> Option<u8> {
 
 fn place_code(
     text: &str,
-    places: &mut [Option<(usize, usize)>],
+    places: &mut [Option<Place>],
     sources: &[Option<usize>],
     doc_text: &str,
-    doc_places: &[Option<(usize, usize)>],
+    doc_places: &[Option<Place>],
 ) {
     let bytes = text.as_bytes();
     let doc = doc_text.as_bytes();
@@ -121,7 +121,7 @@ fn place_code(
 
 /// Gives a place to the bytes of `text` that have none, such as the mask of inline code.
 /// A masked character takes one column after the place before it, and every byte of a character holds its place.
-fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
+fn fill_masks(text: &str, places: &mut [Option<Place>]) {
     let bytes = text.as_bytes();
     let width_before = |at: usize| text.get(..at).and_then(|head| head.chars().next_back()).map_or(1, char::len_utf8);
     let mut index = 0usize;
@@ -138,7 +138,7 @@ fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
         let mut stop = end;
         while start < stop && bytes[start] == b' ' && start > 0 {
             if let Some(prev) = places[start - 1] {
-                places[start] = Some((prev.0, prev.1 + width_before(start)));
+                places[start] = Some(Place::new(prev.line, prev.offset + width_before(start)));
                 start += 1;
             } else {
                 break;
@@ -146,7 +146,7 @@ fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
         }
         while stop > start && bytes[stop - 1] == b' ' && stop < bytes.len() {
             if let Some(following) = places[stop] {
-                places[stop - 1] = Some((following.0, following.1.saturating_sub(1)));
+                places[stop - 1] = Some(Place::new(following.line, following.offset.saturating_sub(1)));
                 stop -= 1;
             } else {
                 break;
@@ -156,26 +156,22 @@ fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
         let after = if stop < bytes.len() { places[stop] } else { None };
         let masked = text.get(start..stop).unwrap_or_default();
         let count = masked.chars().count();
-        if count > 0 {
-            // Each masked character takes one column, whatever its width.
-            let spread = |places: &mut [Option<(usize, usize)>], line: usize, offset: &dyn Fn(usize) -> usize| {
-                for (step, (at, ch)) in masked.char_indices().enumerate() {
-                    places[start + at..start + at + ch.len_utf8()].fill(Some((line, offset(step))));
-                }
-            };
-            match (before, after) {
-                (Some(b), Some(a)) if b.0 == a.0 => {
-                    let after_before = b.1 + width_before(start);
-                    let gap = a.1.saturating_sub(after_before);
-                    let first = after_before + gap.saturating_sub(count) / 2;
-                    spread(places, b.0, &|step| first + step);
-                }
-                (_, Some(a)) => spread(places, a.0, &|step| (a.1 + step).saturating_sub(1 + count)),
-                (Some(b), None) => {
-                    let first = b.1 + width_before(start) + 1;
-                    spread(places, b.0, &|step| first + step);
-                }
-                (None, None) => {}
+        // Each masked character takes one column, whatever its width.
+        // The step of a character is `at`, and its offset is `(base + step).saturating_sub(shift)`.
+        let target = match (before, after) {
+            (Some(b), Some(a)) if b.line == a.line => {
+                let after_before = b.offset + width_before(start);
+                let gap = a.offset.saturating_sub(after_before);
+                Some((b.line, after_before + gap.saturating_sub(count) / 2, 0))
+            }
+            (_, Some(a)) => Some((a.line, a.offset, 1 + count)),
+            (Some(b), None) => Some((b.line, b.offset + width_before(start) + 1, 0)),
+            (None, None) => None,
+        };
+        if let Some((line, base, shift)) = target {
+            for (step, (at, ch)) in masked.char_indices().enumerate() {
+                let offset = (base + step).saturating_sub(shift);
+                places[start + at..start + at + ch.len_utf8()].fill(Some(Place::new(line, offset)));
             }
         }
         index = end;
@@ -189,7 +185,7 @@ pub(super) fn view_of(segment: &Segment, read: ValeDoc, view: &mut View) {
     let mut raw = BTreeMap::new();
     for piece in &segment.pieces {
         let first_col = piece.columns.iter().flatten().next().copied().unwrap_or(0);
-        raw.insert(piece.line, (piece.text.clone(), first_col));
+        raw.insert(piece.line, RawLine { text: piece.text.clone(), first_offset: first_col });
     }
 
     let mut units: Vec<Unit> = read.blocks.into_iter().map(|block| unit_of(block, &text, &doc_places)).collect();
@@ -215,7 +211,7 @@ pub(super) fn view_of(segment: &Segment, read: ValeDoc, view: &mut View) {
     let html_of = |start: usize, end: usize| {
         let first = text.floor_char_boundary(start);
         let last = text.floor_char_boundary(end).max(first);
-        let line = doc_places[first..last].iter().flatten().next()?.0;
+        let line = doc_places[first..last].iter().flatten().next()?.line;
         Some((line, text[first..last].to_string()))
     };
     for &[start, end] in &read.html {
@@ -234,6 +230,7 @@ pub(super) fn view_of(segment: &Segment, read: ValeDoc, view: &mut View) {
 mod tests {
     use super::*;
     use crate::document::markdown_segment;
+    use crate::vale::protocol::MapRun;
 
     #[test]
     fn a_unit_holds_one_place_for_each_byte_of_a_non_ascii_text() {
@@ -242,20 +239,20 @@ mod tests {
         let block = ProseBlock {
             scope: "text".to_string(),
             text: text.clone(),
-            map: vec![[0, 0, text.len()]],
+            map: vec![MapRun { at: 0, src: 0, len: text.len() }],
             sentences: vec![[0, text.len()]],
         };
         let read = ValeDoc { blocks: vec![block], ..ValeDoc::default() };
         let mut view = View::default();
         view_of(&segment, read, &mut view);
         let unit = &view.units[0];
-        assert_eq!(unit.places.len(), unit.text.len());
-        assert_eq!(unit.sentences, [(0, text.len())]);
+        assert_eq!(unit.places().len(), unit.text.len());
+        assert_eq!(unit.sentences, [Span::new(0, text.len())]);
         for (at, ch) in unit.text.char_indices() {
-            let bytes = &unit.places[at..at + ch.len_utf8()];
+            let bytes = &unit.places()[at..at + ch.len_utf8()];
             assert!(bytes.iter().all(|place| *place == bytes[0]), "{ch:?}: {bytes:?}");
         }
         let end = text.find("end").unwrap_or_default();
-        assert_eq!(unit.place(end), (1, end));
+        assert_eq!(unit.place(end), Some(Place::new(1, end)));
     }
 }
