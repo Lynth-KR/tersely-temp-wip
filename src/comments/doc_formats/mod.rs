@@ -261,18 +261,6 @@ pub(crate) fn block_joins(language: Option<Language>, first: &str, marker: &str,
     DOC_FORMATS.iter().any(|fmt| fmt.languages().contains(&lang) && fmt.joins(first, marker, style))
 }
 
-/// Replaces UTF-8 byte spans in `row.text` and updates `row.columns` in reverse order.
-pub(crate) fn splice(row: &mut Row, edits: &[(usize, usize, String, Vec<Option<usize>>)]) {
-    let mut ordered: Vec<&(usize, usize, String, Vec<Option<usize>>)> = edits.iter().collect();
-    ordered.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    for &(start, end, ref text, ref cols) in ordered {
-        let c_start = byte_to_char_idx(&row.text, start);
-        let c_end = byte_to_char_idx(&row.text, end);
-        row.text.replace_range(start..end, text);
-        row.columns.splice(c_start..c_end, cols.iter().copied());
-    }
-}
-
 /// Returns the line index and UTF-8 byte offset of `offset` in `texts` joined by newlines.
 fn locate(texts: &[&str], mut offset: usize) -> (usize, usize) {
     for (index, text) in texts.iter().enumerate() {
@@ -386,7 +374,6 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use regex::Regex;
 
     use std::collections::BTreeMap;
 
@@ -395,19 +382,6 @@ mod tests {
     use crate::comments::classify::NotProseReason;
     use crate::comments::extract::{DOCSTRING, comments_of};
     use crate::document::Segment;
-
-    fn spans_in_code(pattern: &Regex, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        let mut chars: Vec<char> = text.chars().collect();
-        for m in pattern.find_iter(text) {
-            let c_start = byte_to_char_idx(text, m.start());
-            let c_end = byte_to_char_idx(text, m.end());
-            if c_end > c_start {
-                chars[c_start] = '`';
-                chars[c_end - 1] = '`';
-            }
-        }
-        (chars.into_iter().collect(), columns.to_vec())
-    }
 
     #[test]
     fn row_handles_unicode_columns_and_byte_start() -> Result<(), Box<dyn std::error::Error>> {
@@ -451,17 +425,19 @@ mod tests {
     }
 
     #[test]
-    fn splice_and_spans_in_code_preserve_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
+    fn edit_and_clean_dart_preserve_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
         let text = "See \u{03b1} [x] end.";
         let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
-        let mut row = Row::new(1, text.to_string(), cols.clone(), "///".to_string());
         let start = text.find("[x]").ok_or("missing [x]")?;
-        splice(&mut row, &[(start, start + 3, "`x`".to_string(), vec![Some(6), Some(7), Some(8)])]);
-        assert_eq!(row.text, "See \u{03b1} `x` end.");
-        assert_eq!(row.columns.len(), row.text.chars().count());
+        let mut edit = inline::Edit::new(text, &cols);
+        edit.keep(start);
+        edit.put("`x`", None);
+        edit.drop(start + 3);
+        let (edited, edited_cols) = edit.done();
+        assert_eq!(edited, "See \u{03b1} `x` end.");
+        assert_eq!(edited_cols.len(), edited.chars().count());
 
-        let re = Regex::new(r"\[[^\]]+\]")?;
-        let (coded, kept_cols) = spans_in_code(&re, text, &cols);
+        let (coded, kept_cols) = dart::clean_dart(text, &cols);
         assert_eq!(coded, "See \u{03b1} `x` end.");
         assert_eq!(kept_cols, cols);
         Ok(())

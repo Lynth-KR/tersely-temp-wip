@@ -524,7 +524,7 @@ impl DocFormat for LuaCats {
     }
 
     fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        super::ldoc::clean(text, columns)
+        super::ldoc::clean_ldoc(text, columns)
     }
 }
 

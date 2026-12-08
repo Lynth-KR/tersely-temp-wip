@@ -8,7 +8,8 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::classify::blocks;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, byte_to_char_idx, char_to_byte_idx};
+use crate::comments::doc_formats::inline::backtick_ends;
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, char_to_byte_idx};
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::text::Tags;
@@ -147,16 +148,7 @@ fn is_list(text: &str) -> bool {
 
 /// Wraps each Go doc link in backticks while keeping source column mappings aligned.
 pub(crate) fn clean_go(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let mut chars: Vec<char> = text.chars().collect();
-    for m in doc_link_re().find_iter(text).flatten() {
-        let c_start = byte_to_char_idx(text, m.start());
-        let c_end = byte_to_char_idx(text, m.end());
-        if c_end > c_start {
-            chars[c_start] = '`';
-            chars[c_end - 1] = '`';
-        }
-    }
-    (chars.into_iter().collect(), columns.to_vec())
+    backtick_ends(text, columns, doc_link_re().find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
 /// Counts the leading whitespace characters that every non-blank row shares, character by character.

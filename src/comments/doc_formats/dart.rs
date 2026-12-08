@@ -7,7 +7,8 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::read_commonmark;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, byte_to_char_idx, splice};
+use crate::comments::doc_formats::inline::{Edit, backtick_ends};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -35,16 +36,7 @@ fn body_end_re() -> &'static Regex {
 
 /// Wraps each Dart code reference in backticks while keeping source column mappings aligned.
 pub(crate) fn clean_dart(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let mut chars: Vec<char> = text.chars().collect();
-    for m in reference_re().find_iter(text).flatten() {
-        let c_start = byte_to_char_idx(text, m.start());
-        let c_end = byte_to_char_idx(text, m.end());
-        if c_end > c_start {
-            chars[c_start] = '`';
-            chars[c_end - 1] = '`';
-        }
-    }
-    (chars.into_iter().collect(), columns.to_vec())
+    backtick_ends(text, columns, reference_re().find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
 /// Marks CommonMark code blocks, dartdoc directives, and `{@tool}` or `{@inject-html}` bodies.
@@ -64,18 +56,15 @@ pub(crate) fn read_dart(rows: &mut [Row], tags: &Tags) {
         if directive_re().replace_all(&row.text, "").trim().is_empty() {
             row.role = Some(Role::Markup);
         } else {
-            let text_len = row.text.len();
-            let edits: Vec<(usize, usize, String, Vec<Option<usize>>)> = found
-                .into_iter()
-                .map(|(start, end)| {
-                    if start > 0 && end < text_len {
-                        (start, end, " ".to_string(), vec![None])
-                    } else {
-                        (start, end, String::new(), Vec::new())
-                    }
-                })
-                .collect();
-            splice(row, &edits);
+            let mut edit = Edit::new(&row.text, &row.columns);
+            for (start, end) in found {
+                edit.keep(start);
+                if start > 0 && end < row.text.len() {
+                    edit.put(" ", None);
+                }
+                edit.drop(end);
+            }
+            (row.text, row.columns) = edit.done();
         }
     };
     read_commonmark(rows, tags, Some(&mut visit));

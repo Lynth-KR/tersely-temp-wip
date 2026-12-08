@@ -10,7 +10,7 @@ use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent
 use crate::comments::doc_formats::inline::{
     Closer, Edit, Scanner, apply_spans, decide_tag, outside_spans, outside_spans_plain,
 };
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, javadoc, splice};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, javadoc};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
@@ -115,10 +115,12 @@ fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
 }
 
 fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) {
-    let marks = format!("{} ", "#".repeat(eq_len));
-    let mark_cols = vec![None; marks.chars().count()];
-    let end_idx = row.text.len();
-    splice(row, &[(0, text_start, marks, mark_cols), (text_end, end_idx, String::new(), Vec::new())]);
+    let mut edit = Edit::new(&row.text, &row.columns);
+    edit.put(&format!("{} ", "#".repeat(eq_len)), None);
+    edit.drop(text_start);
+    edit.keep(text_end);
+    edit.drop(row.text.len());
+    (row.text, row.columns) = edit.done();
     row.decide(Role::Prose, 0, false, false);
 }
 

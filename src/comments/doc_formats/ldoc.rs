@@ -5,9 +5,8 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::comments::doc_formats::{
-    DocFormat, DocStyle, LuaDocStyle, Role, Row, byte_to_char_idx, mark_continuation, mark_head,
-};
+use crate::comments::doc_formats::inline::Edit;
+use crate::comments::doc_formats::{DocFormat, DocStyle, LuaDocStyle, Role, Row, mark_continuation, mark_head};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
@@ -107,32 +106,24 @@ pub(crate) fn read_ldoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Rewrites LDoc `@{name}` and `@{name|text}` cross references into Markdown spans or plain text.
-pub(crate) fn clean(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let mut chars: Vec<char> = text.chars().collect();
-    let mut keep = vec![true; chars.len()];
+pub(crate) fn clean_ldoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+    let mut edit = Edit::new(text, columns);
     for caps in reference_re().captures_iter(text) {
         let Some(m) = caps.get(0) else {
             continue;
         };
-        let c_start = byte_to_char_idx(text, m.start());
-        let c_end = byte_to_char_idx(text, m.end());
+        edit.keep(m.start());
         if let Some(label) = caps.get(2) {
-            let c_label = byte_to_char_idx(text, label.start());
-            for slot in &mut keep[c_start..c_label] {
-                *slot = false;
-            }
-            keep[c_end - 1] = false;
+            edit.drop(label.start());
+            edit.keep(label.end());
+            edit.drop(m.end());
         } else {
-            keep[c_start] = false;
-            chars[c_start + 1] = '`';
-            chars[c_end - 1] = '`';
+            edit.drop(m.start() + 1);
+            edit.swap(m.start() + 1, "`");
+            edit.swap(m.end() - 1, "`");
         }
     }
-    let out_text: String =
-        chars.into_iter().zip(keep.iter().copied()).filter_map(|(ch, kept)| kept.then_some(ch)).collect();
-    let out_cols: Vec<Option<usize>> =
-        columns.iter().copied().zip(keep).filter_map(|(col, kept)| kept.then_some(col)).collect();
-    (out_text, out_cols)
+    edit.done()
 }
 
 /// Reports whether a Lua comment block opening with `---` starts at the beginning of a line.
@@ -178,7 +169,7 @@ impl DocFormat for LDoc {
     }
 
     fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean(text, columns)
+        clean_ldoc(text, columns)
     }
 }
 
@@ -226,7 +217,7 @@ mod tests {
     fn cleans_ldoc_cross_references_with_unicode_columns() {
         let line = "See \u{03b1} @{other.thing} or @{other.thing|that \u{03b2} function}.";
         let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
-        let (cleaned, out_cols) = clean(line, &cols);
+        let (cleaned, out_cols) = clean_ldoc(line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `other.thing` or that \u{03b2} function.");
         assert_eq!(out_cols.len(), cleaned.chars().count());
     }

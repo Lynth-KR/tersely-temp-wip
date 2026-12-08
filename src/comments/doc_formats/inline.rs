@@ -66,6 +66,20 @@ impl<'a> Edit<'a> {
         self.kept.resize(self.kept.len() + count, column);
     }
 
+    /// Returns the UTF-8 byte index of the cursor.
+    pub(crate) fn cursor(&self) -> usize {
+        self.at
+    }
+
+    /// Replaces the character at UTF-8 byte index `at`, which must not lie before the cursor, with `new`.
+    /// The new text takes the column of the replaced character.
+    pub(crate) fn swap(&mut self, at: usize, new: &str) {
+        self.keep(at);
+        let len = self.text[at..].chars().next().map_or(0, char::len_utf8);
+        self.put(new, self.columns[self.at_char]);
+        self.drop(at + len);
+    }
+
     /// Replaces bytes up to `until` with `[start..end]` wrapped in backticks.
     pub(crate) fn code(&mut self, start: usize, end: usize, until: usize) {
         self.drop(start);
@@ -91,6 +105,25 @@ impl<'a> Edit<'a> {
         self.keep(self.text.len());
         (self.out, self.kept)
     }
+}
+
+/// Replaces the first and the last character of each match range with a backtick.
+pub(crate) fn backtick_ends(
+    text: &str,
+    columns: &[Option<usize>],
+    matches: impl IntoIterator<Item = (usize, usize)>,
+) -> (String, Vec<Option<usize>>) {
+    let mut edit = Edit::new(text, columns);
+    for (start, end) in matches {
+        edit.swap(start, "`");
+        edit.swap(end - 1, "`");
+    }
+    edit.done()
+}
+
+/// Reports whether byte index `at` lies inside one of the `(start, end)` byte ranges in `spans`.
+pub(crate) fn in_span(spans: &[(usize, usize)], at: usize) -> bool {
+    spans.iter().any(|&(start, end)| start <= at && at < end)
 }
 
 /// Returns `FancyRegex` captures whose match starts outside backtick code spans.

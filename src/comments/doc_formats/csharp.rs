@@ -6,7 +6,8 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, byte_to_char_idx, splice};
+use crate::comments::doc_formats::inline::Edit;
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -77,8 +78,8 @@ fn attribute(attributes: &str, base: usize) -> Option<(usize, usize)> {
     NAMING.iter().find_map(|name| found.get(name).copied())
 }
 
-fn inline(row: &Row) -> Vec<(usize, usize, String, Vec<Option<usize>>)> {
-    let mut edits = Vec::new();
+fn inline(row: &Row) -> (String, Vec<Option<usize>>) {
+    let mut edit = Edit::new(&row.text, &row.columns);
     for caps in tag_re().captures_iter(&row.text) {
         let (Some(full), Some(name_match), Some(attr_match)) = (caps.get(0), caps.get(2), caps.get(3)) else {
             continue;
@@ -86,26 +87,21 @@ fn inline(row: &Row) -> Vec<(usize, usize, String, Vec<Option<usize>>)> {
         let name = name_match.as_str().to_lowercase();
         let attributes = attr_match.as_str();
         let empty = caps.get(4).is_some_and(|m| !m.as_str().is_empty());
-        let mut text = String::new();
-        let mut columns = Vec::new();
+        edit.keep(full.start());
         if name == "c" || name == "code" {
-            text = "`".to_string();
-            columns = vec![None];
+            edit.put("`", None);
         } else if is_name_tag(&name)
             && empty
             && let Some((place_start, place_end)) = attribute(attributes, attr_match.start())
         {
-            text = format!("`{}`", &row.text[place_start..place_end]);
-            let c_start = byte_to_char_idx(&row.text, place_start).min(row.columns.len());
-            let c_end = byte_to_char_idx(&row.text, place_end).min(row.columns.len());
-            columns.reserve(c_end - c_start + 2);
-            columns.push(None);
-            columns.extend_from_slice(&row.columns[c_start..c_end]);
-            columns.push(None);
+            edit.put("`", None);
+            edit.drop(place_start);
+            edit.keep(place_end);
+            edit.put("`", None);
         }
-        edits.push((full.start(), full.end(), text, columns));
+        edit.drop(full.end());
     }
-    edits
+    edit.done()
 }
 
 /// Classifies the lines of a C# XML documentation comment as prose, markup, or code.
@@ -141,15 +137,11 @@ pub(crate) fn read_csharp(rows: &mut [Row], _tags: &Tags) {
             .unwrap_or_default();
         let starts = is_description(&name);
         let tagged = is_field(&name);
-        let saved_text = row.text.clone();
-        let saved_columns = row.columns.clone();
-        let edits = inline(row);
-        splice(row, &edits);
-        if row.text.trim().is_empty() {
-            row.text = saved_text;
-            row.columns = saved_columns;
+        let (text, columns) = inline(row);
+        if text.trim().is_empty() {
             row.decide(Role::Markup, 0, false, tagged);
         } else {
+            (row.text, row.columns) = (text, columns);
             let lead = row.indent();
             row.trim_leading_chars(lead);
             if starts {

@@ -7,10 +7,8 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
-use crate::comments::doc_formats::inline::{skip_spaces, skip_word};
-use crate::comments::doc_formats::{
-    DocFormat, DocStyle, Role, Row, byte_to_char_idx, char_to_byte_idx, mark_continuation, mark_head,
-};
+use crate::comments::doc_formats::inline::{Edit, in_span, skip_spaces, skip_word};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, char_to_byte_idx, mark_continuation, mark_head};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -323,45 +321,43 @@ pub(crate) fn read_yard(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Rewrites YARD `{Name}`, `{Name text}`, and `+code+` inline spans into Markdown spans.
-pub(crate) fn clean(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+pub(crate) fn clean_yard(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let spans: Vec<(usize, usize)> = span_re().find_iter(text).map(|m| (m.start(), m.end())).collect();
-    let inside = |byte_start: usize| spans.iter().any(|&(a, b)| a <= byte_start && byte_start < b);
-
-    let mut chars: Vec<char> = text.chars().collect();
-    let mut keep = vec![true; chars.len()];
+    // Each edit is a byte range and whether it drops the range or turns its first byte into a backtick.
+    let mut edits: Vec<(usize, usize, bool)> = Vec::new();
     for caps in link_re().captures_iter(text).flatten() {
         let Some(m) = caps.get(0) else {
             continue;
         };
-        if inside(m.start()) {
+        if in_span(&spans, m.start()) {
             continue;
         }
-        let c_start = byte_to_char_idx(text, m.start());
-        let c_end = byte_to_char_idx(text, m.end());
         if let Some(label) = caps.get(2) {
-            let c_label = byte_to_char_idx(text, label.start());
-            for slot in &mut keep[c_start..c_label] {
-                *slot = false;
-            }
-            keep[c_end - 1] = false;
+            edits.push((m.start(), label.start(), true));
+            edits.push((m.end() - 1, m.end(), true));
         } else {
-            chars[c_start] = '`';
-            chars[c_end - 1] = '`';
+            edits.push((m.start(), m.start() + 1, false));
+            edits.push((m.end() - 1, m.end(), false));
         }
     }
     for m in code_plus_re().find_iter(text).flatten() {
-        if !inside(m.start()) {
-            let c_start = byte_to_char_idx(text, m.start());
-            let c_end = byte_to_char_idx(text, m.end());
-            chars[c_start] = '`';
-            chars[c_end - 1] = '`';
+        if !in_span(&spans, m.start()) {
+            edits.push((m.start(), m.start() + 1, false));
+            edits.push((m.end() - 1, m.end(), false));
         }
     }
-    let out_text: String =
-        chars.into_iter().zip(keep.iter().copied()).filter_map(|(ch, kept)| kept.then_some(ch)).collect();
-    let out_cols: Vec<Option<usize>> =
-        columns.iter().copied().zip(keep).filter_map(|(col, kept)| kept.then_some(col)).collect();
-    (out_text, out_cols)
+    // A link and a `+code+` span can overlap, and a dropped character stays dropped.
+    edits.sort_by_key(|&(start, _, dropped)| (start, !dropped));
+    let mut edit = Edit::new(text, columns);
+    for (start, end, dropped) in edits {
+        if dropped {
+            edit.keep(start);
+            edit.drop(end);
+        } else if start >= edit.cursor() {
+            edit.swap(start, "`");
+        }
+    }
+    edit.done()
 }
 
 /// Reports whether a Ruby comment block belongs to YARD before a definition or holds a directive.
@@ -415,7 +411,7 @@ impl DocFormat for Yard {
     }
 
     fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-        clean(text, columns)
+        clean_yard(text, columns)
     }
 }
 
@@ -472,7 +468,7 @@ mod tests {
     fn cleans_yard_links_and_plus_code_with_unicode_columns() {
         let line = "See \u{03b1} {Client#get} and {Server the \u{03b2} server} or +foo_bar+ or `baz`, 2+3+4.";
         let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
-        let (cleaned, out_cols) = clean(line, &cols);
+        let (cleaned, out_cols) = clean_yard(line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `Client#get` and the \u{03b2} server or `foo_bar` or `baz`, 2+3+4.");
         assert_eq!(out_cols.len(), cleaned.chars().count());
     }

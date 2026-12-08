@@ -7,6 +7,7 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::unindent;
+use crate::comments::doc_formats::inline::Edit;
 use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row, char_to_byte_idx};
 use crate::comments::extract::DOCSTRING;
 use crate::comments::extract::Language;
@@ -188,28 +189,12 @@ fn is_section(name: &str) -> bool {
 
 /// Removes `reStructuredText` role prefixes before backtick spans while keeping `columns`.
 pub(crate) fn drop_roles(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
-    let mut out_text = String::with_capacity(text.len());
-    let mut out_cols = Vec::with_capacity(columns.len());
-    let mut last_byte = 0usize;
-    let mut last_char = 0usize;
+    let mut edit = Edit::new(text, columns);
     for m in role_re().find_iter(text).flatten() {
-        let start = m.start();
-        let end = m.end();
-        if start > last_byte {
-            let kept = &text[last_byte..start];
-            let kept_chars = kept.chars().count();
-            out_text.push_str(kept);
-            out_cols.extend_from_slice(&columns[last_char..last_char + kept_chars]);
-            last_char += kept_chars;
-        }
-        last_char += text[start..end].chars().count();
-        last_byte = end;
+        edit.keep(m.start());
+        edit.drop(m.end());
     }
-    if last_byte < text.len() {
-        out_text.push_str(&text[last_byte..]);
-        out_cols.extend_from_slice(&columns[last_char..]);
-    }
-    (out_text, out_cols)
+    edit.done()
 }
 
 /// Removes the shared indent from lines after the first, matching `inspect.cleandoc`.
