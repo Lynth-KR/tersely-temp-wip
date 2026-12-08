@@ -159,19 +159,23 @@ pub(crate) fn clean_go(text: &str, columns: &[Option<usize>]) -> (String, Vec<Op
     (chars.into_iter().collect(), columns.to_vec())
 }
 
+/// Counts the leading whitespace characters that every non-blank row shares, character by character.
+fn common_lead(rows: &[Row]) -> usize {
+    let mut leads = rows.iter().filter(|row| !row.blank()).map(|row| {
+        let rest = row.text.trim_start_matches(char::is_whitespace);
+        &row.text[..row.text.len() - rest.len()]
+    });
+    let Some(first) = leads.next() else {
+        return 0;
+    };
+    leads.fold(first.chars().count(), |common, lead| {
+        first.chars().zip(lead.chars()).take(common).take_while(|(a, b)| a == b).count()
+    })
+}
+
 /// Classifies the rows of a Go doc comment according to `go/doc/comment` spans.
 pub(crate) fn read_go(rows: &mut [Row], _tags: &Tags) {
-    let leads: Vec<Vec<char>> = rows
-        .iter()
-        .filter(|row| !row.blank())
-        .map(|row| row.text.chars().take_while(|c| c.is_whitespace()).collect())
-        .collect();
-    let mut common = 0usize;
-    if let Some(first_lead) = leads.first() {
-        while first_lead.len() > common && leads.iter().all(|lead| lead.get(common) == Some(&first_lead[common])) {
-            common += 1;
-        }
-    }
+    let common = common_lead(rows);
     if common > 0 {
         for row in rows.iter_mut() {
             if !row.blank() {

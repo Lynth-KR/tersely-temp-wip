@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
+use crate::comments::doc_formats::commonmark::unindent;
 use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row, char_to_byte_idx};
 use crate::comments::extract::DOCSTRING;
 use crate::comments::extract::Language;
@@ -218,14 +219,7 @@ pub(crate) fn dedent(rows: &mut [Row]) {
     };
     let lead = first.indent();
     first.trim_leading_chars(lead);
-    let common = rest.iter().filter(|row| !row.blank()).map(Row::indent).min().unwrap_or(0);
-    if common == 0 {
-        return;
-    }
-    for row in rest.iter_mut() {
-        let cut = common.min(row.indent());
-        row.trim_leading_chars(cut);
-    }
+    unindent(rest);
 }
 
 fn starts_block(rows: &[Row], index: usize) -> bool {

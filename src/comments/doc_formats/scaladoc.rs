@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of};
+use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
 use crate::comments::doc_formats::inline::{
     Closer, Edit, Scanner, apply_spans, head_end, outside_spans, outside_spans_plain,
 };
@@ -61,13 +61,8 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
 
 /// Classifies each row of a Scaladoc comment as prose, markup, or code.
 pub(crate) fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
-    if rows.len() > 1 {
-        let common = rows[1..].iter().filter(|row| !row.blank()).map(Row::indent).min().unwrap_or(0);
-        if common > 0 {
-            for row in &mut rows[1..] {
-                row.trim_leading_chars(common);
-            }
-        }
+    if let Some(rest) = rows.get_mut(1..) {
+        unindent(rest);
     }
     let mut markdown = MarkdownCode::new(Some(tags), false, 4, Some(0));
     let mut scanner = Scanner::new(opener_re(), |found| Some(closer_of(found)));

@@ -163,12 +163,8 @@ impl Row {
             return;
         }
         let byte_off = char_to_byte_idx(&self.text, count);
-        self.text = self.text[byte_off..].to_string();
-        if count <= self.columns.len() {
-            self.columns = self.columns[count..].to_vec();
-        } else {
-            self.columns.clear();
-        }
+        self.text.drain(..byte_off);
+        self.columns.drain(..count.min(self.columns.len()));
     }
 }
 
