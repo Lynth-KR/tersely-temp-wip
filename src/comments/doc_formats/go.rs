@@ -42,7 +42,7 @@ pub(crate) fn mark_example_output(comments: &mut BTreeMap<usize, Comment>) {
     for (&number, comment) in comments.iter_mut() {
         let prev_in = number > 0 && prev_number == Some(number - 1);
         inside = (inside && prev_in) || re.is_match(&comment.text);
-        if inside && !comment.after_code {
+        if inside && comment.after_code.is_none() {
             comment.code = true;
         }
         prev_number = Some(number);
@@ -69,7 +69,7 @@ pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>
         let Some(first) = comments.get(&first_num) else {
             continue;
         };
-        if first.after_code || last >= lines.len() {
+        if first.after_code.is_some() || last >= lines.len() {
             continue;
         }
         let Some(caps) = fw_re.captures(&first.text) else {

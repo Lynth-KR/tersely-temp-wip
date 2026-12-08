@@ -194,8 +194,7 @@ pub(super) fn view_of(segment: &Segment, read: ValeDoc, view: &mut View) {
     for (idx, unit) in units.iter_mut().enumerate() {
         unit.raw = Arc::clone(&raw);
         if Some(idx) == first_idx {
-            unit.tagged = segment.tagged;
-            unit.tag_line = segment.tag_line;
+            unit.tag = segment.tag;
         }
     }
 

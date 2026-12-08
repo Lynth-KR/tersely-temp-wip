@@ -287,7 +287,7 @@ pub(crate) fn read_prose(
 mod tests {
     use super::*;
     use crate::diagnostic::Severity;
-    use crate::document::{Piece, markdown_segment, places_of};
+    use crate::document::{Piece, Tag, markdown_segment, places_of};
     use std::error::Error as StdError;
 
     #[test]
@@ -336,8 +336,7 @@ mod tests {
         let line = "Use __VA_ARGS__ here.";
         let seg = Segment {
             pieces: vec![Piece { line: 1, text: line.to_string(), columns: places_of(line, 0) }],
-            tagged: false,
-            tag_line: None,
+            tag: Tag::None,
         };
         let doc = ValeDoc {
             alerts: vec![RawValeAlert {
@@ -361,8 +360,7 @@ mod tests {
         let line = "\u{e9}\u{20ac}\u{1f600} audit.";
         let seg = Segment {
             pieces: vec![Piece { line: 1, text: line.to_string(), columns: places_of(line, 0) }],
-            tagged: false,
-            tag_line: None,
+            tag: Tag::None,
         };
         let doc = ValeDoc {
             alerts: vec![RawValeAlert {

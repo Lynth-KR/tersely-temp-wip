@@ -87,7 +87,7 @@ fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> O
         raw.iter().zip(numbers).map(|(line, &n)| line.floor_char_boundary(unit.first_offset(n))).collect();
     let head = raw[0][..col_bytes[0]].to_string();
     let rest = if raw.len() == 1 {
-        if unit.tagged {
+        if unit.tag.is_tagged() {
             return None;
         }
         head.clone()
@@ -138,7 +138,7 @@ fn comment_reflow_runs(
         let Some(first) = comments.get(&numbers[0]) else {
             continue;
         };
-        if numbers.iter().any(|n| comments.get(n).is_none_or(|c| c.marker != first.marker || c.after_code)) {
+        if numbers.iter().any(|n| comments.get(n).is_none_or(|c| c.marker != first.marker || c.after_code.is_some())) {
             continue;
         }
         if numbers.iter().any(|n| !directive_find_ranges(&blank_spans(&comments[n].text)).is_empty()) {
@@ -148,7 +148,7 @@ fn comment_reflow_runs(
             continue;
         }
         let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1].as_str()).collect();
-        let shape = if unit.tagged || is_block_marker(&first.marker) {
+        let shape = if unit.tag.is_tagged() || is_block_marker(&first.marker) {
             placed_shape(&raw, unit, &numbers, &first.marker)
         } else if LINE_MARKER_RE.is_match(&first.marker) {
             line_comment_shape(&raw, &first.marker)

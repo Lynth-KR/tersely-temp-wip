@@ -47,7 +47,7 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &
     let block_re = &*BLOCK_START_RE;
 
     for (unit, numbers) in single_owner_runs(units) {
-        if unit.tagged {
+        if unit.tag.is_tagged() {
             continue;
         }
         let last_number = numbers[numbers.len() - 1];

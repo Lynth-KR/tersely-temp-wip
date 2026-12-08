@@ -83,7 +83,7 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         if line_chars <= width {
             continue;
         }
-        let start_byte = if comment.after_code { comment.column } else { line.len() - line.trim_start().len() };
+        let start_byte = comment.after_code.unwrap_or_else(|| line.len() - line.trim_start().len());
         let Some((lead, rest)) = line.split_at_checked(start_byte) else {
             continue;
         };
@@ -168,13 +168,7 @@ mod tests {
         let mut comments = BTreeMap::new();
         comments.insert(
             1,
-            Comment {
-                text: format!("{} ab", "é".repeat(5)),
-                marker: "#".to_string(),
-                code: false,
-                after_code: false,
-                column: 0,
-            },
+            Comment { text: format!("{} ab", "é".repeat(5)), marker: "#".to_string(), code: false, after_code: None },
         );
         let directives = HashSet::new();
         let classified = Classified::default();

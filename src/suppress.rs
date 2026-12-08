@@ -219,7 +219,7 @@ mod tests {
     use crate::rules::test_finding;
 
     fn comment(text: &str, marker: &str) -> Comment {
-        Comment { text: text.to_string(), marker: marker.to_string(), code: false, after_code: false, column: 0 }
+        Comment { text: text.to_string(), marker: marker.to_string(), code: false, after_code: None }
     }
 
     #[test]

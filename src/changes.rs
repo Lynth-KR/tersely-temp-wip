@@ -22,10 +22,10 @@ fn code_lines<'a>(path: &str, text: &'a str) -> Option<Vec<(usize, &'a str)>> {
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
         let prefix = if let Some(comment) = found.get(&number) {
-            if !comment.after_code {
+            let Some(column) = comment.after_code else {
                 continue;
-            }
-            &line[..comment.column.min(line.len())]
+            };
+            &line[..column.min(line.len())]
         } else {
             line
         };

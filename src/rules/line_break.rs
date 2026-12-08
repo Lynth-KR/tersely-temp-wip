@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
-use crate::document::Unit;
+use crate::document::{Tag, Unit};
 use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 use crate::text::UNIT_RE;
@@ -74,7 +74,7 @@ impl Rule for LineBreak {
             if !unit.ends_with_stop(unit.last_line()) {
                 continue;
             }
-            if let Some(tag_line) = unit.tag_line {
+            if let Tag::Header(tag_line) = unit.tag {
                 let tag_end = ctx.lines[tag_line - 1].trim_end().chars().count();
                 let word_len = next_word(unit, unit.first_line()).chars().count();
                 if tag_end.saturating_add(1).saturating_add(word_len) <= width && !ctx.has_hard_break(tag_line) {

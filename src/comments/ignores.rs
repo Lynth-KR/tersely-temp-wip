@@ -45,12 +45,12 @@ pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<usize>> 
 fn blocks(comments: &BTreeMap<usize, Comment>) -> Vec<Vec<usize>> {
     let mut found: Vec<Vec<usize>> = Vec::new();
     for (&number, comment) in comments {
-        if comment.after_code {
+        if comment.after_code.is_some() {
             found.push(vec![number]);
         } else if let Some(last_block) = found.last_mut()
             && let Some(&last) = last_block.last()
             && last + 1 == number
-            && !comments[&last].after_code
+            && comments[&last].after_code.is_none()
         {
             last_block.push(number);
         } else {
@@ -70,7 +70,7 @@ fn apply_edit(comments: &mut BTreeMap<usize, Comment>, lines: &mut [String], num
     let Some(comment) = comments.get(&number) else {
         return;
     };
-    let begin = if comment.after_code { comment.column } else { 0 };
+    let begin = comment.after_code.unwrap_or(0);
     if let Some(line) = lines.get_mut(number - 1) {
         let columns = align(&old_text, line, begin);
         let mut edited = String::with_capacity(line.len());
@@ -161,11 +161,7 @@ mod tests {
         let mut comments = BTreeMap::from([(
             1,
             Comment {
-                text: "café skip here.".to_string(),
-                marker: "#".to_string(),
-                code: false,
-                after_code: true,
-                column: 12,
+                text: "café skip here.".to_string(), marker: "#".to_string(), code: false, after_code: Some(12)
             },
         )]);
         blank_ignored(&mut comments, &mut lines, &[], &compile_ignore_patterns(&["skip".to_string()]));
@@ -181,34 +177,15 @@ mod tests {
             "// @contract max_digits: Value stays.".to_string(),
         ];
         let mut comments = BTreeMap::from([
-            (
-                1,
-                Comment {
-                    text: "One; café.".to_string(),
-                    marker: "//".to_string(),
-                    code: false,
-                    after_code: false,
-                    column: 0,
-                },
-            ),
-            (
-                2,
-                Comment {
-                    text: "Two; skip.".to_string(),
-                    marker: "//".to_string(),
-                    code: false,
-                    after_code: false,
-                    column: 0,
-                },
-            ),
+            (1, Comment { text: "One; café.".to_string(), marker: "//".to_string(), code: false, after_code: None }),
+            (2, Comment { text: "Two; skip.".to_string(), marker: "//".to_string(), code: false, after_code: None }),
             (
                 3,
                 Comment {
                     text: "@contract max_digits: Value stays.".to_string(),
                     marker: "//".to_string(),
                     code: false,
-                    after_code: false,
-                    column: 0,
+                    after_code: None,
                 },
             ),
         ]);

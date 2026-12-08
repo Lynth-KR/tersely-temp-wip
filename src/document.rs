@@ -15,12 +15,30 @@ pub(crate) struct Piece {
     pub(crate) columns: Vec<Option<usize>>,
 }
 
+/// How a project tag begins a segment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Tag {
+    /// No tag begins the segment.
+    #[default]
+    None,
+    /// A paragraph tag begins the segment, and prose follows it on its line.
+    Paragraph,
+    /// A paragraph tag begins the segment, and its line, which the field gives, holds no prose.
+    Header(usize),
+}
+
+impl Tag {
+    /// Reports whether a tag begins the segment.
+    pub(crate) fn is_tagged(self) -> bool {
+        self != Self::None
+    }
+}
+
 /// A run of lines sent to Vale as one Markdown document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Segment {
     pub(crate) pieces: Vec<Piece>,
-    pub(crate) tagged: bool,
-    pub(crate) tag_line: Option<usize>,
+    pub(crate) tag: Tag,
 }
 
 impl Segment {
@@ -129,24 +147,14 @@ pub(crate) struct Unit {
     lines: Vec<LineSpan>,
     pub(crate) sentences: Vec<Span>,
     pub(crate) raw: Arc<BTreeMap<usize, RawLine>>,
-    pub(crate) tagged: bool,
-    pub(crate) tag_line: Option<usize>,
+    pub(crate) tag: Tag,
 }
 
 impl Unit {
     /// Builds a unit, where `holds_sentences` tells whether its block is text, a list item or a quotation.
     pub(crate) fn new(holds_sentences: bool, text: String, places: Vec<Option<Place>>, sentences: Vec<Span>) -> Self {
         let lines = line_table(&text, &places);
-        Self {
-            holds_sentences,
-            text,
-            places,
-            lines,
-            sentences,
-            raw: Arc::new(BTreeMap::new()),
-            tagged: false,
-            tag_line: None,
-        }
+        Self { holds_sentences, text, places, lines, sentences, raw: Arc::new(BTreeMap::new()), tag: Tag::None }
     }
 
     /// Reports whether this block holds sentences (`text`, `text.list`, or `text.blockquote`).
@@ -322,7 +330,7 @@ pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = 
             Piece { line: idx + 1, text, columns }
         })
         .collect();
-    Segment { pieces, tagged: false, tag_line: None }
+    Segment { pieces, tag: Tag::None }
 }
 
 pub(crate) fn sentence_words(text: &str) -> usize {

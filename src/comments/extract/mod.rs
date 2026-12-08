@@ -26,15 +26,14 @@ pub(crate) struct Comment {
     pub(crate) text: String,
     pub(crate) marker: String,
     pub(crate) code: bool,
-    pub(crate) after_code: bool,
-    /// The byte offset in the source line where the comment starts when code comes before it, and 0 otherwise.
-    pub(crate) column: usize,
+    /// The byte offset in the source line where the comment starts, when code comes before it.
+    pub(crate) after_code: Option<usize>,
 }
 
 impl Comment {
     /// Builds the comment of a `tersely:` directive in an HTML comment of Markdown.
     pub(crate) fn directive(text: &str) -> Self {
-        Self { text: text.to_string(), marker: "<!--".to_string(), code: false, after_code: false, column: 0 }
+        Self { text: text.to_string(), marker: "<!--".to_string(), code: false, after_code: None }
     }
 }
 
@@ -149,7 +148,7 @@ mod tests {
         assert_eq!(found[&2].text, "Outer doc.");
         assert_eq!(found[&4].marker, "/*");
         assert_eq!(found[&4].text, "outer /* inner */ end");
-        assert!(found[&5].after_code);
+        assert!(found[&5].after_code.is_some());
         assert_eq!(found[&5].text, "Note.");
         Ok(())
     }
@@ -182,8 +181,7 @@ mod tests {
     fn scans_fallback_syntaxes_with_quotes_chars_and_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
         let toml = "key = \"# not a comment\" # Comment.\n";
         let toml_found = comments_of("Cargo.toml", toml).ok_or("missing TOML comments")?;
-        assert!(toml_found[&1].after_code);
-        assert_eq!(toml_found[&1].column, 24);
+        assert_eq!(toml_found[&1].after_code, Some(24));
         assert_eq!(toml_found[&1].text, "Comment.");
 
         let tex = "100\\% real\n% Tex comment.\n";
@@ -194,8 +192,7 @@ mod tests {
 
         let svelte = "<script>\nconst s = \"café\"; // Label.\n</script>\n<!-- Html note. -->\n";
         let svelte_found = comments_of("App.svelte", svelte).ok_or("missing Svelte comments")?;
-        assert!(svelte_found[&2].after_code);
-        assert_eq!(svelte_found[&2].column, 19);
+        assert_eq!(svelte_found[&2].after_code, Some(19));
         assert_eq!(svelte_found[&2].text, "Label.");
         assert_eq!(svelte_found[&4].marker, "<!--");
         assert_eq!(svelte_found[&4].text, "Html note.");
@@ -265,8 +262,7 @@ mod tests {
         assert!(!found.contains_key(&11));
         assert!(!found.contains_key(&12));
         assert!(!found.contains_key(&13));
-        assert!(found[&14].after_code);
-        assert_eq!(found[&14].column, 11);
+        assert_eq!(found[&14].after_code, Some(11));
         assert_eq!(found[&14].text, "Inline note.");
         Ok(())
     }
@@ -275,8 +271,7 @@ mod tests {
     fn python_syntax_error_and_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(comments_of("a.py", "def broken(:\n    # ok\n"), Some(BTreeMap::new()));
         let cpp = comments_of("a.cpp", "const char* s = \"café\"; // Note.\n").ok_or("missing C++ comments")?;
-        assert!(cpp[&1].after_code);
-        assert_eq!(cpp[&1].column, 25);
+        assert_eq!(cpp[&1].after_code, Some(25));
         Ok(())
     }
 

@@ -20,8 +20,7 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
         }
         let mut parts: Vec<String> = Vec::new();
         let mut marker = String::new();
-        let mut after_code = false;
-        let mut column = 0usize;
+        let mut after_code: Option<usize> = None;
         let continued = block.is_some();
         let mut at = 0usize;
 
@@ -70,8 +69,7 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
                 let escaped = at > 0 && line[..at].ends_with('\\');
                 if (line_marker != "#" || after_blank) && (line_marker != "%" || !escaped) {
                     if parts.is_empty() && !continued && !line[..at].trim().is_empty() {
-                        after_code = true;
-                        column = at;
+                        after_code = Some(at);
                     }
                     if matches!(line_marker, "//" | "#" | "%") {
                         let (m, body) = split_line_comment(&line[at..], line_marker);
@@ -85,9 +83,8 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
                 }
             }
             if let Some(&opener) = syntax.blocks.iter().find(|&&(open, _)| line[at..].starts_with(open)) {
-                if parts.is_empty() && !continued && !line[..at].trim().is_empty() && !after_code {
-                    after_code = true;
-                    column = at;
+                if parts.is_empty() && !continued && !line[..at].trim().is_empty() && after_code.is_none() {
+                    after_code = Some(at);
                 }
                 let open_at = at;
                 block = Some(opener);
@@ -118,7 +115,7 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
                     after.to_string()
                 };
             }
-            found.insert(number, Comment { text: text_part, marker, code: false, after_code, column });
+            found.insert(number, Comment { text: text_part, marker, code: false, after_code });
         }
     }
     found

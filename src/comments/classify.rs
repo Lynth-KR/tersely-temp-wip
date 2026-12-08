@@ -10,7 +10,7 @@ use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, block_joins, reader_for};
 use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
 use crate::comments::ignores::align;
-use crate::document::{Piece, Segment, places_of};
+use crate::document::{Piece, Segment, Tag, places_of};
 use crate::text::{
     BLOCK_MARKERS, TagKind, Tags, blank_spans, directive_find_first, directive_find_ranges, directive_match_start,
     directive_strip_all, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
@@ -85,34 +85,27 @@ struct Reading<'a> {
     text: &'a str,
     marker: &'a str,
     code: bool,
-    after_code: bool,
-    column: usize,
+    after_code: Option<usize>,
 }
 
 impl<'a> From<&'a Comment> for Reading<'a> {
     fn from(comment: &'a Comment) -> Self {
-        Self {
-            text: &comment.text,
-            marker: &comment.marker,
-            code: comment.code,
-            after_code: comment.after_code,
-            column: comment.column,
-        }
+        Self { text: &comment.text, marker: &comment.marker, code: comment.code, after_code: comment.after_code }
     }
 }
 
-fn tool_label(lines: &SourceLines<'_>, number: usize, comment: &Reading<'_>) -> bool {
+fn tool_label(lines: &SourceLines<'_>, number: usize, comment: &Reading<'_>, column: usize) -> bool {
     let Some(line) = lines.get(number.saturating_sub(1)) else {
         return false;
     };
-    let code = &line[..comment.column];
+    let code = &line[..column];
     if is_tool_marker(comment.text) || CLOSING_CODE_RE.is_match(code) {
         return true;
     }
     if PINNED_RE.is_match(code.trim_end()) && VERSION_RE.is_match(comment.text.trim()) {
         return true;
     }
-    comment.marker.starts_with("/*") && code_after_close(lines, number, comment.column)
+    comment.marker.starts_with("/*") && code_after_close(lines, number, column)
 }
 
 /// A tag or a linter directive that starts a row, with the text after it.
@@ -173,7 +166,10 @@ pub(crate) fn mark_code(comments: &mut BTreeMap<usize, Comment>, own: &HashSet<u
             previous = None;
             continue;
         }
-        if previous.is_none_or(|prev| prev + 1 != number) || comment.marker != previous_marker || comment.after_code {
+        if previous.is_none_or(|prev| prev + 1 != number)
+            || comment.marker != previous_marker
+            || comment.after_code.is_some()
+        {
             fenced = false;
         }
         previous = Some(number);
@@ -233,7 +229,7 @@ fn still_open(lines: &[String], number: usize, comment: &Comment) -> bool {
     let Some(line) = number.checked_sub(1).and_then(|i| lines.get(i)) else {
         return false;
     };
-    !line.get(comment.column + 2..).unwrap_or_default().contains("*/")
+    !line.get(comment.after_code.unwrap_or(0) + 2..).unwrap_or_default().contains("*/")
 }
 
 /// Groups consecutive comment lines into blocks according to markers and joining rules.
@@ -251,10 +247,10 @@ pub(crate) fn blocks(
             && let Some(previous) = comments.get(&last)
         {
             let first_marker = &comments[&last_block[0]].marker;
-            !comment.after_code
+            comment.after_code.is_none()
                 && (previous.marker == comment.marker
                     || style.is_some_and(|st| block_joins(language, first_marker, &comment.marker, st)))
-                && (!previous.after_code || still_open(lines, last, previous))
+                && (previous.after_code.is_none() || still_open(lines, last, previous))
         } else {
             false
         };
@@ -271,7 +267,7 @@ pub(crate) fn blocks(
 
 fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<Option<usize>>) {
     let line = lines.get(number - 1).map_or("", String::as_str);
-    if !BLOCK_MARKERS.contains(&comment.marker.as_str()) && !comment.after_code {
+    if !BLOCK_MARKERS.contains(&comment.marker.as_str()) && comment.after_code.is_none() {
         let stripped = line.trim_start();
         if stripped.starts_with(&comment.marker) {
             let lead_bytes = line.len() - stripped.len();
@@ -282,9 +278,8 @@ fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<O
             return (line[start_byte..].to_string(), places_of(&line[start_byte..], start_byte));
         }
     }
-    let begin = if comment.after_code { comment.column } else { 0 };
-    let columns = align(&comment.text, line, begin);
-    if comment.after_code {
+    let columns = align(&comment.text, line, comment.after_code.unwrap_or(0));
+    if comment.after_code.is_some() {
         let trimmed = comment.text.trim_start();
         let lead_bytes = comment.text.len() - trimmed.len();
         return (trimmed.to_string(), columns[lead_bytes..].to_vec());
@@ -308,10 +303,10 @@ fn reason_of(
     if directives.contains(&number) || (directive_match_start(text) && directive_strip_all(text).trim().is_empty()) {
         return Some(NotProseReason::Directive);
     }
-    if is_tool_marker(text) || (comment.after_code && tool_label(lines, number, comment)) {
+    if is_tool_marker(text) || comment.after_code.is_some_and(|column| tool_label(lines, number, comment, column)) {
         return Some(NotProseReason::Tool);
     }
-    if comment.marker.starts_with("/*") && !comment.after_code && code_after_close(lines, number, 0) {
+    if comment.marker.starts_with("/*") && comment.after_code.is_none() && code_after_close(lines, number, 0) {
         return Some(NotProseReason::Tool);
     }
     if is_banner(text) {
@@ -341,6 +336,15 @@ fn blank_directives(text: &str, columns: &[Option<usize>]) -> (String, Vec<Optio
         }
     }
     (out, kept)
+}
+
+/// Returns how a tag begins a segment whose first line is `number` with the prose `text`.
+fn tag_of_segment(tagged: bool, text: &str, number: usize) -> Tag {
+    match (tagged, text.trim().is_empty()) {
+        (false, _) => Tag::None,
+        (true, false) => Tag::Paragraph,
+        (true, true) => Tag::Header(number),
+    }
 }
 
 fn close_rows(
@@ -430,11 +434,10 @@ fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> 
             marker: &comment.marker,
             code: comment.code && !ctx.format.own_code(),
             after_code: comment.after_code,
-            column: comment.column,
         };
         reason = reason_of(ctx.lines, row.number, &adjusted, ctx.directives);
         let row_indent = indent_of(&row.text);
-        if reason.is_none() && row.role.is_none() && row_indent > 0 && !comment.after_code {
+        if reason.is_none() && row.role.is_none() && row_indent > 0 && comment.after_code.is_none() {
             let continues = (in_item && row_indent >= 2) || in_tag;
             if !continues {
                 reason = Some(NotProseReason::Aligned);
@@ -506,11 +509,7 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         }
         if segment.is_none() {
             cut = inside;
-            segment = Some(Segment {
-                pieces: Vec::new(),
-                tagged,
-                tag_line: if tagged && text.trim().is_empty() { Some(row.number) } else { None },
-            });
+            segment = Some(Segment { pieces: Vec::new(), tag: tag_of_segment(tagged, &text, row.number) });
         } else if let Some(seg) = segment.as_mut() {
             seg.pieces.append(&mut blanks);
         }
@@ -558,7 +557,7 @@ pub(crate) fn classify(
             let (mut text, mut columns) = text_of(lines, number, comment);
             let mut reason = reason_of(lines, number, &Reading::from(comment), directives);
             let indent = indent_of(&text);
-            if reason.is_none() && indent > 0 && !comment.after_code {
+            if reason.is_none() && indent > 0 && comment.after_code.is_none() {
                 let continues = (in_item && indent >= 2) || in_tag;
                 if !continues {
                     reason = Some(NotProseReason::Aligned);
@@ -596,8 +595,7 @@ pub(crate) fn classify(
             }
             let seg = segment.get_or_insert_with(|| Segment {
                 pieces: Vec::new(),
-                tagged: kind == Some(TagKind::Paragraph),
-                tag_line: if kind == Some(TagKind::Paragraph) && text.trim().is_empty() { Some(number) } else { None },
+                tag: tag_of_segment(kind == Some(TagKind::Paragraph), &text, number),
             });
             let (text, columns) = blank_directives(&text, &columns);
             seg.pieces.push(Piece { line: number, text, columns });
@@ -631,22 +629,14 @@ mod tests {
         let mut comments = BTreeMap::new();
         comments.insert(
             1,
-            Comment { text: "open".to_string(), marker: "/*".to_string(), code: false, after_code: true, column: 7 },
+            Comment { text: "open".to_string(), marker: "/*".to_string(), code: false, after_code: Some(7) },
         );
         comments.insert(
             2,
-            Comment {
-                text: "continued".to_string(),
-                marker: "/*".to_string(),
-                code: false,
-                after_code: false,
-                column: 0,
-            },
+            Comment { text: "continued".to_string(), marker: "/*".to_string(), code: false, after_code: None },
         );
-        comments.insert(
-            3,
-            Comment { text: "line".to_string(), marker: "//".to_string(), code: false, after_code: false, column: 0 },
-        );
+        comments
+            .insert(3, Comment { text: "line".to_string(), marker: "//".to_string(), code: false, after_code: None });
         assert_eq!(blocks(&lines, &comments, Some(Language::C), None), vec![vec![1, 2], vec![3]]);
     }
 
