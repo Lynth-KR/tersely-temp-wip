@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! This module ports the annotation parser of LuaLS, `script/parser/luadoc.lua`.
 //!
-//! The port keeps the state machine of the original: a token list with a cursor, the slide of a type to the next
-//! comment line, and the `---|` lines that follow a type. It gives the consumed end of each comment line, and
-//! the reader decides the roles from it.
+//! The port keeps the state machine of the original.
+//! It has a token list with a cursor, the slide of a type to the next comment line, and the `---|` lines after a type.
+//! It gives the consumed end of each comment line, and the reader decides the roles from it.
 //! A function here carries the name of the function of the original that it follows.
 
 use std::sync::LazyLock;
@@ -38,12 +38,12 @@ fn is_lua_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
 
-/// Reports whether `byte` may start a `name` of `Parser`: `m.R('az', 'AZ', '09', '\x80\xff') + m.S('_')`.
+/// Reports whether `byte` can start a `name` of `Parser`: `m.R('az', 'AZ', '09', '\x80\xff') + m.S('_')`.
 fn name_start(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-/// Reports whether `byte` may continue a `name` of `Parser`: the start set and `m.S('_.*-')`.
+/// Reports whether `byte` can continue a `name` of `Parser`: the start set and `m.S('_.*-')`.
 fn name_part(byte: u8) -> bool {
     name_start(byte) || matches!(byte, b'.' | b'*' | b'-')
 }
@@ -157,7 +157,8 @@ fn token_at(text: &str, at: usize) -> Option<(Kind, usize)> {
     Some((Kind::Symbol, at + length))
 }
 
-/// Splits `text` from `from` into tokens as `Main <- (Token / Sp)*` does: it stops at the first character that no token starts with.
+/// Splits `text` from `from` into tokens as `Main <- (Token / Sp)*` does.
+/// It stops at the first character that no token starts with.
 fn tokenize(text: &str, from: usize) -> Vec<Token> {
     let bytes = text.as_bytes();
     let mut tokens = Vec::new();
@@ -185,8 +186,8 @@ pub(super) fn tag_name(text: &str) -> Option<String> {
 static HEAD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A-[ \t\x0b\x0c\r]*@"));
 static RESUME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A-[ \t\x0b\x0c\r]*\|"));
 
-/// Returns the length of the head of an annotation in `text`, the comment text with its first dash,
-/// as `headPos` in `buildLuaDoc` matches it: `^%-%s*@`.
+/// Returns the length of the head of an annotation in `text`.
+/// `text` is the comment text with its first dash, and `headPos` in `buildLuaDoc` matches it as `^%-%s*@`.
 pub(super) fn head_len(text: &str) -> Option<usize> {
     HEAD_RE.find(text).map(|found| found.end())
 }
@@ -623,7 +624,8 @@ impl Parser<'_> {
         self.parse_type_unit()
     }
 
-    /// Ports `pushResume`, the closure inside `parseType`. `line` is the line number of the end of the type.
+    /// Ports `pushResume`, the closure inside `parseType`.
+    /// `line` is the line number of the end of the type.
     fn push_resume(&mut self, line: &mut usize, count: &mut usize) -> bool {
         for offset in 0..=100 {
             let index = self.next + offset;
@@ -892,10 +894,11 @@ impl Parser<'_> {
     }
 }
 
-/// Parses the annotation in row `row`, as `buildLuaDoc` and `convertTokens` do, and returns `None` when the row
-/// has no `@` after its first dash.
-/// `lines` holds the text of each comment row after its comment marker, with one char in front for the dash
-/// or the space that `comment.text` has, and `numbers` holds the line numbers.
+/// Parses the annotation in row `row`, as `buildLuaDoc` and `convertTokens` do.
+/// It returns `None` when the row has no `@` after its first dash.
+/// `lines` holds the text of each comment row after its comment marker.
+/// One char leads each text: the dash or the space that `comment.text` has.
+/// `numbers` holds the line numbers.
 pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Option<Parsed> {
     let from = head_len(&lines[row])?;
     let mut parser = Parser {
@@ -922,8 +925,9 @@ pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Opt
                 whole
             } else {
                 let ok = parser.tag(&name);
-                // `see` and `version` take a reference and a version. LuaLS shows the text after them as a comment,
-                // but Tersely reads a tag whose value is a reference, a version or a name as markup (ADR 22).
+                // `see` and `version` take a reference and a version.
+                // LuaLS shows the text after them as a comment.
+                // Tersely reads a tag whose value is a reference, a version or a name as markup (ADR 22).
                 whole = ok && matches!(name.as_str(), "see" | "version");
                 ok
             }
@@ -934,8 +938,9 @@ pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Opt
     Some(Parsed { name, ok, whole, ends: parser.ends, values: parser.values })
 }
 
-/// Returns the byte where the prose of a tail comment starts in `line`, after the consumed end `from`, as
-/// `buildLuaDoc` and `trimTailComment` cut it, or `line.len()` when the tail is empty.
+/// Returns the byte where the prose of a tail comment starts in `line`, after the consumed end `from`.
+/// `buildLuaDoc` and `trimTailComment` cut the tail so.
+/// It returns `line.len()` when the tail is empty.
 pub(super) fn tail_start(line: &str, from: usize) -> usize {
     let bytes = line.as_bytes();
     let skip = |mut at: usize| {
@@ -973,8 +978,8 @@ pub(super) fn tail_start(line: &str, from: usize) -> usize {
     begin
 }
 
-/// Returns the byte where the comment of a `---|` value starts in `line`: `%s*#?%s*(.+)` from the second
-/// char after the end of the value, as `pushResume` matches it.
+/// Returns the byte where the comment of a `---|` value starts in `line`.
+/// `pushResume` matches `%s*#?%s*(.+)` from the second char after the end of the value.
 pub(super) fn value_tail_start(line: &str, from: usize) -> usize {
     let bytes = line.as_bytes();
     let mut at = line[from.min(line.len())..].chars().next().map_or(line.len(), |ch| from + ch.len_utf8());

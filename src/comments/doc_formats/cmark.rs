@@ -100,7 +100,6 @@ impl Tool {
             // `AlertBlockSyntax` reads the quote tags of GFM.
             // The strikethrough and autolink syntaxes of dartdoc are inline, and they change no line.
             Self::Dartdoc => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_GFM,
-            Self::JavadocMarkdown => Options::ENABLE_TABLES,
             // LuaLS names no extension, so the parse is plain CommonMark.
             Self::LuaLs => Options::empty(),
         }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! This module reads LuaCATS annotations (EmmyLua and LuaLS) in Lua.
 //!
-//! LuaLS reads a comment line in `buildLuaDoc` of `script/parser/luadoc.lua`: an annotation is a line whose text
-//! after the first dash is `@` and a name, and any other line is a description.
-//! The parser in `parse.rs` ports that file, and this module maps what it consumed to the roles of the rows.
+//! `buildLuaDoc` in `script/parser/luadoc.lua` of LuaLS reads a comment line as an annotation.
+//! The text of such a line starts with `@` and a name after the first dash.
+//! Any other line is a description.
+//! The parser in `parse.rs` ports that file.
+//! This module maps what the parser consumed to the roles of the rows.
 
 mod parse;
 
@@ -121,8 +123,8 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
         }
         skipped[index] = true;
         // A line that `buildLuaDoc` makes a plain comment of, or that has no tail, adds nothing to the Markdown.
-        // `markdown:string` in `script/provider/markdown.lua` starts a block before and after a line that begins
-        // with `@`, as the `@*param*` and `@*return*` lines of `getFinish` in `getFunctionCommentMarkdown` do.
+        // `markdown:string` in `script/provider/markdown.lua` starts a block around each line that begins with `@`.
+        // The `@*param*` and `@*return*` lines of `getFunctionCommentMarkdown` are such lines.
         let has_tail = rows[index].role == Some(Role::Prose);
         if (matches!(name.as_str(), "param" | "return") && has_tail) || name == "overload" {
             separators.push(index);
@@ -132,8 +134,8 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Gives the rows of the description the roles of its Markdown.
-/// `normalizeComment` in `script/core/hover/description.lua` removes one dash from each line and no more,
-/// so the Markdown has the space that `Row::new` has already cut.
+/// `normalizeComment` in `script/core/hover/description.lua` removes one dash from each line and no more.
+/// So the Markdown has the space that `Row::new` has already cut.
 fn read_description(rows: &mut [Row], skipped: &[bool], separators: &[usize]) {
     let mut texts: Vec<Row> = Vec::new();
     let mut origin: Vec<usize> = Vec::new();
@@ -590,11 +592,13 @@ mod tests {
 
     #[test]
     fn the_head_is_what_the_parser_of_luals_consumes() -> TestResult {
-        // `convertTokens` reads the name as a `name` token, which holds `.`, `*` and `-`, so `param.x` has no `docSwitch` case.
+        // `convertTokens` reads the name as a `name` token, which holds `.`, `*` and `-`.
+        // So `param.x` has no `docSwitch` case.
         let lines = vec!["-@param.x number The x.".to_string()];
         let parsed = parse::annotation(&lines, &[1], 0).ok_or("an annotation")?;
         assert!(!parsed.ok);
-        // `docSwitch` case `param` returns nil without a name, and `buildLuaDoc` then makes a plain comment of the line.
+        // `docSwitch` case `param` returns nil without a name.
+        // `buildLuaDoc` then makes a plain comment of the line.
         let lines = vec!["-@param".to_string()];
         assert!(!parse::annotation(&lines, &[1], 0).ok_or("an annotation")?.ok);
         let lines = vec!["-@field x".to_string()];
@@ -663,7 +667,7 @@ mod tests {
         // `fun(` takes its arguments from the next line too.
         let text = doc("@param cb fun(\n  a: integer,\n  b: string,\n): boolean The callback.");
         assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The callback."]));
-        // An annotation line stops the slide, so the table stays open and the line is read as an annotation.
+        // An annotation line stops the slide, so the table stays open and the parser reads the annotation.
         let text = doc("@param opts {\n@return string # The text.");
         assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing.", "The text."]));
         Ok(())
@@ -671,8 +675,8 @@ mod tests {
 
     #[test]
     fn a_value_line_follows_any_type_after_plain_lines() -> TestResult {
-        // `pushResume` in `parseType` reads the `---|` lines after the type of every annotation, and skips plain
-        // lines between them.
+        // `pushResume` in `parseType` takes the `---|` lines after the type of every annotation.
+        // It skips the plain lines between them.
         let text = doc("@param mode string\n| 'r' # Read.\nA word.\n| 'w' # Write.");
         assert_eq!(
             prose_of(&text, &Tags::default(), DocStyle::default())?,
@@ -712,7 +716,7 @@ mod tests {
         // `markdown:string` puts a blank line after a line that starts with `@`.
         let text = "--- Does it.\n---@param x number The x.\n---    code\nfunction f(x) end\n";
         assert_eq!(roles_of(text)?, [(1, None), (2, None), (3, CODE), (4, None)]);
-        // With no tail comment the line is no `@*param*` entry, so the paragraph goes on.
+        // With no tail comment the line is no `@*param*` entry, so the paragraph continues.
         let text = "--- Does it.\n---@param x number\n---    code\nfunction f(x) end\n";
         assert_eq!(roles_of(text)?, [(1, None), (2, MARKUP), (3, None), (4, None)]);
         Ok(())
