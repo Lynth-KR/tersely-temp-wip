@@ -36,9 +36,15 @@ pub(crate) struct Change {
     pub(crate) first: usize,
     pub(crate) old: Vec<String>,
     pub(crate) old_text: String,
-    pub(crate) touched: BTreeMap<String, HashSet<usize>>,
-    pub(crate) new: BTreeMap<String, Vec<String>>,
-    pub(crate) new_text: BTreeMap<String, String>,
+    pub(crate) per_tree: BTreeMap<char, PerTree>,
+}
+
+/// What one worktree did to a comment block of the base commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PerTree {
+    pub(crate) touched: HashSet<usize>,
+    pub(crate) new: Vec<String>,
+    pub(crate) new_text: String,
 }
 
 fn word_regex() -> &'static Regex {
@@ -109,7 +115,7 @@ pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) 
 }
 
 /// Collects changed comment blocks and unreadable modified paths across `worktrees` against `base`.
-pub(crate) fn collect(base: &str, worktrees: &[(String, PathBuf)]) -> Result<(Vec<Change>, Vec<String>)> {
+pub(crate) fn collect(base: &str, worktrees: &[(char, PathBuf)]) -> Result<(Vec<Change>, Vec<String>)> {
     let mut changes: BTreeMap<(String, usize), Change> = BTreeMap::new();
     let mut unread: BTreeSet<String> = BTreeSet::new();
 
@@ -135,13 +141,11 @@ pub(crate) fn collect(base: &str, worktrees: &[(String, PathBuf)]) -> Result<(Ve
                     first: block.first,
                     old: block.lines,
                     old_text: block.old_text,
-                    touched: BTreeMap::new(),
-                    new: BTreeMap::new(),
-                    new_text: BTreeMap::new(),
+                    per_tree: BTreeMap::new(),
                 });
-                change.touched.insert(label.clone(), block.touched);
-                change.new.insert(label.clone(), block.new);
-                change.new_text.insert(label.clone(), block.new_text);
+                change
+                    .per_tree
+                    .insert(*label, PerTree { touched: block.touched, new: block.new, new_text: block.new_text });
             }
         }
     }
@@ -209,8 +213,9 @@ pub(crate) fn changed_sentences(old: &str, new: &str) -> Vec<String> {
 }
 
 /// Formats `changes` and `unread` files across `worktrees` into a readable report.
-pub(crate) fn render(changes: &[Change], unread: &[String], worktrees: &[(String, PathBuf)]) -> String {
-    let labels: Vec<&str> = worktrees.iter().map(|(label, _)| label.as_str()).collect();
+pub(crate) fn render(changes: &[Change], unread: &[String], worktrees: &[(char, PathBuf)]) -> String {
+    let labels: Vec<char> = worktrees.iter().map(|&(label, _)| label).collect();
+    let shown_labels = labels.iter().map(char::to_string).collect::<Vec<_>>().join(" ");
     let mut rewrites = vec![0usize; labels.len()];
     let mut out: Vec<String> =
         worktrees.iter().map(|(label, folder)| format!("{label} = {}", folder.display())).collect();
@@ -220,22 +225,22 @@ pub(crate) fn render(changes: &[Change], unread: &[String], worktrees: &[(String
         let last = change.first + change.old.len().saturating_sub(1);
         out.push(String::new());
         out.push(format!("D{number} {}:{}-{last}", change.path, change.first));
-        out.push(format!("  old ({}):", labels.join(" ")));
+        out.push(format!("  old ({shown_labels}):"));
         for (line_idx, line) in change.old.iter().enumerate() {
             let marks: String = labels
                 .iter()
-                .map(
-                    |label| {
-                        if change.touched.get(*label).is_some_and(|set| set.contains(&line_idx)) { '-' } else { ' ' }
-                    },
-                )
+                .map(|label| {
+                    let touched = change.per_tree.get(label).is_some_and(|tree| tree.touched.contains(&line_idx));
+                    if touched { '-' } else { ' ' }
+                })
                 .collect();
             out.push(format!("  {marks} {:>5} {line}", change.first + line_idx));
         }
         for (label_idx, label) in labels.iter().enumerate() {
-            if let Some(new_lines) = change.new.get(*label) {
+            if let Some(tree) = change.per_tree.get(label) {
+                let new_lines = &tree.new;
                 let added = new_words(&change.old, new_lines);
-                let new_prose = change.new_text.get(*label).map_or("", String::as_str);
+                let new_prose = tree.new_text.as_str();
                 let rewritten_sentences = changed_sentences(&change.old_text, new_prose);
                 if !rewritten_sentences.is_empty() {
                     rewrites[label_idx] += 1;
@@ -372,7 +377,7 @@ mod tests {
         fs::write(wa.join("a.hpp"), CPP.replace("// The chain so far.\n", ""))?;
         fs::write(wb.join("a.hpp"), CPP.replace("such ends", "non-integer ends"))?;
 
-        let worktrees = vec![("A".to_string(), wa), ("B".to_string(), wb)];
+        let worktrees = vec![('A', wa), ('B', wb)];
         let (changes, unread) = collect(&base, &worktrees)?;
         let report = render(&changes, &unread, &worktrees);
         assert!(report.contains("D1 a.hpp:1-2\n  old (A B):\n  -      1 // The chain so far.\n"));

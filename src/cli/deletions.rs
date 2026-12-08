@@ -13,18 +13,7 @@ pub fn cmd_deletions(base: &str, worktrees: &[PathBuf]) -> CommandResult {
 }
 
 fn print_deletions(base: &str, worktrees: &[PathBuf]) -> Result<ExitStatus> {
-    let labeled: Vec<(String, PathBuf)> = worktrees
-        .iter()
-        .enumerate()
-        .map(|(index, folder)| {
-            let letter = u32::try_from(index)
-                .ok()
-                .and_then(|offset| u32::from(b'A').checked_add(offset))
-                .and_then(char::from_u32)
-                .unwrap_or('?');
-            (letter.to_string(), folder.clone())
-        })
-        .collect();
+    let labeled: Vec<(char, PathBuf)> = ('A'..).zip(worktrees.iter().cloned()).collect();
     let (changes, unread) = crate::deletions::collect(base, &labeled)?;
     let rendered = crate::deletions::render(&changes, &unread, &labeled);
     io::stdout().write_all(rendered.as_bytes()).map_err(|err| Error::io("failed to write standard output", err))?;
