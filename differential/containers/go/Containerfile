@@ -1,0 +1,4 @@
+FROM docker.io/library/golang:1.27.4
+ENV GOCACHE=/tmp/go-cache GOFLAGS=-buildvcs=false CGO_ENABLED=0
+COPY smoke.sh /usr/local/bin/smoke.sh
+WORKDIR /work
