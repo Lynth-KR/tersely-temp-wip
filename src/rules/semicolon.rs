@@ -40,9 +40,8 @@ impl Rule for Semicolon {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         for unit in &ctx.view.units {
-            for (byte_idx, _) in unit.text.match_indices(';') {
-                let char_idx = unit.char_of_byte(byte_idx);
-                push_unit_finding(out, unit, char_idx, self, "a semicolon: write two full sentences".to_string());
+            for (at, _) in unit.text.match_indices(';') {
+                push_unit_finding(out, unit, at, self, "a semicolon: write two full sentences".to_string());
             }
         }
     }

@@ -40,9 +40,9 @@ pub(crate) fn ends_with_stop(unit: &Unit, last_line: usize) -> bool {
 /// Returns the source lines of `unit` whose text ends with a sentence stop.
 pub(crate) fn lines_ending_with_stop(unit: &Unit) -> HashSet<usize> {
     let mut texts: BTreeMap<usize, String> = BTreeMap::new();
-    for (ch, place) in unit.text.chars().zip(&unit.places) {
-        if let Some((line, _)) = place {
-            texts.entry(*line).or_default().push(ch);
+    for (at, ch) in unit.text.char_indices() {
+        if let Some((line, _)) = unit.places[at] {
+            texts.entry(line).or_default().push(ch);
         }
     }
     texts.into_iter().filter(|(_, text)| LINE_STOP_RE.is_match(text.trim_end())).map(|(line, _)| line).collect()
@@ -64,15 +64,9 @@ pub(crate) fn sentence_spans(unit: &Unit) -> Vec<((usize, usize), (usize, usize)
     unit.sentences.iter().map(|&(start, end)| (unit.place(start), unit.end_place(end))).collect()
 }
 
-/// Emits a finding at the source place of `char_idx` within `unit`.
-pub(crate) fn push_unit_finding(
-    out: &mut Vec<Finding>,
-    unit: &Unit,
-    char_idx: usize,
-    rule: &impl Rule,
-    message: String,
-) {
-    let (line, column) = unit.place(char_idx);
+/// Emits a finding at the source place of the byte `at` within `unit`.
+pub(crate) fn push_unit_finding(out: &mut Vec<Finding>, unit: &Unit, at: usize, rule: &impl Rule, message: String) {
+    let (line, column) = unit.place(at);
     if line > 0 {
         out.push(rule.finding(line, column, message));
     }

@@ -3,7 +3,6 @@
 
 use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
-use crate::document::byte_chars;
 use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Input, Rule};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, MARKERS, UNIT_RE, byte_of_char};
@@ -25,8 +24,15 @@ struct Crossing<'a> {
 
 /// Finds the first word of `rest` that ends past `width` when `rest` starts at the character `start_chars`.
 fn crossing_word(rest: &str, start_chars: usize, width: usize) -> Option<Crossing<'_>> {
-    let bc = byte_chars(rest);
-    let words: Vec<Word<'_>> = UNIT_RE.find_iter(rest).map(|m| Word { end: bc[m.end()], text: m.as_str() }).collect();
+    let (mut ended, mut at) = (0, 0);
+    let words: Vec<Word<'_>> = UNIT_RE
+        .find_iter(rest)
+        .map(|m| {
+            ended += rest[at..m.end()].chars().count();
+            at = m.end();
+            Word { end: ended, text: m.as_str() }
+        })
+        .collect();
     let index = words.iter().position(|word| start_chars + word.end > width)?;
     Some(Crossing { words, index })
 }

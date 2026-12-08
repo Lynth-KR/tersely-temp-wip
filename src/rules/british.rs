@@ -55,11 +55,10 @@ impl Rule for British {
             for m in BRITISH_RE.find_iter(&unit.text) {
                 let word = m.as_str();
                 if !IDENTIFIER_RE.is_match(word) {
-                    let char_idx = unit.char_of_byte(m.start());
                     push_unit_finding(
                         out,
                         unit,
-                        char_idx,
+                        m.start(),
                         self,
                         format!("the British spelling \"{word}\": use the American spelling"),
                     );

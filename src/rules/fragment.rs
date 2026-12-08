@@ -70,7 +70,7 @@ impl Rule for Fragment {
         for (_, unit, _) in sentence_units(ctx.view) {
             for &(start, end) in &unit.sentences {
                 let (line, column) = unit.place(start);
-                let text = unit.slice_chars(start, end);
+                let text = &unit.text[start..end];
                 for message in fragments(text, limit) {
                     out.push(self.finding(line, column, message));
                 }

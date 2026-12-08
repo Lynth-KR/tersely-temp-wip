@@ -47,7 +47,7 @@ impl Rule for SentenceLength {
                 continue;
             }
             for &(start, end) in &unit.sentences {
-                let text = unit.slice_chars(start, end);
+                let text = &unit.text[start..end];
                 let words = sentence_words(text);
                 if words > MAX_WORDS {
                     let (line, column) = unit.place(start);

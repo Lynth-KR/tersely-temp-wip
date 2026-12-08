@@ -69,8 +69,7 @@ impl Rule for Modals {
                 let Some(fix) = modal_fix(&word.to_ascii_lowercase()) else {
                     continue;
                 };
-                let char_idx = unit.char_of_byte(m.start());
-                push_unit_finding(out, unit, char_idx, self, format!("the modal verb \"{word}\": {fix}"));
+                push_unit_finding(out, unit, m.start(), self, format!("the modal verb \"{word}\": {fix}"));
             }
         }
     }

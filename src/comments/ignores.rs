@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::comments::extract::Comment;
-use crate::document::{byte_spans_to_char, places_of};
+use crate::document::places_of;
 use crate::ignores::{blank, compile_ignore_patterns, mask};
 use crate::text::byte_of_char;
 
@@ -116,8 +116,7 @@ pub(crate) fn blank_ignored(
             if byte_spans.is_empty() {
                 continue;
             }
-            let char_spans = byte_spans_to_char(&joined, &byte_spans);
-            let blanked = blank(&joined, &char_spans);
+            let blanked = blank(&joined, &byte_spans);
             for (&number, new_line) in block.iter().zip(blanked.split('\n')) {
                 apply_edit(comments, lines, number, new_line.to_string());
             }
@@ -135,8 +134,7 @@ pub(crate) fn blank_ignored(
             if byte_spans.is_empty() {
                 continue;
             }
-            let char_spans = byte_spans_to_char(text, &byte_spans);
-            let masked = mask(text, &char_spans);
+            let masked = mask(text, &byte_spans);
             apply_edit(comments, lines, number, masked);
         }
     }

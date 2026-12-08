@@ -36,7 +36,9 @@ impl Segment {
     }
 }
 
-/// A block of prose returned by Vale, with source places and sentence character spans.
+/// A block of prose returned by Vale, with source places and sentence byte spans.
+///
+/// `places` holds one place for each byte of `text`, and every byte of a character holds the place of that character.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Unit {
     holds_sentences: bool,
@@ -46,7 +48,6 @@ pub(crate) struct Unit {
     pub(crate) raw: Arc<BTreeMap<usize, (String, usize)>>,
     pub(crate) tagged: bool,
     pub(crate) tag_line: Option<usize>,
-    char_to_byte: Option<Vec<usize>>,
 }
 
 impl Unit {
@@ -57,39 +58,7 @@ impl Unit {
         places: Vec<Option<(usize, usize)>>,
         sentences: Vec<(usize, usize)>,
     ) -> Self {
-        let char_to_byte = if text.is_ascii() {
-            None
-        } else {
-            let mut offsets: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
-            offsets.push(text.len());
-            Some(offsets)
-        };
-        Self {
-            holds_sentences,
-            text,
-            places,
-            sentences,
-            raw: Arc::new(BTreeMap::new()),
-            tagged: false,
-            tag_line: None,
-            char_to_byte,
-        }
-    }
-
-    /// Slices `self.text` using Unicode character indices `[start..end]`.
-    pub(crate) fn slice_chars(&self, start: usize, end: usize) -> &str {
-        match &self.char_to_byte {
-            None => &self.text[start..end],
-            Some(map) => &self.text[map[start]..map[end]],
-        }
-    }
-
-    /// Returns the Unicode character index of the character that starts at `byte` of `self.text`.
-    pub(crate) fn char_of_byte(&self, byte: usize) -> usize {
-        match &self.char_to_byte {
-            None => byte,
-            Some(map) => map.partition_point(|&start| start < byte),
-        }
+        Self { holds_sentences, text, places, sentences, raw: Arc::new(BTreeMap::new()), tagged: false, tag_line: None }
     }
 
     /// Reports whether this block holds sentences (`text`, `text.list`, or `text.blockquote`).
@@ -97,7 +66,7 @@ impl Unit {
         self.holds_sentences
     }
 
-    /// Returns the 1-based `(line, column)` of character `index` in `self.text`.
+    /// Returns the 1-based `(line, column)` of the character at byte `index` of `self.text`.
     pub(crate) fn place(&self, index: usize) -> (usize, usize) {
         if index < self.places.len()
             && let Some(place) = self.places[index..].iter().flatten().next().copied()
@@ -210,37 +179,11 @@ pub(crate) fn places_of(text: &str, first: usize) -> Vec<Option<usize>> {
     found
 }
 
-/// Returns the Unicode character index at each UTF-8 byte of `text`, plus `char_len` at the end.
-pub(crate) fn byte_chars(text: &str) -> Vec<usize> {
-    let mut found = Vec::with_capacity(text.len() + 1);
-    let mut char_idx = 0usize;
-    for ch in text.chars() {
-        for _ in 0..ch.len_utf8() {
-            found.push(char_idx);
-        }
-        char_idx += 1;
-    }
-    found.push(char_idx);
-    found
-}
-
-/// Converts UTF-8 byte spans `(start, end)` in `text` into Unicode character spans.
-pub(crate) fn byte_spans_to_char(text: &str, spans: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    if spans.is_empty() {
-        return Vec::new();
-    }
-    if text.is_ascii() {
-        return spans.to_vec();
-    }
-    let map = byte_chars(text);
-    let last = map.len() - 1;
-    spans.iter().map(|&(start, end)| (map[start.min(last)], map[end.min(last)])).collect()
-}
-
-fn char_places(segment: &Segment) -> Vec<Option<(usize, usize)>> {
+/// Returns the source place of each byte of the text of `segment`, with no place for a line feed between two pieces.
+fn doc_places_of(segment: &Segment) -> Vec<Option<(usize, usize)>> {
     let mut found = Vec::new();
     for (index, piece) in segment.pieces.iter().enumerate() {
-        for (offset, _) in piece.text.char_indices() {
+        for offset in 0..piece.text.len() {
             let col = piece.columns.get(offset).copied().flatten();
             found.push(col.map(|c| (piece.line, c)));
         }
@@ -251,71 +194,58 @@ fn char_places(segment: &Segment) -> Vec<Option<(usize, usize)>> {
     found
 }
 
-/// Builds a `Unit` from one prose block, mapping UTF-8 byte offsets to source char places.
-fn unit_of(
-    block: &ProseBlock,
-    doc_chars: &[usize],
-    doc_places: &[Option<(usize, usize)>],
-    doc_text_chars: &[char],
-) -> Unit {
-    let chars = byte_chars(&block.text);
-    let text_chars: Vec<char> = block.text.chars().collect();
-    let char_len = text_chars.len();
-    let mut places: Vec<Option<(usize, usize)>> = vec![None; char_len];
-    let mut sources: Vec<Option<usize>> = vec![None; char_len];
+/// Builds a `Unit` from one prose block, taking the source places of its bytes from `doc_places`.
+///
+/// Vale gives each position as a byte offset in the text of the block or in the document, so no offset changes unit.
+fn unit_of(block: &ProseBlock, doc_text: &str, doc_places: &[Option<(usize, usize)>]) -> Unit {
+    let len = block.text.len();
+    let mut places: Vec<Option<(usize, usize)>> = vec![None; len];
+    let mut sources: Vec<Option<usize>> = vec![None; len];
 
     for &[at, src, length] in &block.map {
         for step in 0..length {
-            let byte = at + step;
-            if byte > 0 && byte < chars.len() && chars[byte] == chars[byte - 1] {
-                continue;
-            }
-            let doc_byte = src + step;
-            if doc_byte + 1 < doc_chars.len() && byte < chars.len() - 1 {
-                let c_idx = chars[byte];
-                let d_idx = doc_chars[doc_byte];
-                places[c_idx] = doc_places[d_idx];
-                sources[c_idx] = Some(d_idx);
+            let (byte, doc_byte) = (at + step, src + step);
+            if byte < len && doc_byte < doc_places.len() {
+                places[byte] = doc_places[doc_byte];
+                sources[byte] = Some(doc_byte);
             }
         }
     }
 
-    place_code(&text_chars, &mut places, &sources, doc_text_chars, doc_places);
-    fill_masks(&text_chars, &mut places);
+    place_code(&block.text, &mut places, &sources, doc_text, doc_places);
+    fill_masks(&block.text, &mut places);
 
-    let sentences = block
-        .sentences
-        .iter()
-        .map(|&[start, end]| (chars[start.min(chars.len() - 1)], chars[end.min(chars.len() - 1)]))
-        .collect();
+    let sentences = block.sentences.iter().map(|&[start, end]| (start.min(len), end.min(len))).collect();
     let bare = block.scope.strip_suffix(".md").unwrap_or(&block.scope);
     let holds_sentences = matches!(bare, "text" | "text.list" | "text.blockquote");
     Unit::new(holds_sentences, block.text.clone(), places, sentences)
 }
 
-fn closing_of(ch: char) -> Option<char> {
+fn closing_of(ch: u8) -> Option<u8> {
     match ch {
-        '`' => Some('`'),
-        '<' => Some('>'),
+        b'`' => Some(b'`'),
+        b'<' => Some(b'>'),
         _ => None,
     }
 }
 
 fn place_code(
-    text_chars: &[char],
+    text: &str,
     places: &mut [Option<(usize, usize)>],
     sources: &[Option<usize>],
-    doc_chars: &[char],
+    doc_text: &str,
     doc_places: &[Option<(usize, usize)>],
 ) {
+    let bytes = text.as_bytes();
+    let doc = doc_text.as_bytes();
     let mut i = 0usize;
-    while i < text_chars.len() {
-        if text_chars[i] != '*' {
+    while i < bytes.len() {
+        if bytes[i] != b'*' {
             i += 1;
             continue;
         }
         let run_start = i;
-        while i < text_chars.len() && text_chars[i] == '*' {
+        while i < bytes.len() && bytes[i] == b'*' {
             i += 1;
         }
         let count = i - run_start;
@@ -325,23 +255,26 @@ fn place_code(
         let Some(before) = sources[..run_start].iter().rev().flatten().next().copied() else {
             continue;
         };
-        let high = sources[i..].iter().flatten().next().copied().unwrap_or(doc_chars.len());
+        let high = sources[i..].iter().flatten().next().copied().unwrap_or(doc.len());
         let mut start = before + 1;
-        while start < high && doc_chars[start].is_whitespace() {
-            start += 1;
+        while start < high
+            && let Some(ch) = doc_text.get(start..).and_then(|rest| rest.chars().next())
+            && ch.is_whitespace()
+        {
+            start += ch.len_utf8();
         }
-        if !doc_chars[before + 1..start].contains(&'\n') {
+        if !doc[before + 1..start].contains(&b'\n') {
             continue;
         }
-        let skip = if let Some(opening) = doc_chars.get(start).copied()
+        let skip = if let Some(opening) = doc.get(start).copied()
             && let Some(close) = closing_of(opening)
         {
-            let width = doc_chars[start..high].iter().take_while(|&&c| c == opening).count();
+            let width = doc[start..high].iter().take_while(|&&c| c == opening).count();
             (1..=width)
                 .rev()
                 .find(|&s| {
-                    start + 2 * s + count <= doc_chars.len()
-                        && doc_chars[start + s + count..start + 2 * s + count].iter().all(|&c| c == close)
+                    start + 2 * s + count <= doc.len()
+                        && doc[start + s + count..start + 2 * s + count].iter().all(|&c| c == close)
                 })
                 .unwrap_or(0)
         } else {
@@ -356,20 +289,23 @@ fn place_code(
     }
 }
 
-fn fill_masks(text: &[char], places: &mut [Option<(usize, usize)>]) {
+/// Gives a place to the bytes of `text` that have none, such as the mask of inline code.
+/// The place of a character is one column past the place before it, and every byte of it holds that place.
+fn fill_masks(text: &str, places: &mut [Option<(usize, usize)>]) {
+    let bytes = text.as_bytes();
     let mut index = 0usize;
-    while index < text.len() {
-        if places[index].is_some() || text[index] == '\n' {
+    while index < bytes.len() {
+        if places[index].is_some() || bytes[index] == b'\n' {
             index += 1;
             continue;
         }
         let mut end = index;
-        while end < text.len() && places[end].is_none() && text[end] != '\n' {
+        while end < bytes.len() && places[end].is_none() && bytes[end] != b'\n' {
             end += 1;
         }
         let mut start = index;
         let mut stop = end;
-        while start < stop && text[start] == ' ' && start > 0 {
+        while start < stop && bytes[start] == b' ' && start > 0 {
             if let Some(prev) = places[start - 1] {
                 places[start] = Some((prev.0, prev.1 + 1));
                 start += 1;
@@ -377,7 +313,7 @@ fn fill_masks(text: &[char], places: &mut [Option<(usize, usize)>]) {
                 break;
             }
         }
-        while stop > start && text[stop - 1] == ' ' && stop < text.len() {
+        while stop > start && bytes[stop - 1] == b' ' && stop < bytes.len() {
             if let Some(following) = places[stop] {
                 places[stop - 1] = Some((following.0, following.1.saturating_sub(1)));
                 stop -= 1;
@@ -386,28 +322,25 @@ fn fill_masks(text: &[char], places: &mut [Option<(usize, usize)>]) {
             }
         }
         let before = if start > 0 { places[start - 1] } else { None };
-        let after = if stop < text.len() { places[stop] } else { None };
-        let count = stop - start;
+        let after = if stop < bytes.len() { places[stop] } else { None };
+        let count = text.get(start..stop).map_or(0, |masked| masked.chars().count());
         if count > 0 {
+            let spread = |places: &mut [Option<(usize, usize)>], line: usize, column: &dyn Fn(usize) -> usize| {
+                for (step, (at, ch)) in text[start..stop].char_indices().enumerate() {
+                    places[start + at..start + at + ch.len_utf8()].fill(Some((line, column(step))));
+                }
+            };
             match (before, after) {
                 (Some(b), Some(a)) if b.0 == a.0 => {
                     let gap = a.1.saturating_sub(b.1).saturating_sub(1);
                     let extra = gap.saturating_sub(count) / 2;
                     let first = b.1 + 1 + extra;
-                    for step in 0..count {
-                        places[start + step] = Some((b.0, first + step));
-                    }
+                    spread(places, b.0, &|step| first + step);
                 }
-                (_, Some(a)) => {
-                    for step in 0..count {
-                        places[start + step] = Some((a.0, (a.1 + step).saturating_sub(1 + count)));
-                    }
-                }
+                (_, Some(a)) => spread(places, a.0, &|step| (a.1 + step).saturating_sub(1 + count)),
                 (Some(b), None) => {
                     let first = b.1 + 2;
-                    for step in 0..count {
-                        places[start + step] = Some((b.0, first + step));
-                    }
+                    spread(places, b.0, &|step| first + step);
                 }
                 (None, None) => {}
             }
@@ -419,17 +352,14 @@ fn fill_masks(text: &[char], places: &mut [Option<(usize, usize)>]) {
 /// Adds what a prose backend parsed from `segment` to `view`.
 pub(crate) fn view_of(segment: &Segment, read: &ProseDoc, view: &mut View) {
     let text = segment.text();
-    let doc_chars = byte_chars(&text);
-    let text_chars: Vec<char> = text.chars().collect();
-    let doc_places = char_places(segment);
+    let doc_places = doc_places_of(segment);
     let mut raw = BTreeMap::new();
     for piece in &segment.pieces {
         let first_col = piece.columns.iter().flatten().next().copied().unwrap_or(0);
         raw.insert(piece.line, (piece.text.clone(), first_col));
     }
 
-    let mut units: Vec<Unit> =
-        read.blocks.iter().map(|block| unit_of(block, &doc_chars, &doc_places, &text_chars)).collect();
+    let mut units: Vec<Unit> = read.blocks.iter().map(|block| unit_of(block, &text, &doc_places)).collect();
     let raw = Arc::new(raw);
     let first_idx = units.iter().position(Unit::holds_sentences);
     for (idx, unit) in units.iter_mut().enumerate() {
@@ -449,20 +379,20 @@ pub(crate) fn view_of(segment: &Segment, read: &ProseDoc, view: &mut View) {
     }
     view.units.extend(units);
 
+    let html_of = |start: usize, end: usize| {
+        let first = text.floor_char_boundary(start);
+        let last = text.floor_char_boundary(end).max(first);
+        let line = doc_places[first..last].iter().flatten().next()?.0;
+        Some((line, text[first..last].to_string()))
+    };
     for &[start, end] in &read.html {
-        let first_char = doc_chars[start.min(doc_chars.len() - 1)];
-        let last_char = doc_chars[end.min(doc_chars.len() - 1)];
-        if let Some(place) = doc_places[first_char..last_char].iter().flatten().next() {
-            let slice: String = text_chars[first_char..last_char].iter().collect();
-            view.html.insert(place.0, slice);
+        if let Some((line, slice)) = html_of(start, end) {
+            view.html.insert(line, slice);
         }
     }
     for &[start, end] in &read.inline_html {
-        let first_char = doc_chars[start.min(doc_chars.len() - 1)];
-        let last_char = doc_chars[end.min(doc_chars.len() - 1)];
-        if let Some(place) = doc_places[first_char..last_char].iter().flatten().next() {
-            let slice: String = text_chars[first_char..last_char].iter().collect();
-            view.inline_html.entry(place.0).or_default().push(slice);
+        if let Some((line, slice)) = html_of(start, end) {
+            view.inline_html.entry(line).or_default().push(slice);
         }
     }
 }
@@ -513,19 +443,31 @@ mod tests {
     }
 
     #[test]
-    fn char_of_byte_maps_the_start_of_each_character() {
-        let ascii = Unit::new(true, "abc".to_string(), Vec::new(), Vec::new());
-        assert_eq!((0..=3).map(|byte| ascii.char_of_byte(byte)).collect::<Vec<_>>(), [0, 1, 2, 3]);
-        let text = "aé€b";
-        let unit = Unit::new(true, text.to_string(), Vec::new(), Vec::new());
-        let starts: Vec<(usize, usize)> =
-            text.char_indices().map(|(byte, _)| (byte, unit.char_of_byte(byte))).collect();
-        assert_eq!(starts, [(0, 0), (1, 1), (3, 2), (6, 3)]);
-        assert_eq!(unit.char_of_byte(text.len()), 4);
+    fn a_unit_holds_one_place_for_each_byte_of_a_non_ascii_text() {
+        let segment = markdown_segment(["\u{e9}\u{20ac} caf\u{e9} `\u{1f600}` end."]);
+        let text = segment.text();
+        let block = ProseBlock {
+            scope: "text".to_string(),
+            text: text.clone(),
+            map: vec![[0, 0, text.len()]],
+            sentences: vec![[0, text.len()]],
+        };
+        let read = ProseDoc { blocks: vec![block], ..ProseDoc::default() };
+        let mut view = View::default();
+        view_of(&segment, &read, &mut view);
+        let unit = &view.units[0];
+        assert_eq!(unit.places.len(), unit.text.len());
+        assert_eq!(unit.sentences, [(0, text.len())]);
+        for (at, ch) in unit.text.char_indices() {
+            let bytes = &unit.places[at..at + ch.len_utf8()];
+            assert!(bytes.iter().all(|place| *place == bytes[0]), "{ch:?}: {bytes:?}");
+        }
+        let end = text.find("end").unwrap_or_default();
+        assert_eq!(unit.place(end), (1, text[..end].chars().count() + 1));
     }
 
     fn unit_on(line: usize, text: &str) -> Unit {
-        let places = text.chars().enumerate().map(|(column, _)| Some((line, column))).collect();
+        let places = places_of(text, 0).into_iter().map(|column| column.map(|column| (line, column))).collect();
         Unit::new(true, text.to_string(), places, Vec::new())
     }
 

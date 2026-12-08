@@ -50,53 +50,46 @@ pub(crate) fn compile_ignore_patterns(patterns: &[String]) -> Vec<Arc<IgnorePatt
     patterns.iter().filter_map(|pattern| compiled(pattern)).collect()
 }
 
-fn blank_chars(chars: &mut [char], spans: &[(usize, usize)]) {
-    let total = chars.len();
-    for &(start, end) in spans {
-        let hi = end.min(total);
-        let lo = start.min(hi);
-        for ch in &mut chars[lo..hi] {
-            if *ch != '\n' {
-                *ch = ' ';
-            }
-        }
-    }
+/// Replaces each character that starts inside one of the byte `spans` of `text` with a space, but not a line feed.
+fn blank_characters(text: &str, spans: &[(usize, usize)]) -> Vec<(usize, char)> {
+    text.char_indices()
+        .map(|(at, ch)| {
+            let inside = spans.iter().any(|&(start, end)| start <= at && at < end);
+            (at, if inside && ch != '\n' { ' ' } else { ch })
+        })
+        .collect()
 }
 
-/// Replaces every character inside `spans` with a space, keeping newlines intact.
+/// Replaces every character inside the byte `spans` with a space, keeping newlines intact.
 pub(crate) fn blank(text: &str, spans: &[(usize, usize)]) -> String {
     if spans.is_empty() {
         return text.to_string();
     }
-    let mut chars: Vec<char> = text.chars().collect();
-    blank_chars(&mut chars, spans);
-    chars.into_iter().collect()
+    blank_characters(text, spans).into_iter().map(|(_, ch)| ch).collect()
 }
 
-/// Masks matches from `token-ignores` given as character `spans`, using inline backtick placeholders where needed.
+/// Masks matches from `token-ignores` given as byte `spans`, using inline backtick placeholders where needed.
 pub(crate) fn mask(text: &str, spans: &[(usize, usize)]) -> String {
     if spans.is_empty() {
         return text.to_string();
     }
-    let orig: Vec<char> = text.chars().collect();
-    let mut chars = orig.clone();
-    blank_chars(&mut chars, spans);
+    let mut chars = blank_characters(text, spans);
     for &(start, end) in spans {
-        let hi = end.min(orig.len());
+        let hi = end.min(text.len());
         let lo = start.min(hi);
-        if hi - lo >= 3 {
-            let rest = &orig[hi..];
-            let line_len = rest.iter().position(|&c| c == '\n').unwrap_or(rest.len());
-            if rest[..line_len].iter().any(|c| !c.is_whitespace()) {
-                chars[lo] = '`';
-                for ch in &mut chars[lo + 1..hi - 1] {
+        let (first, last) = (chars.partition_point(|&(at, _)| at < lo), chars.partition_point(|&(at, _)| at < hi));
+        if last - first >= 3 {
+            let line = text[hi..].split('\n').next().unwrap_or_default();
+            if line.chars().any(|c| !c.is_whitespace()) {
+                chars[first].1 = '`';
+                for (_, ch) in &mut chars[first + 1..last - 1] {
                     *ch = '_';
                 }
-                chars[hi - 1] = '`';
+                chars[last - 1].1 = '`';
             }
         }
     }
-    chars.into_iter().collect()
+    chars.into_iter().map(|(_, ch)| ch).collect()
 }
 
 #[cfg(test)]
@@ -108,6 +101,8 @@ mod tests {
         assert_eq!(mask("Keep it, skip this, keep it.", &[(9, 18)]), "Keep it, `_______`, keep it.");
         assert_eq!(mask("Keep it, end", &[(9, 12)]), "Keep it,    ");
         assert_eq!(mask("ab rest", &[(0, 2)]), "   rest");
+        assert_eq!(mask("\u{e9} \u{20ac}\u{20ac}\u{20ac} end", &[(3, 12)]), "\u{e9} `_` end");
+        assert_eq!(blank("\u{e9}\u{20ac}\ne", &[(0, 5)]), "  \ne");
     }
 
     #[test]

@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::extract::Comment;
 use crate::diagnostic::{Finding, Severity};
-use crate::document::{Piece, Segment, Unit, View, byte_spans_to_char, markdown_segment};
+use crate::document::{Piece, Segment, Unit, View, markdown_segment};
 use crate::ignores::{blank, compile_ignore_patterns, mask};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
@@ -84,7 +84,7 @@ pub(crate) fn blanked(text: &str, block_ignores: &[String], token_ignores: &[Str
         for re in &block_res {
             re.find_ranges(&text, &mut byte_spans);
         }
-        if byte_spans.is_empty() { text } else { blank(&text, &byte_spans_to_char(&text, &byte_spans)) }
+        if byte_spans.is_empty() { text } else { blank(&text, &byte_spans) }
     };
 
     let token_res = compile_ignore_patterns(token_ignores);
@@ -98,7 +98,7 @@ pub(crate) fn blanked(text: &str, block_ignores: &[String], token_ignores: &[Str
             re.find_ranges(line, &mut byte_spans);
         }
         if !byte_spans.is_empty() {
-            *line = mask(line, &byte_spans_to_char(line, &byte_spans));
+            *line = mask(line, &byte_spans);
         }
     }
     lines.join("\n")
