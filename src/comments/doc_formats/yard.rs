@@ -68,6 +68,8 @@ static LINK_RE: LazyLock<FancyRegex> =
 static CODE_PLUS_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"));
 
+/// A backtick span, which a backtick without a closing one opens to the end of the line.
+/// `UNIT_RE` in `text.rs` reads a line the same way, so the text after a stray backtick stays as it is.
 static SPAN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"`[^`]*`?"));
 
 static METHOD_NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -789,5 +791,12 @@ mod tests {
         assert_eq!(end_of("@a.b.c x"), Some(6));
         assert_eq!(end_of("@a..b x"), None);
         assert_eq!(end_of("@param: x"), None);
+    }
+
+    #[test]
+    fn a_backtick_without_a_closing_one_hides_the_rest_of_the_line_from_the_cleaning() {
+        let cleaned = |line: &str| applied(clean_yard, line, &places_of(line, 0)).0;
+        assert_eq!(cleaned("A `stray tick and {Foo} and +bar+."), "A `stray tick and {Foo} and +bar+.");
+        assert_eq!(cleaned("A `closed` tick and {Foo} and +bar+."), "A `closed` tick and `Foo` and `bar`.");
     }
 }
