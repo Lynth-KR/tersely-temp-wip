@@ -274,7 +274,15 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
         let raw_text = node_text(text, node);
         let place = placement(&raw_text, &lines, node);
         let (marker, text_part) = split_line_comment(place.raw, "#");
-        found.insert(place.row + 1, Comment { text: text_part, marker, code: false, after_code: place.after_code });
+        found.insert(
+            place.row + 1,
+            Comment {
+                text: text_part.to_string(),
+                marker: marker.to_string(),
+                code: false,
+                after_code: place.after_code,
+            },
+        );
     }
     mark_script_metadata(&lines, &mut found);
     let quote_re = &*DOCSTRING_QUOTES_REGEX;
@@ -327,7 +335,12 @@ pub(super) fn treesitter_comments(text: &str, lang: Language) -> BTreeMap<usize,
                 Entry::Occupied(mut slot) => {
                     let prev = slot.get_mut();
                     if !part.is_empty() {
-                        prev.text = format!("{} {}", prev.text, part).trim().to_string();
+                        prev.text.push(' ');
+                        prev.text.push_str(&part);
+                        let end = prev.text.trim_end().len();
+                        prev.text.truncate(end);
+                        let lead = prev.text.len() - prev.text.trim_start().len();
+                        prev.text.drain(..lead);
                     }
                     prev.code = false;
                 }

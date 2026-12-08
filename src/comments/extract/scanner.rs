@@ -73,8 +73,8 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
                     }
                     if matches!(line_marker, "//" | "#" | "%") {
                         let (m, body) = split_line_comment(&line[at..], line_marker);
-                        marker = m;
-                        parts.push(body);
+                        marker = m.to_string();
+                        parts.push(body.to_string());
                     } else {
                         marker = line_marker.to_string();
                         parts.push(line[at + line_marker.len()..].to_string());

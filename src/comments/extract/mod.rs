@@ -247,14 +247,14 @@ mod tests {
 
     #[test]
     fn split_line_comment_handles_runs_doc_markers_and_banners() {
-        assert_eq!(split_line_comment("## Text.", "#"), ("##".into(), "Text.".into()));
-        assert_eq!(split_line_comment("##", "#"), ("##".into(), String::new()));
-        assert_eq!(split_line_comment("###", "#"), ("###".into(), String::new()));
-        assert_eq!(split_line_comment("#####", "#"), ("#".into(), "####".into()));
-        assert_eq!(split_line_comment("/// Text.", "//"), ("///".into(), "Text.".into()));
-        assert_eq!(split_line_comment("//! Text.", "//"), ("//!".into(), "Text.".into()));
-        assert_eq!(split_line_comment("//// Text.", "//"), ("////".into(), "Text.".into()));
-        assert_eq!(split_line_comment("////////////////", "//"), ("///".into(), "/////////////".into()));
+        assert_eq!(split_line_comment("## Text.", "#"), ("##", "Text."));
+        assert_eq!(split_line_comment("##", "#"), ("##", ""));
+        assert_eq!(split_line_comment("###", "#"), ("###", ""));
+        assert_eq!(split_line_comment("#####", "#"), ("#", "####"));
+        assert_eq!(split_line_comment("/// Text.", "//"), ("///", "Text."));
+        assert_eq!(split_line_comment("//! Text.", "//"), ("//!", "Text."));
+        assert_eq!(split_line_comment("//// Text.", "//"), ("////", "Text."));
+        assert_eq!(split_line_comment("////////////////", "//"), ("///", "/////////////"));
     }
 
     #[test]

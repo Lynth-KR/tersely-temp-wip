@@ -20,29 +20,29 @@ pub(super) fn doc_block_marker(raw: &str) -> Option<&'static str> {
 }
 
 /// Splits a line comment starting with `base` into its marker run and body text.
-pub(super) fn split_line_comment(raw: &str, base: &str) -> (String, String) {
-    let Some(ch) = base.chars().next() else {
-        return (String::new(), raw.to_string());
+/// The first character of `base` is ASCII, so the run of it has as many bytes as characters.
+pub(super) fn split_line_comment<'a>(raw: &'a str, base: &str) -> (&'a str, &'a str) {
+    let Some(&first) = base.as_bytes().first() else {
+        return ("", raw);
     };
-    let run_chars = raw.chars().take_while(|&c| c == ch).count();
-    let run_bytes: usize = raw.chars().take(run_chars).map(char::len_utf8).sum();
-    if base == "//" && (run_chars == 3 || raw.starts_with("//!")) {
+    let run = raw.bytes().take_while(|&byte| byte == first).count();
+    if base == "//" && (run == 3 || raw.starts_with("//!")) {
         let len = 3.min(raw.len());
         let rest = &raw[len..];
-        return (raw[..len].to_string(), rest.strip_prefix(' ').unwrap_or(rest).to_string());
+        return (&raw[..len], rest.strip_prefix(' ').unwrap_or(rest));
     }
     let base_chars = base.chars().count();
-    if base_chars < run_chars && run_chars < BANNER_RUN && raw[run_bytes..].trim().is_empty() {
-        return (raw[..run_bytes].to_string(), String::new());
+    if base_chars < run && run < BANNER_RUN && raw[run..].trim().is_empty() {
+        return (&raw[..run], "");
     }
     let extra_bytes = usize::from(base == "//" && matches!(raw.as_bytes().get(2), Some(b'/' | b'!')));
     let old_bytes = (base.len() + extra_bytes).min(raw.len());
     let old = &raw[old_bytes..];
-    if run_chars <= base_chars || raw[run_bytes..].trim().is_empty() || is_banner(old) {
-        return (raw[..old_bytes].to_string(), old.strip_prefix(' ').unwrap_or(old).to_string());
+    if run <= base_chars || raw[run..].trim().is_empty() || is_banner(old) {
+        return (&raw[..old_bytes], old.strip_prefix(' ').unwrap_or(old));
     }
-    let rest = &raw[run_bytes..];
-    (raw[..run_bytes].to_string(), rest.strip_prefix(' ').unwrap_or(rest).to_string())
+    let rest = &raw[run..];
+    (&raw[..run], rest.strip_prefix(' ').unwrap_or(rest))
 }
 
 /// Returns the byte length of the whitespace that leads `line`.
@@ -50,9 +50,9 @@ fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-fn dedent_lines(lines: &[String]) -> Vec<String> {
+fn dedent_lines<'a>(lines: &[&'a str]) -> Vec<&'a str> {
     let common = lines.iter().filter(|line| !line.trim().is_empty()).map(|line| indent_of(line)).min().unwrap_or(0);
-    lines.iter().map(|line| line[line.floor_char_boundary(common)..].to_string()).collect()
+    lines.iter().map(|line| &line[line.floor_char_boundary(common)..]).collect()
 }
 
 fn strip_leading_star(line: &str) -> &str {
@@ -98,15 +98,9 @@ fn block_lines(body: &str) -> Vec<String> {
         .map(|line| indent_of(line))
         .min()
         .unwrap_or(0);
-    let middle: Vec<String> = raw[1..]
+    let middle: Vec<&str> = raw[1..]
         .iter()
-        .map(|&line| {
-            if is_plain(line) {
-                line[line.floor_char_boundary(common)..].to_string()
-            } else {
-                strip_leading_star(line).to_string()
-            }
-        })
+        .map(|&line| if is_plain(line) { &line[line.floor_char_boundary(common)..] } else { strip_leading_star(line) })
         .collect();
     let mut result = vec![raw[0].trim().to_string()];
     for line in dedent_lines(&middle) {
@@ -136,18 +130,18 @@ fn line_comment_parts(raw: &str, base: &str) -> (String, Vec<String>) {
     let split: Vec<&str> = raw.lines().collect();
     let first = split.first().copied().unwrap_or("");
     let (marker, text) = split_line_comment(first, base);
-    let mut parts = vec![text];
+    let mut parts = vec![text.to_string()];
     if split.len() > 1 {
         for &line in &split[1..] {
             let stripped = line.trim_start();
             if stripped.starts_with(base) {
-                parts.push(split_line_comment(stripped, base).1);
+                parts.push(split_line_comment(stripped, base).1.to_string());
             } else {
                 parts.push(line.to_string());
             }
         }
     }
-    (marker, parts)
+    (marker.to_string(), parts)
 }
 
 /// Strips delimiters and leading stars from a raw comment token and returns `(marker, lines)`.
@@ -167,7 +161,7 @@ pub(super) fn strip_comment_delimiters(raw: &str) -> (String, Vec<String>) {
     }
     if raw.starts_with("--") {
         let (marker, text) = split_line_comment(raw, "--");
-        return (marker, vec![text]);
+        return (marker.to_string(), vec![text.to_string()]);
     }
     if let Some(rest) = raw.strip_prefix("<!--") {
         let body = rest.strip_suffix("-->").unwrap_or(rest);
