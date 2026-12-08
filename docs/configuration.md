@@ -69,14 +69,23 @@ In JSDoc and TSDoc, Tersely reads the block tags of a `/** */` comment in `.js`,
 - The description after the head is prose, and an inline tag such as `{@link Name}` stays in it.
 - The body of `@example` is code.
 
-In rustdoc and Dart doc, Tersely reads Markdown:
+In rustdoc, Tersely reads the comment as rustdoc does.
+It removes the indent that all lines share, as `unindent_doc_fragments` does, and parses the text with `pulldown-cmark`, the parser of rustdoc, with the extensions of `main_body_opts`.
+
+- A fenced block, and an indented block, are code, wherever the block structure of CommonMark puts them: in a list item, in a quote, after a heading.
+  A line that continues a paragraph, a line in an HTML block and a line of a table are no code.
+- A link definition, such as `[Name]: crate::Name`, is markup.
+- An indented line that is no code is prose.
+- A tag of the project has no rule here, because rustdoc has no tags: such a line at an indent of four columns is code.
+
+In Dart doc, Tersely reads Markdown:
 
 - A fence and a line indented by four spaces after a blank line are code, unless a list item holds the line.
 - A link definition, such as `[Name]: crate::Name`, is markup.
 - An indented line that continues a paragraph or a list item is prose.
-- In Dart doc, a directive in braces, such as `{@template name}`, `{@macro name}` or `{@category name}`, is markup.
+- A directive in braces, such as `{@template name}`, `{@macro name}` or `{@category name}`, is markup.
   The body of `{@tool}` and of `{@inject-html}` is code.
-- In Dart doc, the name in a reference such as `[Client.send]` is code.
+- The name in a reference such as `[Client.send]` is code.
 
 In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a package clause or a top-level declaration follows it right away:
 
@@ -89,7 +98,9 @@ In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a package
   It is a doc comment if it starts in the first column, ends its last line, and a declaration follows on the next line.
   `CommentGroup.Text` keeps the lines of a `/* */` comment as they are, and Tersely drops the stars that border them.
 
-In Swift markup, Tersely reads Markdown and the callouts of a list item:
+In Swift markup, Tersely reads Markdown and the callouts of a list item.
+It parses the text with `pulldown-cmark` with the extensions of swift-markdown (tables, strikethrough and task lists), so a fence and an indented block are code where cmark-gfm puts them.
+
 
 - The head of a callout, such as `- Parameter url:`, `- Returns:` or `- Note:`, is not prose, and its description is.
   The callouts are those of the Markup Formatting Reference and of `swift-markdown`.
@@ -206,6 +217,7 @@ Javadoc ignores the indent of a line, so no indent marks code.
 
 In the `///` comments of `.java` files (JEP 467), Tersely reads CommonMark with the tags of Javadoc.
 The comment loses the indent that all its lines share, as javac removes it.
+A line that opens with `@` outside code starts a block tag, and `pulldown-cmark` (with tables) parses the text before the first tag, and the text of each tag, as a part of its own.
 
 - A block tag that starts a line is markup, and its text is prose, as in a `/** */` comment.
   A tag is no tag in code.
