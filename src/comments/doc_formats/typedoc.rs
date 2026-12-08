@@ -267,9 +267,8 @@ fn after_name(text: &str, from: usize) -> usize {
 /// A type annotation that follows the tag is no text (`TypeAnnotation` in `blockContent` of `parser.ts`).
 fn head_offset(text: &str, named: bool) -> usize {
     let mut at = skip_spaces(text, 0);
-    let inner = skip_spaces(text, at + 1);
     // `braceStartsType && nextNonWs(pos + 1) !== "@"` in `lexBlockComment2`.
-    if text[at..].starts_with('{') && !text[inner..].starts_with('@') {
+    if text[at..].starts_with('{') && !text[skip_spaces(text, at + 1)..].starts_with('@') {
         at = end_of_type(text, at);
     }
     if named { after_name(text, at) } else { skip_spaces(text, at) }
@@ -467,6 +466,16 @@ mod tests {
         ];
         for (text, expected) in cases {
             assert_eq!(&text[head_offset(text, true)..], expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_text_with_no_head_has_its_description_at_the_end() {
+        for named in [false, true] {
+            assert_eq!(head_offset("", named), 0);
+            assert_eq!(head_offset("  ", named), 2);
+            assert_eq!(head_offset("{", named), 1);
+            assert_eq!(head_offset("x -", true), 3);
         }
     }
 
