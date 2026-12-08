@@ -96,12 +96,13 @@ static HTML_TAG_RE: LazyLock<Regex> =
 struct Lead {
     /// The byte where the text that the tool keeps starts.
     start: usize,
-    /// Whether a replacement holds a line break, which `cleanHtml` writes for `<p>`, `<div>`, `<h1>` to `<h6>`, and `<li>`.
+    /// Whether `cleanHtml` wrote a line break for one of the tags.
+    /// It writes one for `<p>`, `<div>`, `<h1>` to `<h6>`, and `<li>`.
     breaks: bool,
 }
 
 /// Replaces the tags at the start of `text` as `cleanHtml` in `Cleaner.scala` does.
-/// A tag outside `SAFE_TAGS` is dropped, and the ones that `cleanHtml` names become a line break.
+/// A tag outside `SAFE_TAGS` leaves no text, and some of them write a line break.
 fn lead_of(text: &str) -> Lead {
     let mut start = 0;
     let mut breaks = false;
@@ -137,10 +138,11 @@ struct Part {
 }
 
 /// Classifies each row of a Scaladoc comment as prose, markup, or code.
-/// It reads the comment as Scala 3 Scaladoc does with its default syntax, Markdown:
-/// `Cleaner.clean`, then `Preparser.preparse`, then the Markdown parser on the body and on each tag.
+/// It follows Scala 3 Scaladoc with its default syntax, Markdown.
+/// The steps are `Cleaner.clean`, `Preparser.preparse`, and the Markdown parser on the body and on each tag.
 fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
-    // `CleanCommentLine` in `Regexes.scala` removes the star and up to two blanks after it. The extractor removed one blank.
+    // `CleanCommentLine` in `Regexes.scala` removes the star and up to two blanks after it.
+    // The extractor removed one blank.
     for row in rows.iter_mut().skip(1) {
         if row.text.starts_with(char::is_whitespace) {
             let width = row.text.chars().next().map_or(0, char::len_utf8);
@@ -148,7 +150,8 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
         }
     }
     let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
-    // `inCodeBlock` of `Preparser.preparse`, as far as a run of backticks sets it: no tag starts while it is set.
+    // `inCodeBlock` of `Preparser.preparse` holds while a run of backticks has opened a block.
+    // No tag starts then.
     let mut fenced = false;
     let mut parts = vec![Part::default()];
     let mut in_tag = false;
@@ -442,7 +445,8 @@ mod tests {
 
         #[test]
         fn the_code_of_both_syntaxes_is_code() -> TestResult {
-            // `CodeBlockStartRegex` in `Regexes.scala` and `WikiCodeBlockParser` start `{{{`, and flexmark reads the rest.
+            // `CodeBlockStartRegex` in `Regexes.scala` and `WikiCodeBlockParser` start `{{{`.
+            // Flexmark reads the rest.
             let blocks: [&[&str]; 6] = [
                 &["{{{", "val x = 1", "@param x in code", "}}}"],
                 &["{{{ val x = 1 }}}"],
@@ -462,7 +466,8 @@ mod tests {
 
         #[test]
         fn four_blanks_in_a_comment_line_are_no_code_after_the_cleaner() -> TestResult {
-            // The star and the blank after it lead each line. `CleanCommentLine` removes a second blank, so three are left.
+            // The star and one blank lead each line.
+            // `CleanCommentLine` removes a second blank, and three blanks stay.
             check(&["Does a thing.", "", "    val x = 1"], &["Does a thing.\n\n   val x = 1"])
         }
 
@@ -474,7 +479,7 @@ mod tests {
 
         #[test]
         fn a_tag_starts_before_the_markdown_parser_reads_the_line() -> TestResult {
-            // `Preparser.preparse` matches `SymbolTagRegex` at any indent, before flexmark could read code.
+            // `Preparser.preparse` matches `SymbolTagRegex` at any indent, before flexmark reads any code.
             check(&["Does a thing.", "", "        @param x the value."], &["Does a thing.", "the value."])?;
             // `inCodeBlock` of `Preparser.preparse` stops the tags in a fence.
             check(&["Does a thing.", "", "```", "@param x the value.", "```"], &["Does a thing."])
