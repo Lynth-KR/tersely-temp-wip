@@ -19,9 +19,11 @@ pub(crate) mod scaladoc;
 pub(crate) mod swift;
 pub(crate) mod yard;
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-use crate::comments::extract::Language;
+use crate::comments::extract::{Comment, Language};
 use crate::text::Tags;
 
 use csharp::CSharpDoc;
@@ -221,6 +223,18 @@ pub(crate) trait DocFormat: Sync {
     /// Reports whether a line with `marker` joins a block that opened with `first`.
     fn joins(&self, _first: &str, _marker: &str, _style: DocStyle) -> bool {
         false
+    }
+
+    /// Returns the text and the columns of each row of `block` from the source `lines`, or `None` to keep the text of
+    /// extraction.
+    /// A format overrides it when its doc tool reads the text of a comment from the source in another way.
+    fn source_text(
+        &self,
+        _lines: &[String],
+        _comments: &BTreeMap<usize, Comment>,
+        _block: &[usize],
+    ) -> Option<Vec<Edited>> {
+        None
     }
 
     /// Classifies each row of one doc comment block using `tags` and `style`.

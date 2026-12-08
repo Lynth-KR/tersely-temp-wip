@@ -371,11 +371,13 @@ struct RowAnalysis<'a> {
 }
 
 fn build_rows(ctx: &RowContext<'_>, block: &[usize]) -> Vec<Row> {
+    let mut texts = ctx.format.source_text(ctx.lines, ctx.comments, block).map(Vec::into_iter);
     let mut rows: Vec<Row> = block
         .iter()
         .map(|&number| {
             let comment = &ctx.comments[&number];
-            let (text, columns) = text_of(ctx.lines, number, comment);
+            let (text, columns) =
+                texts.as_mut().and_then(Iterator::next).unwrap_or_else(|| text_of(ctx.lines, number, comment));
             Row::new(number, text, columns, &comment.marker)
         })
         .collect();

@@ -54,6 +54,8 @@ impl Tool {
 
 /// Removes the indent that all non-blank rows share, as the pass `unindent_doc_fragments` of rustdoc does.
 /// It counts the spaces and tabs that lead a row, as `unindent_doc_fragments` counts them, and removes that many bytes.
+/// The rows hold the text after the marker, with its space.
+/// The `add` of `unindent_doc_fragments` raises the indent of a `#[doc = ""]` fragment only, and a comment holds none.
 pub(crate) fn unindent_rustdoc(rows: &mut [Row]) {
     let common = rows.iter().filter(|row| !row.blank()).map(|row| leading_blanks(&row.text)).min().unwrap_or(0);
     if common == 0 {
