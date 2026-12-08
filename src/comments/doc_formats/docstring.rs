@@ -1,572 +1,80 @@
 // SPDX-License-Identifier: MIT
 //! This module reads Python docstrings in `google`, `numpy`, and `sphinx` styles.
+//! A docstring is read as the doc tools read it.
+//! `prepare_docstring` of Sphinx removes the indent, napoleon turns the `google` and the `numpy` styles into
+//! reStructuredText, and docutils reads the result.
+//! `napoleon.rs` and `rst.rs` port these tools, and `directives.rs` holds the directives that they know.
+
+mod directives;
+mod line;
+mod napoleon;
+mod rst;
 
 use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
-use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::unindent;
 use crate::comments::doc_formats::inline::Edit;
 use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Edited, Role, Row};
 use crate::comments::extract::DOCSTRING;
 use crate::comments::extract::Language;
 use crate::text::{Tags, tag_of};
+use line::{Line, expand_tabs, indent_chars};
 
-const DOCTEST: &str = ">>>";
-
-static ROLE_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r":(?:[A-Za-z0-9]+[-_+:.])*[A-Za-z0-9]+:(?=`)"));
-
-static DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A\.\. +([A-Za-z0-9]+(?:[-_+:.][A-Za-z0-9]+)*) ?::(?: +|\z)"));
-
-static FOOTNOTE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\. +\[[^\]]+\](?: +|\z)"));
-
-static FIELD_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"\A:(?![: ])(?:[^:\\]|\\.|:(?![ `]|\z))*(?<! ):(?: +|\z)"));
-
-/// Reports whether `text` is one punctuation character repeated at least three times, then whitespace.
-fn is_adornment(text: &str) -> bool {
-    let mut chars = text.trim_end().chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    first.is_ascii_punctuation() && chars.clone().count() >= 2 && chars.all(|ch| ch == first)
-}
-
-static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\S+\s*"));
-
-static XREF_OR_CODE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+/// The role of the inline markup `:name:` before a span in backquotes, `Inliner.patterns.initial` in docutils.
+/// The role follows the start of the text or a character that opens an inline construct.
+/// The name is a `simplename`, and the backquote is followed by text.
+static ROLE_PREFIX_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     crate::compile_fancy_regex(
-        r"(?:(?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:`.+?`)|(?:``.+?``)|(?::meta .+:.*)|(?:`.+?\s*(?<!\x00)<.*?>`))",
+        r#"(?<![^\s"'(\[{<\-/:\u{2018}\u{201C}\u{00AB}]):(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*:(?=`[^`\s])"#,
     )
 });
 
-/// Returns the byte index of the first `:` in `text` that has no `:` next to it.
-fn single_colon(text: &str) -> Option<usize> {
-    let bytes = text.as_bytes();
-    text.match_indices(':')
-        .find(|&(at, _)| (at == 0 || bytes[at - 1] != b':') && bytes.get(at + 1) != Some(&b':'))
-        .map(|(at, _)| at)
-}
-
-static GOOGLE_SECTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:\s|\w)+:\s*\z"));
-
-static NUMPY_UNDERLINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A[=\-`:'"~^_*+#<>]{2,}\s*\z"#));
-
-static SEE_ALSO_RE: LazyLock<Regex> = LazyLock::new(|| {
-    let func = r"(?::(?:py:)?\w+:`(?:~\w+\.)?[a-zA-Z0-9_\.-]+`|[a-zA-Z0-9_\.-]+)";
-    let pattern = format!(r"\A\s*{func}(?:[,]\s+{func})*[,\.]?(?:\s*:(?:\s+(?P<desc>\S+.*))?)?\s*\z");
-    crate::compile_regex(&pattern)
+/// The role after a span in backquotes, `Inliner.patterns.interpreted_or_phrase_ref` in docutils.
+static ROLE_SUFFIX_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::compile_fancy_regex(r#"(?<=[^\s`\\])`(:(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*:)(?=$|[\s.,:;!?)\]}>"'/\-])"#)
 });
 
-static LIST_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:[-*+]|\d+[.)]|#\.)\s"));
-
-/// This enum says what a directive of reStructuredText does to the rows of its body.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Directive {
-    /// The body is code.
-    Code,
-    /// The body is markup, and so is the argument.
-    Markup,
-    /// The argument and the body are prose.
-    Admonition,
-    /// The first word of the argument is a version, and the rest is prose.
-    Version,
-    /// The argument is markup, and the body is prose.
-    Other,
-}
-
-fn directive_kind(name: &str) -> Directive {
-    match name {
-        "index" | "meta" => Directive::Markup,
-        "code" | "code-block" | "sourcecode" | "doctest" | "testcode" | "testoutput" | "testsetup" | "testcleanup"
-        | "math" | "raw" | "parsed-literal" | "csv-table" | "productionlist" | "graphviz" | "digraph" => {
-            Directive::Code
-        }
-        "attention" | "caution" | "danger" | "error" | "hint" | "important" | "note" | "tip" | "warning"
-        | "seealso" | "todo" => Directive::Admonition,
-        "versionadded" | "versionchanged" | "deprecated" => Directive::Version,
-        _ => Directive::Other,
-    }
-}
-
-fn is_type_field(name: &str) -> bool {
-    matches!(name, "type" | "paramtype" | "vartype" | "rtype" | "meta")
-}
-
-/// This enum says what the rows of a docstring section hold.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SectionKind {
-    /// A section of this kind holds a list of names with descriptions.
-    Fields,
-    /// A section of this kind holds what a function returns or yields.
-    Returns,
-    /// A section of this kind holds the functions of a NumPy "See Also" section.
-    SeeAlso,
-    /// A section of this kind holds free text.
-    Text,
-}
-
-/// Returns the kind of the section that `name`, in lowercase, titles, or `None` when it titles no section.
-fn section_kind(name: &str) -> Option<SectionKind> {
-    match name {
-        "args" | "arguments" | "attributes" | "keyword args" | "keyword arguments" | "methods" | "other parameters"
-        | "parameters" | "raise" | "raises" | "receive" | "receives" | "warn" | "warns" => Some(SectionKind::Fields),
-        "return" | "returns" | "yield" | "yields" => Some(SectionKind::Returns),
-        "see also" => Some(SectionKind::SeeAlso),
-        "attention" | "caution" | "danger" | "error" | "example" | "examples" | "hint" | "important" | "note"
-        | "notes" | "references" | "tip" | "todo" | "warning" | "warnings" => Some(SectionKind::Text),
-        _ => None,
-    }
-}
-
-/// Removes `reStructuredText` role prefixes before backtick spans while keeping `columns`.
+/// Removes `reStructuredText` roles of interpreted text while keeping `columns`.
 fn drop_roles(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     let mut edit = Edit::new(text, columns);
-    for m in ROLE_RE.find_iter(text).flatten() {
-        edit.keep(m.start());
-        edit.drop(m.end());
+    let mut spans: Vec<(usize, usize)> =
+        ROLE_PREFIX_RE.find_iter(text).flatten().map(|found| (found.start(), found.end())).collect();
+    for caps in ROLE_SUFFIX_RE.captures_iter(text).flatten() {
+        if let Some(role) = caps.get(1)
+            && text[..role.start()].contains('`')
+            && text[..role.start().saturating_sub(1)].matches('`').count() % 2 == 1
+        {
+            spans.push((role.start(), role.end()));
+        }
+    }
+    spans.sort_unstable();
+    for (start, end) in spans {
+        edit.keep(start);
+        edit.drop(end);
     }
     edit.done()
 }
 
-/// Removes the shared indent from lines after the first, matching `inspect.cleandoc`.
-fn dedent(rows: &mut [Row]) {
+/// Expands the tabs of each row and removes the indent that the rows share.
+/// This is `prepare_docstring` in `sphinx/util/docstrings.py`: `s.expandtabs(8)`, the margin of the lines after the first,
+/// and `lstrip` of the first line.
+fn prepare(rows: &mut [Row]) {
+    for row in rows.iter_mut() {
+        if let Some((text, columns)) = expand_tabs(&row.text, &row.columns) {
+            row.text = text;
+            row.columns = columns;
+        }
+    }
     let Some((first, rest)) = rows.split_first_mut() else {
         return;
     };
-    let lead = first.indent();
+    let lead = first.text.len() - first.text.trim_start().len();
     first.trim_leading(lead);
-    unindent(rest);
-}
-
-/// Reports whether `rows[index]` starts a block.
-/// It does when it is the first row, or a blank row or an explicit markup row lies above it.
-/// `explicit[at]` tells whether `rows[at]` belongs to an explicit markup block, a directive, a footnote or a field.
-fn starts_block(rows: &[Row], explicit: &[bool], index: usize) -> bool {
-    index == 0 || rows[index - 1].blank() || explicit[index - 1]
-}
-
-fn block_end(rows: &[Row], start: usize, indent: usize) -> usize {
-    let mut end = start;
-    for (offset, row) in rows[start..].iter().enumerate() {
-        if row.blank() {
-            continue;
-        }
-        if row.indent() <= indent {
-            break;
-        }
-        end = start + offset + 1;
-    }
-    end
-}
-
-fn title_underline(title: &str, line: &str) -> bool {
-    is_adornment(line)
-        && !is_adornment(title)
-        // docutils reads an underline shorter than its title as a title when the underline has 4 characters or more.
-        // The rule is `Text.underline` in `parsers/rst/states.py` of docutils 0.23.1.
-        && (line.chars().count() >= title.chars().count() || line.chars().count() >= 4)
-}
-
-fn mark_literal(rows: &mut [Row], index: usize) {
-    let text = rows[index].text.trim_end();
-    if !text.ends_with("::") || (index + 1 < rows.len() && !rows[index + 1].blank()) {
-        return;
-    }
-    let keep = (text != "::").then(|| {
-        let head = &text[..text.len() - 2];
-        // reStructuredText turns `Run it ::` into `Run it`, and `Run it::` into `Run it:`.
-        if head.ends_with(' ') { head.trim_end().len() } else { head.len() + 1 }
-    });
-    match keep {
-        None => rows[index].markup(),
-        Some(bytes) => {
-            rows[index].text.truncate(bytes);
-            rows[index].columns.truncate(bytes);
-        }
-    }
-    let indent = rows[index].indent();
-    let end = block_end(rows, index + 1, indent);
-    for follower in &mut rows[index + 1..end] {
-        if !follower.blank() && follower.role.is_none() {
-            follower.code();
-        }
-    }
-}
-
-fn mark_explicit(rows: &mut [Row], explicit: &mut [bool], index: usize) -> usize {
-    explicit[index] = true;
-    let indent = rows[index].indent();
-    let end = block_end(rows, index + 1, indent);
-    let trimmed_len = rows[index].text.trim_end().len();
-    let dir_match = DIRECTIVE_RE.captures(&rows[index].text[indent..]).and_then(|caps| {
-        let full = caps.get(0)?;
-        let name = caps.get(1)?;
-        Some((indent + full.end(), directive_kind(&name.as_str().to_lowercase())))
-    });
-
-    let Some((dir_end, kind)) = dir_match else {
-        let foot_end = FOOTNOTE_RE.find(&rows[index].text[indent..]).map(|m| indent + m.end());
-        if let Some(f_end) = foot_end
-            && f_end < trimmed_len
-        {
-            rows[index].prose_from(f_end, false);
-            return index + 1;
-        }
-        explicit[index..end].fill(true);
-        for body in &mut rows[index..end] {
-            if body.role.is_none() {
-                body.markup();
-            }
-        }
-        return end;
-    };
-
-    let mut start = dir_end;
-    if kind == Directive::Version {
-        let argument = &rows[index].text[dir_end..trimmed_len];
-        start += VERSION_RE.find(argument).map_or(argument.len(), |m| m.end());
-    } else if kind != Directive::Admonition {
-        start = rows[index].text.len();
-    }
-    if start < trimmed_len {
-        rows[index].prose_from(start, false);
-    } else {
-        rows[index].markup();
-    }
-
-    let mut options = index + 1;
-    while options < end && !rows[options].blank() {
-        let opt_indent = rows[options].indent();
-        if !FIELD_RE.is_match(&rows[options].text[opt_indent..]).unwrap_or(false) {
-            break;
-        }
-        rows[options].markup();
-        explicit[options] = true;
-        options += 1;
-    }
-
-    let body_role = match kind {
-        Directive::Code => Some(Role::Code),
-        Directive::Markup => Some(Role::Markup),
-        _ => None,
-    };
-    explicit[index + 1..end].fill(true);
-    for body in &mut rows[index + 1..end] {
-        if let Some(role) = body_role
-            && body.role.is_none()
-            && !body.blank()
-        {
-            body.untagged(role);
-        }
-    }
-    options
-}
-
-fn mark_first_body(rows: &mut [Row], index: usize, end: usize) {
-    for body in &mut rows[index + 1..end] {
-        if body.blank() {
-            continue;
-        }
-        if body.role.is_none() {
-            body.begin_tagged();
-        }
-        return;
-    }
-}
-
-fn mark_field(rows: &mut [Row], explicit: &mut [bool], index: usize, match_start: usize, match_end: usize) -> usize {
-    explicit[index] = true;
-    let indent = rows[index].indent();
-    let end = block_end(rows, index + 1, indent);
-    let name = rows[index].text[match_start..match_end]
-        .trim_matches([':', ' '])
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_lowercase();
-    explicit[index + 1..end].fill(true);
-    if is_type_field(&name) {
-        for body in &mut rows[index..end] {
-            if body.role.is_none() {
-                body.markup();
-            }
-        }
-        return end;
-    }
-    if rows[index].text[match_end..].trim().is_empty() {
-        rows[index].markup();
-        mark_first_body(rows, index, end);
-    } else {
-        rows[index].prose_from(match_end, true);
-    }
-    index + 1
-}
-
-fn mark_rest(rows: &mut [Row], explicit: &mut [bool], fields: bool) {
-    let mut index = 0usize;
-    while index < rows.len() {
-        if rows[index].role.is_some() || rows[index].blank() {
-            index += 1;
-            continue;
-        }
-        let stripped = rows[index].text.trim();
-        if stripped.starts_with(DOCTEST) {
-            while index < rows.len() && !rows[index].blank() {
-                rows[index].code();
-                index += 1;
-            }
-            continue;
-        }
-        let block_start = starts_block(rows, explicit, index);
-        if block_start && is_adornment(stripped) {
-            let over = index + 2 < rows.len() && !rows[index + 1].blank() && is_adornment(rows[index + 2].text.trim());
-            let count = if over { 3 } else { 1 };
-            for step in 0..count {
-                rows[index + step].markup();
-            }
-            index += count;
-            continue;
-        }
-        if block_start && index + 1 < rows.len() && title_underline(stripped, rows[index + 1].text.trim()) {
-            rows[index].markup();
-            rows[index + 1].markup();
-            index += 2;
-            continue;
-        }
-        let mut following = index + 1;
-        if block_start && (stripped == ".." || stripped.starts_with(".. ")) {
-            following = mark_explicit(rows, explicit, index);
-        } else if fields && block_start {
-            let byte_indent = rows[index].indent();
-            if let Some(m) = FIELD_RE.find(&rows[index].text[byte_indent..]).ok().flatten() {
-                following = mark_field(rows, explicit, index, byte_indent + m.start(), byte_indent + m.end());
-            }
-        }
-        if !matches!(rows[index].role, Some(Role::Markup | Role::Code)) {
-            mark_literal(rows, index);
-        }
-        index = following.max(index + 1);
-    }
-}
-
-fn colon_of(text: &str) -> Option<usize> {
-    let mut last = 0usize;
-    for m in XREF_OR_CODE_RE.find_iter(text).flatten() {
-        let part = &text[last..m.start()];
-        if let Some(found) = single_colon(part) {
-            return Some(last + found);
-        }
-        last = m.end();
-    }
-    let tail = &text[last..];
-    single_colon(tail).map(|found| last + found)
-}
-
-struct Section {
-    kind: SectionKind,
-    header: usize,
-    start: usize,
-    end: usize,
-}
-
-fn next_content(rows: &[Row], index: usize) -> Option<usize> {
-    (index..rows.len()).find(|&at| !rows[at].blank())
-}
-
-fn google_sections(rows: &[Row]) -> Vec<Section> {
-    let mut sections = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
-        if row.role == Some(Role::Code) || !GOOGLE_SECTION_RE.is_match(&row.text) {
-            continue;
-        }
-        let Some(kind) = section_kind(&row.text.trim().trim_end_matches(':').to_lowercase()) else {
-            continue;
-        };
-        if let Some(below) = next_content(rows, index + 1)
-            && rows[below].indent() > row.indent()
-        {
-            sections.push(Section { kind, header: index, start: index + 1, end: rows.len() });
-        }
-    }
-    for position in 0..sections.len() {
-        let limit = sections.get(position + 1).map_or(rows.len(), |next| next.header);
-        if let Some(first) = next_content(rows, sections[position].start) {
-            let base = rows[first].indent();
-            sections[position].end =
-                (first..limit).find(|&at| !rows[at].blank() && rows[at].indent() < base).unwrap_or(limit);
-        } else {
-            sections[position].end = limit;
-        }
-    }
-    sections
-}
-
-fn numpy_sections(rows: &[Row]) -> Vec<Section> {
-    let mut sections = Vec::new();
-    for index in 0..rows.len().saturating_sub(1) {
-        let row = &rows[index];
-        if row.role != Some(Role::Code)
-            && NUMPY_UNDERLINE_RE.is_match(rows[index + 1].text.trim())
-            && let Some(kind) = section_kind(&row.text.trim().to_lowercase())
-        {
-            sections.push(Section { kind, header: index, start: index + 2, end: rows.len() });
-        }
-    }
-    for position in 1..sections.len() {
-        sections[position - 1].end = sections[position].header;
-    }
-    sections
-}
-
-fn split_field(rows: &mut [Row], index: usize) -> bool {
-    let row = &mut rows[index];
-    let Some(colon) = colon_of(&row.text) else {
-        row.markup();
-        return false;
-    };
-    let mut start = colon + 1;
-    let bytes = row.text.as_bytes();
-    while start < bytes.len() && bytes[start] == b' ' {
-        start += 1;
-    }
-    if start >= row.text.trim_end().len() {
-        row.markup();
-        return false;
-    }
-    row.prose_from(start, true);
-    true
-}
-
-fn google_fields(rows: &mut [Row], section: &Section) {
-    let mut indent: Option<usize> = None;
-    let mut waiting: Option<usize> = None;
-    for index in section.start..section.end {
-        if rows[index].blank() || rows[index].role.is_some() {
-            continue;
-        }
-        let row_indent = rows[index].indent();
-        if indent.is_none_or(|cur| row_indent <= cur) {
-            indent = Some(row_indent);
-            waiting = if split_field(rows, index) { None } else { Some(index) };
-        } else if waiting.is_some() {
-            rows[index].begin_tagged();
-            waiting = None;
-        }
-    }
-}
-
-fn google_returns(rows: &mut [Row], section: &Section) {
-    let Some(first) = next_content(rows, section.start) else {
-        return;
-    };
-    if first >= section.end || rows[first].role.is_some() {
-        return;
-    }
-    if colon_of(&rows[first].text).is_none() {
-        rows[first].begin_tagged();
-    } else if !split_field(rows, first) {
-        mark_first_body(rows, first, section.end);
-    }
-}
-
-/// Returns the smallest indent of the rows of `section` that no earlier rule decided.
-fn base_indent(rows: &[Row], section: &Section) -> Option<usize> {
-    rows[section.start..section.end].iter().filter(|row| !row.blank() && row.role.is_none()).map(Row::indent).min()
-}
-
-fn numpy_fields(rows: &mut [Row], section: &Section) {
-    let Some(base) = base_indent(rows, section) else {
-        return;
-    };
-    let mut waiting = false;
-    for row in &mut rows[section.start..section.end] {
-        if row.blank() || row.role.is_some() {
-            continue;
-        }
-        if row.indent() <= base {
-            row.markup();
-            waiting = true;
-        } else if waiting {
-            row.begin_tagged();
-            waiting = false;
-        }
-    }
-}
-
-fn numpy_see_also(rows: &mut [Row], section: &Section) {
-    let Some(base) = base_indent(rows, section) else {
-        return;
-    };
-    let mut waiting = false;
-    for row in &mut rows[section.start..section.end] {
-        if row.blank() || row.role.is_some() {
-            continue;
-        }
-        if row.indent() > base {
-            if waiting {
-                row.begin_tagged();
-                waiting = false;
-            }
-            continue;
-        }
-        match SEE_ALSO_RE.captures(&row.text) {
-            None => waiting = false,
-            Some(caps) => {
-                if let Some(desc) = caps.name("desc").filter(|m| !m.as_str().is_empty()) {
-                    row.prose_from(desc.start(), true);
-                    waiting = false;
-                } else {
-                    row.markup();
-                    waiting = true;
-                }
-            }
-        }
-    }
-}
-
-fn mark_sections(rows: &mut [Row], style: DocstringStyle) {
-    let google = style == DocstringStyle::Google;
-    let sections = if google { google_sections(rows) } else { numpy_sections(rows) };
-    for section in &sections {
-        for row in &mut rows[section.header..section.start] {
-            row.markup();
-        }
-        match (section.kind, google) {
-            (SectionKind::Fields, true) => google_fields(rows, section),
-            (SectionKind::Fields | SectionKind::Returns, false) => numpy_fields(rows, section),
-            (SectionKind::Returns, true) => google_returns(rows, section),
-            (SectionKind::SeeAlso, false) => numpy_see_also(rows, section),
-            _ => {}
-        }
-    }
-}
-
-fn mark_definitions<F>(rows: &mut [Row], explicit: &[bool], mut is_tag: F)
-where
-    F: FnMut(&str) -> bool,
-{
-    for index in 0..rows.len().saturating_sub(1) {
-        let block_start = starts_block(rows, explicit, index);
-        let is_def = {
-            let row = &rows[index];
-            let below = &rows[index + 1];
-            row.role.is_none()
-                && below.role.is_none()
-                && !row.blank()
-                && !below.blank()
-                && below.indent() > row.indent()
-                && !LIST_MARKER_RE.is_match(row.text.trim_start())
-                && !is_tag(&row.text)
-                && block_start
-        };
-        if is_def {
-            rows[index].markup();
-            rows[index + 1].begin = true;
-        }
+    let margin = rest.iter().filter(|row| !row.blank()).map(|row| indent_chars(&row.text)).min().unwrap_or(0);
+    for row in rest {
+        let cut = row.text.char_indices().nth(margin).map_or(row.text.len(), |(at, _)| at);
+        row.trim_leading(cut);
     }
 }
 
@@ -575,16 +83,34 @@ fn read_docstring<F>(rows: &mut [Row], style: DocstringStyle, is_tag: F)
 where
     F: FnMut(&str) -> bool,
 {
-    dedent(rows);
-    let mut explicit = vec![false; rows.len()];
-    mark_rest(rows, &mut explicit, style == DocstringStyle::Sphinx);
-    if style != DocstringStyle::Sphinx {
-        mark_sections(rows, style);
+    prepare(rows);
+    let lines: Vec<Line> = rows.iter().enumerate().map(|(index, row)| Line::source(index, &row.text)).collect();
+    let lines = match style {
+        DocstringStyle::Sphinx => lines,
+        DocstringStyle::Google => napoleon::convert(lines, false),
+        DocstringStyle::Numpy => napoleon::convert(lines, true),
+    };
+    // The text of a row that napoleon takes into the name or the type of a field is not in any line, and is no prose.
+    // A row whose line starts in the middle of it holds the markup of napoleon before that place.
+    let mut first_place: Vec<Option<usize>> = vec![None; rows.len()];
+    for line in &lines {
+        if let Some(row) = line.row
+            && line.text.len() > line.synth
+            && let Some(slot) = first_place.get_mut(row)
+            && slot.is_none()
+        {
+            *slot = Some(line.first_place());
+        }
     }
-    mark_definitions(rows, &explicit, is_tag);
-    for row in rows.iter_mut() {
-        if row.role.is_none() && !row.blank() {
-            row.role = Some(Role::Prose);
+    rst::read(rows, &lines, is_tag);
+    for (row, place) in rows.iter_mut().zip(first_place) {
+        if row.role.is_some() || row.blank() {
+            continue;
+        }
+        match place {
+            None => row.markup(),
+            Some(start) if !row.text[..start.min(row.text.len())].trim().is_empty() => row.prose_at(start),
+            Some(_) => row.role = Some(Role::Prose),
         }
     }
 }
@@ -618,451 +144,4 @@ impl DocFormat for Docstring {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::BTreeSet;
-
-    use super::*;
-    use crate::comments::classify::classify;
-    use crate::comments::doc_formats::testing::applied;
-    use crate::comments::extract::comments_of;
-    use crate::document::places_of;
-
-    fn rows_from(lines: &[&str]) -> Vec<Row> {
-        lines
-            .iter()
-            .enumerate()
-            .map(|(idx, line)| {
-                let cols = places_of(line, 0);
-                Row::new(idx + 1, (*line).to_string(), cols, "\"\"\"")
-            })
-            .collect()
-    }
-
-    #[test]
-    fn google_style_marks_sections_fields_and_rest_constructs() {
-        let mut rows = rows_from(&[
-            "Send a request.",
-            "",
-            "    Args:",
-            "        url (str): The URL of the request.",
-            "        retries:",
-            "            How often the request retries.",
-            "",
-            "    Returns:",
-            "        Response: The server response.",
-            "",
-            "    Usage::",
-            "",
-            "        answer = run(url)",
-        ]);
-        read_docstring(&mut rows, DocstringStyle::Google, |_| false);
-        assert_eq!(rows[0].role, Some(Role::Prose));
-        assert_eq!(rows[2].role, Some(Role::Markup));
-        assert_eq!(rows[3].role, Some(Role::Prose));
-        assert_eq!(&rows[3].text[rows[3].start..], "The URL of the request.");
-        assert_eq!(rows[4].role, Some(Role::Markup));
-        assert_eq!(rows[5].role, Some(Role::Prose));
-        assert!(rows[5].begin);
-        assert_eq!(rows[7].role, Some(Role::Markup));
-        assert_eq!(rows[8].role, Some(Role::Prose));
-        assert_eq!(&rows[8].text[rows[8].start..], "The server response.");
-        assert_eq!(rows[10].text.trim(), "Usage:");
-        assert_eq!(rows[12].role, Some(Role::Code));
-    }
-
-    #[test]
-    fn numpy_style_marks_sections_fields_and_see_also() {
-        let mut rows = rows_from(&[
-            "Send a request.",
-            "",
-            "    Parameters",
-            "    ----------",
-            "    url : str",
-            "        The URL of the request.",
-            "",
-            "    See Also",
-            "    --------",
-            "    fetch : Get the data.",
-            "    post, put",
-        ]);
-        read_docstring(&mut rows, DocstringStyle::Numpy, |_| false);
-        assert_eq!(rows[2].role, Some(Role::Markup));
-        assert_eq!(rows[3].role, Some(Role::Markup));
-        assert_eq!(rows[4].role, Some(Role::Markup));
-        assert_eq!(rows[5].role, Some(Role::Prose));
-        assert!(rows[5].begin);
-        assert_eq!(rows[7].role, Some(Role::Markup));
-        assert_eq!(rows[8].role, Some(Role::Markup));
-        assert_eq!(rows[9].role, Some(Role::Prose));
-        assert_eq!(&rows[9].text[rows[9].start..], "Get the data.");
-        assert_eq!(rows[10].role, Some(Role::Markup));
-    }
-
-    #[test]
-    fn sphinx_style_marks_fields_directives_doctests_and_roles() {
-        let mut rows = rows_from(&[
-            "Send a request.",
-            "",
-            "    :param url: The :class:`Url` here.",
-            "    :type url: str",
-            "    .. versionadded:: 2.1",
-            "        The request retries.",
-            "    .. code-block:: python",
-            "       :linenos:",
-            "",
-            "       x = 1",
-            "",
-            "    >>> x",
-            "    1",
-        ]);
-        read_docstring(&mut rows, DocstringStyle::Sphinx, |_| false);
-        assert_eq!(rows[2].role, Some(Role::Prose));
-        assert_eq!(&rows[2].text[rows[2].start..], "The :class:`Url` here.");
-        assert_eq!(rows[3].role, Some(Role::Markup));
-        assert_eq!(rows[4].role, Some(Role::Markup));
-        assert_eq!(rows[5].role, Some(Role::Prose));
-        assert_eq!(rows[6].role, Some(Role::Markup));
-        assert_eq!(rows[7].role, Some(Role::Markup));
-        assert_eq!(rows[9].role, Some(Role::Code));
-        assert_eq!(rows[11].role, Some(Role::Code));
-        assert_eq!(rows[12].role, Some(Role::Code));
-
-        let (sliced, sliced_cols) = rows[2].apply_start();
-        let (clean_text, clean_cols) = applied(drop_roles, sliced, sliced_cols);
-        assert_eq!(clean_text, "The `Url` here.");
-        assert_eq!(clean_cols.len(), clean_text.len());
-    }
-
-    #[test]
-    fn drop_roles_and_dedent_handle_unicode_columns() {
-        let line = "\u{03b1} :py:class:`Foo` \u{03b2}";
-        let cols = places_of(line, 0);
-        let (clean_text, clean_cols) = applied(drop_roles, line, &cols);
-        assert_eq!(clean_text, "\u{03b1} `Foo` \u{03b2}");
-        assert_eq!(clean_cols.len(), clean_text.len());
-
-        let mut rows = rows_from(&["  \u{03b1}", "    \u{03b2}", "      \u{03b3}"]);
-        dedent(&mut rows);
-        assert_eq!(rows[0].text, "\u{03b1}");
-        assert_eq!(rows[1].text, "\u{03b2}");
-        assert_eq!(rows[2].text, "  \u{03b3}");
-        assert_eq!(rows[2].columns, places_of("  \u{03b3}", 4));
-    }
-
-    #[test]
-    fn marks_titles_transitions_definitions_and_empty_return_type() {
-        let mut rows = rows_from(&[
-            "requests.utils",
-            "~~~~~~~~~~~~~~",
-            "",
-            "Unix (POSIX):",
-            "    The home folder.",
-            "",
-            "----",
-            "",
-            "Returns:",
-            "    Response:",
-            "        The server response.",
-        ]);
-        read_docstring(&mut rows, DocstringStyle::Google, |_| false);
-        assert_eq!(rows[0].role, Some(Role::Markup));
-        assert_eq!(rows[1].role, Some(Role::Markup));
-        assert_eq!(rows[3].role, Some(Role::Markup));
-        assert_eq!(rows[4].role, Some(Role::Prose));
-        assert!(rows[4].begin);
-        assert_eq!(rows[6].role, Some(Role::Markup));
-        assert_eq!(rows[8].role, Some(Role::Markup));
-        assert_eq!(rows[9].role, Some(Role::Markup));
-        assert_eq!(rows[10].role, Some(Role::Prose));
-        assert!(rows[10].begin);
-        assert!(rows[10].tagged);
-    }
-
-    type TestResult = Result<(), Box<dyn std::error::Error>>;
-
-    /// Returns the text that Vale gets for the comments of a Python file, as the pipeline reads it in `style`.
-    fn prose(text: &str, style: DocstringStyle) -> Result<String, Box<dyn std::error::Error>> {
-        let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
-        let comments = comments_of("a.py", text).ok_or("missing python comments")?;
-        let style = DocStyle { docstring: style, ..DocStyle::default() };
-        let classified = classify(&lines, &comments, &BTreeSet::new(), &Tags::default(), Some(Language::Python), style);
-        Ok(classified.segments.iter().map(crate::document::Segment::text).collect::<Vec<_>>().join("\n\n"))
-    }
-
-    const SPHINX_DOCSTRING: &str = concat!(
-        "\"\"\"Send a request.\n\n",
-        ":param url: The URL of the request.\n",
-        ":type url: str\n",
-        ":param timeout: How long the request waits,\n",
-        "    counted in seconds.\n\n",
-        "    A second paragraph of the description.\n",
-        ":vartype retries: int\n",
-        ":raises ValueError: The URL is wrong.\n",
-        ":returns:\n",
-        "    The response of the server.\n",
-        ":rtype: requests.Response\n",
-        ":meta private:\n\n",
-        ".. versionchanged:: 8.0 The timeout can be a tuple.\n",
-        ".. versionadded:: 2.1\n",
-        "    The request can retry.\n\n",
-        ".. code-block:: python\n",
-        "   :linenos:\n\n",
-        "   result = compute(url)\n\n",
-        ".. note::\n",
-        "    Take care with the timeout.\n\n",
-        "Run it like this::\n\n",
-        "    answer = run(url)\n\n",
-        ">>> run(url)\n",
-        "['first', 'second']\n",
-        "\"\"\"\n"
-    );
-
-    const GOOGLE_DOCSTRING: &str = concat!(
-        "\"\"\"Send a request.\n\n",
-        "Args:\n",
-        "    url (str): The URL of the request.\n",
-        "    timeout (float): How long the request waits,\n",
-        "        counted in seconds.\n\n",
-        "        A second paragraph of the description.\n",
-        "    retries:\n",
-        "        How often the request retries.\n\n",
-        "Returns:\n",
-        "    Response: The response of the server.\n\n",
-        "Raises:\n",
-        "    ValueError: The URL is wrong.\n\n",
-        "Example:\n",
-        "    >>> run(url)\n",
-        "    ['first', 'second']\n\n",
-        "    Run it twice.\n\n",
-        ".. versionadded:: 2.1\n",
-        "    The request can retry.\n\n",
-        "Usage::\n\n",
-        "    answer = run(url)\n",
-        "\"\"\"\n"
-    );
-
-    const NUMPY_DOCSTRING: &str = concat!(
-        "\"\"\"Send a request.\n\n",
-        "Extended description of the request.\n\n",
-        "Parameters\n",
-        "----------\n",
-        "url : str\n",
-        "    The URL of the request.\n",
-        "timeout, delay : float, optional\n",
-        "    How long the request waits,\n",
-        "    counted in seconds.\n\n",
-        "    A second paragraph of the description.\n\n",
-        "Returns\n",
-        "-------\n",
-        "requests.Response\n",
-        "    The response of the server.\n\n",
-        "See Also\n",
-        "--------\n",
-        "fetch : Get the data without a request.\n",
-        "post, put\n\n",
-        "Examples\n",
-        "--------\n",
-        ">>> run(url)\n",
-        "['first', 'second']\n\n",
-        "Run it twice.\n\n",
-        "Heading\n",
-        "=======\n\n",
-        "Usage::\n\n",
-        "    answer = run(url)\n",
-        "\"\"\"\n"
-    );
-
-    const SPHINX_MARKUP: &[&str] = &[
-        ":param url:",
-        ":type url:",
-        ":param timeout:",
-        ":vartype",
-        "int",
-        ":raises ValueError:",
-        ":returns:",
-        ":rtype:",
-        "requests.Response",
-        ":meta",
-        "private",
-        ".. versionchanged::",
-        "8.0",
-        ".. versionadded::",
-        "2.1",
-        "code-block",
-        "linenos",
-        "result = compute(url)",
-        ".. note::",
-        "answer = run(url)",
-        "::",
-        ">>>",
-        "['first', 'second']",
-    ];
-
-    const SPHINX_DESCRIPTIONS: &[&str] = &[
-        "Send a request.",
-        "The URL of the request.",
-        "How long the request waits,\ncounted in seconds.",
-        "A second paragraph of the description.",
-        "The URL is wrong.",
-        "The response of the server.",
-        "The timeout can be a tuple.",
-        "The request can retry.",
-        "Take care with the timeout.",
-        "Run it like this:",
-    ];
-
-    const GOOGLE_MARKUP: &[&str] = &[
-        "Args:",
-        "url (str):",
-        "timeout (float):",
-        "retries:",
-        "Returns:",
-        "Response:",
-        "Raises:",
-        "ValueError:",
-        "Example:",
-        ">>>",
-        "['first', 'second']",
-        ".. versionadded::",
-        "2.1",
-        "answer = run(url)",
-    ];
-
-    const GOOGLE_DESCRIPTIONS: &[&str] = &[
-        "Send a request.",
-        "The URL of the request.",
-        "How long the request waits,\ncounted in seconds.",
-        "A second paragraph of the description.",
-        "How often the request retries.",
-        "The response of the server.",
-        "The URL is wrong.",
-        "Run it twice.",
-        "The request can retry.",
-    ];
-
-    const NUMPY_MARKUP: &[&str] = &[
-        "Parameters",
-        "----------",
-        "url : str",
-        "timeout, delay : float, optional",
-        "Returns",
-        "requests.Response",
-        "See Also",
-        "fetch :",
-        "post, put",
-        "Examples",
-        ">>>",
-        "['first', 'second']",
-        "Heading",
-        "=======",
-        "answer = run(url)",
-    ];
-
-    const NUMPY_DESCRIPTIONS: &[&str] = &[
-        "Send a request.",
-        "Extended description of the request.",
-        "The URL of the request.",
-        "How long the request waits,\ncounted in seconds.",
-        "A second paragraph of the description.",
-        "The response of the server.",
-        "Get the data without a request.",
-        "Run it twice.",
-    ];
-
-    type StyleTable = (DocstringStyle, &'static str, &'static [&'static str], &'static [&'static str]);
-
-    const DOCSTRINGS: [StyleTable; 3] = [
-        (DocstringStyle::Sphinx, SPHINX_DOCSTRING, SPHINX_MARKUP, SPHINX_DESCRIPTIONS),
-        (DocstringStyle::Google, GOOGLE_DOCSTRING, GOOGLE_MARKUP, GOOGLE_DESCRIPTIONS),
-        (DocstringStyle::Numpy, NUMPY_DOCSTRING, NUMPY_MARKUP, NUMPY_DESCRIPTIONS),
-    ];
-
-    const STYLE_NAMES: [DocstringStyle; 3] = [DocstringStyle::Sphinx, DocstringStyle::Google, DocstringStyle::Numpy];
-
-    #[test]
-    fn a_prompt_marks_no_code_in_a_docstring_and_a_block_after_two_colons_does() -> TestResult {
-        // The reStructuredText of a docstring has no prompt of a shell, so the doc tools read the line as text.
-        let prompt = "\"\"\"Writes the file.\n\nRun it as follows:\n$ uv run x.py\n\"\"\"\n";
-        assert!(prose(prompt, DocstringStyle::Google)?.contains("uv run x.py"));
-        let block = "\"\"\"Writes the file.\n\nRun it as follows::\n\n    $ uv run x.py\n\"\"\"\n";
-        assert!(!prose(block, DocstringStyle::Google)?.contains("uv run x.py"));
-        Ok(())
-    }
-
-    #[test]
-    fn the_markup_of_each_style_is_not_prose_and_each_description_is() -> TestResult {
-        for (style, text, markup, descriptions) in DOCSTRINGS {
-            let source = format!("def f(url):\n    {}\n    pass\n", text.replace('\n', "\n    "));
-            let got = prose(&source, style)?;
-            for item in markup {
-                assert!(!got.contains(item), "{style:?}: markup {item:?} is prose in {got:?}");
-            }
-            for item in descriptions {
-                assert!(got.contains(item), "{style:?}: description {item:?} is missing in {got:?}");
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn the_style_decides_what_is_markup() -> TestResult {
-        let fields = "\"\"\"Send it.\n\n:param url: The URL of the request.\n:rtype: requests.Response\n\"\"\"\n";
-        let sections = "\"\"\"Send it.\n\nArgs:\n    url: The URL of the request.\n\"\"\"\n";
-        assert!(prose(fields, DocstringStyle::Google)?.contains(":param url: The URL"));
-        assert!(prose(fields, DocstringStyle::Numpy)?.contains(":rtype: requests.Response"));
-        assert!(prose(sections, DocstringStyle::Sphinx)?.contains("url: The URL of the request."));
-        assert!(!prose(sections, DocstringStyle::Google)?.contains("url:"));
-        Ok(())
-    }
-
-    #[test]
-    fn a_block_that_the_four_space_rule_called_code_is_prose_in_a_style_that_reads_it_so() -> TestResult {
-        let text = "\"\"\"Send it.\n\nArgs:\n    url: The URL.\n        It holds the host and the path.\n\"\"\"\n";
-        assert!(prose(text, DocstringStyle::Google)?.contains("The URL.\nIt holds the host and the path."));
-        let text = "\"\"\"Send it.\n\n.. note::\n    Take care with the host.\n\"\"\"\n";
-        assert!(prose(text, DocstringStyle::Sphinx)?.contains("Take care with the host."));
-        Ok(())
-    }
-
-    #[test]
-    fn a_line_of_a_style_that_a_docstring_does_not_use_is_plain_prose() -> TestResult {
-        let text =
-            "\"\"\"Send it.\n\nThe notes follow.\n\n    An aside in plain prose.\n\n    >>> run()\n    1\n\"\"\"\n";
-        for style in STYLE_NAMES {
-            let got = prose(text, style)?;
-            assert!(got.contains("The notes follow."), "{style:?}: {got:?}");
-            assert!(got.contains("An aside in plain prose."), "{style:?}: {got:?}");
-            assert!(!got.contains(">>>"), "{style:?}: {got:?}");
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn a_title_a_doctest_and_a_literal_block_are_not_prose_in_any_style() -> TestResult {
-        let text = concat!(
-            "\"\"\"requests.utils\n~~~~~~~~~~~~~~\n\nThe helpers.\n\n>>> f()\n['a', 'b']\n\n",
-            "Use it::\n\n    code()\n\nDone here.\n\n----\n\nEnd.\n\"\"\"\n"
-        );
-        for style in STYLE_NAMES {
-            let got = prose(text, style)?;
-            for markup in ["requests.utils", "~~~~", "[", "code()", "----", "::"] {
-                assert!(!got.contains(markup), "{style:?}: markup {markup:?} is prose in {got:?}");
-            }
-            for description in ["The helpers.", "Use it:", "Done here.", "End."] {
-                assert!(got.contains(description), "{style:?}: description {description:?} is missing in {got:?}");
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn the_term_of_a_definition_list_is_not_prose_and_its_text_is() -> TestResult {
-        let text = "\"\"\"Send it.\n\nUnix (POSIX):\n    The home folder of the user.\n\"\"\"\n";
-        for style in STYLE_NAMES {
-            let got = prose(text, style)?;
-            assert!(!got.contains("Unix"), "{style:?}: {got:?}");
-            assert!(got.contains("The home folder of the user."), "{style:?}: {got:?}");
-        }
-        Ok(())
-    }
-}
+mod tests;
