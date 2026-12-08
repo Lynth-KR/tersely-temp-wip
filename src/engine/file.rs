@@ -7,7 +7,7 @@ use crate::comments::classify::{Classified, classify, mark_code, own_code_lines}
 use crate::comments::doc_formats::go::{go_doc_names, mark_example_output};
 use crate::comments::extract::{Comment, Language, language_of};
 use crate::comments::ignores::blank_ignored;
-use crate::config::Config;
+use crate::config::{Config, RuleFilter};
 use crate::diagnostic::Finding;
 use crate::document::View;
 use crate::markdown;
@@ -47,7 +47,7 @@ pub(crate) fn classify_source(
 
 /// Runs built-in comment rules on `source`, merges `alerts`, and settles directives.
 pub(crate) fn source_findings(
-    path: &str,
+    filter: &RuleFilter<'_>,
     source: &Source,
     view: &View,
     config: &Config,
@@ -75,7 +75,6 @@ pub(crate) fn source_findings(
             language,
         }),
     };
-    let filter = config.rule_filter(path);
     let enabled = active_rules(|rule| filter.enabled(rule), false);
     found.extend(run_rules(&ctx, &enabled));
 
@@ -85,7 +84,7 @@ pub(crate) fn source_findings(
 
 /// Computes all findings for a Markdown file, settles directives, and sorts unique results.
 pub(crate) fn markdown_findings(
-    path: &str,
+    filter: &RuleFilter<'_>,
     lines: &[String],
     view: &mut View,
     alerts: Vec<Finding>,
@@ -106,7 +105,6 @@ pub(crate) fn markdown_findings(
         options: config.rule_options(),
         input: Input::Markdown { hard_breaks: &hard_breaks },
     };
-    let filter = config.rule_filter(path);
     let enabled = active_rules(|rule| filter.enabled(rule), true);
     let mut found = alerts;
     found.extend(run_rules(&ctx, &enabled));

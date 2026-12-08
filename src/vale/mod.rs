@@ -6,7 +6,6 @@ mod protocol;
 mod styles;
 mod view;
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -94,18 +93,20 @@ impl ValePool {
         self.sessions.clear();
     }
 
-    fn session(&mut self, terms: &BTreeMap<String, Vec<String>>) -> Result<&ValeSession> {
-        let styles = if let Some(path) = &self.styles {
-            path.clone()
-        } else {
-            let prepared = prepare_vale_styles()?;
-            self.styles = Some(prepared.clone());
-            prepared
-        };
-        match self.sessions.entry(terms.clone()) {
-            Entry::Occupied(entry) => Ok(entry.into_mut()),
-            Entry::Vacant(entry) => Ok(entry.insert(ValeSession::open(&styles, terms)?)),
+    /// Returns the path of the staged styles, staging them on the first call.
+    fn styles(&mut self) -> Result<&Path> {
+        if self.styles.is_none() {
+            self.styles = Some(prepare_vale_styles()?);
         }
+        self.styles.as_deref().ok_or_else(|| Error::vale("the styles of Vale are not staged"))
+    }
+
+    fn session(&mut self, terms: &BTreeMap<String, Vec<String>>) -> Result<&ValeSession> {
+        if !self.sessions.contains_key(terms) {
+            let session = ValeSession::open(self.styles()?, terms)?;
+            self.sessions.insert(terms.clone(), session);
+        }
+        Ok(&self.sessions[terms])
     }
 
     /// Parses `texts` under `terms`, skipping Vale initialization when `texts` is empty.

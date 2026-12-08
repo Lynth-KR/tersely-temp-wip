@@ -58,10 +58,9 @@ impl Rule for CppLineComment {
             return;
         }
         let message = "a /* */ comment on lines of its own in C++: use // comments";
-        for (idx, line) in ctx.lines.iter().enumerate() {
-            let number = idx + 1;
-            if let Some(comment) = cc.comments.get(&number)
-                && comment.is_c_block()
+        for (&number, comment) in cc.comments {
+            if comment.is_c_block()
+                && let Some(line) = number.checked_sub(1).and_then(|index| ctx.lines.get(index))
                 && block_alone(line)
             {
                 out.push(self.finding(number, 1, message));

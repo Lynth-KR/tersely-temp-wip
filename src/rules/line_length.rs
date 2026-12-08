@@ -14,31 +14,26 @@ const MARKERS: &[&str] =
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
 
-/// A word of a line, with the character where it ends.
-struct Word<'a> {
-    end: usize,
-    text: &'a str,
-}
-
-/// The words of a line and the position of the first word that ends past the width.
+/// The first word of a line, the first word that ends past the width, and the position of that word.
 struct Crossing<'a> {
-    words: Vec<Word<'a>>,
+    first: &'a str,
     index: usize,
+    word: &'a str,
 }
 
 /// Finds the first word of `rest` that ends past `width` when `rest` starts at the character `start_chars`.
 fn crossing_word(rest: &str, start_chars: usize, width: usize) -> Option<Crossing<'_>> {
     let (mut ended, mut at) = (0, 0);
-    let words: Vec<Word<'_>> = UNIT_RE
-        .find_iter(rest)
-        .map(|m| {
-            ended += rest[at..m.end()].chars().count();
-            at = m.end();
-            Word { end: ended, text: m.as_str() }
-        })
-        .collect();
-    let index = words.iter().position(|word| start_chars + word.end > width)?;
-    Some(Crossing { words, index })
+    let mut first = None;
+    for (index, m) in UNIT_RE.find_iter(rest).enumerate() {
+        ended += rest[at..m.end()].chars().count();
+        at = m.end();
+        let first = *first.get_or_insert(m.as_str());
+        if start_chars + ended > width {
+            return Some(Crossing { first, index, word: m.as_str() });
+        }
+    }
+    None
 }
 
 fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) {
@@ -54,13 +49,13 @@ fn check_markdown(ctx: &CheckContext<'_>, out: &mut Vec<Finding>, width: usize) 
             let start_byte = lead_re.find(line).map_or(0, |m| m.end());
             let start_chars = line[..start_byte].chars().count();
             let rest_str = &line[start_byte..];
-            let Some(Crossing { words, index }) = crossing_word(rest_str, start_chars, width) else {
+            let Some(Crossing { index, word, .. }) = crossing_word(rest_str, start_chars, width) else {
                 continue;
             };
             if index == 0 {
                 continue;
             }
-            let word_chars = words[index].text.chars().count();
+            let word_chars = word.chars().count();
             if start_chars + word_chars > width {
                 continue;
             }
@@ -95,17 +90,16 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         if start_chars >= width {
             continue;
         }
-        let Some(Crossing { words, index }) = crossing_word(rest, start_chars, width) else {
+        let Some(Crossing { first: first_word, index, word }) = crossing_word(rest, start_chars, width) else {
             continue;
         };
-        let first_word = words[0].text;
         let has_marker = MARKERS.contains(&first_word) || LINE_MARKER_RE.is_match(first_word);
         let first = usize::from(has_marker);
         if index <= first {
             continue;
         }
         let marker_chars = if has_marker { first_word.chars().count() } else { 0 };
-        let crossing_chars = words[index].text.chars().count();
+        let crossing_chars = word.chars().count();
         if start_chars + marker_chars + 1 + crossing_chars > width {
             continue;
         }

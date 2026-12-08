@@ -262,7 +262,7 @@ mod tests {
         let source = classify_source("a.cpp", text, &cfg, comments);
         let mut vale = ValePool::new();
         let (view, alerts) = vale.read_file(&source.classified.segments, &source.lines, &cfg.terms)?;
-        let found = source_findings("a.cpp", &source, &view, &cfg, alerts);
+        let found = source_findings(&cfg.rule_filter("a.cpp"), &source, &view, &cfg, alerts);
         let edits = edits_of("a.cpp", text, &found, &cfg, false, &mut vale)?;
         let after = apply(text, edits);
         assert_eq!(after, "int x;\r\n// Café holds one entry.\r\n// It works.\r\n");
@@ -279,7 +279,7 @@ mod tests {
         let mut vale = ValePool::new();
         let segment = segment_of_file(&lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
         let (mut view, alerts) = vale.read_file(&[segment], &lines, &cfg.terms)?;
-        let found = markdown_findings("a.md", &lines, &mut view, alerts, &cfg);
+        let found = markdown_findings(&cfg.rule_filter("a.md"), &lines, &mut view, alerts, &cfg);
         let edits = edits_of("a.md", text, &found, &cfg, true, &mut vale)?;
         let after = apply(text, edits);
         assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
@@ -287,7 +287,8 @@ mod tests {
         let second_lines: Vec<String> = after.lines().map(str::to_string).collect();
         let second_segment = segment_of_file(&second_lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
         let (mut second_view, second_alerts) = vale.read_file(&[second_segment], &second_lines, &cfg.terms)?;
-        let second_found = markdown_findings("a.md", &second_lines, &mut second_view, second_alerts, &cfg);
+        let second_found =
+            markdown_findings(&cfg.rule_filter("a.md"), &second_lines, &mut second_view, second_alerts, &cfg);
         let second_edits = edits_of("a.md", &after, &second_found, &cfg, true, &mut vale)?;
         let second_after = apply(&after, second_edits);
         assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");

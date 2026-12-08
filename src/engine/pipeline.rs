@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use rayon::prelude::*;
 
 use crate::comments::extract::{comments_of, readable};
-use crate::config::{Config, Resolver};
+use crate::config::{Config, Resolver, RuleFilter};
 use crate::diagnostic::{Finding, source_order, with_severity};
 use crate::document::{Segment, View};
 use crate::error::Result;
@@ -47,25 +47,25 @@ pub(crate) struct Checked {
     pub(crate) reuse: HashMap<String, Reuse>,
 }
 
-enum ParsedFile {
-    Code { path: String, source: Source, needs_vale: bool, prose_bytes: usize },
-    Markdown { path: String, lines: Vec<String>, segment: Option<Segment>, prose_bytes: usize },
+/// A file after Tersely read and classified it, before Vale and the rules run.
+struct ParsedFile<'a> {
+    path: String,
+    /// The rules that apply to the path.
+    filter: RuleFilter<'a>,
+    prose_bytes: usize,
+    body: Body,
 }
 
-impl ParsedFile {
-    fn prose_bytes(&self) -> usize {
-        match self {
-            Self::Code { prose_bytes, .. } | Self::Markdown { prose_bytes, .. } => *prose_bytes,
-        }
-    }
+enum Body {
+    Code { source: Source, needs_vale: bool },
+    Markdown { lines: Vec<String>, segment: Option<Segment> },
 }
 
 fn segment_prose_bytes(segment: &Segment) -> usize {
     segment.pieces.iter().map(|piece| piece.text.len() + 1).sum()
 }
 
-fn file_needs_vale(settings: &Config, path: &str, is_markdown: bool) -> bool {
-    let filter = settings.rule_filter(path);
+fn file_needs_vale(settings: &Config, filter: &RuleFilter<'_>, is_markdown: bool) -> bool {
     needs_vale(|rule| filter.enabled(rule), is_markdown, settings.use_directives)
 }
 
@@ -98,10 +98,18 @@ fn prepare_candidates(
     candidates
 }
 
-fn parse_in_memory(path: &str, kind: &str, is_markdown: bool, text: &str, settings: &Config) -> Option<ParsedFile> {
+fn parse_in_memory<'a>(
+    path: &str,
+    kind: &str,
+    is_markdown: bool,
+    text: &str,
+    settings: &'a Config,
+) -> Option<ParsedFile<'a>> {
+    let filter = settings.rule_filter(path);
+    let needs = file_needs_vale(settings, &filter, is_markdown);
     if is_markdown {
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let (segment, prose_bytes) = if file_needs_vale(settings, path, true) {
+        let (segment, prose_bytes) = if needs {
             let seg = markdown::segment_of_file(
                 &lines,
                 settings.block_patterns(),
@@ -113,29 +121,29 @@ fn parse_in_memory(path: &str, kind: &str, is_markdown: bool, text: &str, settin
         } else {
             (None, 0)
         };
-        return Some(ParsedFile::Markdown { path: path.to_string(), lines, segment, prose_bytes });
+        return Some(ParsedFile {
+            path: path.to_string(),
+            filter,
+            prose_bytes,
+            body: Body::Markdown { lines, segment },
+        });
     }
     let comments = comments_of(kind, text)?;
     let source = classify_source(kind, text, settings, comments);
-    let needs = file_needs_vale(settings, path, false);
     let prose_bytes = if needs { source.classified.segments.iter().map(segment_prose_bytes).sum() } else { 0 };
-    Some(ParsedFile::Code { path: path.to_string(), source, needs_vale: needs, prose_bytes })
+    Some(ParsedFile { path: path.to_string(), filter, prose_bytes, body: Body::Code { source, needs_vale: needs } })
 }
 
-fn parse_candidate(
+fn parse_candidate<'a>(
     root: &Path,
     cand: &Candidate,
-    settings: &Config,
+    settings: &'a Config,
     texts: &BTreeMap<String, String>,
-) -> Option<ParsedFile> {
+) -> Option<ParsedFile<'a>> {
     if let Some(in_mem) = texts.get(&cand.path) {
         return parse_in_memory(&cand.path, &cand.kind, cand.is_markdown, in_mem, settings);
     }
-    let full = root.join(&cand.path);
-    if !full.is_file() {
-        return None;
-    }
-    let data = fs::read(&full).ok()?;
+    let data = fs::read(root.join(&cand.path)).ok()?;
     if !cand.is_markdown && data.contains(&0) {
         return None;
     }
@@ -144,30 +152,25 @@ fn parse_candidate(
 }
 
 /// Returns the source lines of `file`.
-fn file_lines(file: &ParsedFile) -> &[String] {
-    match file {
-        ParsedFile::Code { source, .. } => &source.lines,
-        ParsedFile::Markdown { lines, .. } => lines,
+fn file_lines<'f>(file: &'f ParsedFile<'_>) -> &'f [String] {
+    match &file.body {
+        Body::Code { source, .. } => &source.lines,
+        Body::Markdown { lines, .. } => lines,
     }
 }
 
 /// Returns the segments of `file` that Vale reads.
-fn file_segments(file: &ParsedFile) -> &[Segment] {
-    match file {
-        ParsedFile::Code { source, needs_vale: true, .. } => &source.classified.segments,
-        ParsedFile::Markdown { segment: Some(segment), .. } => std::slice::from_ref(segment),
-        ParsedFile::Code { needs_vale: false, .. } | ParsedFile::Markdown { segment: None, .. } => &[],
+fn file_segments<'f>(file: &'f ParsedFile<'_>) -> &'f [Segment] {
+    match &file.body {
+        Body::Code { source, needs_vale: true } => &source.classified.segments,
+        Body::Markdown { segment: Some(segment), .. } => std::slice::from_ref(segment),
+        Body::Code { needs_vale: false, .. } | Body::Markdown { segment: None, .. } => &[],
     }
 }
 
 /// Checks `file` with the documents of Vale for its segments.
 /// With `keep`, a file with a layout finding also returns what the check read from it.
-fn check_one_file(
-    file: ParsedFile,
-    docs_for_file: Vec<Option<ValeDoc>>,
-    settings: &Config,
-    keep: bool,
-) -> (Vec<(String, Finding)>, Option<(String, Reuse)>) {
+fn check_one_file(file: ParsedFile<'_>, docs_for_file: Vec<Option<ValeDoc>>, settings: &Config, keep: bool) -> Checked {
     let mut view = View::default();
     let mut file_alerts = Vec::new();
     for (segment, doc) in file_segments(&file).iter().zip(docs_for_file) {
@@ -176,26 +179,30 @@ fn check_one_file(
         }
     }
     view.sort_units();
-    let (path, found, reuse) = match file {
-        ParsedFile::Code { path, source, needs_vale, .. } => {
-            let found = source_findings(&path, &source, &view, settings, file_alerts);
-            (path, found, (keep && needs_vale).then_some(Reuse::Code { source, view }))
+    let ParsedFile { path, filter, body, .. } = file;
+    let (found, reuse) = match body {
+        Body::Code { source, needs_vale } => {
+            let found = source_findings(&filter, &source, &view, settings, file_alerts);
+            (found, (keep && needs_vale).then_some(Reuse::Code { source, view }))
         }
-        ParsedFile::Markdown { path, lines, segment, .. } => {
+        Body::Markdown { lines, segment } => {
             // The check changes its view of a Markdown file, so the fix gets a copy of the view as Vale read it.
             let pristine = (keep && segment.is_some()).then(|| view.clone());
-            let found = markdown_findings(&path, &lines, &mut view, file_alerts, settings);
-            (path, found, pristine.map(|view| Reuse::Markdown { view }))
+            let found = markdown_findings(&filter, &lines, &mut view, file_alerts, settings);
+            (found, pristine.map(|view| Reuse::Markdown { view }))
         }
     };
     let found: Vec<Finding> = found.into_iter().map(|f| with_severity(f, &settings.severity)).collect();
-    let reuse = reuse.filter(|_| found.iter().any(|f| is_layout_rule(&f.rule))).map(|reuse| (path.clone(), reuse));
-    (found.into_iter().map(|f| (path.clone(), f)).collect(), reuse)
+    let reuse = reuse.filter(|_| found.iter().any(|f| is_layout_rule(&f.rule)));
+    Checked {
+        reuse: reuse.map(|reuse| (path.clone(), reuse)).into_iter().collect(),
+        found: found.into_iter().map(|f| (path.clone(), f)).collect(),
+    }
 }
 
 fn check_batch(
     vale: &mut ValePool,
-    batch: Vec<ParsedFile>,
+    batch: Vec<ParsedFile<'_>>,
     settings: &Config,
     keep: bool,
     out: &mut Checked,
@@ -221,15 +228,15 @@ fn check_batch(
     let mut docs = vale.read_batch(&text_refs, &settings.terms)?.into_iter();
     drop(texts);
 
-    // The slots grow with the files and the segments, so the documents come out in the order of the slots.
+    // The slots grow with the files and the segments, so the documents arrive in the order of the slots.
     let per_file_docs: Vec<Vec<Option<ValeDoc>>> =
         slots.iter().map(|file_slots| file_slots.iter().map(|slot| slot.and_then(|_| docs.next())).collect()).collect();
 
     if batch.len() == 1 {
         if let Some((file, docs_for_file)) = batch.into_iter().zip(per_file_docs).next() {
-            let (found, reuse) = check_one_file(file, docs_for_file, settings, keep);
-            out.found.extend(found);
-            out.reuse.extend(reuse);
+            let checked = check_one_file(file, docs_for_file, settings, keep);
+            out.found.extend(checked.found);
+            out.reuse.extend(checked.reuse);
         }
         return Ok(());
     }
@@ -239,9 +246,9 @@ fn check_batch(
         .zip(per_file_docs.into_par_iter())
         .map(|(file, docs_for_file)| check_one_file(file, docs_for_file, settings, keep))
         .collect();
-    for (found, reuse) in checked {
-        out.found.extend(found);
-        out.reuse.extend(reuse);
+    for one in checked {
+        out.found.extend(one.found);
+        out.reuse.extend(one.reuse);
     }
     Ok(())
 }
@@ -291,7 +298,7 @@ fn run_group(
         return Ok(());
     }
     if candidates.len() <= SERIAL_FILES {
-        let batch: Vec<ParsedFile> =
+        let batch: Vec<ParsedFile<'_>> =
             candidates.iter().filter_map(|cand| parse_candidate(root, cand, settings, texts)).collect();
         if !batch.is_empty() {
             check_batch(vale, batch, settings, keep, out)?;
@@ -300,7 +307,7 @@ fn run_group(
     }
 
     let next_idx = AtomicUsize::new(0);
-    let (tx, rx) = mpsc::sync_channel::<ParsedFile>(CHANNEL_BOUND);
+    let (tx, rx) = mpsc::sync_channel::<ParsedFile<'_>>(CHANNEL_BOUND);
     let workers = candidates.len().min(std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get));
 
     std::thread::scope(|scope| {
@@ -327,7 +334,7 @@ fn run_group(
         let mut batch = Vec::with_capacity(CHUNK_FILES.min(candidates.len()));
         let mut batch_bytes = 0usize;
         while let Ok(item) = rx.recv() {
-            batch_bytes += item.prose_bytes();
+            batch_bytes += item.prose_bytes;
             batch.push(item);
             if batch.len() >= CHUNK_FILES || batch_bytes >= CHUNK_PROSE_BYTES {
                 let chunk = std::mem::take(&mut batch);
