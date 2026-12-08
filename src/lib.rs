@@ -7,6 +7,7 @@ mod error;
 
 // Layer 1 holds pure data, path, document, git, ignore, and text primitives.
 mod assets;
+mod diff;
 mod document;
 mod git;
 mod ignores;

@@ -11,9 +11,9 @@ use crate::comments::extract::{
     Language, comments_of, first_non_extra_named_child, is_comment_node, language_of, python_docstring_statements,
     ts_language_for,
 };
+use crate::diff::differences;
 use crate::error::Result;
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_many};
-use crate::text::differences;
 
 /// Returns non-empty code lines of `text` with comments stripped as 1-based `(line, text)` pairs.
 fn code_lines<'a>(path: &str, text: &'a str) -> Option<Vec<(usize, &'a str)>> {

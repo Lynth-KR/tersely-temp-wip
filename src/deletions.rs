@@ -9,11 +9,12 @@ use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
-use similar::{Algorithm, DiffTag, capture_diff_slices};
+use similar::{DiffTag, capture_diff_slices};
 
 use crate::comments::classify::blocks;
 use crate::comments::extract::{comments_of, language_of};
 use crate::config::{Config, Resolver};
+use crate::diff::DIFF_ALGORITHM;
 use crate::error::{Error, Result};
 use crate::git::{git, show_texts};
 
@@ -61,7 +62,7 @@ fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) -> Option<V
     let new_lines: Vec<&str> = new.lines().collect();
     let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
     let mut touched: Vec<usize> = Vec::new();
-    for op in capture_diff_slices(Algorithm::RawMyers, &line_views, &new_lines) {
+    for op in capture_diff_slices(DIFF_ALGORITHM, &line_views, &new_lines) {
         let (tag, old_range, new_range) = op.as_tag_tuple();
         if tag == DiffTag::Equal {
             for (i, j) in old_range.zip(new_range) {

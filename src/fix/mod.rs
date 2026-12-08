@@ -11,10 +11,11 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use similar::{Algorithm, TextDiff};
+use similar::TextDiff;
 
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, source_order};
+use crate::diff::DIFF_ALGORITHM;
 use crate::engine::{Reuse, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
@@ -216,7 +217,7 @@ pub(crate) fn format_diff(changed: &BTreeMap<String, (String, String)>) -> Strin
         let old_lines: Vec<&str> = old_text.split_inclusive('\n').collect();
         let new_lines: Vec<&str> = new_text.split_inclusive('\n').collect();
         let text_diff = TextDiff::configure()
-            .algorithm(Algorithm::RawMyers)
+            .algorithm(DIFF_ALGORITHM)
             .newline_terminated(true)
             .diff_slices(&old_lines, &new_lines);
         let _ = write!(

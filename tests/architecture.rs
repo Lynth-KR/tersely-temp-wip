@@ -10,6 +10,7 @@ const LAYERS: &[(&str, usize)] = &[
     ("diagnostic", 0),
     ("error", 0),
     ("assets", 1),
+    ("diff", 1),
     ("document", 1),
     ("git", 1),
     ("ignores", 1),

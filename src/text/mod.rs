@@ -1,31 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Shared text helpers: lines, characters and columns, inline code spans, and the diff of tokens.
+//! Shared text helpers: lines, characters and columns, and inline code spans.
 
 mod directives;
 mod tags;
 
 use std::borrow::Cow;
-use std::hash::Hash;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 pub(crate) use directives::{
     directive_find_first, directive_find_ranges, directive_match_start, directive_strip_all, is_tool_marker,
 };
 pub(crate) use tags::{DocTag, TagKind, Tags, label_of, match_tag, tag_of};
-
-/// Returns the 1-based new line number of each non-equal opcode between `old` and `new`.
-pub(crate) fn differences<T: Eq + Hash + Ord>(old: &[(usize, T)], new: &[(usize, T)]) -> Vec<usize> {
-    let old_vals: Vec<&T> = old.iter().map(|(_, token)| token).collect();
-    let new_vals: Vec<&T> = new.iter().map(|(_, token)| token).collect();
-    capture_diff_slices(Algorithm::RawMyers, &old_vals, &new_vals)
-        .into_iter()
-        .filter(|op| op.tag() != DiffTag::Equal)
-        .map(|op| if new.is_empty() { 1 } else { new[op.new_range().start.min(new.len() - 1)].0 })
-        .collect()
-}
 
 /// Splits `text` into its lines, with the byte offset where each line starts.
 ///
@@ -151,15 +138,6 @@ pub(crate) fn has_words(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn differences_give_the_new_line_of_each_edit() {
-        let old = [(1, "a"), (2, "b"), (3, "c")];
-        assert_eq!(differences(&old, &old), Vec::<usize>::new());
-        assert_eq!(differences(&old, &[(1, "a"), (2, "x"), (3, "c")]), vec![2]);
-        assert_eq!(differences(&old, &[(1, "a"), (2, "c"), (5, "d")]), vec![2, 5]);
-        assert_eq!(differences(&old, &[]), vec![1]);
-    }
 
     #[test]
     fn a_line_ends_at_a_line_feed_and_a_lone_carriage_return_stays() {
