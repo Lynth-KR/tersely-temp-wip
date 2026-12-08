@@ -13,11 +13,6 @@ use crate::rules::{CheckContext, Rule};
 pub(crate) static LINE_MARKER_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A(?:/{2,}|//!|#+|-{2,}|;+|%+)\z"));
 
-/// Reports whether `marker` opens a block comment of C or C++.
-pub(crate) fn is_block_marker(marker: &str) -> bool {
-    matches!(marker, "/*" | "/**" | "/*!")
-}
-
 /// Returns each unit that holds sentences on at least one line, with its index.
 pub(crate) fn sentence_units(view: &View) -> impl Iterator<Item = (usize, &Unit)> {
     view.units.iter().enumerate().filter(|(_, unit)| unit.holds_sentences() && !unit.lines().is_empty())

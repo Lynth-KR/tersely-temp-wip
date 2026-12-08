@@ -7,7 +7,6 @@ use regex::Regex;
 
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::helpers::is_block_marker;
 use crate::rules::{CheckContext, Input, Rule};
 
 /// Reports standalone `/* ... */` comment blocks on lines of their own in C++ files.
@@ -62,7 +61,7 @@ impl Rule for CppLineComment {
         for (idx, line) in ctx.lines.iter().enumerate() {
             let number = idx + 1;
             if let Some(comment) = cc.comments.get(&number)
-                && is_block_marker(&comment.marker)
+                && comment.is_c_block()
                 && block_alone(line)
             {
                 out.push(self.finding(number, 1, message));

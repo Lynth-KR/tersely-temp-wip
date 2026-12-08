@@ -20,6 +20,14 @@ pub(crate) const DOCSTRING: &str = "\"\"\"";
 
 pub(super) const BANNER_RUN: usize = 5;
 
+/// The markers that open a block comment or a block of text, which a line of it does not start with.
+const BLOCK_MARKERS: &[&str] = &["\"\"\"", "/*", "/**", "/*!", "--[[", "<!--"];
+
+/// Reports whether `marker` opens a block comment of C or C++.
+pub(crate) fn is_c_block(marker: &str) -> bool {
+    matches!(marker, "/*" | "/**" | "/*!")
+}
+
 /// One extracted comment line with its marker and source placement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Comment {
@@ -31,6 +39,21 @@ pub(crate) struct Comment {
 }
 
 impl Comment {
+    /// Reports whether the comment is a line of a block comment of C or C++.
+    pub(crate) fn is_c_block(&self) -> bool {
+        is_c_block(&self.marker)
+    }
+
+    /// Reports whether the comment is a line of a Python docstring.
+    pub(crate) fn is_docstring(&self) -> bool {
+        self.marker == DOCSTRING
+    }
+
+    /// Reports whether the comment is a line of a block, so its text does not start with its marker.
+    pub(crate) fn is_block(&self) -> bool {
+        BLOCK_MARKERS.contains(&self.marker.as_str())
+    }
+
     /// Builds the comment of a `tersely:` directive in an HTML comment of Markdown.
     pub(crate) fn directive(text: &str) -> Self {
         Self { text: text.to_string(), marker: "<!--".to_string(), code: false, after_code: None }

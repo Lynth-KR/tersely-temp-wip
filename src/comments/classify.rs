@@ -8,11 +8,11 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, block_joins, reader_for};
-use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
+use crate::comments::extract::{Comment, Language, is_banner, is_c_block};
 use crate::comments::ignores::align;
 use crate::document::{Piece, Segment, Tag, places_of};
 use crate::text::{
-    BLOCK_MARKERS, TagKind, Tags, blank_spans, directive_find_first, directive_find_ranges, directive_match_start,
+    TagKind, Tags, blank_spans, directive_find_first, directive_find_ranges, directive_match_start,
     directive_strip_all, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
 };
 
@@ -105,7 +105,7 @@ fn tool_label(lines: &SourceLines<'_>, number: usize, comment: &Reading<'_>, col
     if PINNED_RE.is_match(code.trim_end()) && VERSION_RE.is_match(comment.text.trim()) {
         return true;
     }
-    comment.marker.starts_with("/*") && code_after_close(lines, number, column)
+    is_c_block(comment.marker) && code_after_close(lines, number, column)
 }
 
 /// A tag or a linter directive that starts a row, with the text after it.
@@ -162,7 +162,7 @@ pub(crate) fn mark_code(comments: &mut BTreeMap<usize, Comment>, own: &HashSet<u
     let mut previous: Option<usize> = None;
     let mut previous_marker = String::new();
     for (&number, comment) in comments.iter_mut() {
-        if comment.marker == DOCSTRING || own.contains(&number) {
+        if comment.is_docstring() || own.contains(&number) {
             previous = None;
             continue;
         }
@@ -223,7 +223,7 @@ fn dedent_pieces(pieces: Vec<Piece>, skip: usize) -> Vec<Piece> {
 }
 
 fn still_open(lines: &[String], number: usize, comment: &Comment) -> bool {
-    if !comment.marker.starts_with("/*") {
+    if !comment.is_c_block() {
         return false;
     }
     let Some(line) = number.checked_sub(1).and_then(|i| lines.get(i)) else {
@@ -267,7 +267,7 @@ pub(crate) fn blocks(
 
 fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<Option<usize>>) {
     let line = lines.get(number - 1).map_or("", String::as_str);
-    if !BLOCK_MARKERS.contains(&comment.marker.as_str()) && comment.after_code.is_none() {
+    if !comment.is_block() && comment.after_code.is_none() {
         let stripped = line.trim_start();
         if stripped.starts_with(&comment.marker) {
             let lead_bytes = line.len() - stripped.len();
@@ -306,7 +306,7 @@ fn reason_of(
     if is_tool_marker(text) || comment.after_code.is_some_and(|column| tool_label(lines, number, comment, column)) {
         return Some(NotProseReason::Tool);
     }
-    if comment.marker.starts_with("/*") && comment.after_code.is_none() && code_after_close(lines, number, 0) {
+    if is_c_block(comment.marker) && comment.after_code.is_none() && code_after_close(lines, number, 0) {
         return Some(NotProseReason::Tool);
     }
     if is_banner(text) {

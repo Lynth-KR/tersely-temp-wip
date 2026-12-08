@@ -9,12 +9,6 @@ use std::sync::LazyLock;
 use regex::Regex;
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
-/// Comment markers that introduce doc comments.
-pub(crate) const DOC_MARKERS: &[&str] = &["///", "//!", "/**", "/*!", "\"\"\""];
-
-/// Comment markers that open a block comment.
-pub(crate) const BLOCK_MARKERS: &[&str] = &["\"\"\"", "/*", "/**", "/*!", "--[[", "<!--"];
-
 /// Comment markers that start a comment line as a standalone token.
 pub(crate) const MARKERS: &[&str] =
     &["//", "///", "//!", "#", "--", "---", "*", "/*", "/**", "/*!", "--[[", "<!--", "\"\"\"", ";", ";;", "%"];

@@ -9,12 +9,15 @@ use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::{CheckContext, CommentContext, Input, Rule};
 use crate::text::{
-    DOC_MARKERS, blank_spans, directive_find_first, directive_find_ranges, directive_strip_all, has_words, is_license,
+    blank_spans, directive_find_first, directive_find_ranges, directive_strip_all, has_words, is_license,
     replace_spans_with_code,
 };
 
 /// Requires a prose reason on third-party linter directives and Rust `allow`/`expect` attributes.
 pub(crate) struct ExceptionReason;
+
+/// The markers of doc comments.
+const DOC_MARKERS: &[&str] = &["///", "//!", "/**", "/*!", "\"\"\""];
 
 static RUST_ALLOW_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"#!?\[(allow|expect)\("));
 

@@ -6,11 +6,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::extract::{Comment, comments_of};
+use crate::comments::extract::{Comment, DOCSTRING, comments_of, is_c_block};
 use crate::document::Unit;
 use crate::engine::classify_source;
 use crate::error::Result;
-use crate::rules::helpers::{LINE_MARKER_RE, is_block_marker};
+use crate::rules::helpers::LINE_MARKER_RE;
 use crate::text::{blank_spans, directive_find_ranges};
 
 use crate::vale::ValePool;
@@ -99,9 +99,9 @@ fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> O
         prefixes.into_iter().next()?.to_string()
     };
     let rest_trimmed = rest.trim();
-    let allowed = if marker.starts_with("/*") {
+    let allowed = if is_c_block(marker) {
         matches!(rest_trimmed, "*" | "")
-    } else if marker == "\"\"\"" {
+    } else if marker == DOCSTRING {
         rest_trimmed.is_empty()
     } else {
         rest_trimmed == marker
@@ -148,11 +148,11 @@ fn comment_reflow_runs(
             continue;
         }
         let raw: Vec<&str> = numbers.iter().map(|&n| lines[n - 1].as_str()).collect();
-        let shape = if unit.tag.is_tagged() || is_block_marker(&first.marker) {
+        let shape = if unit.tag.is_tagged() || first.is_c_block() {
             placed_shape(&raw, unit, &numbers, &first.marker)
         } else if LINE_MARKER_RE.is_match(&first.marker) {
             line_comment_shape(&raw, &first.marker)
-        } else if first.marker == "\"\"\"" {
+        } else if first.is_docstring() {
             docstring_shape(&raw)
         } else {
             None
