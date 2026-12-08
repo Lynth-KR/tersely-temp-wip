@@ -1047,6 +1047,25 @@ mod tests {
     }
 
     #[test]
+    fn the_preamble_of_a_cgo_import_is_the_comment_of_the_spec_first() -> TestResult {
+        // `ParseGo` in `cmd/cgo/ast.go` takes `s.Doc`, and `decl.Doc` only when the spec has none and is alone.
+        let cases = [
+            ("// decl\nimport (\n\t// spec\n\t\"C\"\n)\n", vec!["decl"]),
+            ("// decl\nimport (\n\t\"C\"\n)\n", vec![]),
+            ("// decl\nimport (\n\t\"C\"\n\t\"fmt\"\n)\n", vec!["decl"]),
+            ("// decl\nimport \"C\"\n", vec![]),
+            ("// foo\n/* c */ import \"C\"\n", vec!["foo", "c"]),
+            ("// foo\n\nimport \"C\"\n", vec!["foo"]),
+        ];
+        for (text, expected) in cases {
+            let found = comments_of("a.go", text).ok_or("no comments")?;
+            let texts: Vec<&str> = found.values().map(|comment| comment.text.as_str()).collect();
+            assert_eq!(texts, expected, "{text}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn cleans_doc_links_and_preserves_prose_links_and_unicode_columns() {
         let line = "See \u{03b1} [Client], [http.Client], [*bufio.Writer], [encoding/json.Marshal], [text], and [Page](https://x).";
         let cols = places_of(line, 0);

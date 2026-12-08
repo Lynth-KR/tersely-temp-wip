@@ -166,9 +166,36 @@ fn is_plain_python_string(node: Node<'_>, src: &[u8]) -> bool {
     }
 }
 
+/// Returns the indexes in `nodes` of the lead comment of `target`: the comments right above it, with no blank line.
+/// A comment group is lead comment when it ends on the line before the token and starts no later than the line
+/// after the comment before it, and a comment that follows code on its line is no part of the group
+/// (`consumeCommentGroup` and `next` in `go/parser/parser.go`).
+/// A comment on the line of the token before it ends the group on that line, so the token has no lead comment.
+fn lead_comments(nodes: &[Node<'_>], src: &[u8], target: Node<'_>) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut line = target.start_position().row;
+    for (at, &node) in nodes.iter().enumerate().rev() {
+        if node.end_byte() > target.start_byte() {
+            continue;
+        }
+        let line_start = src[..node.start_byte()].iter().rposition(|&b| b == b'\n').map_or(0, |pos| pos + 1);
+        let before = &src[line_start..node.start_byte()];
+        let has_code_before = before.iter().any(|&b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c));
+        let same_line = node.end_position().row == target.start_position().row;
+        if same_line || node.end_position().row + 1 < line || has_code_before {
+            break;
+        }
+        found.push(at);
+        line = node.start_position().row;
+    }
+    found
+}
+
 /// Returns, for each of `nodes`, whether it belongs to the preamble comment of a cgo import.
+/// `cmd/cgo/ast.go` (`ParseGo`) takes the doc comment of the spec `import "C"` as the preamble.
+/// It takes the doc comment of the declaration instead only when the spec has none and is the only spec.
 fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> Vec<bool> {
-    let mut targets = Vec::new();
+    let mut found = vec![false; nodes.len()];
     let mut root_cursor = root.walk();
     for decl in root.children(&mut root_cursor) {
         if decl.kind() != "import_declaration" {
@@ -183,30 +210,14 @@ fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> Vec<bool> {
             if let Some(path) = spec.child_by_field_name("path")
                 && &src[path.start_byte()..path.end_byte()] == b"\"C\""
             {
-                targets.push(spec);
-                // `cmd/cgo/ast.go` takes the doc comment of the import spec as the preamble.
-                // It takes the doc comment of the declaration instead when that spec is its only one.
-                if specs.len() == 1 {
-                    targets.push(decl);
+                let mut lead = lead_comments(nodes, src, spec);
+                if lead.is_empty() && specs.len() == 1 {
+                    lead = lead_comments(nodes, src, decl);
+                }
+                for at in lead {
+                    found[at] = true;
                 }
             }
-        }
-    }
-    let mut found = vec![false; nodes.len()];
-    for target in targets {
-        let mut line = target.start_position().row;
-        for (at, &node) in nodes.iter().enumerate().rev() {
-            if node.end_position().row >= target.start_position().row {
-                continue;
-            }
-            let line_start = src[..node.start_byte()].iter().rposition(|&b| b == b'\n').map_or(0, |pos| pos + 1);
-            let before = &src[line_start..node.start_byte()];
-            let has_code_before = before.iter().any(|&b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c));
-            if node.end_position().row + 1 < line || has_code_before {
-                break;
-            }
-            found[at] = true;
-            line = node.start_position().row;
         }
     }
     found

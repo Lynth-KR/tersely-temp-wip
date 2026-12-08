@@ -116,6 +116,9 @@ The name that opens a Go doc comment is no finding of `CodeName`, as Go asks for
 
 In a Go file that ends in `_test.go`, the last comment in the body of an example function (`func ExampleName()`) is code when its text starts with `Output:` or `Unordered output:`, in any case.
 
+In a cgo file, the comment right above `import "C"` is code.
+It is the comment of the import, or the comment of the declaration when it is the only import and has no comment of its own.
+
 In Swift markup, Tersely reads the comment as `DocC` reads it.
 It cuts the markers as the Swift compiler does and takes the least indent off the lines.
 It reads block directives and Doxygen commands first, then Markdown.
