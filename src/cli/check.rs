@@ -19,7 +19,7 @@ use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, target
 use crate::engine::run;
 use crate::error::{Error, Result};
 use crate::fix;
-use crate::git::{git_root, has_head};
+use crate::git::{HeadChange, git_root, has_head};
 use crate::paths::{relative_posix, resolve_path};
 use crate::rules::is_suppressible;
 use crate::structure;
@@ -230,7 +230,7 @@ fn suppress_findings(
 
 fn head_comparison<F>(args: &CheckArgs, option: &str, find: F) -> Result<ExitStatus>
 where
-    F: FnOnce(&Path, &[String]) -> Result<Vec<(String, usize, String)>>,
+    F: FnOnce(&Path, &[String]) -> Result<Vec<HeadChange>>,
 {
     let writing = [
         ("--fix", args.fix),
@@ -270,8 +270,8 @@ where
         args.paths.iter().map(|p| key_of(&root_resolved, &resolve_path(&cwd.join(p)))).filter(|k| k != ".").collect();
 
     let found = find(&root, &rel_paths)?;
-    for (path, line, message) in &found {
-        println!("{path}:{line}: {message}");
+    for change in &found {
+        println!("{}:{}: {}", change.path, change.line, change.message);
     }
     Ok(ExitStatus::from_findings(!found.is_empty()))
 }

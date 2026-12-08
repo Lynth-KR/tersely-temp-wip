@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::difflib::differences;
 use crate::error::{Error, Result};
-use crate::git::git;
+use crate::git::{HeadChange, HeadChanges, git, head_changes};
 use crate::markdown;
 use crate::vale::run_vale_structure;
 
@@ -37,37 +37,24 @@ pub(crate) fn shapes(texts: &[&str]) -> Result<Vec<Vec<(usize, String)>>> {
 }
 
 /// Reports working-tree Markdown edits against `HEAD` that alter document structure.
-pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<(String, usize, String)>> {
-    let mut diff_args = vec!["diff", "HEAD", "--no-renames", "--name-status", "-z", "--"];
-    diff_args.extend(paths.iter().map(String::as_str));
-    let diff_out = git(root, &diff_args)?;
-    let fields: Vec<&str> = diff_out.split('\0').collect();
-
-    let mut out: Vec<(String, usize, String)> = Vec::new();
+pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChange>> {
+    let HeadChanges { tracked, untracked } = head_changes(root, paths)?;
+    let mut out: Vec<HeadChange> = Vec::new();
     let mut pairs: Vec<(String, String, String)> = Vec::new();
 
-    for &[status, path] in fields.as_chunks::<2>().0 {
-        if !markdown::is_markdown(path) {
+    for (path, status) in tracked {
+        if !markdown::is_markdown(&path) {
             continue;
         }
-        if status == "A" || status == "D" {
-            let msg = if status == "A" { "the change adds the file" } else { "the change deletes the file" };
-            out.push((path.to_string(), 1, msg.to_string()));
+        if let Some(message) = status.whole_file_message() {
+            out.push(HeadChange::new(path, 1, message));
             continue;
         }
         let old = git(root, &["show", &format!("HEAD:{path}")])?;
-        let new = fs::read_to_string(root.join(path)).map_err(|err| Error::io(path, err))?;
-        pairs.push((path.to_string(), old, new));
+        let new = fs::read_to_string(root.join(&path)).map_err(|err| Error::io(&path, err))?;
+        pairs.push((path, old, new));
     }
-
-    let mut ls_args = vec!["ls-files", "--others", "--exclude-standard", "-z", "--"];
-    ls_args.extend(paths.iter().map(String::as_str));
-    let untracked = git(root, &ls_args)?;
-    for path in untracked.split('\0') {
-        if !path.is_empty() && markdown::is_markdown(path) {
-            out.push((path.to_string(), 1, "the change adds the file".to_string()));
-        }
-    }
+    out.extend(untracked.into_iter().filter(|path| markdown::is_markdown(path)).map(HeadChange::untracked));
 
     if !pairs.is_empty() {
         let mut texts: Vec<&str> = Vec::with_capacity(pairs.len() * 2);
@@ -89,7 +76,7 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<(St
             let mut seen = HashSet::new();
             for line in differences(old, new) {
                 if seen.insert(line) {
-                    out.push((path.clone(), line, EDITS.to_string()));
+                    out.push(HeadChange::new(path.as_str(), line, EDITS));
                 }
             }
         }
@@ -138,9 +125,9 @@ mod tests {
         assert_eq!(
             found,
             vec![
-                ("a.md".to_string(), 1, EDITS.to_string()),
-                ("b.md".to_string(), 1, "the change deletes the file".to_string()),
-                ("c.md".to_string(), 1, "the change adds the file".to_string()),
+                HeadChange::new("a.md", 1, EDITS),
+                HeadChange::new("b.md", 1, "the change deletes the file"),
+                HeadChange::untracked("c.md"),
             ]
         );
         Ok(())

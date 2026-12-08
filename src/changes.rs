@@ -14,7 +14,7 @@ use crate::comments::extract::{
 use crate::difflib::differences;
 use crate::document::splitlines;
 use crate::error::Result;
-use crate::git::git;
+use crate::git::{HeadChange, HeadChanges, git, head_changes};
 
 /// Decodes C-style quoting produced by git around paths with quotes, backslashes, or control bytes.
 #[cfg(test)]
@@ -291,40 +291,27 @@ pub(crate) fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, 
 }
 
 /// Checks working-tree edits against `HEAD` and reports non-comment changes.
-pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<(String, usize, String)>> {
-    let mut diff_args = vec!["diff", "HEAD", "--no-renames", "--name-status", "-z", "--"];
-    diff_args.extend(paths.iter().map(String::as_str));
-    let diff_out = git(root, &diff_args)?;
-    let fields: Vec<&str> = diff_out.split('\0').collect();
-
-    let mut out: Vec<(String, usize, String)> = Vec::new();
-    for &[status, path] in fields.as_chunks::<2>().0 {
-        if status == "A" || status == "D" {
-            let msg = if status == "A" { "the change adds the file" } else { "the change deletes the file" };
-            out.push((path.to_string(), 1, msg.to_string()));
+pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChange>> {
+    let HeadChanges { tracked, untracked } = head_changes(root, paths)?;
+    let mut out: Vec<HeadChange> = Vec::new();
+    for (path, status) in tracked {
+        if let Some(message) = status.whole_file_message() {
+            out.push(HeadChange::new(path, 1, message));
             continue;
         }
         let Ok(old) = git(root, &["show", &format!("HEAD:{path}")]) else {
-            out.push((path.to_string(), 1, "the file is not text that Tersely reads".to_string()));
+            out.push(HeadChange::new(path, 1, "the file is not text that Tersely reads"));
             continue;
         };
-        let Ok(new) = fs::read_to_string(root.join(path)) else {
-            out.push((path.to_string(), 1, "the file is not text that Tersely reads".to_string()));
+        let Ok(new) = fs::read_to_string(root.join(&path)) else {
+            out.push(HeadChange::new(path, 1, "the file is not text that Tersely reads"));
             continue;
         };
-        for (line, message) in code_differences(path, &old, &new) {
-            out.push((path.to_string(), line, message));
+        for (line, message) in code_differences(&path, &old, &new) {
+            out.push(HeadChange::new(path.as_str(), line, message));
         }
     }
-
-    let mut ls_args = vec!["ls-files", "--others", "--exclude-standard", "-z", "--"];
-    ls_args.extend(paths.iter().map(String::as_str));
-    let untracked = git(root, &ls_args)?;
-    for path in untracked.split('\0') {
-        if !path.is_empty() {
-            out.push((path.to_string(), 1, "the change adds the file".to_string()));
-        }
-    }
+    out.extend(untracked.into_iter().map(HeadChange::untracked));
     out.sort();
     Ok(out)
 }
@@ -403,10 +390,7 @@ mod tests {
         let found = code_changes(root, &[])?;
         assert_eq!(
             found,
-            vec![
-                ("b.c".to_string(), 2, "the change edits code, not only comments".to_string()),
-                ("c.py".to_string(), 1, "the change adds the file".to_string()),
-            ]
+            vec![HeadChange::new("b.c", 2, "the change edits code, not only comments"), HeadChange::untracked("c.py"),]
         );
         Ok(())
     }
