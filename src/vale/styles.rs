@@ -7,8 +7,6 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
-
 use crate::assets::VALE_RULE_FILES;
 use crate::error::{Error, Result};
 
@@ -44,19 +42,20 @@ fn cache_dir_in(
         .unwrap_or_else(env::temp_dir)
 }
 
+/// Hashes `bytes` with 64-bit FNV-1a, which gives the same value on every platform and Rust version.
+fn fnv1a(hash: u64, bytes: &[u8]) -> u64 {
+    bytes.iter().fold(hash, |hash, &byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// Returns the stamp of the embedded rule files as a hex string.
 fn rules_digest() -> String {
-    let mut hasher = Sha256::new();
+    let mut hash = 0xcbf2_9ce4_8422_2325;
     for (name, content) in VALE_RULE_FILES {
-        hasher.update(name.as_bytes());
-        hasher.update(b"\0");
-        hasher.update(content.as_bytes());
+        hash = fnv1a(hash, name.as_bytes());
+        hash = fnv1a(hash, b"\0");
+        hash = fnv1a(hash, content.as_bytes());
     }
-    let bytes = hasher.finalize();
-    let mut hex = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    hex
+    format!("{hash:016x}")
 }
 
 /// Ensures the embedded Vale rules are unpacked in the cache and returns `StylesPath`.
@@ -142,6 +141,17 @@ pub(super) fn stage_vale_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stamp_is_a_64_bit_fnv_1a_in_hex() {
+        const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+        assert_eq!(fnv1a(BASIS, b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a(BASIS, b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(fnv1a(BASIS, b"foobar"), 0x8594_4171_f739_67e8);
+        let stamp = rules_digest();
+        assert_eq!(stamp.len(), 16);
+        assert!(stamp.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
 
     fn abs(path: &str) -> PathBuf {
         env::temp_dir().join(path)
