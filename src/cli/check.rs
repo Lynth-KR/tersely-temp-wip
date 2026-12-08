@@ -436,7 +436,7 @@ fn write_fixed_outputs(
 
 fn report_final_findings(
     root: &Path,
-    unpruned: Vec<(String, String, usize, usize)>,
+    unpruned: Vec<baseline::Stale>,
     found: &[(String, Finding)],
     out_opts: &OutputOptions,
     config: &Config,
@@ -444,10 +444,13 @@ fn report_final_findings(
     use_stderr: bool,
 ) -> i32 {
     if !unpruned.is_empty() && !pass_unpruned {
-        for (key, rule, recorded, now) in unpruned {
+        for stale in unpruned {
             eprintln!(
-                "error: {}: the suppressions file records {recorded} {rule}, and {now} remain",
-                shown_path(root, &key)
+                "error: {}: the suppressions file records {} {}, and {} remain",
+                shown_path(root, &stale.path),
+                stale.recorded,
+                stale.rule,
+                stale.now
             );
         }
         eprintln!("error: run `tersely check --prune-suppressions` to update the suppressions file");

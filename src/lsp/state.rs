@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Manages open LSP buffers, configuration caching, suppression tables, and Vale pooling.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use lsp_types::{CodeActionOrCommand, CodeActionParams, Diagnostic, Hover, HoverParams, Uri};
@@ -107,12 +107,7 @@ impl ServerState {
             }
         };
 
-        if !self.baseline_table.is_empty() {
-            let pairs: Vec<(String, Finding)> = filtered.iter().map(|f| (key.clone(), f.clone())).collect();
-            let checked = HashSet::from([key]);
-            let (kept, _) = baseline::apply(&pairs, &self.baseline_table, &checked);
-            filtered = kept.into_iter().map(|(_, f)| f).collect();
-        }
+        baseline::apply_file(&mut filtered, self.baseline_table.get(&key));
         let floor = settings.min_severity;
         filtered.retain(|f| f.severity >= floor);
 
