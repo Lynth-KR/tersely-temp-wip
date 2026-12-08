@@ -82,6 +82,14 @@ impl Unit {
         }
     }
 
+    /// Returns the Unicode character index of the character that starts at `byte` of `self.text`.
+    pub(crate) fn char_of_byte(&self, byte: usize) -> usize {
+        match &self.char_to_byte {
+            None => byte,
+            Some(map) => map.partition_point(|&start| start < byte),
+        }
+    }
+
     /// Reports whether this block holds sentences (`text`, `text.list`, or `text.blockquote`).
     pub(crate) fn holds_sentences(&self) -> bool {
         let bare = self.scope.strip_suffix(".md").unwrap_or(&self.scope);
@@ -509,5 +517,17 @@ mod tests {
         assert_eq!(sentence_words("value is ½ plus ⁰ and ¹."), 7);
         assert_eq!(sentence_words("foo া bar"), 2);
         assert_eq!(sentence_words("--- !? ()"), 0);
+    }
+
+    #[test]
+    fn char_of_byte_maps_the_start_of_each_character() {
+        let ascii = Unit::new("text".to_string(), "abc".to_string(), Vec::new(), Vec::new());
+        assert_eq!((0..=3).map(|byte| ascii.char_of_byte(byte)).collect::<Vec<_>>(), [0, 1, 2, 3]);
+        let text = "aé€b";
+        let unit = Unit::new("text".to_string(), text.to_string(), Vec::new(), Vec::new());
+        let starts: Vec<(usize, usize)> =
+            text.char_indices().map(|(byte, _)| (byte, unit.char_of_byte(byte))).collect();
+        assert_eq!(starts, [(0, 0), (1, 1), (3, 2), (6, 3)]);
+        assert_eq!(unit.char_of_byte(text.len()), 4);
     }
 }

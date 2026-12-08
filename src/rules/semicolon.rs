@@ -2,8 +2,7 @@
 //! Implements the `Semicolon` rule asking for two full sentences instead of a semicolon.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::document::byte_chars;
-use crate::rules::helpers::{char_index_at, push_unit_finding};
+use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
 /// Reports semicolons in prose units.
@@ -41,9 +40,8 @@ impl Rule for Semicolon {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         for unit in &ctx.view.units {
-            let map = if unit.text.is_ascii() { None } else { Some(byte_chars(&unit.text)) };
             for (byte_idx, _) in unit.text.match_indices(';') {
-                let char_idx = char_index_at(byte_idx, map.as_deref());
+                let char_idx = unit.char_of_byte(byte_idx);
                 push_unit_finding(out, unit, char_idx, self, "a semicolon: write two full sentences".to_string());
             }
         }

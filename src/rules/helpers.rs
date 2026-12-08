@@ -87,14 +87,6 @@ pub(crate) fn sentence_spans(unit: &Unit) -> Vec<((usize, usize), (usize, usize)
     unit.sentences.iter().map(|&(start, end)| (unit.place(start), unit.end_place(end))).collect()
 }
 
-/// Converts a UTF-8 byte index into a character index using an optional precomputed map.
-pub(crate) fn char_index_at(byte_index: usize, map: Option<&[usize]>) -> usize {
-    match map {
-        None => byte_index,
-        Some(bc) => bc[byte_index],
-    }
-}
-
 /// Emits a finding at the source place of `char_idx` within `unit`.
 pub(crate) fn push_unit_finding(
     out: &mut Vec<Finding>,

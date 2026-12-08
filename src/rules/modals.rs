@@ -6,8 +6,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::document::byte_chars;
-use crate::rules::helpers::{char_index_at, push_unit_finding};
+use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
 /// Rejects modal verbs other than `can`, `will`, or `must`.
@@ -67,11 +66,10 @@ impl Rule for Modals {
 
     fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         for unit in &ctx.view.units {
-            let map = if unit.text.is_ascii() { None } else { Some(byte_chars(&unit.text)) };
             for m in modal_re().find_iter(&unit.text) {
                 let word = m.as_str();
                 let fix = modal_fix(&word.to_lowercase());
-                let char_idx = char_index_at(m.start(), map.as_deref());
+                let char_idx = unit.char_of_byte(m.start());
                 push_unit_finding(out, unit, char_idx, self, format!("the modal verb \"{word}\": {fix}"));
             }
         }

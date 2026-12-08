@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::document::{Unit, byte_chars};
+use crate::document::Unit;
 use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
@@ -69,9 +69,8 @@ impl Rule for Ascii {
             if unit.text.is_ascii() {
                 continue;
             }
-            let bc = byte_chars(&unit.text);
             for m in non_ascii_re().find_iter(&unit.text) {
-                let char_idx = bc[m.start()];
+                let char_idx = unit.char_of_byte(m.start());
                 if !written_in_ascii(unit, char_idx) {
                     push_unit_finding(out, unit, char_idx, self, message.to_string());
                 }
