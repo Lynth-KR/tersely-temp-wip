@@ -36,10 +36,17 @@ pub(crate) struct Edit {
     pub(crate) text: String,
 }
 
+/// The text of a file before and after the fixes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Changed {
+    pub(crate) before: String,
+    pub(crate) after: String,
+}
+
 /// Result of applying multi-round automated fixes across checked files.
 pub(crate) struct FixOutcome {
     pub(crate) findings: Vec<PathFinding>,
-    pub(crate) changed: BTreeMap<String, (String, String)>,
+    pub(crate) changed: BTreeMap<String, Changed>,
 }
 
 pub(super) struct ReflowContext<'a> {
@@ -194,9 +201,9 @@ fn fix_all_with_pool(
 
     let changed = old
         .into_iter()
-        .map(|(path, orig)| {
-            let updated = current.remove(&path).unwrap_or_default();
-            (path, (orig, updated))
+        .map(|(path, before)| {
+            let after = current.remove(&path).unwrap_or_default();
+            (path, Changed { before, after })
         })
         .collect();
     Ok(FixOutcome { findings: found, changed })
@@ -225,14 +232,11 @@ pub(crate) fn fix_text(
 }
 
 /// Renders unified diffs for all modified files in `changed`, each diffed by the algorithm that `algorithm_of` names.
-pub(crate) fn format_diff(
-    changed: &BTreeMap<String, (String, String)>,
-    algorithm_of: impl Fn(&str) -> DiffAlgorithm,
-) -> String {
+pub(crate) fn format_diff(changed: &BTreeMap<String, Changed>, algorithm_of: impl Fn(&str) -> DiffAlgorithm) -> String {
     let mut diff = String::new();
-    for (path, (old_text, new_text)) in changed {
-        let old_lines: Vec<&str> = old_text.split_inclusive('\n').collect();
-        let new_lines: Vec<&str> = new_text.split_inclusive('\n').collect();
+    for (path, Changed { before, after }) in changed {
+        let old_lines: Vec<&str> = before.split_inclusive('\n').collect();
+        let new_lines: Vec<&str> = after.split_inclusive('\n').collect();
         let text_diff = TextDiff::configure()
             .algorithm(algorithm_of(path).algorithm())
             .newline_terminated(true)
@@ -338,7 +342,7 @@ mod tests {
         assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
 
         let mut after = texts.clone();
-        after.insert("a.md".to_string(), outcome.changed["a.md"].1.clone());
+        after.insert("a.md".to_string(), outcome.changed["a.md"].after.clone());
         let all = run_with_pool(dir.path(), &paths, &mut resolver, &after, &mut ValePool::new())?;
         assert_eq!(outcome.findings, all);
         assert!(outcome.findings.iter().any(|f| &*f.path == "b.md" && f.finding.rule == "PhrasalVerbs"));
@@ -406,7 +410,7 @@ mod tests {
         let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
         let texts = BTreeMap::from([("a.md".to_string(), "- Run audit. Check output.\n".to_string())]);
         let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut resolver, &texts, true)?;
-        assert_eq!(outcome.changed["a.md"].1, "- Run check.\n  Check output.\n");
+        assert_eq!(outcome.changed["a.md"].after, "- Run check.\n  Check output.\n");
         let diff = format_diff(&outcome.changed, |_| DiffAlgorithm::Myers);
         assert!(diff.contains("--- a/a.md\n"));
         assert!(diff.contains("+++ b/a.md\n"));
@@ -415,14 +419,15 @@ mod tests {
     }
 
     fn one_diff(old: &str, new: &str) -> String {
-        format_diff(&BTreeMap::from([("f.txt".to_string(), (old.to_string(), new.to_string()))]), |_| {
-            DiffAlgorithm::Myers
-        })
+        format_diff(
+            &BTreeMap::from([("f.txt".to_string(), Changed { before: old.to_string(), after: new.to_string() })]),
+            |_| DiffAlgorithm::Myers,
+        )
     }
 
     #[test]
     fn format_diff_diffs_each_file_by_the_algorithm_of_its_path() {
-        let pair = ("0\n2\n1\n0\n3\n1\n1\n".to_string(), "3\n2\n0\n2\n2\n1\n".to_string());
+        let pair = Changed { before: "0\n2\n1\n0\n3\n1\n1\n".to_string(), after: "3\n2\n0\n2\n2\n1\n".to_string() };
         let by =
             |path: &str, algorithm| format_diff(&BTreeMap::from([(path.to_string(), pair.clone())]), |_| algorithm);
         let (myers, patience) = (by("a.txt", DiffAlgorithm::Myers), by("b.txt", DiffAlgorithm::Patience));

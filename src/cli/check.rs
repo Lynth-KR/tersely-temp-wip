@@ -18,7 +18,7 @@ use crate::diagnostic::{PathFinding, Severity};
 use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, targets};
 use crate::engine::run;
 use crate::error::{Error, Result};
-use crate::fix;
+use crate::fix::{self, Changed};
 use crate::git::{HeadChange, git_root, has_head};
 use crate::paths::{relative_posix, resolve_path};
 use crate::rules::is_suppressible;
@@ -364,7 +364,7 @@ fn print_files(root: &Path, cwd: &Path, mut paths: Vec<String>) -> Result<ExitSt
     Ok(ExitStatus::Clean)
 }
 
-fn emit_dry_run_diff(fixed_map: &BTreeMap<String, (String, String)>, resolver: &mut Resolver) -> Result<ExitStatus> {
+fn emit_dry_run_diff(fixed_map: &BTreeMap<String, Changed>, resolver: &mut Resolver) -> Result<ExitStatus> {
     let mut algorithms = HashMap::new();
     for path in fixed_map.keys() {
         algorithms.insert(path.as_str(), resolver.for_path(path)?.diff_algorithm);
@@ -376,12 +376,12 @@ fn emit_dry_run_diff(fixed_map: &BTreeMap<String, (String, String)>, resolver: &
 
 fn write_fixed_outputs(
     root: &Path,
-    fixed_map: &BTreeMap<String, (String, String)>,
+    fixed_map: &BTreeMap<String, Changed>,
     texts: &BTreeMap<String, String>,
     fix_flag: bool,
 ) -> Result<bool> {
     let mut use_stderr = false;
-    for (path, (_, new_text)) in fixed_map {
+    for (path, Changed { after: new_text, .. }) in fixed_map {
         if texts.contains_key(path) {
             io::stdout()
                 .write_all(new_text.as_bytes())
