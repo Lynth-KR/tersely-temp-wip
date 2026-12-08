@@ -77,6 +77,8 @@ pub(crate) enum Role {
 pub(crate) struct Row {
     pub(crate) number: usize,
     pub(crate) text: String,
+    /// The source place of each byte of `text`, so `columns.len() == text.len()`.
+    /// Every byte of a character holds the place of that character.
     pub(crate) columns: Vec<Option<usize>>,
     pub(crate) marker: String,
     pub(crate) role: Option<Role>,
@@ -99,9 +101,9 @@ impl Row {
         self.text.trim().is_empty()
     }
 
-    /// Counts leading whitespace characters in `text`.
+    /// Returns the byte length of the whitespace that leads `text`.
     pub(crate) fn indent(&self) -> usize {
-        self.text.chars().take_while(|c| c.is_whitespace()).count()
+        self.text.len() - self.text.trim_start().len()
     }
 
     /// Sets the role, byte start offset, and segment flags on this row.
@@ -112,33 +114,19 @@ impl Row {
         self.tagged = tagged;
     }
 
-    /// Slices `text` and `columns` from `self.start`, converting byte offset to character index.
+    /// Slices `text` and `columns` from `self.start`.
     #[cfg(test)]
     pub(crate) fn apply_start(&self) -> (&str, &[Option<usize>]) {
-        let byte_start = self.start.min(self.text.len());
-        let char_start = byte_to_char_idx(&self.text, byte_start).min(self.columns.len());
-        (&self.text[byte_start..], &self.columns[char_start..])
+        let start = self.start.min(self.text.len());
+        (&self.text[start..], &self.columns[start..])
     }
 
-    /// Drops `count` leading characters from `text` and `columns`.
-    pub(crate) fn trim_leading_chars(&mut self, count: usize) {
-        if count == 0 {
-            return;
-        }
-        let byte_off = char_to_byte_idx(&self.text, count);
-        self.text.drain(..byte_off);
-        self.columns.drain(..count.min(self.columns.len()));
+    /// Drops the first `count` bytes from `text` and `columns`, or fewer when `count` lies inside a character.
+    pub(crate) fn trim_leading(&mut self, count: usize) {
+        let count = self.text.floor_char_boundary(count);
+        self.text.drain(..count);
+        self.columns.drain(..count);
     }
-}
-
-/// Converts a UTF-8 byte index in `text` to a Unicode character index.
-pub(crate) fn byte_to_char_idx(text: &str, byte_idx: usize) -> usize {
-    text[..byte_idx].chars().count()
-}
-
-/// Converts a Unicode character index in `text` to a UTF-8 byte index.
-pub(crate) fn char_to_byte_idx(text: &str, char_idx: usize) -> usize {
-    text.char_indices().nth(char_idx).map_or(text.len(), |(byte_idx, _)| byte_idx)
 }
 
 /// Contract implemented by every doc comment format in `DOC_FORMATS`.
@@ -337,11 +325,12 @@ mod tests {
     use crate::comments::classify::NotProseReason;
     use crate::comments::extract::{DOCSTRING, comments_of};
     use crate::document::Segment;
+    use crate::document::places_of;
 
     #[test]
     fn row_handles_unicode_columns_and_byte_start() -> Result<(), Box<dyn std::error::Error>> {
         let text = "  \u{03b1}\u{03b2} prose";
-        let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         let mut row = Row::new(1, text.to_string(), cols, "///".to_string());
         assert_eq!(row.indent(), 2);
         let byte_start = text.find("prose").ok_or("missing prose offset")?;
@@ -350,9 +339,11 @@ mod tests {
         assert_eq!(sliced_text, "prose");
         assert_eq!(sliced_cols, &[Some(5), Some(6), Some(7), Some(8), Some(9)]);
 
-        row.trim_leading_chars(3);
+        row.trim_leading(3);
+        assert_eq!(row.text, "\u{03b1}\u{03b2} prose");
+        row.trim_leading(2);
         assert_eq!(row.text, "\u{03b2} prose");
-        assert_eq!(row.columns.len(), row.text.chars().count());
+        assert_eq!(row.columns, places_of("\u{03b2} prose", 3));
         Ok(())
     }
 
@@ -382,7 +373,7 @@ mod tests {
     #[test]
     fn edit_preserves_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
         let text = "See \u{03b1} [x] end.";
-        let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         let start = text.find("[x]").ok_or("missing [x]")?;
         let mut edit = inline::Edit::new(text, &cols);
         edit.keep(start);
@@ -390,9 +381,72 @@ mod tests {
         edit.drop(start + 3);
         let (edited, edited_cols) = edit.done();
         assert_eq!(edited, "See \u{03b1} `x` end.");
-        assert_eq!(edited_cols.len(), edited.chars().count());
-        assert_eq!(edited_cols[5..8], [Some(5), None, None]);
+        assert_eq!(edited_cols.len(), edited.len());
+        assert_eq!(edited_cols[4..10], [Some(4), Some(4), Some(5), None, None, None]);
         Ok(())
+    }
+
+    /// Asserts that `columns` holds one place for each byte of `text` and the same place for each byte of a character.
+    fn assert_per_byte(text: &str, columns: &[Option<usize>]) {
+        assert_eq!(columns.len(), text.len(), "{text:?}");
+        for (at, ch) in text.char_indices() {
+            let bytes = &columns[at..at + ch.len_utf8()];
+            assert!(bytes.iter().all(|place| *place == bytes[0]), "{ch:?} of {text:?}: {bytes:?}");
+        }
+    }
+
+    #[test]
+    fn columns_hold_one_place_for_each_byte_after_each_kind_of_edit() {
+        let text = "\u{e9}\u{20ac}\u{1f600} [x] end";
+        let cols = places_of(text, 0);
+        assert_per_byte(text, &cols);
+        let emoji = text.find('\u{1f600}').unwrap_or_default();
+        let after_emoji = emoji + '\u{1f600}'.len_utf8();
+
+        let mut edit = inline::Edit::new(text, &cols);
+        edit.keep(after_emoji);
+        let (kept, kept_cols) = edit.done();
+        assert_per_byte(&kept, &kept_cols);
+        assert_eq!(kept, text);
+
+        let mut edit = inline::Edit::new(text, &cols);
+        edit.keep("\u{e9}".len());
+        edit.drop(after_emoji);
+        let (dropped, dropped_cols) = edit.done();
+        assert_per_byte(&dropped, &dropped_cols);
+        assert_eq!(dropped, "\u{e9} [x] end");
+        assert_eq!(dropped_cols[2], Some(3));
+
+        let mut edit = inline::Edit::new(text, &cols);
+        edit.keep(emoji);
+        edit.put("\u{20ac}\u{1f600}", Some(7));
+        edit.drop(after_emoji);
+        let (put, put_cols) = edit.done();
+        assert_per_byte(&put, &put_cols);
+        assert_eq!(put_cols[emoji..emoji + 7], [Some(7); 7]);
+
+        let mut edit = inline::Edit::new(text, &cols);
+        edit.swap(emoji, "`");
+        let (swapped, swapped_cols) = edit.done();
+        assert_per_byte(&swapped, &swapped_cols);
+        assert_eq!(swapped_cols[emoji], Some(2));
+        assert_eq!(swapped_cols[emoji + 1], Some(3));
+
+        let start = text.find("[x]").unwrap_or_default();
+        let mut edit = inline::Edit::new(text, &cols);
+        edit.keep(start);
+        edit.code(start + 1, start + 2, start + 3);
+        let (coded, coded_cols) = edit.done();
+        assert_per_byte(&coded, &coded_cols);
+        assert_eq!(coded, "\u{e9}\u{20ac}\u{1f600} `x` end");
+
+        let mut row = Row::new(1, format!("  {text}"), places_of(&format!("  {text}"), 0), "///".to_string());
+        row.trim_leading(row.indent());
+        assert_eq!(row.text, text);
+        assert_per_byte(&row.text, &row.columns);
+        row.trim_leading("\u{e9}\u{20ac}".len());
+        assert_per_byte(&row.text, &row.columns);
+        assert_eq!(row.columns[0], Some(4));
     }
 
     fn ordered(name: &str, text: &str) -> TestResult<Vec<(String, String)>> {

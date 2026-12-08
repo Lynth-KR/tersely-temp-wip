@@ -6,10 +6,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::doc_formats::char_to_byte_idx;
 use crate::document::Unit;
 use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop};
-use crate::text::UNIT_RE;
+use crate::text::{UNIT_RE, byte_of_char};
 
 /// The parts of the lines of a block: what leads the first line, what leads the others, the text, and what ends it.
 pub(super) struct Shape {
@@ -189,5 +188,5 @@ pub(super) fn char_range_to_bytes(line: &str, start_char: usize, len_chars: usiz
     if start_char >= line.chars().count() || end_char > line.chars().count() {
         return None;
     }
-    Some((char_to_byte_idx(line, start_char), char_to_byte_idx(line, end_char)))
+    Some((byte_of_char(line, start_char), byte_of_char(line, end_char)))
 }

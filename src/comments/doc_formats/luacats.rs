@@ -517,9 +517,10 @@ mod tests {
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
     use crate::comments::doc_formats::reader_for;
     use crate::comments::extract::{comments_of, language_of};
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str, marker: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, marker.to_string())
     }
 

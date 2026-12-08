@@ -98,9 +98,10 @@ impl DocFormat for KDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "/**".to_string())
     }
 
@@ -141,10 +142,10 @@ mod tests {
     #[test]
     fn cleans_kdoc_links_and_keeps_unicode_columns() {
         let line = "Reads \u{03b1} [Reader.read], [the reader][Reader], `[Keep]`, and [page](https://example.org).";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let (cleaned, out_cols) = clean_kdoc(line, &cols);
         assert_eq!(cleaned, "Reads \u{03b1} `Reader.read`, the reader, `[Keep]`, and [page](https://example.org).");
-        assert_eq!(out_cols.len(), cleaned.chars().count());
+        assert_eq!(out_cols.len(), cleaned.len());
     }
 
     #[test]

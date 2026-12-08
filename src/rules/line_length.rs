@@ -2,12 +2,11 @@
 //! Implements the `LineLength` layout rule checking maximum columns in comments and Markdown.
 
 use crate::comments::classify::NotProseReason;
-use crate::comments::doc_formats::char_to_byte_idx;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::byte_chars;
 use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Input, Rule};
-use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, MARKERS, UNIT_RE};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, MARKERS, UNIT_RE, byte_of_char};
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
@@ -82,7 +81,7 @@ fn check_comments(ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
         if start_chars >= width {
             continue;
         }
-        let rest = &line[char_to_byte_idx(line, start_chars)..];
+        let rest = &line[byte_of_char(line, start_chars)..];
         let Some(Crossing { words, index }) = crossing_word(rest, start_chars, width) else {
             continue;
         };

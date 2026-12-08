@@ -3,12 +3,11 @@
 
 use std::collections::HashSet;
 
-use crate::comments::doc_formats::char_to_byte_idx;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::Unit;
 use crate::rules::helpers::{ends_with_stop, lines_ending_with_stop, sentence_spans, sentence_units};
 use crate::rules::{CheckContext, Rule};
-use crate::text::UNIT_RE;
+use crate::text::{UNIT_RE, byte_of_char};
 
 /// Reports sentences that wrap early onto the next line even though the next word fits.
 pub(crate) struct LineBreak;
@@ -28,7 +27,7 @@ fn joined_text(unit: &Unit, line: usize, lines: &[String]) -> String {
         return word.to_string();
     }
     let source = &lines[line - 1];
-    let col_byte = char_to_byte_idx(source, column);
+    let col_byte = byte_of_char(source, column);
     let Some(rel) = source[col_byte..].find(word) else {
         return word.to_string();
     };

@@ -88,16 +88,17 @@ mod tests {
     use crate::comments::classify::NotProseReason;
     use crate::comments::doc_formats::testing::{TestResult, prose_of, read, reasons_of};
     use crate::document::Segment;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "///".to_string())
     }
 
     #[test]
     fn clean_dart_keeps_the_columns_of_unicode_text() {
         let text = "See \u{03b1} [x] end.";
-        let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         let (coded, kept_cols) = clean_dart(text, &cols);
         assert_eq!(coded, "See \u{03b1} `x` end.");
         assert_eq!(kept_cols, cols);
@@ -106,7 +107,7 @@ mod tests {
     #[test]
     fn cleans_code_references_and_keeps_markdown_links() {
         let line = "Calls \u{03b1} [url], [Client.send], [new Foo.bar], and [site](https://dart.dev).";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let (cleaned, out_cols) = clean_dart(line, &cols);
         assert_eq!(cleaned, "Calls \u{03b1} `url`, `Client.send`, `new Foo.bar`, and [site](https://dart.dev).");
         assert_eq!(out_cols, cols);
@@ -126,10 +127,10 @@ mod tests {
         ];
         read_dart(&mut rows, &tags);
         assert_eq!(rows[0].text, "Fetches \u{03b1} page.");
-        assert_eq!(rows[0].columns.len(), rows[0].text.chars().count());
+        assert_eq!(rows[0].columns.len(), rows[0].text.len());
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[1].text, "Before after.");
-        assert_eq!(rows[1].columns.len(), rows[1].text.chars().count());
+        assert_eq!(rows[1].columns.len(), rows[1].text.len());
         assert_eq!(rows[2].role, Some(Role::Markup));
         assert_eq!(rows[3].role, Some(Role::Markup));
         assert_eq!(rows[4].role, Some(Role::Code));

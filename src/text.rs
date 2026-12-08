@@ -195,9 +195,9 @@ pub(crate) fn span_ranges(text: &str) -> Vec<(usize, usize)> {
     SPAN_RE.find_iter(text).map(|m| (m.start(), m.end())).collect()
 }
 
-/// Replaces inline backtick spans in `text` with spaces of matching character length.
+/// Replaces inline backtick spans in `text` with spaces of matching byte length.
 pub(crate) fn blank_spans(text: &str) -> String {
-    SPAN_RE.replace_all(text, |caps: &regex::Captures<'_>| " ".repeat(caps[0].chars().count())).into_owned()
+    SPAN_RE.replace_all(text, |caps: &regex::Captures<'_>| " ".repeat(caps[0].len())).into_owned()
 }
 
 /// Replaces inline backtick spans in `text` with ` CODE ` placeholders.

@@ -13,6 +13,7 @@ use crate::assets::{TERMS, vale_alias};
 use crate::diagnostic::Finding;
 use crate::document::{Segment, View, view_of};
 use crate::error::{Error, Result};
+use crate::text::byte_of_char;
 
 use ffi::{RawSession, read_once, structure_once};
 use protocol::{encode_inputs, parse_vale_docs};
@@ -167,15 +168,14 @@ fn replacement_of(matched: &str, terms: &BTreeMap<String, Vec<String>>) -> Optio
 }
 
 fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
-    let chars: Vec<char> = text.chars().collect();
+    let bytes = text.as_bytes();
     let mut start = index;
-    let mut end = index + matched.chars().count();
-    while start > 0 && end < chars.len() && chars[start - 1] == '_' && chars[end] == '_' {
+    let mut end = index + matched.len();
+    while start > 0 && end < bytes.len() && bytes[start - 1] == b'_' && bytes[end] == b'_' {
         start -= 1;
         end += 1;
     }
-    let slice: String =
-        if start <= end && end <= chars.len() { chars[start..end].iter().collect() } else { matched.to_string() };
+    let slice = if end <= bytes.len() { text[start..end].to_string() } else { matched.to_string() };
     (start, slice)
 }
 
@@ -202,7 +202,9 @@ fn alert_findings(segment: &Segment, read: &ValeDoc, terms: &BTreeMap<String, Ve
             continue;
         }
         let piece = &segment.pieces[alert.line - 1];
-        let mut index = alert.span[0].saturating_sub(1);
+        // Vale counts the columns of an alert in runes.
+        // Everything after this line counts bytes.
+        let mut index = byte_of_char(&piece.text, alert.span[0].saturating_sub(1));
         let mut matched = alert.matched.clone();
         let mut message = alert.message.clone();
         if rule == "CodeName" {

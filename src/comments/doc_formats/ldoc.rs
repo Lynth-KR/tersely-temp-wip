@@ -171,9 +171,10 @@ mod tests {
     use super::*;
     use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
     use crate::comments::extract::{comments_of, language_of};
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "--".to_string())
     }
 
@@ -207,10 +208,10 @@ mod tests {
     #[test]
     fn cleans_ldoc_cross_references_with_unicode_columns() {
         let line = "See \u{03b1} @{other.thing} or @{other.thing|that \u{03b2} function}.";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let (cleaned, out_cols) = clean_ldoc(line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `other.thing` or that \u{03b2} function.");
-        assert_eq!(out_cols.len(), cleaned.chars().count());
+        assert_eq!(out_cols.len(), cleaned.len());
     }
 
     #[test]

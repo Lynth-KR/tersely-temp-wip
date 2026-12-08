@@ -208,9 +208,10 @@ mod tests {
     use super::*;
     use crate::comments::classify::NotProseReason;
     use crate::comments::doc_formats::testing::{TestResult, prose_of, reasons_of};
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "/**".to_string())
     }
 

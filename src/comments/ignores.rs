@@ -4,57 +4,44 @@
 use std::collections::BTreeMap;
 
 use crate::comments::extract::Comment;
-use crate::document::byte_spans_to_char;
+use crate::document::{byte_spans_to_char, places_of};
 use crate::ignores::{blank, compile_ignore_patterns, mask};
 use crate::text::byte_of_char;
 
-/// Maps each character of `text` to its 0-based character column in `line` starting from `begin`.
+/// Maps each byte of `text` to the 0-based character column in `line` of its character, searching from column `begin`.
 pub(crate) fn align(text: &str, line: &str, begin: usize) -> Vec<Option<usize>> {
-    let text_chars = text.chars().count();
-    if text_chars == 0 {
+    if text.is_empty() {
         return Vec::new();
     }
     let begin_byte = byte_of_char(line, begin);
     if let Some(rel) = line[begin_byte..].find(text) {
-        let start = begin + line[begin_byte..begin_byte + rel].chars().count();
-        return (start..start + text_chars).map(Some).collect();
+        return places_of(text, begin + line[begin_byte..begin_byte + rel].chars().count());
     }
-    let mut columns = vec![None; text_chars];
+    let mut columns = vec![None; text.len()];
     let mut pos_char = begin;
     let mut pos_byte = begin_byte;
-    let mut in_word = false;
-    let mut word_start_byte = 0usize;
-    let mut word_start_char = 0usize;
-    let mut word_chars = 0usize;
+    let mut word_start: Option<usize> = None;
 
-    let mut match_word = |word: &str, w_start_char: usize, w_chars: usize| {
+    let mut match_word = |at: usize, word: &str| {
         if let Some(rel) = line[pos_byte..].find(word) {
             let found_char = pos_char + line[pos_byte..pos_byte + rel].chars().count();
-            for offset in 0..w_chars {
-                columns[w_start_char + offset] = Some(found_char + offset);
-            }
-            pos_char = found_char + w_chars;
+            columns[at..at + word.len()].copy_from_slice(&places_of(word, found_char));
+            pos_char = found_char + word.chars().count();
             pos_byte += rel + word.len();
         }
     };
 
-    for (char_idx, (byte_idx, ch)) in text.char_indices().enumerate() {
+    for (at, ch) in text.char_indices() {
         if ch.is_whitespace() {
-            if in_word {
-                match_word(&text[word_start_byte..byte_idx], word_start_char, word_chars);
-                in_word = false;
+            if let Some(start) = word_start.take() {
+                match_word(start, &text[start..at]);
             }
-        } else if !in_word {
-            in_word = true;
-            word_start_byte = byte_idx;
-            word_start_char = char_idx;
-            word_chars = 1;
-        } else {
-            word_chars += 1;
+        } else if word_start.is_none() {
+            word_start = Some(at);
         }
     }
-    if in_word {
-        match_word(&text[word_start_byte..], word_start_char, word_chars);
+    if let Some(start) = word_start {
+        match_word(start, &text[start..]);
     }
     columns
 }
@@ -91,9 +78,9 @@ fn apply_edit(comments: &mut BTreeMap<usize, Comment>, lines: &mut [String], num
     if let Some(line) = lines.get_mut(number - 1) {
         let columns = align(&old_text, line, begin);
         let mut line_chars: Vec<char> = line.chars().collect();
-        for ((col, old_ch), new_ch) in columns.into_iter().zip(old_text.chars()).zip(new_text.chars()) {
+        for ((at, old_ch), new_ch) in old_text.char_indices().zip(new_text.chars()) {
             if old_ch != new_ch
-                && let Some(idx) = col
+                && let Some(idx) = columns[at]
                 && idx < line_chars.len()
             {
                 line_chars[idx] = new_ch;
@@ -163,7 +150,7 @@ mod tests {
     fn align_uses_unicode_char_indices() {
         let line = "const char* s = \"café\"; // café note.";
         let cols = align("café note.", line, 24);
-        assert_eq!(cols, (27..37).map(Some).collect::<Vec<_>>());
+        assert_eq!(cols, places_of("café note.", 27));
 
         let split_cols = align("one two", "/* one\n * two */", 0);
         assert_eq!(split_cols, vec![Some(3), Some(4), Some(5), None, Some(10), Some(11), Some(12)]);

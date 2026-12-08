@@ -123,11 +123,9 @@ pub(crate) fn segment_of_file(
             let rest_owned = rest.to_string();
             let trimmed = piece.text.trim_start();
             let indent_bytes = piece.text.len() - trimmed.len();
-            let indent_chars = piece.text[..indent_bytes].chars().count();
             let start_bytes = piece.text.len() - rest_owned.len();
-            let start_chars = piece.text[..start_bytes].chars().count();
-            let mut columns = piece.columns[..indent_chars].to_vec();
-            columns.extend_from_slice(&piece.columns[start_chars..]);
+            let mut columns = piece.columns[..indent_bytes].to_vec();
+            columns.extend_from_slice(&piece.columns[start_bytes..]);
             let new_text = format!("{}{}", &piece.text[..indent_bytes], rest_owned);
             *piece = Piece { line: piece.line, text: new_text, columns };
         }
@@ -184,11 +182,11 @@ mod tests {
             vec!["\u{00a0}cause: café.".to_string(), "Guide: docs/a.md".to_string(), "Café MathOpt text.".to_string()];
         let seg = segment_of_file(&lines, &[], &token_ignores, &tags);
         assert_eq!(seg.pieces[0].text, "\u{00a0}café.");
-        assert_eq!(seg.pieces[0].columns, vec![Some(0), Some(8), Some(9), Some(10), Some(11), Some(12)]);
+        assert_eq!(seg.pieces[0].columns, [0, 0, 8, 9, 10, 11, 11, 12].map(Some));
         assert_eq!(seg.pieces[1].text, "");
         assert_eq!(seg.pieces[1].columns, Vec::new());
         assert_eq!(seg.pieces[2].text, "Café `_____` text.");
-        assert_eq!(seg.pieces[2].columns.len(), seg.pieces[2].text.chars().count());
+        assert_eq!(seg.pieces[2].columns.len(), seg.pieces[2].text.len());
     }
 
     #[test]

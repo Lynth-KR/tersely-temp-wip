@@ -6,13 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::doc_formats::char_to_byte_idx;
 use crate::comments::extract::{Comment, comments_of};
 use crate::document::Unit;
 use crate::engine::classify_source;
 use crate::error::Result;
 use crate::rules::helpers::{LINE_MARKER_RE, is_block_marker};
-use crate::text::{blank_spans, directive_find_ranges};
+use crate::text::{blank_spans, byte_of_char, directive_find_ranges};
 
 use crate::vale::ValePool;
 
@@ -85,7 +84,7 @@ fn docstring_shape(raw: &[&str]) -> Option<Shape> {
 
 fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> Option<Shape> {
     let columns: Vec<usize> = numbers.iter().map(|&n| unit.first_column(n).saturating_sub(1)).collect();
-    let col_bytes: Vec<usize> = raw.iter().zip(&columns).map(|(line, &col)| char_to_byte_idx(line, col)).collect();
+    let col_bytes: Vec<usize> = raw.iter().zip(&columns).map(|(line, &col)| byte_of_char(line, col)).collect();
     let head = raw[0][..col_bytes[0]].to_string();
     let rest = if raw.len() == 1 {
         if unit.tagged {
@@ -112,7 +111,7 @@ fn placed_shape(raw: &[&str], unit: &Unit, numbers: &[usize], marker: &str) -> O
     }
     let end_char = unit.last_column(*numbers.last()?);
     let last_line = raw.last()?;
-    let end_byte = char_to_byte_idx(last_line, end_char);
+    let end_byte = byte_of_char(last_line, end_char);
     let suffix = last_line[end_byte..].to_string();
     if !matches!(suffix.trim(), "" | "*/") {
         return None;

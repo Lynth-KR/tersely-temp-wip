@@ -132,7 +132,7 @@ fn read_csharp(rows: &mut [Row]) {
         } else {
             (row.text, row.columns) = (text, columns);
             let lead = row.indent();
-            row.trim_leading_chars(lead);
+            row.trim_leading(lead);
             if starts {
                 row.decide(Role::Prose, 0, true, tagged);
             }
@@ -163,9 +163,10 @@ mod tests {
     use crate::comments::classify::NotProseReason;
     use crate::comments::doc_formats::testing::{TestResult, block, prose_of, read, reasons_of};
     use crate::document::Segment;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "///".to_string())
     }
 
@@ -189,7 +190,7 @@ mod tests {
 
         assert_eq!(rows[1].role, None);
         assert_eq!(rows[1].text, "Fetches \u{03b1}, see `Page` and `Get()`.");
-        assert_eq!(rows[1].columns.len(), rows[1].text.chars().count());
+        assert_eq!(rows[1].columns.len(), rows[1].text.len());
 
         assert_eq!(rows[2].role, Some(Role::Markup));
         assert_eq!(rows[2].text, "</summary>");
@@ -217,10 +218,10 @@ mod tests {
         let mut rows = vec![row(1, line)];
         read_csharp(&mut rows);
         assert_eq!(rows[0].text, "See \u{03b1} `\u{03b2}\u{03b3}` now.");
-        assert_eq!(rows[0].columns.len(), rows[0].text.chars().count());
-        let beta_idx = rows[0].text.chars().position(|c| c == '\u{03b2}').ok_or("missing beta")?;
+        assert_eq!(rows[0].columns.len(), rows[0].text.len());
+        let beta_idx = rows[0].text.find('\u{03b2}').ok_or("missing beta")?;
         let src_beta_idx = line.chars().position(|c| c == '\u{03b2}').ok_or("missing source beta")?;
-        assert_eq!(rows[0].columns[beta_idx], Some(src_beta_idx));
+        assert_eq!(rows[0].columns[beta_idx..beta_idx + 2], [Some(src_beta_idx); 2]);
         Ok(())
     }
 

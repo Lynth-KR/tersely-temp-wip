@@ -6,7 +6,8 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
-/// One line of a document passed to Vale, with the 0-based source column of each character.
+/// One line of a document passed to Vale, with the 0-based source column of each byte.
+/// Every byte of a character holds the column of that character, so `columns.len() == text.len()`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Piece {
     pub(crate) line: usize,
@@ -199,6 +200,16 @@ pub(crate) struct ProseDoc {
     pub(crate) inline_html: Vec<[usize; 2]>,
 }
 
+/// Returns the source places of `text` for a first character at column `first`, one for each byte.
+/// Every byte of a character holds the column of that character.
+pub(crate) fn places_of(text: &str, first: usize) -> Vec<Option<usize>> {
+    let mut found = Vec::with_capacity(text.len());
+    for (offset, ch) in text.chars().enumerate() {
+        found.extend(std::iter::repeat_n(Some(first + offset), ch.len_utf8()));
+    }
+    found
+}
+
 /// Returns the Unicode character index at each UTF-8 byte of `text`, plus `char_len` at the end.
 pub(crate) fn byte_chars(text: &str) -> Vec<usize> {
     let mut found = Vec::with_capacity(text.len() + 1);
@@ -229,7 +240,7 @@ pub(crate) fn byte_spans_to_char(text: &str, spans: &[(usize, usize)]) -> Vec<(u
 fn char_places(segment: &Segment) -> Vec<Option<(usize, usize)>> {
     let mut found = Vec::new();
     for (index, piece) in segment.pieces.iter().enumerate() {
-        for (offset, _) in piece.text.chars().enumerate() {
+        for (offset, _) in piece.text.char_indices() {
             let col = piece.columns.get(offset).copied().flatten();
             found.push(col.map(|c| (piece.line, c)));
         }
@@ -468,7 +479,7 @@ pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = 
             if text.contains('\r') {
                 text = text.replace('\r', " ");
             }
-            let columns = (0..text.chars().count()).map(Some).collect();
+            let columns = places_of(&text, 0);
             Piece { line: idx + 1, text, columns }
         })
         .collect();

@@ -9,7 +9,7 @@ use regex::Regex;
 
 use crate::comments::classify::blocks;
 use crate::comments::doc_formats::inline::backtick_ends;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, char_to_byte_idx};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::text::Tags;
@@ -141,8 +141,8 @@ fn common_lead(rows: &[Row]) -> usize {
     let Some(first) = leads.next() else {
         return 0;
     };
-    leads.fold(first.chars().count(), |common, lead| {
-        first.chars().zip(lead.chars()).take(common).take_while(|(a, b)| a == b).count()
+    leads.fold(first.len(), |common, lead| {
+        first[..common].chars().zip(lead.chars()).take_while(|(a, b)| a == b).map(|(ch, _)| ch.len_utf8()).sum()
     })
 }
 
@@ -152,7 +152,7 @@ fn read_go(rows: &mut [Row]) {
     if common > 0 {
         for row in rows.iter_mut() {
             if !row.blank() {
-                row.trim_leading_chars(common);
+                row.trim_leading(common);
             }
         }
     }
@@ -176,8 +176,8 @@ fn read_go(rows: &mut [Row]) {
                 let base = rows[start..end].iter().filter(|row| !row.blank()).map(Row::indent).min().unwrap_or(0);
                 for row in &mut rows[start..end] {
                     if !row.blank() {
-                        let byte_start = char_to_byte_idx(&row.text, base);
-                        row.decide(Role::Prose, byte_start, false, false);
+                        let start = row.text.floor_char_boundary(base);
+                        row.decide(Role::Prose, start, false, false);
                     }
                 }
             } else {
@@ -231,9 +231,10 @@ mod tests {
     use crate::comments::classify::NotProseReason;
     use crate::comments::doc_formats::testing::{TestResult, prose_of, read, reasons_of};
     use crate::document::Segment;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "//".to_string())
     }
 
@@ -285,7 +286,7 @@ mod tests {
     #[test]
     fn cleans_doc_links_and_preserves_prose_links_and_unicode_columns() {
         let line = "See \u{03b1} [Client], [http.Client], [*bufio.Writer], [encoding/json.Marshal], [text], and [Page](https://x).";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let (cleaned, out_cols) = clean_go(line, &cols);
         assert_eq!(
             cleaned,

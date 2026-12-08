@@ -21,7 +21,7 @@ pub(crate) fn unindent(rows: &mut [Row]) {
         return;
     }
     for row in rows.iter_mut() {
-        row.trim_leading_chars(common);
+        row.trim_leading(common);
     }
 }
 
@@ -159,9 +159,10 @@ pub(crate) fn read_commonmark(rows: &mut [Row], tags: &Tags, mut visit: Option<&
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "///".to_string())
     }
 
@@ -179,11 +180,11 @@ mod tests {
         let mut rows = vec![row(1, "  \u{03b1}."), row(2, ""), row(3, "    \u{03b2}.")];
         unindent(&mut rows);
         assert_eq!(rows[0].text, "\u{03b1}.");
-        assert_eq!(rows[0].columns, vec![Some(2), Some(3)]);
+        assert_eq!(rows[0].columns, places_of("\u{03b1}.", 2));
         assert_eq!(rows[1].text, "");
         assert_eq!(rows[1].columns, Vec::new());
         assert_eq!(rows[2].text, "  \u{03b2}.");
-        assert_eq!(rows[2].columns, vec![Some(2), Some(3), Some(4), Some(5)]);
+        assert_eq!(rows[2].columns, places_of("  \u{03b2}.", 2));
     }
 
     #[test]

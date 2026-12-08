@@ -208,9 +208,10 @@ impl DocFormat for Doxygen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "///".to_string())
     }
 
@@ -260,7 +261,7 @@ mod tests {
 
         let cleaned0 = clean_doxygen(&rows[0].text, &rows[0].columns);
         assert_eq!(cleaned0.0, "Uses `x^2` and `name`.");
-        assert_eq!(cleaned0.1.len(), cleaned0.0.chars().count());
+        assert_eq!(cleaned0.1.len(), cleaned0.0.len());
 
         let cleaned1 = clean_doxygen(&rows[1].text, &rows[1].columns);
         assert_eq!(cleaned1.0, "See `Reader::read` and `Foo` the foo.");
@@ -272,10 +273,10 @@ mod tests {
     #[test]
     fn cleans_unicode_text_with_matching_column_length() {
         let line = "See \u{03b1} \\c \u{03b2} and \\ref \u{03b3}.";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let (cleaned, out_cols) = clean_doxygen(line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `\u{03b2}` and `\u{03b3}`.");
-        assert_eq!(out_cols.len(), cleaned.chars().count());
+        assert_eq!(out_cols.len(), cleaned.len());
     }
 
     #[test]

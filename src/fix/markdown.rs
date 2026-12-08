@@ -3,14 +3,13 @@
 
 use std::collections::HashSet;
 
-use crate::comments::doc_formats::char_to_byte_idx;
 use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::document::{Unit, View};
 use crate::error::Result;
 use crate::markdown::{directive_comments, inline_directive_lines, lead_free, segment_of_file};
 use crate::suppress::suppressions;
-use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
+use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, byte_of_char};
 
 use crate::vale::ValePool;
 
@@ -75,7 +74,7 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &
                 shaped = false;
                 break;
             }
-            let prefix_end = char_to_byte_idx(line, rest_chars);
+            let prefix_end = byte_of_char(line, rest_chars);
             if line[..prefix_end].chars().filter(|&c| c == '>').count() != marks {
                 shaped = false;
                 break;
@@ -87,14 +86,14 @@ fn md_reflow_runs(lines: &[String], units: &[Unit], width: usize, joined_only: &
         let mut body = Vec::with_capacity(raw.len());
         body.push(raw[0][head.len()..].to_string());
         for line in &raw[1..] {
-            let prefix_end = char_to_byte_idx(line, rest_chars);
+            let prefix_end = byte_of_char(line, rest_chars);
             body.push(line[prefix_end..].to_string());
         }
         let split = !numbers.iter().any(|n| joined_only.contains(n));
         let shape = Shape { head, rest, body, suffix: String::new() };
         if let Some(new) = reflow_unit(&Block { unit, numbers: &numbers, raw: &raw }, shape, width, split) {
             let opens_block = new[1..].iter().any(|line| {
-                let start_byte = char_to_byte_idx(line, rest_chars);
+                let start_byte = byte_of_char(line, rest_chars);
                 block_re.is_match(&line[start_byte..])
             });
             if !opens_block {
@@ -140,7 +139,7 @@ fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> V
             while at > 0 && !line_chars[at - 1].is_whitespace() {
                 at -= 1;
             }
-            let at_byte = char_to_byte_idx(line, at);
+            let at_byte = byte_of_char(line, at);
             let before_trimmed = line[..at_byte].trim_end();
             let space_bytes = before_trimmed.len();
             let space_chars = before_trimmed.chars().count();

@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 use regex::{Captures as PlainCaptures, Regex as PlainRegex};
 
-use crate::comments::doc_formats::{Role, Row, byte_to_char_idx};
+use crate::comments::doc_formats::{Role, Row};
 use crate::text::span_ranges;
 
 /// Builds a line from slices of existing text and new text while tracking source columns.
@@ -16,56 +16,32 @@ pub(crate) struct Edit<'a> {
     out: String,
     kept: Vec<Option<usize>>,
     at: usize,
-    at_char: usize,
 }
 
 impl<'a> Edit<'a> {
-    /// Starts an edit pass over `text` and its character-indexed `columns`.
+    /// Starts an edit pass over `text` and its `columns`, which hold one place for each byte of `text`.
     pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
-        Self {
-            text,
-            columns,
-            out: String::with_capacity(text.len()),
-            kept: Vec::with_capacity(columns.len()),
-            at: 0,
-            at_char: 0,
-        }
-    }
-
-    /// Returns the character index of UTF-8 byte index `byte`, counting from the cursor when `byte` lies after it.
-    fn char_index(&self, byte: usize) -> usize {
-        if byte >= self.at {
-            self.at_char + self.text[self.at..byte].chars().count()
-        } else {
-            byte_to_char_idx(self.text, byte)
-        }
+        Self { text, columns, out: String::with_capacity(text.len()), kept: Vec::with_capacity(columns.len()), at: 0 }
     }
 
     /// Copies text and columns from the cursor up to UTF-8 byte index `end`.
     pub(crate) fn keep(&mut self, end: usize) {
         if end > self.at {
-            let slice = &self.text[self.at..end];
-            let c_len = slice.chars().count();
-            self.out.push_str(slice);
-            self.kept.extend_from_slice(&self.columns[self.at_char..self.at_char + c_len]);
+            self.out.push_str(&self.text[self.at..end]);
+            self.kept.extend_from_slice(&self.columns[self.at..end]);
             self.at = end;
-            self.at_char += c_len;
         }
     }
 
     /// Discards source text from the cursor up to UTF-8 byte index `end`.
     pub(crate) fn drop(&mut self, end: usize) {
-        if end > self.at {
-            self.at_char += self.text[self.at..end].chars().count();
-            self.at = end;
-        }
+        self.at = self.at.max(end);
     }
 
-    /// Appends replacement `text` and assigns `column` to each appended character.
+    /// Appends replacement `text` and assigns `column` to each appended byte.
     pub(crate) fn put(&mut self, text: &str, column: Option<usize>) {
         self.out.push_str(text);
-        let count = text.chars().count();
-        self.kept.resize(self.kept.len() + count, column);
+        self.kept.resize(self.kept.len() + text.len(), column);
     }
 
     /// Returns the UTF-8 byte index of the cursor.
@@ -78,7 +54,7 @@ impl<'a> Edit<'a> {
     pub(crate) fn swap(&mut self, at: usize, new: &str) {
         self.keep(at);
         let len = self.text[at..].chars().next().map_or(0, char::len_utf8);
-        self.put(new, self.columns[self.at_char]);
+        self.put(new, self.columns[at]);
         self.drop(at + len);
     }
 
@@ -90,14 +66,11 @@ impl<'a> Edit<'a> {
         let lead_bytes = raw_inner.len() - trimmed_start.len();
         let trimmed = trimmed_start.trim_end();
         if !trimmed.is_empty() {
-            let c_start = self.char_index(start);
-            let c_lead_start = self.char_index(start + lead_bytes);
-            let c_trimmed_len = trimmed.chars().count();
-            let c_last = self.char_index(end) - 1;
-            self.put("`", self.columns[c_start]);
+            let from = start + lead_bytes;
+            self.put("`", self.columns[start]);
             self.out.push_str(&trimmed.replace('`', "'"));
-            self.kept.extend_from_slice(&self.columns[c_lead_start..c_lead_start + c_trimmed_len]);
-            self.put("`", self.columns[c_last]);
+            self.kept.extend_from_slice(&self.columns[from..from + trimmed.len()]);
+            self.put("`", self.columns[end - 1]);
         }
         self.drop(until);
     }
@@ -159,7 +132,7 @@ pub(crate) struct Line<'a> {
 }
 
 impl<'a> Line<'a> {
-    /// Starts a cleaning of `text` and its character-indexed `columns`.
+    /// Starts a cleaning of `text` and its `columns`, which hold one place for each byte of `text`.
     pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
         Self { text: Cow::Borrowed(text), columns: Cow::Borrowed(columns), spans: None }
     }
@@ -378,18 +351,19 @@ pub(crate) fn apply_spans(row: &mut Row, spans: &[Span]) {
     row.columns = new_columns;
     if spans[0].start == 0 {
         let lead = row.indent();
-        row.trim_leading_chars(lead);
+        row.trim_leading(lead);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::places_of;
 
     #[test]
     fn edit_code_tracks_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
         let text = "See \u{03b1} \\c  \u{03b2}\u{03b3}. end";
-        let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         let mut edit = Edit::new(text, &cols);
         let cmd_start = text.find("\\c").ok_or("missing \\c")?;
         let word_start = cmd_start + 4;
@@ -399,27 +373,8 @@ mod tests {
         edit.code(word_start, word_end, word_end);
         let (out, out_cols) = edit.done();
         assert_eq!(out, "See \u{03b1} `\u{03b2}\u{03b3}`. end");
-        assert_eq!(out_cols.len(), out.chars().count());
-        assert_eq!(
-            out_cols,
-            vec![
-                Some(0),
-                Some(1),
-                Some(2),
-                Some(3),
-                Some(4),
-                Some(5),
-                Some(10),
-                Some(10),
-                Some(11),
-                Some(11),
-                Some(12),
-                Some(13),
-                Some(14),
-                Some(15),
-                Some(16),
-            ]
-        );
+        assert_eq!(out_cols.len(), out.len());
+        assert_eq!(out_cols, [0, 1, 2, 3, 4, 4, 5, 10, 10, 10, 11, 11, 11, 12, 13, 14, 15, 16].map(Some));
         Ok(())
     }
 

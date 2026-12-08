@@ -10,7 +10,7 @@ use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, block_joins, reader_for};
 use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
 use crate::comments::ignores::align;
-use crate::document::{Piece, Segment, byte_spans_to_char};
+use crate::document::{Piece, Segment, places_of};
 use crate::text::{
     BLOCK_MARKERS, TagKind, Tags, blank_spans, byte_of_char, directive_find_first, directive_find_ranges,
     directive_match_start, directive_strip_all, is_code_like, is_license, is_list_item, is_tool_marker, tag_of,
@@ -177,19 +177,18 @@ fn dedent_pieces(pieces: Vec<Piece>, skip: usize) -> Vec<Piece> {
         let base = run
             .iter()
             .filter(|(idx, _)| *idx >= skip)
-            .map(|(_, piece)| piece.text.chars().take_while(|c| c.is_whitespace()).count())
+            .map(|(_, piece)| piece.text.len() - piece.text.trim_start().len())
             .min()
             .unwrap_or(0);
         for (idx, piece) in run.drain(..) {
             if idx < skip {
                 result.push(piece);
             } else {
-                let byte_base = byte_of_char(&piece.text, base);
-                let col_start = base.min(piece.columns.len());
+                let cut = piece.text.floor_char_boundary(base);
                 result.push(Piece {
                     line: piece.line,
-                    text: piece.text[byte_base..].to_string(),
-                    columns: piece.columns[col_start..].to_vec(),
+                    text: piece.text[cut..].to_string(),
+                    columns: piece.columns[cut..].to_vec(),
                 });
             }
         }
@@ -262,8 +261,7 @@ fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<O
                 start_byte += 1;
             }
             let start_char = line[..start_byte].chars().count();
-            let end_char = line.chars().count();
-            return (line[start_byte..].to_string(), (start_char..end_char).map(Some).collect());
+            return (line[start_byte..].to_string(), places_of(&line[start_byte..], start_char));
         }
     }
     let begin = if comment.after_code { comment.column } else { 0 };
@@ -271,8 +269,7 @@ fn text_of(lines: &[String], number: usize, comment: &Comment) -> (String, Vec<O
     if comment.after_code {
         let trimmed = comment.text.trim_start();
         let lead_bytes = comment.text.len() - trimmed.len();
-        let lead_chars = comment.text[..lead_bytes].chars().count();
-        return (trimmed.to_string(), columns[lead_chars.min(columns.len())..].to_vec());
+        return (trimmed.to_string(), columns[lead_bytes..].to_vec());
     }
     (comment.text.clone(), columns)
 }
@@ -308,23 +305,24 @@ fn reason_of(
     None
 }
 
-fn blank_directives(text: &str) -> String {
-    let blanked = blank_spans(text);
-    let byte_ranges = directive_find_ranges(&blanked);
-    if byte_ranges.is_empty() {
-        return text.to_string();
+/// Replaces each character of a directive in `text` with a space that keeps the place of that character.
+fn blank_directives(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+    let ranges = directive_find_ranges(&blank_spans(text));
+    if ranges.is_empty() {
+        return (text.to_string(), columns.to_vec());
     }
-    let char_ranges = byte_spans_to_char(&blanked, &byte_ranges);
-    let mut chars: Vec<char> = text.chars().collect();
-    let total = chars.len();
-    for (start, end) in char_ranges {
-        let hi = end.min(total);
-        let lo = start.min(hi);
-        for ch in &mut chars[lo..hi] {
-            *ch = ' ';
+    let mut out = String::with_capacity(text.len());
+    let mut kept = Vec::with_capacity(columns.len());
+    for (at, ch) in text.char_indices() {
+        if ranges.iter().any(|&(start, end)| start <= at && at < end) {
+            out.push(' ');
+            kept.push(columns[at]);
+        } else {
+            out.push(ch);
+            kept.extend_from_slice(&columns[at..at + ch.len_utf8()]);
         }
     }
-    chars.into_iter().collect()
+    (out, kept)
 }
 
 fn close_rows(
@@ -394,9 +392,8 @@ fn build_rows(ctx: &RowContext<'_>, block: &[usize]) -> Vec<Row> {
 fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> RowAnalysis {
     let comment = &ctx.comments[&row.number];
     let start_byte = row.start.min(row.text.len());
-    let start_char = row.text[..start_byte].chars().count();
     let mut text = row.text[start_byte..].to_string();
-    let mut columns = row.columns[start_char.min(row.columns.len())..].to_vec();
+    let mut columns = row.columns[start_byte..].to_vec();
     if !matches!(row.role, Some(Role::Markup | Role::Code)) {
         ctx.format.clean(&mut text, &mut columns);
     }
@@ -480,9 +477,8 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         }
 
         if analysis.kind == Some(TagKind::Paragraph) {
-            let offset = text[..analysis.rest_byte].chars().count();
             text = text[analysis.rest_byte..].to_string();
-            columns = columns[offset.min(columns.len())..].to_vec();
+            columns = columns[analysis.rest_byte..].to_vec();
             begin = true;
             tagged = true;
             inside = true;
@@ -502,7 +498,8 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         }
         blanks.clear();
         if let Some(seg) = segment.as_mut() {
-            seg.pieces.push(Piece { line: row.number, text: blank_directives(&text), columns });
+            let (text, columns) = blank_directives(&text, &columns);
+            seg.pieces.push(Piece { line: row.number, text, columns });
         }
     }
     close_rows(&mut segment, &mut blanks, ctx.format.dedent(), cut, result);
@@ -574,17 +571,17 @@ pub(crate) fn classify(
             if let Some(split) = split.filter(|found| found.kind == TagKind::Paragraph) {
                 close_plain(&mut segment, &mut result);
                 let rest_byte = split.rest_byte(&text);
-                let offset = text[..rest_byte].chars().count();
                 let new_text = split.rest.to_string();
                 text = new_text;
-                columns = columns[offset.min(columns.len())..].to_vec();
+                columns = columns[rest_byte..].to_vec();
             }
             let seg = segment.get_or_insert_with(|| Segment {
                 pieces: Vec::new(),
                 tagged: kind == Some(TagKind::Paragraph),
                 tag_line: if kind == Some(TagKind::Paragraph) && text.trim().is_empty() { Some(number) } else { None },
             });
-            seg.pieces.push(Piece { line: number, text: blank_directives(&text), columns });
+            let (text, columns) = blank_directives(&text, &columns);
+            seg.pieces.push(Piece { line: number, text, columns });
         }
         close_plain(&mut segment, &mut result);
     }
@@ -688,10 +685,7 @@ mod tests {
             classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some(Language::Python), DocStyle::default());
         assert_eq!(classified.segments.len(), 1);
         assert_eq!(classified.segments[0].pieces[0].text, "Keep `café`            here.");
-        assert_eq!(
-            classified.segments[0].pieces[0].columns.len(),
-            classified.segments[0].pieces[0].text.chars().count()
-        );
+        assert_eq!(classified.segments[0].pieces[0].columns.len(), classified.segments[0].pieces[0].text.len());
         Ok(())
     }
 }

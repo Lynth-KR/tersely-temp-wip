@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::unindent;
 use crate::comments::doc_formats::inline::Edit;
-use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row, char_to_byte_idx};
+use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row};
 use crate::comments::extract::DOCSTRING;
 use crate::comments::extract::Language;
 use crate::text::{Tags, tag_of};
@@ -176,7 +176,7 @@ pub(crate) fn dedent(rows: &mut [Row]) {
         return;
     };
     let lead = first.indent();
-    first.trim_leading_chars(lead);
+    first.trim_leading(lead);
     unindent(rest);
 }
 
@@ -223,9 +223,8 @@ fn mark_literal(rows: &mut [Row], index: usize) {
         Some(bytes) => {
             let trimmed = rows[index].text.trim_end();
             let kept_text = trimmed[..bytes].to_string();
-            let kept_chars = kept_text.chars().count();
+            rows[index].columns.truncate(kept_text.len());
             rows[index].text = kept_text;
-            rows[index].columns.truncate(kept_chars);
         }
     }
     let indent = rows[index].indent();
@@ -241,7 +240,7 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
     rows[index].explicit = true;
     let indent = rows[index].indent();
     let end = block_end(rows, index + 1, indent);
-    let byte_indent = char_to_byte_idx(&rows[index].text, indent);
+    let byte_indent = indent;
     let dir_match = DIRECTIVE_RE.captures(&rows[index].text[byte_indent..]).and_then(|caps| {
         let full = caps.get(0)?;
         let name = caps.get(1)?;
@@ -282,7 +281,7 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
 
     let mut options = index + 1;
     while options < end && !rows[options].blank() {
-        let opt_indent = char_to_byte_idx(&rows[options].text, rows[options].indent());
+        let opt_indent = rows[options].indent();
         if !FIELD_RE.is_match(&rows[options].text[opt_indent..]).unwrap_or(false) {
             break;
         }
@@ -386,7 +385,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
         if block_start && (stripped == ".." || stripped.starts_with(".. ")) {
             following = mark_explicit(rows, index);
         } else if fields && block_start {
-            let byte_indent = char_to_byte_idx(&rows[index].text, rows[index].indent());
+            let byte_indent = rows[index].indent();
             if let Some(m) = FIELD_RE.find(&rows[index].text[byte_indent..]).ok().flatten() {
                 following = mark_field(rows, index, byte_indent + m.start(), byte_indent + m.end());
             }
@@ -690,13 +689,14 @@ mod tests {
     use super::*;
     use crate::comments::classify::classify;
     use crate::comments::extract::comments_of;
+    use crate::document::places_of;
 
     fn rows_from(lines: &[&str]) -> Vec<Row> {
         lines
             .iter()
             .enumerate()
             .map(|(idx, line)| {
-                let cols = (0..line.chars().count()).map(Some).collect();
+                let cols = places_of(line, 0);
                 Row::new(idx + 1, (*line).to_string(), cols, "\"\"\"".to_string())
             })
             .collect()
@@ -794,23 +794,23 @@ mod tests {
         let (sliced, sliced_cols) = rows[2].apply_start();
         let (clean_text, clean_cols) = drop_roles(sliced, sliced_cols);
         assert_eq!(clean_text, "The `Url` here.");
-        assert_eq!(clean_cols.len(), clean_text.chars().count());
+        assert_eq!(clean_cols.len(), clean_text.len());
     }
 
     #[test]
     fn drop_roles_and_dedent_handle_unicode_columns() {
         let line = "\u{03b1} :py:class:`Foo` \u{03b2}";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let (clean_text, clean_cols) = drop_roles(line, &cols);
         assert_eq!(clean_text, "\u{03b1} `Foo` \u{03b2}");
-        assert_eq!(clean_cols.len(), clean_text.chars().count());
+        assert_eq!(clean_cols.len(), clean_text.len());
 
         let mut rows = rows_from(&["  \u{03b1}", "    \u{03b2}", "      \u{03b3}"]);
         dedent(&mut rows);
         assert_eq!(rows[0].text, "\u{03b1}");
         assert_eq!(rows[1].text, "\u{03b2}");
         assert_eq!(rows[2].text, "  \u{03b3}");
-        assert_eq!(rows[2].columns, vec![Some(4), Some(5), Some(6)]);
+        assert_eq!(rows[2].columns, places_of("  \u{03b3}", 4));
     }
 
     #[test]

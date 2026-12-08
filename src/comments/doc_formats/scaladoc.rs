@@ -184,9 +184,10 @@ impl DocFormat for Scaladoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "/**".to_string())
     }
 
@@ -210,7 +211,7 @@ mod tests {
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[1].role, Some(Role::Prose));
         assert_eq!(rows[1].text, "## Details");
-        assert_eq!(rows[1].columns.len(), rows[1].text.chars().count());
+        assert_eq!(rows[1].columns.len(), rows[1].text.len());
 
         assert_eq!(rows[2].role, Some(Role::Code));
         assert_eq!(rows[3].role, Some(Role::Code));
@@ -226,16 +227,16 @@ mod tests {
     #[test]
     fn cleans_links_variables_and_unicode_columns() {
         let text = "Reads \u{03b1} [[scala.Option]], [[Option the option]], $coll, ${coll}, \\$coll, and `[[Keep]]`.";
-        let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         let (cleaned, out_cols) = clean_scaladoc(text, &cols);
         assert_eq!(cleaned, "Reads \u{03b1} `scala.Option`, the option, `coll`, `coll`, \\$coll, and `[[Keep]]`.");
-        assert_eq!(out_cols.len(), cleaned.chars().count());
+        assert_eq!(out_cols.len(), cleaned.len());
 
         let blank_label = "See [[Foo   ]] here.";
-        let blank_cols: Vec<Option<usize>> = (0..blank_label.chars().count()).map(Some).collect();
+        let blank_cols = places_of(blank_label, 0);
         let (blank_cleaned, blank_out_cols) = clean_scaladoc(blank_label, &blank_cols);
         assert_eq!(blank_cleaned, "See `Foo` here.");
-        assert_eq!(blank_out_cols.len(), blank_cleaned.chars().count());
+        assert_eq!(blank_out_cols.len(), blank_cleaned.len());
     }
 
     mod scaladoc_tests {

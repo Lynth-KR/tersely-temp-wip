@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{Edit, in_span, skip_spaces, skip_word};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, char_to_byte_idx, mark_continuation, mark_head};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, mark_continuation, mark_head};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -216,11 +216,10 @@ fn match_meta(row: &Row, base: usize) -> Option<MetaMatch> {
     if row.blank() || row.indent() != base || row.role.is_some() {
         return None;
     }
-    let byte_base = char_to_byte_idx(&row.text, base);
-    let caps = META_RE.captures(&row.text[byte_base..]).ok()??;
+    let caps = META_RE.captures(&row.text[base..]).ok()??;
     let m = caps.get(0)?;
     let name = caps.get(2)?.as_str().to_string();
-    Some(MetaMatch { has_bang: caps.get(1).is_some(), name, end: byte_base + m.end() })
+    Some(MetaMatch { has_bang: caps.get(1).is_some(), name, end: base + m.end() })
 }
 
 fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
@@ -394,9 +393,10 @@ mod tests {
     use super::*;
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
     use crate::comments::extract::{comments_of, language_of};
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "#".to_string())
     }
 
@@ -439,10 +439,10 @@ mod tests {
     #[test]
     fn cleans_yard_links_and_plus_code_with_unicode_columns() {
         let line = "See \u{03b1} {Client#get} and {Server the \u{03b2} server} or +foo_bar+ or `baz`, 2+3+4.";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let (cleaned, out_cols) = clean_yard(line, &cols);
         assert_eq!(cleaned, "See \u{03b1} `Client#get` and the \u{03b2} server or `foo_bar` or `baz`, 2+3+4.");
-        assert_eq!(out_cols.len(), cleaned.chars().count());
+        assert_eq!(out_cols.len(), cleaned.len());
     }
 
     #[test]

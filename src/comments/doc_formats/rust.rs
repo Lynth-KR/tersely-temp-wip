@@ -38,9 +38,10 @@ mod tests {
     use crate::comments::doc_formats::Role;
     use crate::comments::doc_formats::testing::{TestResult, prose_of, read};
     use crate::document::Segment;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "///".to_string())
     }
 
@@ -79,7 +80,7 @@ mod tests {
         ];
         read_rust(&mut rows, &tags);
         assert_eq!(rows[0].text, "Items \u{03b1}:");
-        assert_eq!(rows[0].columns, (4..12).map(Some).collect::<Vec<_>>());
+        assert_eq!(rows[0].columns, places_of("Items \u{03b1}:", 4));
         assert_eq!(rows[2].role, None);
         assert_eq!(rows[4].text, "    Nested paragraph.");
         assert_eq!(rows[4].role, Some(Role::Prose));

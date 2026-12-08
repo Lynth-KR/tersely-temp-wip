@@ -106,7 +106,7 @@ fn read_javadoc(rows: &mut [Row], tags: &Tags) {
             }
         }
         let lead = row.indent();
-        row.trim_leading_chars(lead);
+        row.trim_leading(lead);
         if row.text.trim().is_empty() {
             continue;
         }
@@ -369,9 +369,10 @@ impl DocFormat for JavadocMarkdown {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::places_of;
 
     fn row(number: usize, text: &str, marker: &str) -> Row {
-        let cols = (0..text.chars().count()).map(Some).collect();
+        let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, marker.to_string())
     }
 
@@ -422,19 +423,19 @@ mod tests {
     fn cleans_inline_tags_html_and_nested_links_with_unicode() {
         let tags = Tags::default();
         let line = "Reads \u{03b1} {@link Map#get(Object, int) the {@code map}} and <code>\u{03b2}</code> <b>here</b>.";
-        let cols: Vec<Option<usize>> = (0..line.chars().count()).map(Some).collect();
+        let cols = places_of(line, 0);
         let mut rows = vec![Row::new(1, line.to_string(), cols, "/**".to_string())];
         read_javadoc(&mut rows, &tags);
 
         let (cleaned, out_cols) = clean_javadoc(&rows[0].text, &rows[0].columns);
         assert_eq!(cleaned, "Reads \u{03b1} the `map` and `\u{03b2}` here.");
-        assert_eq!(out_cols.len(), cleaned.chars().count());
+        assert_eq!(out_cols.len(), cleaned.len());
 
         let idx_line = "See {@index \"search term\" desc} and {@docRoot}/x and {@value #MAX}.";
-        let idx_cols: Vec<Option<usize>> = (0..idx_line.chars().count()).map(Some).collect();
+        let idx_cols = places_of(idx_line, 0);
         let (idx_cleaned, idx_out_cols) = clean_javadoc(idx_line, &idx_cols);
         assert_eq!(idx_cleaned, "See \"search term\" and /x and `#MAX`.");
-        assert_eq!(idx_out_cols.len(), idx_cleaned.chars().count());
+        assert_eq!(idx_out_cols.len(), idx_cleaned.len());
     }
 
     #[test]
@@ -459,16 +460,16 @@ mod tests {
 
         let (cleaned, out_cols) = clean_markdown_javadoc(&rows[0].text, &rows[0].columns);
         assert_eq!(cleaned, "Reads `Map#get(Object)` and the list.");
-        assert_eq!(out_cols.len(), cleaned.chars().count());
+        assert_eq!(out_cols.len(), cleaned.len());
 
         let escaped = r"Reads `[Map]`, \[Map\], [String#copyValueOf(char\[\])], and [a](https://example.org).";
-        let esc_cols: Vec<Option<usize>> = (0..escaped.chars().count()).map(Some).collect();
+        let esc_cols = places_of(escaped, 0);
         let (esc_cleaned, esc_out_cols) = clean_markdown_javadoc(escaped, &esc_cols);
         assert_eq!(
             esc_cleaned,
             r"Reads `[Map]`, \[Map\], `String#copyValueOf(char\[\])`, and [a](https://example.org)."
         );
-        assert_eq!(esc_out_cols.len(), esc_cleaned.chars().count());
+        assert_eq!(esc_out_cols.len(), esc_cleaned.len());
     }
 
     mod javadoc_tests {
