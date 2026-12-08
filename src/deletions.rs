@@ -115,8 +115,8 @@ pub(crate) fn collect(base: &str, worktrees: &[(char, PathBuf)]) -> Result<(Vec<
 
     for (label, folder) in worktrees {
         let mut resolver = Resolver::new(folder.clone(), None);
-        let diff_out = git(folder, &["diff", "--name-only", base])?;
-        for path in diff_out.lines() {
+        let diff_out = git(folder, &["diff", "--name-only", "-z", base])?;
+        for path in diff_out.split('\0').filter(|path| !path.is_empty()) {
             let file = folder.join(path);
             if !file.is_file() {
                 continue;
@@ -384,6 +384,23 @@ mod tests {
              \x20     ~ The functions that take non-integer ends match exactly.\n"
         ));
         assert!(report.ends_with("\nBlocks with changed sentences: A 0, B 1\n"));
+        Ok(())
+    }
+
+    #[test]
+    fn collect_reports_a_file_whose_name_git_would_quote() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let main = dir.path();
+        git(main, &["init", "-q"])?;
+        git(main, &["config", "user.name", "t"])?;
+        git(main, &["config", "user.email", "t@t"])?;
+        git(main, &["config", "core.quotePath", "true"])?;
+        fs::write(main.join("é.hpp"), "// A.\n// B.\nint x;\n")?;
+        git(main, &["add", "."])?;
+        git(main, &["commit", "-qm", "base"])?;
+        fs::write(main.join("é.hpp"), "// B.\nint x;\n")?;
+        let (changes, _) = collect("HEAD", &[('A', main.to_path_buf())])?;
+        assert_eq!(changes.iter().map(|change| change.path.as_str()).collect::<Vec<_>>(), vec!["é.hpp"]);
         Ok(())
     }
 
