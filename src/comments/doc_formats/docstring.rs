@@ -406,7 +406,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
             index += 1;
             continue;
         }
-        let stripped = rows[index].text.trim().to_string();
+        let stripped = rows[index].text.trim();
         if stripped.starts_with(DOCTEST) {
             while index < rows.len() && !rows[index].blank() {
                 rows[index].decide(Role::Code, 0, false, false);
@@ -415,7 +415,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
             continue;
         }
         let block_start = starts_block(rows, index);
-        if block_start && adornment_re().is_match(&stripped).unwrap_or(false) {
+        if block_start && adornment_re().is_match(stripped).unwrap_or(false) {
             let over = index + 2 < rows.len()
                 && !rows[index + 1].blank()
                 && adornment_re().is_match(rows[index + 2].text.trim()).unwrap_or(false);
@@ -426,7 +426,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
             index += count;
             continue;
         }
-        if block_start && index + 1 < rows.len() && title_underline(&stripped, rows[index + 1].text.trim()) {
+        if block_start && index + 1 < rows.len() && title_underline(stripped, rows[index + 1].text.trim()) {
             rows[index].decide(Role::Markup, 0, false, false);
             rows[index + 1].decide(Role::Markup, 0, false, false);
             index += 2;
@@ -475,9 +475,11 @@ fn next_content(rows: &[Row], index: usize) -> Option<usize> {
 fn google_sections(rows: &[Row]) -> Vec<Section> {
     let mut headers = Vec::new();
     for (index, row) in rows.iter().enumerate() {
+        if row.role == Some(Role::Code) || !google_section_re().is_match(&row.text) {
+            continue;
+        }
         let name = row.text.trim().trim_end_matches(':').to_lowercase();
-        if row.role == Some(Role::Code) || !google_section_re().is_match(&row.text.to_lowercase()) || !is_section(&name)
-        {
+        if !is_section(&name) {
             continue;
         }
         if let Some(below) = next_content(rows, index + 1)
@@ -506,12 +508,11 @@ fn numpy_sections(rows: &[Row]) -> Vec<Section> {
     let mut headers = Vec::new();
     for index in 0..rows.len().saturating_sub(1) {
         let row = &rows[index];
-        let name = row.text.trim().to_lowercase();
-        if row.role != Some(Role::Code)
-            && is_section(&name)
-            && numpy_underline_re().is_match(rows[index + 1].text.trim())
-        {
-            headers.push((name, index));
+        if row.role != Some(Role::Code) && numpy_underline_re().is_match(rows[index + 1].text.trim()) {
+            let name = row.text.trim().to_lowercase();
+            if is_section(&name) {
+                headers.push((name, index));
+            }
         }
     }
     headers

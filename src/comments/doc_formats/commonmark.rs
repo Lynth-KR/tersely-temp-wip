@@ -117,12 +117,11 @@ impl<'a> MarkdownCode<'a> {
             self.block = BlockState::Closed;
             return Some(Role::Code);
         }
-        let tagged = self.tags.is_some_and(|t| project_tag(text, t));
         if indented
             && size >= margin.saturating_add(self.width)
             && !self.in_list
             && self.block != BlockState::Closed
-            && !tagged
+            && !self.tags.is_some_and(|t| project_tag(text, t))
         {
             self.block = BlockState::Indented;
             return Some(Role::Code);
