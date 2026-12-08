@@ -5,7 +5,7 @@ name = "tersely"
 version = "0.0.5"
 edition = "2024"
 rust-version = "1.99"
-license = "MIT"
+license = "MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND Apache-2.0 WITH Swift-exception AND BSD-2-Clause AND BSD-3-Clause AND Ruby AND (MIT OR Apache-2.0)"
 publish = false
 build = "build.rs"
 # The source distribution holds what `build.rs` reads, so pip can build Tersely where no wheel fits.

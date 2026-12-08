@@ -288,6 +288,29 @@ fn ported_files_say_what_ports_toml_says() -> TestResult {
     Ok(())
 }
 
+/// Returns the terms of the license `expression` that `AND` joins at its top level.
+fn and_terms(expression: &str) -> BTreeSet<&str> {
+    expression.split(" AND ").map(str::trim).collect()
+}
+
+#[test]
+fn the_package_license_names_tersely_and_each_port() -> TestResult {
+    // The sources of the package hold the ports, so its license is the license of Tersely and each license of a port.
+    let mut expected = BTreeSet::from(["MIT".to_string()]);
+    for port in ports()? {
+        if let Some(spdx) = port.spdx {
+            expected.insert(if spdx.contains(" OR ") { format!("({spdx})") } else { spdx });
+        }
+    }
+    let expected: BTreeSet<&str> = expected.iter().map(String::as_str).collect();
+    for (manifest, table) in [("Cargo.toml", "package"), ("pyproject.toml", "project")] {
+        let parsed: toml::Table = fs::read_to_string(root().join(manifest))?.parse()?;
+        let license = parsed[table]["license"].as_str().ok_or_else(|| format!("{manifest} has no license"))?;
+        assert_eq!(and_terms(license), expected, "the license of {manifest}");
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "needs Go and cargo-about"]
 fn third_party_licenses_are_current() -> TestResult {
