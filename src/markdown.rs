@@ -10,7 +10,7 @@ use crate::comments::extract::Comment;
 use crate::diagnostic::{Finding, Severity};
 use crate::document::{Piece, Segment, Unit, View, byte_spans_to_char, markdown_segment};
 use crate::ignores::{blank, compile_ignore_patterns, mask};
-use crate::text::{TagKind, Tags, label_of};
+use crate::text::{TagKind, Tags, continuation_lead_re, label_of, line_lead_re};
 
 fn directive_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -20,16 +20,6 @@ fn directive_re() -> &'static Regex {
 fn vale_comment_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| crate::compile_regex(r"(<!--\s*)(vale)\b"))
-}
-
-fn line_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?"))
-}
-
-fn continuation_lead_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(r"\A[ \t]*(?:>[ \t]?)*[ \t]*"))
 }
 
 fn hard_break_re() -> &'static Regex {

@@ -9,8 +9,8 @@ use crate::diagnostic::Finding;
 use crate::document::{Unit, View};
 use crate::error::Result;
 use crate::markdown::{directive_comments, inline_directive_lines, lead_free, segment_of_file};
-use crate::rules::helpers::{continuation_lead_re, line_lead_re};
 use crate::suppress::suppressions;
+use crate::text::{continuation_lead_re, line_lead_re};
 
 use crate::vale::ValePool;
 

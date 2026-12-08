@@ -5,9 +5,9 @@ use crate::comments::classify::NotProseReason;
 use crate::comments::doc_formats::char_to_byte_idx;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
 use crate::document::byte_chars;
-use crate::rules::helpers::{continuation_lead_re, line_lead_re, line_marker_re, sentence_units};
+use crate::rules::helpers::{line_marker_re, sentence_units};
 use crate::rules::{CheckContext, Input, Rule};
-use crate::text::{MARKERS, unit_re};
+use crate::text::{MARKERS, continuation_lead_re, line_lead_re, unit_re};
 
 /// Reports lines exceeding the configured column limit when a word crosses the boundary.
 pub(crate) struct LineLength;
