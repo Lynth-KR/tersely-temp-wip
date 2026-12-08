@@ -371,17 +371,7 @@ fn build_rows(ctx: &RowContext<'_>, block: &[usize]) -> Vec<Row> {
         .map(|&number| {
             let comment = &ctx.comments[&number];
             let (text, columns) = text_of(ctx.lines, number, comment);
-            Row {
-                number,
-                text,
-                columns,
-                marker: comment.marker.clone(),
-                role: None,
-                start: 0,
-                begin: false,
-                tagged: false,
-                explicit: false,
-            }
+            Row::new(number, text, columns, comment.marker.clone())
         })
         .collect();
     for row in &mut rows {
@@ -395,9 +385,9 @@ fn build_rows(ctx: &RowContext<'_>, block: &[usize]) -> Vec<Row> {
 
 fn analyze_row(ctx: &RowContext<'_>, row: &Row, in_item: bool, in_tag: bool) -> RowAnalysis {
     let comment = &ctx.comments[&row.number];
-    let start_byte = row.start.min(row.text.len());
-    let mut text = row.text[start_byte..].to_string();
-    let mut columns = row.columns[start_byte..].to_vec();
+    let (prose, places) = row.apply_start();
+    let mut text = prose.to_string();
+    let mut columns = places.to_vec();
     if !matches!(row.role, Some(Role::Markup | Role::Code)) {
         ctx.format.clean(&mut text, &mut columns);
     }

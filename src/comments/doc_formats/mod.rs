@@ -91,7 +91,6 @@ pub(crate) struct Row {
 
 impl Row {
     /// Creates a row with default unset role and flags.
-    #[cfg(test)]
     pub(crate) fn new(number: usize, text: String, columns: Vec<Option<usize>>, marker: String) -> Self {
         Self { number, text, columns, marker, role: None, start: 0, begin: false, tagged: false, explicit: false }
     }
@@ -115,7 +114,6 @@ impl Row {
     }
 
     /// Slices `text` and `columns` from `self.start`.
-    #[cfg(test)]
     pub(crate) fn apply_start(&self) -> (&str, &[Option<usize>]) {
         let start = self.start.min(self.text.len());
         (&self.text[start..], &self.columns[start..])
