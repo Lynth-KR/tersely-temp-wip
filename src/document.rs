@@ -245,10 +245,14 @@ impl Unit {
 
     /// Returns the source lines of this unit whose text ends with a sentence stop.
     pub(crate) fn lines_ending_with_stop(&self) -> HashSet<usize> {
-        let mut texts: BTreeMap<usize, String> = BTreeMap::new();
+        // The places of a unit follow its source lines in order, so the characters of a line are next to each other.
+        let mut texts: Vec<(usize, String)> = Vec::new();
         for (at, ch) in self.text.char_indices() {
             if let Some(place) = self.places[at] {
-                texts.entry(place.line).or_default().push(ch);
+                match texts.last_mut() {
+                    Some((line, text)) if *line == place.line => text.push(ch),
+                    _ => texts.push((place.line, ch.to_string())),
+                }
             }
         }
         texts.into_iter().filter(|(_, text)| LINE_STOP_RE.is_match(text.trim_end())).map(|(line, _)| line).collect()
