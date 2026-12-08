@@ -200,12 +200,6 @@ mod tests {
         assert_eq!(svelte_found[&4].marker, "<!--");
         assert_eq!(svelte_found[&4].text, "Html note.");
 
-        let rust_syntax = syntax_of("a.rs").ok_or("missing Rust syntax")?;
-        let rust_scan = scan("let c = '\"'; // \"café\" here.\nlet x = '\\''; // After.\n", rust_syntax);
-        assert_eq!(rust_scan[&1].column, 13);
-        assert_eq!(rust_scan[&1].text, "\"café\" here.");
-        assert_eq!(rust_scan[&2].column, 14);
-        assert_eq!(rust_scan[&2].text, "After.");
         Ok(())
     }
 

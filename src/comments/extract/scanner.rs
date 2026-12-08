@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Fallback character-by-character comment scanner for formats without a Tree-sitter grammar.
 
-use std::collections::BTreeMap;
-use std::sync::LazyLock;
-
-use regex::Regex;
-
 use super::Comment;
 use super::delimiters::{doc_block_marker, split_line_comment};
 use super::languages::Syntax;
-
-static CHAR_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A'(?:\\[^']*|[^'\\])'"));
+use std::collections::BTreeMap;
 
 /// Scans comments from `text` using the fallback `syntax` rules.
 pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
@@ -18,7 +12,6 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
     let mut block: Option<(&str, &str)> = None;
     let mut block_marker = String::new();
     let mut quote: Option<char> = None;
-    let char_re = &*CHAR_REGEX;
 
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
@@ -68,14 +61,6 @@ pub(super) fn scan(text: &str, syntax: &Syntax) -> BTreeMap<usize, Comment> {
             if syntax.quotes.contains(ch) {
                 quote = Some(ch);
                 at += ch.len_utf8();
-                continue;
-            }
-            if ch == '\'' && syntax.chars {
-                if let Some(matched) = char_re.find(&line[at..]) {
-                    at += matched.end();
-                } else {
-                    at += ch.len_utf8();
-                }
                 continue;
             }
             if let Some(line_marker) = syntax.line

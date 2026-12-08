@@ -14,7 +14,6 @@ pub(super) struct Syntax {
     pub(super) line: Option<&'static str>,
     pub(super) blocks: &'static [(&'static str, &'static str)],
     pub(super) quotes: &'static str,
-    pub(super) chars: bool,
     pub(super) one_line_quotes: bool,
 }
 
@@ -23,36 +22,24 @@ const SVELTE_BLOCKS: &[(&str, &str)] = &[("/*", "*/"), ("<!--", "-->")];
 
 /// Fallback comment syntaxes indexed by path glob patterns.
 const SYNTAXES: &[(&[&str], Syntax)] = &[
+    (&["*.svelte"], Syntax { line: Some("//"), blocks: SVELTE_BLOCKS, quotes: "\"'`", one_line_quotes: false }),
     (
-        &["*.rs", "*.hpp", "*.cpp", "*.h"],
-        Syntax { line: Some("//"), blocks: C_BLOCK, quotes: "\"", chars: true, one_line_quotes: false },
-    ),
-    (
-        &["*.ts", "*.js", "*.mjs"],
-        Syntax { line: Some("//"), blocks: C_BLOCK, quotes: "\"'`", chars: false, one_line_quotes: false },
-    ),
-    (
-        &["*.svelte"],
-        Syntax { line: Some("//"), blocks: SVELTE_BLOCKS, quotes: "\"'`", chars: false, one_line_quotes: false },
-    ),
-    (&["*.css"], Syntax { line: None, blocks: C_BLOCK, quotes: "\"'", chars: false, one_line_quotes: false }),
-    (
-        &["*.sh", "*.jl", "*CMakeLists.txt", "*.Containerfile", "*Dockerfile", "*.toml", "*.yml", "*.yaml"],
-        Syntax { line: Some("#"), blocks: &[], quotes: "\"'", chars: false, one_line_quotes: true },
+        &["*.jl", "*CMakeLists.txt", "*.Containerfile", "*Dockerfile", "*.toml", "*.yml", "*.yaml"],
+        Syntax { line: Some("#"), blocks: &[], quotes: "\"'", one_line_quotes: true },
     ),
     (
         &[".clang-format", "*.clang-tidy", ".clangd"],
-        Syntax { line: Some("#"), blocks: &[], quotes: "\"'", chars: false, one_line_quotes: true },
+        Syntax { line: Some("#"), blocks: &[], quotes: "\"'", one_line_quotes: true },
     ),
     (
         &[".gitignore", ".dockerignore", "*.prettierignore", "*.vscodeignore", "_headers"],
-        Syntax { line: Some("#"), blocks: &[], quotes: "", chars: false, one_line_quotes: false },
+        Syntax { line: Some("#"), blocks: &[], quotes: "", one_line_quotes: false },
     ),
     (
         &["*.jsonc", ".devcontainer/devcontainer.json", ".vscode/*.json"],
-        Syntax { line: Some("//"), blocks: C_BLOCK, quotes: "\"", chars: false, one_line_quotes: false },
+        Syntax { line: Some("//"), blocks: C_BLOCK, quotes: "\"", one_line_quotes: false },
     ),
-    (&["*.tex"], Syntax { line: Some("%"), blocks: &[], quotes: "", chars: false, one_line_quotes: false }),
+    (&["*.tex"], Syntax { line: Some("%"), blocks: &[], quotes: "", one_line_quotes: false }),
 ];
 
 /// A programming language whose comments Tersely reads through a tree-sitter grammar.
