@@ -52,7 +52,8 @@ fn text_of(name: &str) -> Text {
     if name == "defaultValue" {
         return Text::Prose(Head::NONE);
     }
-    match name.to_lowercase().as_str() {
+    let lower = name.to_lowercase();
+    match lower.as_str() {
         // The tags of `baseTags` and `closureTags` in `definitions.js` that take a name and a description.
         // `onTagged` of each sets the `params` or `properties` of the doclet, which the template renders.
         // TSDoc reads `@param` and `@typeParam` with the same function, `_parseParamBlock` in `NodeParser.ts`.
@@ -62,40 +63,7 @@ fn text_of(name: &str) -> Text {
         // `@example` keeps its whitespace, and its text is code (`keepsWhitespace` in `definitions.js`).
         // TSDoc reads the text of `@example` as a block of text, and the fence of TSDoc is code in both tools.
         "example" => Text::Code,
-        // These tags render a description or a note.
-        // These are `description`, `classdesc`, `summary`, `deprecated`, `todo` and `file` in `baseTags` of JSDoc.
-        // They are also `remarks` and `decorator` in `StandardTags.ts` of TSDoc.
-        "description" | "desc" | "classdesc" | "summary" | "deprecated" | "todo" | "file" | "fileoverview"
-        | "overview" | "remarks" | "privateremarks" | "decorator" => Text::Prose(Head::NONE),
-        // A modifier tag of TSDoc leaves the text after it in the block that it ends.
-        // This is `TSDocTagSyntaxKind.ModifierTag` in `_parseAndPushBlock` of `NodeParser.ts`.
-        "abstract"
-        | "virtual"
-        | "async"
-        | "generator"
-        | "global"
-        | "hideconstructor"
-        | "ignore"
-        | "inheritdoc"
-        | "inner"
-        | "instance"
-        | "static"
-        | "undocumented"
-        | "public"
-        | "private"
-        | "protected"
-        | "package"
-        | "readonly"
-        | "final"
-        | "override"
-        | "internal"
-        | "alpha"
-        | "beta"
-        | "experimental"
-        | "sealed"
-        | "eventproperty"
-        | "packagedocumentation"
-        | "export" => Text::Prose(Head::NONE),
+        _ if DESCRIPTIONS.contains(&lower.as_str()) || MODIFIERS.contains(&lower.as_str()) => Text::Prose(Head::NONE),
         // The text of every other tag is a name, a type or a value, and no tool renders it as prose.
         // `onTagged` of such a tag in `definitions.js` does not pass its text to the description.
         // The template renders `see` as a link target (`linkto` in `details.tmpl`), and `author` as a name.
@@ -105,6 +73,57 @@ fn text_of(name: &str) -> Text {
         _ => Text::Value,
     }
 }
+
+/// These tags render a description or a note.
+/// They are `description`, `classdesc`, `summary`, `deprecated`, `todo` and `file` in `baseTags` of JSDoc.
+/// They are also `remarks` and `decorator` in `StandardTags.ts` of TSDoc.
+const DESCRIPTIONS: &[&str] = &[
+    "description",
+    "desc",
+    "classdesc",
+    "summary",
+    "deprecated",
+    "todo",
+    "file",
+    "fileoverview",
+    "overview",
+    "remarks",
+    "privateremarks",
+    "decorator",
+];
+
+/// A modifier tag of TSDoc leaves the text after it in the block that it ends.
+/// This is `TSDocTagSyntaxKind.ModifierTag` in `_parseAndPushBlock` of `NodeParser.ts`.
+/// JSDoc has the same names as tags with no value (`mustNotHaveValue` in `definitions.js`).
+const MODIFIERS: &[&str] = &[
+    "abstract",
+    "virtual",
+    "async",
+    "generator",
+    "global",
+    "hideconstructor",
+    "ignore",
+    "inheritdoc",
+    "inner",
+    "instance",
+    "static",
+    "undocumented",
+    "public",
+    "private",
+    "protected",
+    "package",
+    "readonly",
+    "final",
+    "override",
+    "internal",
+    "alpha",
+    "beta",
+    "experimental",
+    "sealed",
+    "eventproperty",
+    "packagedocumentation",
+    "export",
+];
 
 /// Returns the name of the tag that opens `text` and the byte where the name ends.
 /// `toTags` in `lib/jsdoc/doclet.js` splits the text of a comment before each line that matches `^(\s*)@(\S)`.
