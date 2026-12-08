@@ -466,7 +466,10 @@ In every style of a Python docstring, as docutils reads `reStructuredText`:
 - The block that follows a paragraph that ends with `::` is code, and the `::` is no text.
   A block of lines that start with the same punctuation mark is code too.
   A `::` after a backslash is text.
-- A title with its underline or overline, and a transition (a line of four punctuation marks or more), is a heading, not a sentence.
+- A title with its underline or overline is a heading, not a sentence.
+  The title is prose, and Tersely reads it as a Markdown heading.
+  So is the text of `.. rubric::`, also the rubric that napoleon makes of a section header such as `Example:` or `Notes`.
+  The underline and the overline are markup, and so is a transition (a line of four punctuation marks or more).
   A title and a transition follow the rules of docutils for their length.
 - A table is markup, because its rows are data.
 - The option of an option list and the bar of a line block are markup, and the description after them is prose.
@@ -497,6 +500,7 @@ In the `google` style, as napoleon reads it:
 
 - A section header, such as `Args:`, `Returns:`, `Raises:` or `Note:`, is not prose if indented content follows it.
   An indented header is no header.
+  The headers `Example`, `Examples`, `Notes` and `References` are headings.
 - Some sections hold fields: `Args`, `Arguments`, `Attributes`, `Keyword Args`, `Methods`, `Other Parameters`, `Parameters`, `Raises`, `Receives` and `Warns`.
   In an entry such as `url (str): The URL.`, the name and the type before the first colon are not prose.
   The description is prose, with its continuation lines and its paragraphs, and docutils reads it as the body of a field.
@@ -505,7 +509,7 @@ In the `google` style, as napoleon reads it:
 
 In the `numpy` style, as napoleon reads it:
 
-- A section header and its underline are not prose.
+- A section header and its underline are not prose, except the headers `Examples`, `Notes` and `References`, which are headings.
   An indented header is no header, and two blank rows end a section.
 - In a section of fields or of returns, a line at the indent of the section holds a name and a type, as in `url : str`.
   That line is not prose.

@@ -203,20 +203,20 @@ impl Doc {
                 format_admonition(kind, lines)
             }
             Some(Section::Attributes) => self.parse_attributes_section(),
-            Some(Section::Examples) => self.parse_generic_section(&header_label(&name)),
+            Some(Section::Examples) => self.parse_generic_section(&header_label(&name), header.row),
             Some(Section::KeywordArguments) => {
                 let fields = self.consume_fields(true, false, false);
                 format_docutils_params(fields, "keyword", "kwtype")
             }
             Some(Section::Methods) => self.parse_methods_section(),
-            Some(Section::Notes) => self.parse_generic_section("Notes"),
+            Some(Section::Notes) => self.parse_generic_section("Notes", header.row),
             Some(Section::OtherParameters | Section::Receives) => {
                 let fields = self.consume_fields(true, false, true);
                 format_docutils_params(fields, "param", "type")
             }
             Some(Section::Returns) => self.parse_returns_section(),
             Some(Section::Raises) => self.parse_raises_section(),
-            Some(Section::References) => self.parse_generic_section("References"),
+            Some(Section::References) => self.parse_generic_section("References", header.row),
             Some(Section::SeeAlso) => self.parse_see_also_section(),
             Some(Section::Warns) => {
                 let fields = self.consume_fields(true, false, false);
@@ -422,10 +422,13 @@ impl Doc {
         lines
     }
 
-    fn parse_generic_section(&mut self, label: &str) -> Vec<Line> {
+    /// `row` is the row of the section header, which the rubric takes as its origin.
+    fn parse_generic_section(&mut self, label: &str, row: Option<usize>) -> Vec<Line> {
         let consumed = self.consume_to_next_section();
         let lines = dedent(&strip_empty(consumed));
-        let header = Line::generated(format!(".. rubric:: {label}"));
+        let mut header = Line::generated(format!(".. rubric:: {label}"));
+        header.row = row;
+        header.synth = header.text.len();
         if lines.is_empty() {
             vec![header, Line::generated("")]
         } else {

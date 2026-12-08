@@ -147,7 +147,8 @@ fn marks_titles_transitions_definitions_and_empty_return_type() {
         "        The server response.",
     ]);
     read_docstring(&mut rows, DocstringStyle::Google, |_| false);
-    assert_eq!(rows[0].role, Some(Role::Markup));
+    // `Text.underline` makes a section title of the first two rows, and the title is a heading.
+    assert_eq!((rows[0].role, rows[0].text.as_str(), rows[0].start), (Some(Role::Prose), "# requests.utils", 0));
     assert_eq!(rows[1].role, Some(Role::Markup));
     assert_eq!(rows[3].role, Some(Role::Markup));
     assert_eq!(rows[4].role, Some(Role::Prose));
@@ -168,6 +169,7 @@ const NUMPY: DocstringStyle = DocstringStyle::Numpy;
 /// The summary row gives the other rows the margin that a real docstring has.
 /// A blank row gives `""`, markup `M` and code `C`.
 /// Prose gives `P`, or `P>` and the text of the row from the place where its prose starts.
+/// A heading, which the reader rewrites as `# Title`, gives `H`.
 fn roles(style: DocstringStyle, rows: &[&str]) -> Vec<String> {
     let mut all = vec!["Summary.", ""];
     all.extend_from_slice(rows);
@@ -180,6 +182,7 @@ fn roles(style: DocstringStyle, rows: &[&str]) -> Vec<String> {
             _ if row.blank() => String::new(),
             Some(Role::Markup) => "M".to_string(),
             Some(Role::Code) => "C".to_string(),
+            Some(Role::Prose) if row.start == 0 && row.text.starts_with("# ") => "H".to_string(),
             _ => {
                 let rest = &row.text[row.start..];
                 if rest.trim_start() == row.text.trim_start() { "P".to_string() } else { format!("P>{rest}") }
@@ -360,10 +363,8 @@ const NUMPY_MARKUP: &[&str] = &[
     "See Also",
     "fetch :",
     "post, put",
-    "Examples",
     ">>>",
     "['first', 'second']",
-    "Heading",
     "=======",
     "answer = run(url)",
 ];
@@ -376,7 +377,9 @@ const NUMPY_DESCRIPTIONS: &[&str] = &[
     "A second paragraph of the description.",
     "The response of the server.",
     "Get the data without a request.",
+    "# Examples",
     "Run it twice.",
+    "# Heading",
 ];
 
 type StyleTable = (DocstringStyle, &'static str, &'static [&'static str], &'static [&'static str]);
@@ -458,10 +461,10 @@ fn a_title_a_doctest_and_a_literal_block_are_not_prose_in_any_style() -> TestRes
     );
     for style in STYLE_NAMES {
         let got = prose(text, style)?;
-        for markup in ["requests.utils", "~~~~", "[", "code()", "----", "::"] {
+        for markup in ["~~~~", "[", "code()", "----", "::"] {
             assert!(!got.contains(markup), "{style:?}: markup {markup:?} is prose in {got:?}");
         }
-        for description in ["The helpers.", "Use it:", "Done here.", "End."] {
+        for description in ["# requests.utils", "The helpers.", "Use it:", "Done here.", "End."] {
             assert!(got.contains(description), "{style:?}: description {description:?} is missing in {got:?}");
         }
     }
@@ -601,7 +604,7 @@ fn titles_and_transitions_follow_docutils() {
     // `Line.blank` needs 4 characters for a transition.
     assert_eq!(
         roles(SPHINX, &["Aé", "--", "", "xyz é", "---", "", "---", "", "----"]),
-        ["M", "M", "", "P", "P", "", "P", "", "M"]
+        ["H", "M", "", "P", "P", "", "P", "", "M"]
     );
     // A bullet comes before the title rule in `Body.initial_transitions`, so its line is a list item.
     assert_eq!(roles(SPHINX, &["- Item é", "------", "", "Next é."]), ["P", "M", "", "P"]);
@@ -614,7 +617,7 @@ fn titles_and_transitions_follow_docutils() {
     // `Line.text` reads an overlined title, and an underline that differs from the overline is an error.
     assert_eq!(
         roles(SPHINX, &["=====", "Title é", "=====", "", "=====", "Bad é", "-----", "", "Next é."]),
-        ["M", "M", "M", "", "M", "M", "M", "", "P"]
+        ["M", "H", "M", "", "M", "M", "M", "", "P"]
     );
 }
 
@@ -667,7 +670,7 @@ fn a_directive_is_read_by_the_signature_of_its_class() {
                 ".. centered:: Centered é"
             ]
         ),
-        ["P>Title é", "", "P>Title é", "", "P", "", "P>text é.", "P>text é.", "M", "", "P>Centered é"]
+        ["H", "", "P>Title é", "", "P", "", "P>text é.", "P>text é.", "M", "", "P>Centered é"]
     );
     // `Body.parse_directive_block` takes the rows up to the blank row as the argument.
     assert_eq!(roles(SPHINX, &[".. py:function:: foo(a,", "      b é)", "", "   Body é."]), ["M", "M", "", "P"]);
@@ -777,7 +780,7 @@ fn napoleon_reads_the_sections_of_the_google_style() {
                 "    text é."
             ]
         ),
-        ["P", "", "M", "C", "C", "", "P", "", "M", "P", "P", "", "M", "P", "", "M", "P"]
+        ["P", "", "H", "C", "C", "", "P", "", "M", "P", "P", "", "M", "P", "", "M", "P"]
     );
     // `_parse_attributes_section` and `_parse_methods_section` make a directive of each entry.
     assert_eq!(
@@ -855,7 +858,7 @@ fn napoleon_reads_the_sections_of_the_numpy_style() {
             "P>Described é.",
             "M",
             "",
-            "M",
+            "H",
             "M",
             "C",
             "C",
@@ -1027,4 +1030,39 @@ fn a_docstring_that_nests_its_blocks_very_deep_is_read_to_its_end() {
         read_docstring(&mut rows, style, |_| false);
         assert!(rows.iter().all(|row| row.blank() || row.role.is_some()), "{style:?}");
     }
+}
+
+/// Returns the text of each row of `rows` from the place where its prose starts, in a docstring with a summary row.
+fn heading_texts(style: DocstringStyle, rows: &[&str]) -> Vec<String> {
+    let mut all = vec!["Summary.", ""];
+    all.extend_from_slice(rows);
+    let mut docstring = rows_from(&all);
+    read_docstring(&mut docstring, style, |_| false);
+    docstring.iter().skip(2).map(|row| row.text[row.start..].to_string()).collect()
+}
+
+#[test]
+fn a_title_that_the_tool_renders_is_a_heading_that_keeps_its_columns() {
+    // `Text.underline` and `Line.text` in `states.py` make a section title, which docutils renders as text.
+    // `Rubric.run` in `directives/body.py` renders its argument as a title.
+    // The row becomes `# Title`, and the bytes of the title keep their places in the source.
+    let rows = ["Title é", "-------", "", "=====", "  Over é", "=====", "", ".. rubric:: Rub é"];
+    assert_eq!(heading_texts(SPHINX, &rows), ["# Title é", "-------", "", "=====", "# Over é", "=====", "", "# Rub é"]);
+    let mut docstring = rows_from(&["Summary.", "", "Title é", "-------"]);
+    read_docstring(&mut docstring, SPHINX, |_| false);
+    let (text, columns) = docstring[2].apply_start();
+    assert_eq!(text, "# Title é");
+    assert_eq!(columns[2], places_of("Title é", 0)[0]);
+    assert_eq!(columns[0], None);
+}
+
+#[test]
+fn a_rubric_that_napoleon_makes_of_a_section_header_is_a_heading() {
+    // `_parse_generic_section` in `sphinx/ext/napoleon/docstring.py` makes `.. rubric:: Example` of the header.
+    // A header that napoleon turns into fields, such as `Args:`, is no title, so it stays markup.
+    let rows = ["Example:", "    >>> f()", "", "Args:", "    x: The x é."];
+    assert_eq!(heading_texts(GOOGLE, &rows), ["# Example", "    >>> f()", "", "Args:", "The x é."]);
+    assert_eq!(roles(GOOGLE, &rows), ["H", "C", "", "M", "P>The x é."]);
+    let rows = ["Notes", "-----", "Careful é.", "", "Returns", "-------", "int", "    The result."];
+    assert_eq!(roles(NUMPY, &rows), ["H", "M", "P", "", "M", "M", "M", "P"]);
 }

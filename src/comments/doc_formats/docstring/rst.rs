@@ -16,6 +16,7 @@ use regex::Regex;
 
 use super::directives::{Argument, Body, Content, Options, Spec, spec_of};
 use super::line::{Line, indent_chars, is_space};
+use crate::comments::doc_formats::inline::Edit;
 use crate::comments::doc_formats::{Role, Row};
 
 const SIMPLENAME: &str = r"(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*";
@@ -377,6 +378,40 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
         }
     }
 
+    /// Rewrites the row of `line` as a Markdown heading, as `# Title`, and keeps the places of its columns.
+    /// The title is the text of `line` from byte `from`.
+    /// Napoleon generates the label of a rubric that it makes of a section header.
+    /// Then the title is the text of the row.
+    /// A section header of napoleon that ends with a colon loses it, as the label of the rubric has none.
+    /// The tool renders a title as text, and Vale reads the heading as a heading, not as a sentence.
+    fn heading(&mut self, line: &Line, from: usize) {
+        let Some(row) = line.row.and_then(|at| self.rows.get_mut(at)) else {
+            return;
+        };
+        if row.role.is_some() {
+            return;
+        }
+        let generated = from >= line.text.len() || from < line.synth;
+        let begin = if generated { 0 } else { line.place(from) };
+        let trimmed = row.text.trim_end();
+        let trimmed = if generated { trimmed.trim_end_matches(':').trim_end() } else { trimmed };
+        let start = begin + (row.text[begin..].len() - row.text[begin..].trim_start().len());
+        if start >= trimmed.len() {
+            row.markup();
+            return;
+        }
+        let mut edit = Edit::new(&row.text, &row.columns);
+        edit.put("# ", None);
+        edit.drop(start);
+        edit.keep(trimmed.len());
+        edit.drop(row.text.len());
+        if let Some((text, columns)) = edit.done() {
+            row.text = text;
+            row.columns = columns;
+        }
+        row.prose_from(0, false);
+    }
+
     /// Makes the row of `line` start a segment, as the first line of a body does.
     fn begin(&mut self, line: &Line, tagged: bool) {
         if let Some(row) = line.row.and_then(|at| self.rows.get_mut(at))
@@ -640,11 +675,14 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             let title = lines[at].text.trim_end();
             let underline = second.text.trim_end();
             if !(column_width(title) > underline.len() && underline.len() < 4) {
-                self.markup(&lines[at]);
-                self.markup(second);
+                // Only a state machine with `match_titles` makes a section title, and the others make an error.
                 if titles {
+                    self.heading(&lines[at], 0);
                     *top = false;
+                } else {
+                    self.markup(&lines[at]);
                 }
+                self.markup(second);
                 return at + 2;
             }
             // The underline is too short for a title, so `TransitionCorrection('text')` makes the paragraph.
@@ -825,11 +863,13 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             return self.text(lines, at, titles, top);
         }
         self.markup(line);
-        self.markup(next);
-        self.markup(under);
-        if !malformed {
+        if malformed {
+            self.markup(next);
+        } else {
+            self.heading(next, 0);
             *top = false;
         }
+        self.markup(under);
         at + 3
     }
 
@@ -1018,7 +1058,12 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
             Argument::Markup => self.markup_all(&parsed.arguments),
             Argument::Prose => {
                 if let Some(first) = parsed.arguments.first() {
-                    self.head(first, 0, false);
+                    // `Rubric.run` makes the title of a rubric, which `rubric.html` renders as a heading.
+                    if name == "rubric" {
+                        self.heading(first, 0);
+                    } else {
+                        self.head(first, 0, false);
+                    }
                 }
             }
             Argument::Version => {
