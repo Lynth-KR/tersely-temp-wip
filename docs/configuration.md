@@ -76,9 +76,9 @@ A tag starts at each line that opens with `@` and a character, and it ends at th
   It is also the name (`url`, `[mode="fast"]`, `options.name`) and the dash after it.
   The type can stand after the name, as JSDoc finds it.
 - The description after the head is prose, and an inline tag such as `{@link Name}` stays in it.
-- The text of `@description`, `@summary`, `@deprecated`, `@see` and `@remarks` is prose.
-  So is the text of every tag that a tool renders as text, and of a tag that no tool knows.
-  The text of a tag that gives a name, a type or a value (`@since`, `@memberof`, `@typedef`, `@type`, `@template`) is not prose.
+- The text of `@description`, `@summary`, `@deprecated`, `@todo` and `@remarks` is prose.
+  The text of every other tag is a name, a type or a value, and it is not prose.
+  Such a tag is `@see`, `@author`, `@since`, `@memberof`, `@typedef`, `@type`, `@template` or a custom tag such as `@category`.
 - The text of `@example` is code up to the next tag.
 - A fence of three backticks that opens at the start of a line and closes later is code.
   A tag line in it starts no tag, as in TSDoc.

@@ -62,28 +62,47 @@ fn text_of(name: &str) -> Text {
         // `@example` keeps its whitespace, and its text is code (`keepsWhitespace` in `definitions.js`).
         // TSDoc reads the text of `@example` as a block of text, and the fence of TSDoc is code in both tools.
         "example" => Text::Code,
-        // The text of each of these tags is a name, a type or a value of the doclet.
-        // `onTagged` of the tag does not pass it to the description (`definitions.js`).
-        // The closure tags with `onTagged: ignore` are here too.
-        // The last seven are tags of TypeScript that neither tool defines: a type or a pragma.
-        "access" | "alias" | "augments" | "extends" | "borrows" | "callback" | "typedef" | "constant" | "const"
-        | "constructs" | "default" | "defaultvalue" | "enum" | "event" | "exports" | "external" | "host" | "fires"
-        | "emits" | "function" | "func" | "method" | "implements" | "interface" | "kind" | "lends" | "listens"
-        | "member" | "var" | "memberof" | "memberof!" | "mixes" | "mixin" | "modifies" | "module" | "name"
-        | "namespace" | "requires" | "since" | "this" | "tutorial" | "type" | "variation" | "version" | "template"
-        | "define" | "dict" | "externs" | "implicitcast" | "noalias" | "nocompile" | "nosideeffects" | "polymer"
-        | "polymerbehavior" | "struct" | "suppress" | "unrestricted" | "nocollapse" | "satisfies" | "import"
-        | "overload" | "jsx" | "jsxruntime" | "jsxfrag" | "jsximportsource" => Text::Value,
-        // The text of every other tag is prose after the name of the tag.
-        // Such a tag renders a description or a note.
-        // These are `description`, `classdesc`, `summary`, `deprecated`, `todo`, `see`, `author`, `copyright`,
-        // `license` and `file` in `baseTags`, and `remarks` in `StandardTags.ts`.
+        // These tags render a description or a note.
+        // These are `description`, `classdesc`, `summary`, `deprecated`, `todo` and `file` in `baseTags` of JSDoc.
+        // They are also `remarks` and `decorator` in `StandardTags.ts` of TSDoc.
+        "description" | "desc" | "classdesc" | "summary" | "deprecated" | "todo" | "file" | "fileoverview"
+        | "overview" | "remarks" | "privateremarks" | "decorator" => Text::Prose(Head::NONE),
         // A modifier tag of TSDoc leaves the text after it in the block that it ends.
         // This is `TSDocTagSyntaxKind.ModifierTag` in `_parseAndPushBlock` of `NodeParser.ts`.
-        // A tag that no dictionary defines keeps its text too.
-        // JSDoc adds it to `tags` of the doclet (`addTag` in `doclet.js`).
-        // TSDoc leaves the text in the block (`_pushNode(docBlockTag)` in `_parseAndPushBlock`).
-        _ => Text::Prose(Head::NONE),
+        "abstract"
+        | "virtual"
+        | "async"
+        | "generator"
+        | "global"
+        | "hideconstructor"
+        | "ignore"
+        | "inheritdoc"
+        | "inner"
+        | "instance"
+        | "static"
+        | "undocumented"
+        | "public"
+        | "private"
+        | "protected"
+        | "package"
+        | "readonly"
+        | "final"
+        | "override"
+        | "internal"
+        | "alpha"
+        | "beta"
+        | "experimental"
+        | "sealed"
+        | "eventproperty"
+        | "packagedocumentation"
+        | "export" => Text::Prose(Head::NONE),
+        // The text of every other tag is a name, a type or a value, and no tool renders it as prose.
+        // `onTagged` of such a tag in `definitions.js` does not pass its text to the description.
+        // The template renders `see` as a link target (`linkto` in `details.tmpl`), and `author` as a name.
+        // The default template of JSDoc renders no tag that no dictionary defines, and `tags` of the doclet holds it.
+        // TSDoc reads the text of such a tag as a block of text (`_pushNode(docBlockTag)` in `_parseAndPushBlock`).
+        // The text of a custom tag is mostly a value, such as `@category Util`, so JSDoc decides.
+        _ => Text::Value,
     }
 }
 
@@ -194,13 +213,29 @@ fn description_of(text: &str) -> Option<usize> {
     (end < text.len()).then(|| description_after(&text[end..]).map(|found| end + found)).flatten()
 }
 
+/// Returns the offset after the block tags that stand at `at` in `text`, one after the other.
+/// TSDoc reads a tag in the middle of a line when a space or a line break precedes it.
+/// This is `_parseBlockTag` in `NodeParser.ts`.
+/// The name has a letter and then letters and digits, and a space or the end of the text follows it.
+fn skip_tags(text: &str, mut at: usize) -> usize {
+    while let Some(rest) = text[at..].strip_prefix('@') {
+        let length = rest.len() - rest.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric()).len();
+        let ends = rest[length..].chars().next().is_none_or(char::is_whitespace);
+        if !rest.starts_with(|ch: char| ch.is_ascii_alphabetic()) || !ends {
+            break;
+        }
+        at = skip_spaces(text, at + 1 + length);
+    }
+    at
+}
+
 /// Returns the byte offset where the description of a tag starts in `text`.
 /// The `text` is the rows of the tag after its name, joined by newlines.
 /// `getTagInfo` in `lib/jsdoc/tag/type.js` takes the head from the text: the type, and then the name.
 fn head_offset(text: &str, head: Head) -> usize {
     // `trim` in `lib/jsdoc/tag.js` removes the whitespace that leads the text of a tag.
     if head == Head::NONE {
-        return skip_spaces(text, 0);
+        return skip_tags(text, skip_spaces(text, 0));
     }
     let span = if head.has_type { type_span(text) } else { None };
     // The type leaves the text, and the offsets after it move back by its length.
@@ -519,7 +554,7 @@ mod tests {
         assert_eq!(roles(&["Text.", "", "  @param x - The value."]), [None, None, PROSE]);
         assert_eq!(prose_start(&["  @param x - The value."], 0), "The value.");
         // `@scope/package` is a tag with the title `scope/package`, which no dictionary defines.
-        assert_eq!(prose_start(&["@scope/package is a name."], 0), "is a name.");
+        assert_eq!(roles(&["@scope/package is a name."]), [MARKUP]);
         // An `@` that a space follows is no tag.
         assert_eq!(roles(&["@ foo"]), [None]);
         // An `@` in the middle of a line is no tag in JSDoc.
@@ -527,12 +562,11 @@ mod tests {
     }
 
     #[test]
-    fn the_text_of_an_unknown_tag_is_prose_and_its_name_is_markup() {
-        // `addTag` in `lib/jsdoc/doclet.js` keeps the text of a tag that no dictionary has.
-        let texts = ["@custom The value of it.", "  More of it."];
-        assert_eq!(roles(&texts), [PROSE, PROSE]);
-        assert_eq!(prose_start(&texts, 0), "The value of it.");
-        assert_eq!(roles(&["@jest-environment", "jsdom"]), [MARKUP, PROSE]);
+    fn the_text_of_an_unknown_tag_is_markup() {
+        // `addTag` in `lib/jsdoc/doclet.js` keeps the text of a tag that no dictionary has in `tags` of the doclet.
+        // The default template does not render it.
+        assert_eq!(roles(&["@custom The value of it.", "  More of it."]), [MARKUP, MARKUP]);
+        assert_eq!(roles(&["@category Util", "@jest-environment", "jsdom"]), [MARKUP, MARKUP, MARKUP]);
     }
 
     #[test]
@@ -544,24 +578,15 @@ mod tests {
             "  and more",
             "@see Text.",
         ];
-        assert_eq!(roles(&texts), [MARKUP, MARKUP, MARKUP, MARKUP, PROSE]);
+        assert_eq!(roles(&texts), [MARKUP; 5]);
         assert_eq!(roles(&["@this {Foo}", "@template T", "@type {string}"]), [MARKUP, MARKUP, MARKUP]);
+        // The template renders `@see` as a link target (`details.tmpl`), and `@author` as a name.
+        assert_eq!(roles(&["@see _.reject", "@author Name <name@example.com>"]), [MARKUP, MARKUP]);
     }
 
     #[test]
     fn a_tag_that_renders_its_text_gives_prose() {
-        for tag in [
-            "description",
-            "desc",
-            "classdesc",
-            "summary",
-            "deprecated",
-            "todo",
-            "see",
-            "author",
-            "remarks",
-            "privateRemarks",
-        ] {
+        for tag in ["description", "desc", "classdesc", "summary", "deprecated", "todo", "remarks", "privateRemarks"] {
             let text = format!("@{tag} The text of it.");
             assert_eq!(prose_start(&[&text], 0), "The text of it.", "{tag}");
         }
@@ -573,6 +598,15 @@ mod tests {
         assert_eq!(prose_start(&["@internal Do not use it."], 0), "Do not use it.");
         // A tag has no case in the dictionary of JSDoc.
         assert_eq!(prose_start(&["@Returns {number} The sum."], 0), "The sum.");
+    }
+
+    #[test]
+    fn a_tag_in_the_middle_of_a_line_is_no_text() {
+        // `_parseBlockTag` in `NodeParser.ts` of TSDoc reads `@sealed` as a tag after a space.
+        assert_eq!(prose_start(&["@override @sealed"], 0), "");
+        assert_eq!(prose_start(&["@beta @customModifier The text of it."], 0), "The text of it.");
+        // A character before the `@` makes it part of the text.
+        assert_eq!(prose_start(&["@private (@public in the browser)"], 0), "(@public in the browser)");
     }
 
     #[test]
@@ -590,11 +624,11 @@ mod tests {
 
     #[test]
     fn the_text_of_example_is_code_up_to_the_next_tag() {
-        let texts = ["@example", "const x = f(1);", "", "if (x) {", "@license", "Text after the tag."];
+        let texts = ["@example", "const x = f(1);", "", "if (x) {", "@deprecated", "Text after the tag."];
         assert_eq!(roles(&texts), [MARKUP, CODE, None, CODE, MARKUP, PROSE]);
         assert_eq!(roles(&["@example f(1)"]), [CODE]);
         // `@example` ends at the next line that opens with `@`, even when it holds code.
-        assert_eq!(roles(&["@example", "x();", "@Component({", "y();"]), [MARKUP, CODE, MARKUP, PROSE]);
+        assert_eq!(roles(&["@example", "x();", "@deprecated", "y();"]), [MARKUP, CODE, MARKUP, PROSE]);
     }
 
     // `_parseFencedCode` in `NodeParser.ts` of TSDoc 0.18.0, and the cases of `NodeParserCode.test.ts`.
