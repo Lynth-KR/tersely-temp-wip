@@ -2,16 +2,15 @@
 //! Implements the `tersely rules` subcommand and rule documentation formatting.
 
 use std::io::{self, Write};
-use std::path::Path;
 
-use crate::cli::load_settings;
+use crate::cli::{ConfigArgs, load_settings};
 use crate::diagnostic::Severity;
 use crate::rules::{all_rules, default_severity, rule_text};
 
 /// Lists all rules with configured severity or prints full documentation for `rules`.
 #[must_use]
-pub fn cmd_rules(rules: &[String], config_path: Option<&Path>, isolated: bool) -> i32 {
-    let settings = match load_settings(config_path, isolated) {
+pub fn cmd_rules(rules: &[String], config: &ConfigArgs) -> i32 {
+    let settings = match load_settings(config) {
         Ok(cfg) => cfg,
         Err(err) => {
             eprintln!("error: {err}");

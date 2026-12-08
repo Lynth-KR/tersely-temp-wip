@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use clap::Args;
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 use serde::Serialize;
@@ -152,6 +153,17 @@ pub(crate) fn project_root() -> PathBuf {
         }
     }
     here
+}
+
+/// Configuration options shared between the commands that read settings.
+#[derive(Args, Clone, Debug, Default)]
+pub struct ConfigArgs {
+    /// Read settings from PATH instead of discovering configuration.
+    #[arg(long, value_name = "PATH")]
+    pub config: Option<PathBuf>,
+    /// Ignore configuration files and use defaults.
+    #[arg(long)]
+    pub isolated: bool,
 }
 
 /// Resolves per-folder configurations up to `root` and caches loaded tables.

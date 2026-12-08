@@ -8,41 +8,43 @@ pub mod init;
 mod output;
 pub mod rules;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use clap::Args;
+
+pub use crate::config::ConfigArgs;
 use crate::config::{Config, Resolver, load_config_file, project_root};
 use crate::error::Result;
 use crate::paths::resolve_path;
 
 /// Output options shared between `check` and `check-msg`.
-#[derive(Clone, Debug)]
+#[derive(Args, Clone, Debug)]
 pub struct OutputOptions {
+    /// Show findings at or above this severity.
+    #[arg(long, value_name = "LEVEL", value_parser = ["suggestion", "warning", "error"])]
     pub min_severity: Option<String>,
+    /// Output format.
+    #[arg(long, default_value = "text", value_parser = ["text", "grouped", "json", "github", "sarif"])]
     pub format: String,
+    /// Print per-rule finding counts.
+    #[arg(long)]
     pub statistics: bool,
+    /// Write output to PATH instead of standard output.
+    #[arg(long, value_name = "PATH")]
     pub output_file: Option<PathBuf>,
+    /// Exit 1 when warnings exceed N.
+    #[arg(long, value_name = "N")]
     pub max_warnings: Option<usize>,
+    /// Exit 0 even when findings remain.
+    #[arg(long)]
     pub exit_zero: bool,
 }
 
-impl Default for OutputOptions {
-    fn default() -> Self {
-        Self {
-            min_severity: None,
-            format: "text".to_string(),
-            statistics: false,
-            output_file: None,
-            max_warnings: None,
-            exit_zero: false,
-        }
-    }
-}
-
-pub(crate) fn load_settings(config_path: Option<&Path>, isolated: bool) -> Result<Config> {
-    if isolated {
+pub(crate) fn load_settings(args: &ConfigArgs) -> Result<Config> {
+    if args.isolated {
         return Ok(Config::default());
     }
-    if let Some(path) = config_path {
+    if let Some(path) = &args.config {
         return load_config_file(path, None, 0);
     }
     let root = resolve_path(&project_root());

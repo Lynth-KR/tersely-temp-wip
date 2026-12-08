@@ -4,13 +4,13 @@
 use std::fs;
 use std::path::Path;
 
-use crate::cli::{OutputOptions, check::report_findings, load_settings};
+use crate::cli::{ConfigArgs, OutputOptions, check::report_findings, load_settings};
 use crate::commit_msg::check_commit_message;
 
 /// Checks a commit message file against prose rules while stripping known trailers and prefixes.
 #[must_use]
-pub fn cmd_check_msg(file: &Path, output: &OutputOptions, config_path: Option<&Path>, isolated: bool) -> i32 {
-    let settings = match load_settings(config_path, isolated) {
+pub fn cmd_check_msg(file: &Path, output: &OutputOptions, config: &ConfigArgs) -> i32 {
+    let settings = match load_settings(config) {
         Ok(cfg) => cfg,
         Err(err) => {
             eprintln!("error: {err}");

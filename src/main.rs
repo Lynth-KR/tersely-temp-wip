@@ -6,13 +6,13 @@ use std::process;
 
 use clap::{Args, Parser, Subcommand};
 
-use tersely::cli::OutputOptions;
 use tersely::cli::check::{CheckArgs, run_cli};
 use tersely::cli::check_msg::cmd_check_msg;
 use tersely::cli::deletions::cmd_deletions;
 use tersely::cli::init::cmd_init;
 use tersely::cli::rules::cmd_rules;
-use tersely::lsp::{LspArgs, run_stdio};
+use tersely::cli::{ConfigArgs, OutputOptions};
+use tersely::lsp::run_stdio;
 
 #[derive(Parser)]
 #[command(
@@ -30,12 +30,8 @@ struct RulesArgs {
     /// Explain these rules with examples.
     #[arg(value_name = "RULE")]
     rules: Vec<String>,
-    /// Read settings from PATH instead of discovering configuration.
-    #[arg(long, value_name = "PATH")]
-    config: Option<PathBuf>,
-    /// Ignore configuration files and use defaults.
-    #[arg(long)]
-    isolated: bool,
+    #[command(flatten)]
+    settings: ConfigArgs,
 }
 
 #[derive(Args, Clone, Debug)]
@@ -61,30 +57,10 @@ struct DeletionsArgs {
 struct CheckMsgArgs {
     /// Path to the commit message file.
     file: PathBuf,
-    /// Show findings at or above this severity.
-    #[arg(long, value_name = "LEVEL", value_parser = ["suggestion", "warning", "error"])]
-    min_severity: Option<String>,
-    /// Output format.
-    #[arg(long, default_value = "text", value_parser = ["text", "grouped", "json", "github", "sarif"])]
-    format: String,
-    /// Print per-rule finding counts.
-    #[arg(long)]
-    statistics: bool,
-    /// Write output to PATH instead of standard output.
-    #[arg(long, value_name = "PATH")]
-    output_file: Option<PathBuf>,
-    /// Exit 1 when warnings exceed N.
-    #[arg(long, value_name = "N")]
-    max_warnings: Option<usize>,
-    /// Exit 0 even when findings remain.
-    #[arg(long)]
-    exit_zero: bool,
-    /// Read settings from PATH instead of discovering configuration.
-    #[arg(long, value_name = "PATH")]
-    config: Option<PathBuf>,
-    /// Ignore configuration files and use defaults.
-    #[arg(long)]
-    isolated: bool,
+    #[command(flatten)]
+    output: OutputOptions,
+    #[command(flatten)]
+    settings: ConfigArgs,
 }
 
 #[derive(Subcommand)]
@@ -101,27 +77,17 @@ enum Commands {
     #[command(name = "check-msg")]
     CheckMsg(CheckMsgArgs),
     /// Run the Tersely language server over standard input and output.
-    Lsp(LspArgs),
+    Lsp(ConfigArgs),
 }
 
 fn main() {
     let cli = Cli::parse();
     let code = match cli.command {
-        Commands::Check(args) => run_cli(args),
-        Commands::Rules(args) => cmd_rules(&args.rules, args.config.as_deref(), args.isolated),
+        Commands::Check(args) => run_cli(&args),
+        Commands::Rules(args) => cmd_rules(&args.rules, &args.settings),
         Commands::Init(args) => cmd_init(&args.dir, args.force),
         Commands::Deletions(args) => cmd_deletions(&args.base, &args.worktrees),
-        Commands::CheckMsg(args) => {
-            let output = OutputOptions {
-                min_severity: args.min_severity,
-                format: args.format,
-                statistics: args.statistics,
-                output_file: args.output_file,
-                max_warnings: args.max_warnings,
-                exit_zero: args.exit_zero,
-            };
-            cmd_check_msg(&args.file, &output, args.config.as_deref(), args.isolated)
-        }
+        Commands::CheckMsg(args) => cmd_check_msg(&args.file, &args.output, &args.settings),
         Commands::Lsp(args) => match run_stdio(&args) {
             Ok(()) => 0,
             Err(err) => {

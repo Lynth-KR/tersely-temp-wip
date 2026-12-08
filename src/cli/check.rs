@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::baseline::{self, SyncOptions};
 use crate::changes;
-use crate::cli::{OutputOptions, output::write_rendered};
+use crate::cli::{ConfigArgs, OutputOptions, output::write_rendered};
 use crate::config::{Config, Resolver, load_config_file, project_root};
 use crate::diagnostic::{Finding, Severity, source_order};
 use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, targets};
@@ -86,30 +86,10 @@ pub struct CheckArgs {
     /// Print checked file paths and exit.
     #[arg(long)]
     pub show_files: bool,
-    /// Show findings at or above this severity.
-    #[arg(long, value_name = "LEVEL", value_parser = ["suggestion", "warning", "error"])]
-    pub min_severity: Option<String>,
-    /// Output format.
-    #[arg(long, default_value = "text", value_parser = ["text", "grouped", "json", "github", "sarif"])]
-    pub format: String,
-    /// Print per-rule finding counts.
-    #[arg(long)]
-    pub statistics: bool,
-    /// Write output to PATH instead of standard output.
-    #[arg(long, value_name = "PATH")]
-    pub output_file: Option<PathBuf>,
-    /// Exit 1 when warnings exceed N.
-    #[arg(long, value_name = "N")]
-    pub max_warnings: Option<usize>,
-    /// Exit 0 even when findings remain.
-    #[arg(long)]
-    pub exit_zero: bool,
-    /// Read settings from PATH instead of discovering configuration.
-    #[arg(long, value_name = "PATH")]
-    pub config: Option<PathBuf>,
-    /// Ignore configuration files and use defaults.
-    #[arg(long)]
-    pub isolated: bool,
+    #[command(flatten)]
+    pub output: OutputOptions,
+    #[command(flatten)]
+    pub settings: ConfigArgs,
 }
 
 #[derive(Serialize)]
@@ -117,19 +97,6 @@ struct ShownSettings<'a> {
     file: Option<String>,
     #[serde(flatten)]
     config: &'a Config,
-}
-
-impl CheckArgs {
-    fn into_output_options(self) -> OutputOptions {
-        OutputOptions {
-            min_severity: self.min_severity,
-            format: self.format,
-            statistics: self.statistics,
-            output_file: self.output_file,
-            max_warnings: self.max_warnings,
-            exit_zero: self.exit_zero,
-        }
-    }
 }
 
 fn rule_list(values: &[String], option: &str) -> Result<Vec<String>> {
@@ -308,9 +275,9 @@ where
 
 fn build_resolver(root: &Path, args: &CheckArgs) -> Result<(Resolver, Config)> {
     with_arguments(Config::default(), args)?;
-    let fixed = if args.isolated {
+    let fixed = if args.settings.isolated {
         Some(Config::default())
-    } else if let Some(ref cfg_path) = args.config {
+    } else if let Some(ref cfg_path) = args.settings.config {
         Some(load_config_file(cfg_path, Some(root), 0)?)
     } else {
         None
@@ -335,9 +302,9 @@ fn print_settings(root: &Path, cwd: &Path, args: &CheckArgs, resolver: &mut Reso
             return 2;
         }
     };
-    let file = if let Some(ref p) = args.config {
+    let file = if let Some(ref p) = args.settings.config {
         Some(p.to_string_lossy().into_owned())
-    } else if args.isolated {
+    } else if args.settings.isolated {
         None
     } else {
         let src = match &key {
@@ -505,16 +472,16 @@ fn report_final_findings(
 
 /// Executes `tersely check` and returns the process exit status.
 #[must_use]
-pub fn run_cli(args: CheckArgs) -> i32 {
+pub fn run_cli(args: &CheckArgs) -> i32 {
     if args.comments_only {
-        return head_comparison(&args, "--comments-only", changes::code_changes);
+        return head_comparison(args, "--comments-only", changes::code_changes);
     }
     if args.same_structure {
-        return head_comparison(&args, "--same-structure", structure::structure_changes);
+        return head_comparison(args, "--same-structure", structure::structure_changes);
     }
     let git = git_root();
     let root = resolve_path(&project_root());
-    let (mut resolver, config) = match build_resolver(&root, &args) {
+    let (mut resolver, config) = match build_resolver(&root, args) {
         Ok(pair) => pair,
         Err(err) => {
             eprintln!("error: {err}");
@@ -524,10 +491,10 @@ pub fn run_cli(args: CheckArgs) -> i32 {
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     if args.show_settings {
-        return print_settings(&root, &cwd, &args, &mut resolver, &config);
+        return print_settings(&root, &cwd, args, &mut resolver, &config);
     }
 
-    let (paths, texts, has_stdin) = match collect_inputs(&root, &cwd, git.is_some(), &args, &mut resolver) {
+    let (paths, texts, has_stdin) = match collect_inputs(&root, &cwd, git.is_some(), args, &mut resolver) {
         Ok(res) => res,
         Err(err) => {
             eprintln!("error: {err}");
@@ -567,7 +534,7 @@ pub fn run_cli(args: CheckArgs) -> i32 {
     };
 
     let checked_set: HashSet<String> = paths.iter().cloned().collect();
-    let suppressed = match suppress_findings(&root, &args, raw_found, &checked_set, &mut resolver) {
+    let suppressed = match suppress_findings(&root, args, raw_found, &checked_set, &mut resolver) {
         Ok(res) => res,
         Err(err) => {
             eprintln!("error: {err}");
@@ -591,6 +558,5 @@ pub fn run_cli(args: CheckArgs) -> i32 {
 
     map_shown_paths(&root, &cwd, &mut raw_found);
     let pass_unpruned = args.pass_on_unpruned_suppressions;
-    let out_opts = args.into_output_options();
-    report_final_findings(&root, unpruned, &raw_found, &out_opts, &config, pass_unpruned, use_stderr)
+    report_final_findings(&root, unpruned, &raw_found, &args.output, &config, pass_unpruned, use_stderr)
 }

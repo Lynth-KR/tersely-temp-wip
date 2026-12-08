@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use lsp_types::{CodeActionOrCommand, CodeActionParams, Diagnostic, Hover, HoverParams, Uri};
 
 use crate::baseline;
-use crate::config::{Config, Resolver, load_config_file};
+use crate::config::{Config, ConfigArgs, Resolver, load_config_file};
 use crate::diagnostic::Finding;
 use crate::discovery::key_of;
 use crate::engine::check_text;
@@ -17,13 +17,6 @@ use crate::vale::ValePool;
 
 use super::convert::{CodeActionTarget, code_actions_for_range, finding_to_diagnostic, hover_for_position};
 use super::position::{LineIndex, PositionEncoding, uri_to_path};
-
-/// Startup flags forwarded from `tersely lsp` to workspace configuration loading.
-#[derive(Clone, Debug, Default)]
-pub(super) struct ServerOptions {
-    pub(super) config: Option<PathBuf>,
-    pub(super) isolated: bool,
-}
 
 /// Recomputed open-document diagnostics and warnings produced by reloading workspace settings.
 pub(super) struct ReloadOutcome {
@@ -40,7 +33,7 @@ struct OpenDocument {
 /// Holds workspace configuration, open documents, baseline suppressions, and cached Vale sessions.
 pub(super) struct ServerState {
     root: PathBuf,
-    options: ServerOptions,
+    options: ConfigArgs,
     encoding: PositionEncoding,
     resolver: Resolver,
     baseline_table: baseline::Table,
@@ -48,7 +41,7 @@ pub(super) struct ServerState {
     documents: HashMap<Uri, OpenDocument>,
 }
 
-fn build_resolver(root: &Path, options: &ServerOptions) -> (Resolver, Option<String>) {
+fn build_resolver(root: &Path, options: &ConfigArgs) -> (Resolver, Option<String>) {
     let mut warning = None;
     let fixed = if options.isolated {
         Some(Config::default())
@@ -75,7 +68,7 @@ fn load_baseline(root: &Path) -> (baseline::Table, Option<String>) {
 
 impl ServerState {
     /// Creates LSP workspace state rooted at `root` with startup warnings.
-    pub(super) fn new(root: PathBuf, options: ServerOptions, encoding: PositionEncoding) -> (Self, Vec<String>) {
+    pub(super) fn new(root: PathBuf, options: ConfigArgs, encoding: PositionEncoding) -> (Self, Vec<String>) {
         let (resolver, cfg_warn) = build_resolver(&root, &options);
         let (baseline_table, base_warn) = load_baseline(&root);
         let mut warnings = Vec::new();

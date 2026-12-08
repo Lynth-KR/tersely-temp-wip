@@ -8,7 +8,6 @@ mod state;
 use std::error::Error as StdError;
 use std::path::PathBuf;
 
-use clap::Args;
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::notification::{
     DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument, Exit,
@@ -23,33 +22,21 @@ use lsp_types::{
     TextDocumentSyncSaveOptions, Uri,
 };
 
-use crate::config::project_root;
+use crate::config::{ConfigArgs, project_root};
 use crate::paths::resolve_path;
 
 use convert::FIX_ALL_KIND;
 use position::{PositionEncoding, uri_to_path};
-use state::{ServerOptions, ServerState};
+use state::ServerState;
 
 const ERR_METHOD_NOT_FOUND: i32 = -32601;
 const ERR_INVALID_PARAMS: i32 = -32602;
 const ERR_INTERNAL: i32 = -32603;
 
-/// Command-line options for `tersely lsp`.
-#[derive(Args, Clone, Debug, Default)]
-pub struct LspArgs {
-    /// Read settings from PATH instead of discovering configuration.
-    #[arg(long, value_name = "PATH")]
-    pub config: Option<PathBuf>,
-    /// Ignore configuration files and use defaults.
-    #[arg(long)]
-    pub isolated: bool,
-}
-
 /// Runs the Tersely LSP server over standard input and output until exit.
-pub fn run_stdio(args: &LspArgs) -> Result<(), Box<dyn StdError>> {
+pub fn run_stdio(settings: &ConfigArgs) -> Result<(), Box<dyn StdError>> {
     let (connection, io_threads) = Connection::stdio();
-    let options = ServerOptions { config: args.config.clone(), isolated: args.isolated };
-    let res = run_connection(&connection, options);
+    let res = run_connection(&connection, settings.clone());
     drop(connection);
     io_threads.join()?;
     res
@@ -237,7 +224,7 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
     false
 }
 
-fn run_connection(connection: &Connection, options: ServerOptions) -> Result<(), Box<dyn StdError>> {
+fn run_connection(connection: &Connection, options: ConfigArgs) -> Result<(), Box<dyn StdError>> {
     let (init_id, raw_params) = connection.initialize_start()?;
     let init_params: InitializeParams = match serde_json::from_value(raw_params) {
         Ok(params) => params,
@@ -354,7 +341,7 @@ mod tests {
     ) -> Result<TestServer, Box<dyn StdError>> {
         let (client_conn, server_conn) = Connection::memory();
         let server_handle = std::thread::spawn(move || {
-            run_connection(&server_conn, ServerOptions::default()).map_err(|err| io::Error::other(err.to_string()))
+            run_connection(&server_conn, ConfigArgs::default()).map_err(|err| io::Error::other(err.to_string()))
         });
 
         let init_params = InitializeParams {
