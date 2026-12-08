@@ -196,7 +196,7 @@ pub(crate) trait DocFormat: Sync {
     fn markers(&self) -> &'static [&'static str];
 
     /// Reports whether this format handles the comment block under `style`.
-    fn matches(&self, _style: DocStyle, _lines: Option<&[String]>, _block: Option<&[usize]>) -> bool {
+    fn matches(&self, _style: DocStyle, _lines: &[String], _block: &[usize]) -> bool {
         true
     }
 
@@ -248,8 +248,8 @@ pub(crate) fn reader_for(
     language: Option<Language>,
     marker: &str,
     style: DocStyle,
-    lines: Option<&[String]>,
-    block: Option<&[usize]>,
+    lines: &[String],
+    block: &[usize],
 ) -> Option<&'static dyn DocFormat> {
     let lang = language?;
     DOC_FORMATS.iter().copied().find(|fmt| {
@@ -418,18 +418,18 @@ mod tests {
     fn registry_selects_step_one_readers() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(DOC_FORMATS.len(), 15);
         let style = DocStyle::default();
-        let py = reader_for(Some(Language::Python), DOCSTRING, style, None, None).ok_or("missing python reader")?;
+        let py = reader_for(Some(Language::Python), DOCSTRING, style, &[], &[]).ok_or("missing python reader")?;
         assert!(py.dedent());
         assert!(!py.own_code());
-        assert!(reader_for(Some(Language::Python), "#", style, None, None).is_none());
+        assert!(reader_for(Some(Language::Python), "#", style, &[], &[]).is_none());
 
         for lang in [Language::C, Language::Cpp] {
             for marker in ["///", "//!", "/**", "/*!"] {
-                let reader = reader_for(Some(lang), marker, style, None, None).ok_or("missing doxygen reader")?;
+                let reader = reader_for(Some(lang), marker, style, &[], &[]).ok_or("missing doxygen reader")?;
                 assert!(!reader.dedent());
                 assert!(reader.own_code());
             }
-            assert!(reader_for(Some(lang), "//", style, None, None).is_none());
+            assert!(reader_for(Some(lang), "//", style, &[], &[]).is_none());
         }
         assert!(block_joins(Some(Language::Lua), "---", "--", DocStyle { lua_doc: LuaDocStyle::LuaCats, ..style }));
         assert!(block_joins(Some(Language::Lua), "---", "--", DocStyle { lua_doc: LuaDocStyle::LDoc, ..style }));
@@ -490,7 +490,7 @@ mod tests {
             (Language::Java, "///"),
             (Language::Scala, "/**"),
         ] {
-            assert!(reader_for(Some(language), marker, style, None, None).is_some(), "{language:?} {marker}");
+            assert!(reader_for(Some(language), marker, style, &[], &[]).is_some(), "{language:?} {marker}");
         }
         for (language, marker) in [
             (Some(Language::Python), "#"),
@@ -511,7 +511,7 @@ mod tests {
             (Some(Language::Go), "/*"),
             (Some(Language::Go), "///"),
         ] {
-            assert!(reader_for(language, marker, style, None, None).is_none(), "{language:?} {marker}");
+            assert!(reader_for(language, marker, style, &[], &[]).is_none(), "{language:?} {marker}");
         }
     }
 
@@ -520,9 +520,9 @@ mod tests {
         let style = DocStyle::default();
         let lines: Vec<String> =
             ["// Name does a thing.", "func Name() {}", "", "// A note.", "", "x := 1"].map(String::from).to_vec();
-        assert!(reader_for(Some(Language::Go), "//", style, Some(&lines), Some(&[1])).is_some());
-        assert!(reader_for(Some(Language::Go), "//", style, Some(&lines), Some(&[4])).is_none());
-        assert!(reader_for(Some(Language::Go), "//", style, None, None).is_none());
+        assert!(reader_for(Some(Language::Go), "//", style, &lines, &[1]).is_some());
+        assert!(reader_for(Some(Language::Go), "//", style, &lines, &[4]).is_none());
+        assert!(reader_for(Some(Language::Go), "//", style, &[], &[]).is_none());
     }
 
     #[test]

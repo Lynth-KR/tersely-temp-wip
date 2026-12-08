@@ -171,9 +171,8 @@ impl DocFormat for LDoc {
         &["---", "----"]
     }
 
-    fn matches(&self, style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
-        style.lua_doc == LuaDocStyle::LDoc
-            && lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
+    fn matches(&self, style: DocStyle, lines: &[String], block: &[usize]) -> bool {
+        style.lua_doc == LuaDocStyle::LDoc && matches_block(lines, block)
     }
 
     fn dedent(&self) -> bool {

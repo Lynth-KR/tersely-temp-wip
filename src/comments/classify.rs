@@ -108,7 +108,7 @@ pub(crate) fn own_code_lines(
     for block in blocks(lines, comments, None, None) {
         if let Some(&first_line) = block.first()
             && let Some(first) = comments.get(&first_line)
-            && let Some(reader) = reader_for(language, &first.marker, style, Some(lines), Some(&block))
+            && let Some(reader) = reader_for(language, &first.marker, style, lines, &block)
             && reader.own_code()
         {
             found.extend(block);
@@ -512,7 +512,7 @@ pub(crate) fn classify(
     let mut result = Classified::default();
     for block in blocks(lines, comments, language, Some(style)) {
         let first_marker = &comments[&block[0]].marker;
-        if let Some(format) = reader_for(language, first_marker, style, Some(lines), Some(&block)) {
+        if let Some(format) = reader_for(language, first_marker, style, lines, &block) {
             let ctx = RowContext { lines, comments, directives, tags, format, style };
             classify_rows(&ctx, &block, &mut result);
             continue;

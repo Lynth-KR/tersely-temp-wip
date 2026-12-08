@@ -235,8 +235,8 @@ impl DocFormat for GoDoc {
         &["//", "/*"]
     }
 
-    fn matches(&self, _style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
-        lines.zip(block).is_some_and(|(src_lines, blk)| declares(src_lines, blk))
+    fn matches(&self, _style: DocStyle, lines: &[String], block: &[usize]) -> bool {
+        declares(lines, block)
     }
 
     fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {

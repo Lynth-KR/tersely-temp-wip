@@ -420,8 +420,8 @@ impl DocFormat for Yard {
         &["#", "##"]
     }
 
-    fn matches(&self, _style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
-        lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
+    fn matches(&self, _style: DocStyle, lines: &[String], block: &[usize]) -> bool {
+        matches_block(lines, block)
     }
 
     fn dedent(&self) -> bool {

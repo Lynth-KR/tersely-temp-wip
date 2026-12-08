@@ -511,9 +511,8 @@ impl DocFormat for LuaCats {
         &["---", "----"]
     }
 
-    fn matches(&self, style: DocStyle, lines: Option<&[String]>, block: Option<&[usize]>) -> bool {
-        style.lua_doc == LuaDocStyle::LuaCats
-            && lines.zip(block).is_some_and(|(src_lines, blk)| matches_block(src_lines, blk))
+    fn matches(&self, style: DocStyle, lines: &[String], block: &[usize]) -> bool {
+        style.lua_doc == LuaDocStyle::LuaCats && matches_block(lines, block)
     }
 
     fn dedent(&self) -> bool {
@@ -838,10 +837,7 @@ mod tests {
             (Language::Lua, "----", &lua),
         ];
         for (language, marker, (lines, block)) in read_cases {
-            assert!(
-                reader_for(Some(language), marker, style, Some(lines), Some(block)).is_some(),
-                "{language:?} {marker}"
-            );
+            assert!(reader_for(Some(language), marker, style, lines, block).is_some(), "{language:?} {marker}");
         }
         let comment_cases = [
             (Language::Ruby, "//", &ruby),
@@ -851,20 +847,17 @@ mod tests {
             (Language::Rust, "---", &lua),
         ];
         for (language, marker, (lines, block)) in comment_cases {
-            assert!(
-                reader_for(Some(language), marker, style, Some(lines), Some(block)).is_none(),
-                "{language:?} {marker}"
-            );
+            assert!(reader_for(Some(language), marker, style, lines, block).is_none(), "{language:?} {marker}");
         }
         let plain = lines_of(&["# Does it.", "x = 1"]);
-        assert!(reader_for(Some(Language::Ruby), "#", style, Some(&plain), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Ruby), "#", style, &plain, &[1]).is_none());
         let inline = lines_of(&["local x = 1 --- A count."]);
-        assert!(reader_for(Some(Language::Lua), "---", style, Some(&inline), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Lua), "---", style, &inline, &[1]).is_none());
         let bare = lines_of(&["--- Does it.", "function f() end"]);
-        assert!(reader_for(Some(Language::Lua), "---", style, Some(&bare), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Lua), "---", style, &bare, &[1]).is_none());
         let ldoc = DocStyle { lua_doc: LuaDocStyle::LDoc, ..style };
-        assert!(reader_for(Some(Language::Lua), "---", ldoc, Some(&bare), Some(&[1])).is_some());
-        assert!(reader_for(Some(Language::Lua), "---", ldoc, Some(&inline), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Lua), "---", ldoc, &bare, &[1]).is_some());
+        assert!(reader_for(Some(Language::Lua), "---", ldoc, &inline, &[1]).is_none());
     }
 
     #[test]
