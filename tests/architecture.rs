@@ -621,13 +621,15 @@ fn has_string_result_error(stripped: &str) -> bool {
     false
 }
 
+/// Reports whether `text` calls a function `name`, also through a module path.
+/// An associated function, such as `Error::git`, is not such a call.
 fn has_standalone_call(text: &str, name: &str) -> bool {
     let bytes = text.as_bytes();
     let needle = name.as_bytes();
     let mut offset = 0usize;
     while let Some(rel) = text[offset..].find(name) {
         let pos = offset + rel;
-        let before_ok = pos == 0 || !is_ident_continue(bytes[pos - 1]);
+        let before_ok = (pos == 0 || !is_ident_continue(bytes[pos - 1])) && !follows_type_path(text, pos);
         let after = pos + needle.len();
         if before_ok && bytes[after..].iter().copied().find(|b| !b.is_ascii_whitespace()) == Some(b'(') {
             return true;
@@ -635,6 +637,24 @@ fn has_standalone_call(text: &str, name: &str) -> bool {
         offset = after;
     }
     false
+}
+
+/// Reports whether the text before `pos` ends with a path segment that names a type, such as `Error::`.
+fn follows_type_path(text: &str, pos: usize) -> bool {
+    let Some(head) = text[..pos].strip_suffix("::") else {
+        return false;
+    };
+    let segment = head.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap_or("");
+    segment.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
+#[test]
+fn a_standalone_call_counts_module_paths_and_skips_associated_functions() {
+    assert!(has_standalone_call("let x = git(args);", "git"));
+    assert!(has_standalone_call("crate::git::git (args)", "git"));
+    assert!(has_standalone_call("prose::read_prose(x)", "read_prose"));
+    assert!(!has_standalone_call("Err(Error::git(message))", "git"));
+    assert!(!has_standalone_call("let digit(x)", "git"));
 }
 
 #[test]

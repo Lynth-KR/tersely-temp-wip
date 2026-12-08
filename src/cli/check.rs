@@ -260,10 +260,10 @@ where
         start.parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| cwd.clone(), Path::to_path_buf)
     };
     let Some(root) = git_root(&folder) else {
-        return Err(Error::usage(format!("{} is not in a git repository", folder.display())));
+        return Err(Error::git(format!("{} is not in a git repository", folder.display())));
     };
     if !has_head(&root) {
-        return Err(Error::usage(format!("{} has no commit to compare with", root.display())));
+        return Err(Error::git(format!("{} has no commit to compare with", root.display())));
     }
     let root_resolved = resolve_path(&root);
     let rel_paths: Vec<String> =
