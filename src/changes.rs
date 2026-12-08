@@ -11,7 +11,8 @@ use crate::comments::extract::{
     Language, comments_of, first_non_extra_named_child, is_comment_node, language_of, python_docstring_statements,
     ts_language_for,
 };
-use crate::diff::differences;
+use crate::config::Resolver;
+use crate::diff::{DiffAlgorithm, differences};
 use crate::error::Result;
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_many};
 
@@ -181,7 +182,7 @@ fn treesitter_tokens<'a>(tree: Option<&'a Tree>, text: &'a str) -> Vec<Token<'a>
 }
 
 /// Reports lines where `new` alters code rather than only comments relative to `old`.
-fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, &'static str)> {
+fn code_differences(path: &str, old: &str, new: &str, algorithm: DiffAlgorithm) -> Vec<(usize, &'static str)> {
     let edits = "the change edits code, not only comments";
     let language = language_of(path);
     if language == Some(Language::Python) {
@@ -189,7 +190,9 @@ fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, &'static st
         if let Ok(old_tokens) = python_tokens(old_tree.as_ref(), old) {
             let new_tree = parse(new, Language::Python);
             return match python_tokens(new_tree.as_ref(), new) {
-                Ok(new_tokens) => differences(&old_tokens, &new_tokens).into_iter().map(|line| (line, edits)).collect(),
+                Ok(new_tokens) => {
+                    differences(&old_tokens, &new_tokens, algorithm).into_iter().map(|line| (line, edits)).collect()
+                }
                 Err(err_line) => vec![(err_line.max(1), "Python cannot parse the file after the change")],
             };
         }
@@ -197,16 +200,16 @@ fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, &'static st
         let (old_tree, new_tree) = (parse(old, lang), parse(new, lang));
         let old_tokens = treesitter_tokens(old_tree.as_ref(), old);
         let new_tokens = treesitter_tokens(new_tree.as_ref(), new);
-        return differences(&old_tokens, &new_tokens).into_iter().map(|line| (line, edits)).collect();
+        return differences(&old_tokens, &new_tokens, algorithm).into_iter().map(|line| (line, edits)).collect();
     }
     let (Some(old_lines), Some(new_lines)) = (code_lines(path, old), code_lines(path, new)) else {
         return vec![(1, "Tersely does not read the comments of this kind of file")];
     };
-    differences(&old_lines, &new_lines).into_iter().map(|line| (line, edits)).collect()
+    differences(&old_lines, &new_lines, algorithm).into_iter().map(|line| (line, edits)).collect()
 }
 
 /// Checks working-tree edits against `HEAD` and reports non-comment changes.
-pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChange>> {
+pub(crate) fn code_changes(root: &Path, paths: &[String], resolver: &mut Resolver) -> Result<Vec<HeadChange>> {
     const UNREADABLE: &str = "the file is not text that Tersely reads";
     let HeadChanges { tracked, untracked } = head_changes(root, paths)?;
     let mut out: Vec<HeadChange> = Vec::new();
@@ -228,7 +231,8 @@ pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChan
             out.push(HeadChange::new(path.as_str(), 1, UNREADABLE));
             continue;
         };
-        for (line, message) in code_differences(path, &old, &new) {
+        let algorithm = resolver.for_path(path)?.diff_algorithm;
+        for (line, message) in code_differences(path, &old, &new, algorithm) {
             out.push(HeadChange::new(path.as_str(), line, message));
         }
     }
@@ -240,39 +244,49 @@ pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChan
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn diffs(path: &str, old: &str, new: &str) -> Vec<(usize, &'static str)> {
+        code_differences(path, old, new, DiffAlgorithm::default())
+    }
     use crate::git::{git, has_head};
 
     #[test]
     fn code_differences_handles_python_c_and_fallback_files() {
-        assert_eq!(code_differences("a.c", "/* Old. */ int x = 1;\n", "/* New. */ int x = 1;\n"), Vec::new());
+        assert_eq!(diffs("a.c", "/* Old. */ int x = 1;\n", "/* New. */ int x = 1;\n"), Vec::new());
         assert_eq!(
-            code_differences("a.c", "/* Old. */ int x = 1;\n", "/* Old. */ int x = 2;\n"),
+            diffs("a.c", "/* Old. */ int x = 1;\n", "/* Old. */ int x = 2;\n"),
             vec![(1, "the change edits code, not only comments")]
         );
+        assert_eq!(diffs("a.py", "def f(): \"\"\"Doc.\"\"\"\n", "def f(): \"\"\"Other.\"\"\"\n"), Vec::new());
         assert_eq!(
-            code_differences("a.py", "def f(): \"\"\"Doc.\"\"\"\n", "def f(): \"\"\"Other.\"\"\"\n"),
-            Vec::new()
-        );
-        assert_eq!(
-            code_differences("a.py", "def f(): \"\"\"Doc.\"\"\"\n", "def g(): \"\"\"Doc.\"\"\"\n"),
+            diffs("a.py", "def f(): \"\"\"Doc.\"\"\"\n", "def g(): \"\"\"Doc.\"\"\"\n"),
             vec![(1, "the change edits code, not only comments")]
         );
-        assert_eq!(
-            code_differences("a.py", "def f():\n    \"A\" \"B\"\n    return 1\n", "def f():\n    return 1\n"),
-            Vec::new()
-        );
-        assert_ne!(code_differences("a.py", "if x:\n    y = 1\nz = 2\n", "if x:\n    y = 1\n    z = 2\n"), Vec::new());
-        let broken = code_differences("a.py", "def f():\n    \"\"\"Doc.\"\"\"\n", "def f():\n");
+        assert_eq!(diffs("a.py", "def f():\n    \"A\" \"B\"\n    return 1\n", "def f():\n    return 1\n"), Vec::new());
+        assert_ne!(diffs("a.py", "if x:\n    y = 1\nz = 2\n", "if x:\n    y = 1\n    z = 2\n"), Vec::new());
+        let broken = diffs("a.py", "def f():\n    \"\"\"Doc.\"\"\"\n", "def f():\n");
         assert_eq!(broken[0].1, "Python cannot parse the file after the change");
-        assert_eq!(code_differences("a.toml", "# Old.\nkey = 1\n", "# New.\nkey = 1\n"), Vec::new());
+        assert_eq!(diffs("a.toml", "# Old.\nkey = 1\n", "# New.\nkey = 1\n"), Vec::new());
         assert_eq!(
-            code_differences("a.toml", "# Old.\nkey = 1\n", "# Old.\nkey = 2\n"),
+            diffs("a.toml", "# Old.\nkey = 1\n", "# Old.\nkey = 2\n"),
             vec![(2, "the change edits code, not only comments")]
         );
         assert_eq!(
-            code_differences("notes.txt", "a\n", "b\n"),
+            diffs("notes.txt", "a\n", "b\n"),
             vec![(1, "Tersely does not read the comments of this kind of file")]
         );
+    }
+
+    #[test]
+    fn code_differences_diffs_the_code_by_the_algorithm_that_it_gets() {
+        let lines = |spec: &str| spec.chars().map(|ch| format!("k = {ch}\n")).collect::<Vec<_>>().concat();
+        let (old, new) = (lines("0210311"), lines("320221"));
+        let by = |algorithm| -> Vec<usize> {
+            code_differences("a.toml", &old, &new, algorithm).into_iter().map(|(line, _)| line).collect()
+        };
+        assert_eq!(by(DiffAlgorithm::Myers), [1, 3, 4]);
+        assert_eq!(by(DiffAlgorithm::Patience), [1, 2]);
+        assert_eq!(by(DiffAlgorithm::Histogram), [1, 5]);
     }
 
     #[test]
@@ -300,7 +314,7 @@ mod tests {
         fs::write(root.join("a.py"), "# New.\nx = 1\n")?;
         fs::write(root.join("b.c"), "/* New. */\nint x = 2;\n")?;
         fs::write(root.join("c.py"), "y = 1\n")?;
-        let found = code_changes(root, &[])?;
+        let found = code_changes(root, &[], &mut Resolver::new(root.to_path_buf(), None))?;
         assert_eq!(
             found,
             vec![HeadChange::new("b.c", 2, "the change edits code, not only comments"), HeadChange::untracked("c.py"),]

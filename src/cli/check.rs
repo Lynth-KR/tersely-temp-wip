@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::baseline::{self, SyncOptions};
 use crate::changes;
-use crate::cli::{CommandResult, ConfigArgs, ExitStatus, OutputOptions, output::write_rendered};
+use crate::cli::{CommandResult, ConfigArgs, DiffArgs, ExitStatus, OutputOptions, output::write_rendered};
 use crate::config::{CliOverrides, Config, Resolver, project_root};
 use crate::diagnostic::{Finding, Severity, source_order};
 use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, targets};
@@ -88,6 +88,8 @@ pub struct CheckArgs {
     #[arg(long)]
     pub show_files: bool,
     #[command(flatten)]
+    pub diff: DiffArgs,
+    #[command(flatten)]
     pub output: OutputOptions,
     #[command(flatten)]
     pub settings: ConfigArgs,
@@ -126,6 +128,7 @@ fn overrides_of(args: &CheckArgs) -> Result<CliOverrides> {
         select: selected,
         ignore: ignored,
         use_directives: !args.ignore_directives,
+        diff_algorithm: args.diff.diff_algorithm,
     })
 }
 
@@ -230,7 +233,7 @@ fn suppress_findings(
 
 fn head_comparison<F>(args: &CheckArgs, option: &str, find: F) -> Result<ExitStatus>
 where
-    F: FnOnce(&Path, &[String]) -> Result<Vec<HeadChange>>,
+    F: FnOnce(&Path, &[String], &mut Resolver) -> Result<Vec<HeadChange>>,
 {
     if args.paths.iter().any(|p| p.as_str() == STDIN) {
         return Err(Error::usage(format!("{option} does not go with {STDIN}")));
@@ -253,7 +256,9 @@ where
     let rel_paths: Vec<String> =
         args.paths.iter().map(|p| key_of(&root_resolved, &resolve_path(&cwd.join(p)))).filter(|k| k != ".").collect();
 
-    let found = find(&root, &rel_paths)?;
+    let overrides = CliOverrides { diff_algorithm: args.diff.diff_algorithm, ..CliOverrides::default() };
+    let mut resolver = args.settings.resolver(&root)?.with_overrides(overrides);
+    let found = find(&root, &rel_paths, &mut resolver)?;
     for change in &found {
         println!("{}:{}: {}", change.path, change.line, change.message);
     }
@@ -363,8 +368,12 @@ fn print_files(root: &Path, cwd: &Path, mut paths: Vec<String>) -> Result<ExitSt
     Ok(ExitStatus::Clean)
 }
 
-fn emit_dry_run_diff(fixed_map: &BTreeMap<String, (String, String)>) -> Result<ExitStatus> {
-    let diff = fix::format_diff(fixed_map);
+fn emit_dry_run_diff(fixed_map: &BTreeMap<String, (String, String)>, resolver: &mut Resolver) -> Result<ExitStatus> {
+    let mut algorithms = HashMap::new();
+    for path in fixed_map.keys() {
+        algorithms.insert(path.as_str(), resolver.for_path(path)?.diff_algorithm);
+    }
+    let diff = fix::format_diff(fixed_map, |path| algorithms[path]);
     io::stdout().write_all(diff.as_bytes()).map_err(|err| Error::io("failed to write standard output", err))?;
     Ok(ExitStatus::from_findings(!diff.is_empty()))
 }
@@ -469,7 +478,7 @@ pub fn run_cli(args: &CheckArgs) -> CommandResult {
     let unpruned = suppressed.unpruned;
 
     if args.fix_dry_run {
-        return emit_dry_run_diff(&fixed_map);
+        return emit_dry_run_diff(&fixed_map, &mut resolver);
     }
 
     let use_stderr = write_fixed_outputs(&root, &fixed_map, &texts, args.fix)?;

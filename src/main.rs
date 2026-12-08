@@ -11,7 +11,7 @@ use tersely::cli::check_msg::cmd_check_msg;
 use tersely::cli::deletions::cmd_deletions;
 use tersely::cli::init::cmd_init;
 use tersely::cli::rules::cmd_rules;
-use tersely::cli::{ConfigArgs, ExitStatus, OutputOptions};
+use tersely::cli::{ConfigArgs, DiffArgs, ExitStatus, OutputOptions};
 use tersely::lsp::run_stdio;
 
 #[derive(Parser)]
@@ -51,6 +51,8 @@ struct DeletionsArgs {
     /// Worktrees labeled alphabetically starting from `A`.
     #[arg(required = true, value_name = "WORKTREE")]
     worktrees: Vec<PathBuf>,
+    #[command(flatten)]
+    diff: DiffArgs,
 }
 
 #[derive(Args, Clone, Debug)]
@@ -86,7 +88,7 @@ fn main() {
         Commands::Check(args) => run_cli(&args),
         Commands::Rules(args) => cmd_rules(&args.rules, &args.settings),
         Commands::Init(args) => cmd_init(&args.dir, args.force),
-        Commands::Deletions(args) => cmd_deletions(&args.base, &args.worktrees),
+        Commands::Deletions(args) => cmd_deletions(&args.base, &args.worktrees, &args.diff),
         Commands::CheckMsg(args) => cmd_check_msg(&args.file, &args.output, &args.settings),
         Commands::Lsp(args) => run_stdio(&args).map(|()| ExitStatus::Clean),
     };

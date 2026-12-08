@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use clap::Args;
 
-pub use crate::config::ConfigArgs;
 use crate::config::{Config, project_root};
+pub use crate::config::{ConfigArgs, DiffArgs};
 use crate::diagnostic::Severity;
 use crate::error::{Error, Result};
 use crate::paths::resolve_path;

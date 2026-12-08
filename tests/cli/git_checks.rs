@@ -54,6 +54,24 @@ fn comments_only_reports_code_edit_at_its_line() -> TestResult {
 }
 
 #[test]
+fn comments_only_diffs_the_code_by_the_algorithm_of_the_key_and_the_flag_wins() -> TestResult {
+    let lines = |spec: &str| spec.chars().map(|ch| format!("k = {ch}\n")).collect::<Vec<_>>().concat();
+    let repo = committed_repo(&[("a.toml", &lines("0210311")), (".tersely.toml", "diff-algorithm = \"patience\"\n")])?;
+    write_file(repo.path(), "a.toml", &lines("320221"))?;
+    let changes = |args: &[&str]| -> TestResult<String> {
+        let mut all = vec!["--comments-only"];
+        all.extend_from_slice(args);
+        let proc = run_check(repo.path(), &all)?;
+        assert_eq!(proc.code, 1, "{}", proc.stderr);
+        Ok(proc.stdout.lines().filter_map(|line| line.split(':').nth(1)).collect::<Vec<_>>().join(","))
+    };
+    assert_eq!(changes(&[])?, "1,2");
+    assert_eq!(changes(&["--diff-algorithm", "myers"])?, "1,3,4");
+    assert_eq!(changes(&["--diff-algorithm", "histogram"])?, "1,5");
+    Ok(())
+}
+
+#[test]
 fn comments_only_tokens_distinguish_code_on_same_line_as_comment() -> TestResult {
     let cases: &[(&str, &str, &str, &[usize])] = &[
         ("a.c", "/* A note. */ int x = 1;\n", "/* Another note. */ int x = 1;\n", &[]),
@@ -219,5 +237,11 @@ fn deletions_command_reports_blocks_words_and_changed_sentences() -> TestResult 
         proc.stdout
     );
     assert!(proc.stdout.ends_with("\nBlocks with changed sentences: A 0, B 1\n"), "{}", proc.stdout);
+
+    let same = run_cli(&main, &["deletions", &base, "../wa", "../wb", "--diff-algorithm", "patience"])?;
+    assert_eq!((same.code, same.stdout.as_str()), (0, proc.stdout.as_str()), "{}", same.stderr);
+    let bad = run_cli(&main, &["deletions", &base, "../wa", "../wb", "--diff-algorithm", "bogus"])?;
+    assert_eq!(bad.code, 2, "{}", bad.stderr);
+    assert!(bad.stderr.contains("histogram"), "{}", bad.stderr);
     Ok(())
 }

@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::comments::doc_formats::{DocStyle, DocstringStyle, LuaDocStyle};
 use crate::diagnostic::Severity;
+use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
 use crate::git::git_root;
 use crate::ignores::{IgnorePattern, compile_ignore_patterns};
@@ -45,6 +46,7 @@ pub(crate) struct Config {
     pub(crate) block_ignores: Vec<String>,
     pub(crate) token_ignores: Vec<String>,
     pub(crate) terms: BTreeMap<String, Vec<String>>,
+    pub(crate) diff_algorithm: DiffAlgorithm,
     pub(crate) extensions: BTreeMap<String, String>,
     pub(crate) docstring_style: DocstringStyle,
     pub(crate) lua_doc_style: LuaDocStyle,
@@ -90,6 +92,7 @@ impl Default for Config {
             block_ignores: Vec::new(),
             token_ignores: Vec::new(),
             terms: BTreeMap::new(),
+            diff_algorithm: DiffAlgorithm::Myers,
             extensions: BTreeMap::new(),
             docstring_style: DocstringStyle::Google,
             lua_doc_style: LuaDocStyle::LuaCats,
@@ -214,6 +217,14 @@ impl ConfigArgs {
     }
 }
 
+/// The option of the commands that diff.
+#[derive(Args, Clone, Debug, Default)]
+pub struct DiffArgs {
+    /// Diff with ALGORITHM in place of the `diff-algorithm` of the configuration.
+    #[arg(long, value_enum, value_name = "ALGORITHM")]
+    pub diff_algorithm: Option<DiffAlgorithm>,
+}
+
 /// Settings from the command line that apply on top of each configuration that the resolver loads.
 #[derive(Clone, Debug)]
 pub(crate) struct CliOverrides {
@@ -221,6 +232,20 @@ pub(crate) struct CliOverrides {
     pub(crate) select: Vec<String>,
     pub(crate) ignore: Vec<String>,
     pub(crate) use_directives: bool,
+    pub(crate) diff_algorithm: Option<DiffAlgorithm>,
+}
+
+impl Default for CliOverrides {
+    /// Returns overrides that change nothing.
+    fn default() -> Self {
+        Self {
+            exclude: Vec::new(),
+            select: Vec::new(),
+            ignore: Vec::new(),
+            use_directives: Config::default().use_directives,
+            diff_algorithm: None,
+        }
+    }
 }
 
 impl CliOverrides {
@@ -231,6 +256,9 @@ impl CliOverrides {
         }
         config.ignore.extend(self.ignore.iter().cloned());
         config.use_directives = self.use_directives;
+        if let Some(algorithm) = self.diff_algorithm {
+            config.diff_algorithm = algorithm;
+        }
     }
 }
 
@@ -357,6 +385,7 @@ fn folder_config(folder: &Path) -> Option<PathBuf> {
 #[serde(deny_unknown_fields, rename_all = "kebab-case", expecting = "a table of settings")]
 struct RawConfig {
     block_ignores: Option<Vec<String>>,
+    diff_algorithm: Option<DiffAlgorithm>,
     docstring_style: Option<DocstringStyle>,
     exclude: Option<Vec<String>>,
     extend: Option<String>,
@@ -423,6 +452,7 @@ impl RawConfig {
     fn overlay(self, base: Self) -> Self {
         Self {
             block_ignores: self.block_ignores.or(base.block_ignores),
+            diff_algorithm: self.diff_algorithm.or(base.diff_algorithm),
             docstring_style: self.docstring_style.or(base.docstring_style),
             exclude: self.exclude.or(base.exclude),
             extend: None,
@@ -464,6 +494,7 @@ impl RawConfig {
             block_ignores: self.block_ignores.unwrap_or(default.block_ignores),
             token_ignores: self.token_ignores.unwrap_or(default.token_ignores),
             terms: self.terms.unwrap_or(default.terms),
+            diff_algorithm: self.diff_algorithm.unwrap_or(default.diff_algorithm),
             extensions: self.extensions.unwrap_or(default.extensions),
             docstring_style: self.docstring_style.unwrap_or(default.docstring_style),
             lua_doc_style: self.lua_doc_style.unwrap_or(default.lua_doc_style),
@@ -784,6 +815,42 @@ mod tests {
         {
             rejected(text)?;
         }
+        Ok(())
+    }
+
+    #[test]
+    fn the_diff_algorithm_of_the_configuration_takes_the_four_names_of_git_and_defaults_to_myers() -> TestResult {
+        assert_eq!(load_text("")?.diff_algorithm, DiffAlgorithm::Myers);
+        for (name, algorithm) in [
+            ("myers", DiffAlgorithm::Myers),
+            ("minimal", DiffAlgorithm::Minimal),
+            ("patience", DiffAlgorithm::Patience),
+            ("histogram", DiffAlgorithm::Histogram),
+        ] {
+            assert_eq!(load_text(&format!("diff-algorithm = \"{name}\"\n"))?.diff_algorithm, algorithm);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_unknown_diff_algorithm_in_the_configuration_fails_with_the_four_names() -> TestResult {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join(".tersely.toml");
+        fs::write(&path, "diff-algorithm = \"bogus\"\n")?;
+        let message = load_config_file(&path, Some(tmp.path()), 0).err().map(|err| err.to_string()).unwrap_or_default();
+        for name in ["myers", "minimal", "patience", "histogram"] {
+            assert!(message.contains(&format!("`{name}`")), "{message}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_flag_of_the_diff_algorithm_wins_over_the_key() -> TestResult {
+        let mut config = load_text("diff-algorithm = \"patience\"\n")?;
+        CliOverrides::default().apply(&mut config);
+        assert_eq!(config.diff_algorithm, DiffAlgorithm::Patience);
+        CliOverrides { diff_algorithm: Some(DiffAlgorithm::Histogram), ..CliOverrides::default() }.apply(&mut config);
+        assert_eq!(config.diff_algorithm, DiffAlgorithm::Histogram);
         Ok(())
     }
 

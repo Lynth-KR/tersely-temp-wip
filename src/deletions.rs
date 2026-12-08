@@ -13,8 +13,8 @@ use similar::{DiffTag, capture_diff_slices};
 
 use crate::comments::classify::blocks;
 use crate::comments::extract::{comments_of, language_of};
-use crate::config::{Config, Resolver};
-use crate::diff::DIFF_ALGORITHM;
+use crate::config::{CliOverrides, Config, Resolver};
+use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
 use crate::git::{git, show_texts};
 
@@ -62,7 +62,7 @@ fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) -> Option<V
     let new_lines: Vec<&str> = new.lines().collect();
     let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
     let mut touched: Vec<usize> = Vec::new();
-    for op in capture_diff_slices(DIFF_ALGORITHM, &line_views, &new_lines) {
+    for op in capture_diff_slices(config.diff_algorithm.algorithm(), &line_views, &new_lines) {
         let (tag, old_range, new_range) = op.as_tag_tuple();
         if tag == DiffTag::Equal {
             for (i, j) in old_range.zip(new_range) {
@@ -116,12 +116,17 @@ fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) -> Option<V
 }
 
 /// Collects changed comment blocks and unreadable modified paths across `worktrees` against `base`.
-pub(crate) fn collect(base: &str, worktrees: &[(char, PathBuf)]) -> Result<(Vec<Change>, Vec<String>)> {
+pub(crate) fn collect(
+    base: &str,
+    worktrees: &[(char, PathBuf)],
+    algorithm: Option<DiffAlgorithm>,
+) -> Result<(Vec<Change>, Vec<String>)> {
     let mut changes: BTreeMap<(String, usize), Change> = BTreeMap::new();
     let mut unread: BTreeSet<String> = BTreeSet::new();
 
     for (label, folder) in worktrees {
-        let mut resolver = Resolver::new(folder.clone(), None);
+        let overrides = CliOverrides { diff_algorithm: algorithm, ..CliOverrides::default() };
+        let mut resolver = Resolver::new(folder.clone(), None).with_overrides(overrides);
         let diff_out = git(folder, &["diff", "--name-only", "-z", base])?;
         let files: Vec<&str> =
             diff_out.split('\0').filter(|path| !path.is_empty() && folder.join(path).is_file()).collect();
@@ -304,6 +309,23 @@ mod tests {
     }
 
     #[test]
+    fn changed_blocks_diffs_the_lines_by_the_algorithm_of_the_configuration() {
+        let lines = |spec: &str| spec.chars().map(|ch| format!("// k {ch}\n")).collect::<Vec<_>>().concat();
+        let (old, new) = (lines("0210311"), lines("320221"));
+        let touched = |algorithm| {
+            let cfg = Config { diff_algorithm: algorithm, ..Config::default() };
+            let mut touched: Vec<usize> =
+                changed(&old, &new, "a.c", &cfg).into_iter().flat_map(|block| block.tree.touched).collect();
+            touched.sort_unstable();
+            touched
+        };
+        let found = [DiffAlgorithm::Myers, DiffAlgorithm::Patience, DiffAlgorithm::Histogram].map(touched);
+        assert_ne!(found[0], found[1]);
+        assert_ne!(found[0], found[2]);
+        assert_ne!(found[1], found[2]);
+    }
+
+    #[test]
     fn changed_blocks_handles_deletions_rewrites_and_docstrings() {
         let cfg = Config::default();
         let trimmed = CPP.replace("// The chain so far.\n", "");
@@ -381,7 +403,7 @@ mod tests {
         fs::write(wb.join("a.hpp"), CPP.replace("such ends", "non-integer ends"))?;
 
         let worktrees = vec![('A', wa), ('B', wb)];
-        let (changes, unread) = collect(&base, &worktrees)?;
+        let (changes, unread) = collect(&base, &worktrees, None)?;
         let report = render(&changes, &unread, &worktrees);
         assert!(report.contains("D1 a.hpp:1-2\n  old (A B):\n  -      1 // The chain so far.\n"));
         assert!(report.contains("  new (A):\n        // Have lists its columns.\n  new (B): (unchanged)\n"));
@@ -408,7 +430,7 @@ mod tests {
         git(main, &["add", "."])?;
         git(main, &["commit", "-qm", "base"])?;
         fs::write(main.join("é.hpp"), "// B.\nint x;\n")?;
-        let (changes, _) = collect("HEAD", &[('A', main.to_path_buf())])?;
+        let (changes, _) = collect("HEAD", &[('A', main.to_path_buf())], None)?;
         assert_eq!(changes.iter().map(|change| change.path.as_str()).collect::<Vec<_>>(), vec!["é.hpp"]);
         Ok(())
     }

@@ -15,7 +15,7 @@ use similar::TextDiff;
 
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, source_order};
-use crate::diff::DIFF_ALGORITHM;
+use crate::diff::DiffAlgorithm;
 use crate::engine::{Reuse, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
@@ -210,14 +210,17 @@ pub(crate) fn fix_text(
     Ok((found, current))
 }
 
-/// Renders unified diffs for all modified files in `changed`.
-pub(crate) fn format_diff(changed: &BTreeMap<String, (String, String)>) -> String {
+/// Renders unified diffs for all modified files in `changed`, each diffed by the algorithm that `algorithm_of` names.
+pub(crate) fn format_diff(
+    changed: &BTreeMap<String, (String, String)>,
+    algorithm_of: impl Fn(&str) -> DiffAlgorithm,
+) -> String {
     let mut diff = String::new();
     for (path, (old_text, new_text)) in changed {
         let old_lines: Vec<&str> = old_text.split_inclusive('\n').collect();
         let new_lines: Vec<&str> = new_text.split_inclusive('\n').collect();
         let text_diff = TextDiff::configure()
-            .algorithm(DIFF_ALGORITHM)
+            .algorithm(algorithm_of(path).algorithm())
             .newline_terminated(true)
             .diff_slices(&old_lines, &new_lines);
         let _ = write!(
@@ -364,7 +367,7 @@ mod tests {
         let texts = BTreeMap::from([("a.md".to_string(), "- Run audit. Check output.\n".to_string())]);
         let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut resolver, &texts, true)?;
         assert_eq!(outcome.changed["a.md"].1, "- Run check.\n  Check output.\n");
-        let diff = format_diff(&outcome.changed);
+        let diff = format_diff(&outcome.changed, |_| DiffAlgorithm::Myers);
         assert!(diff.contains("--- a/a.md\n"));
         assert!(diff.contains("+++ b/a.md\n"));
         assert!(diff.contains("+- Run check.\n"));
@@ -372,7 +375,23 @@ mod tests {
     }
 
     fn one_diff(old: &str, new: &str) -> String {
-        format_diff(&BTreeMap::from([("f.txt".to_string(), (old.to_string(), new.to_string()))]))
+        format_diff(&BTreeMap::from([("f.txt".to_string(), (old.to_string(), new.to_string()))]), |_| {
+            DiffAlgorithm::Myers
+        })
+    }
+
+    #[test]
+    fn format_diff_diffs_each_file_by_the_algorithm_of_its_path() {
+        let pair = ("0\n2\n1\n0\n3\n1\n1\n".to_string(), "3\n2\n0\n2\n2\n1\n".to_string());
+        let by =
+            |path: &str, algorithm| format_diff(&BTreeMap::from([(path.to_string(), pair.clone())]), |_| algorithm);
+        let (myers, patience) = (by("a.txt", DiffAlgorithm::Myers), by("b.txt", DiffAlgorithm::Patience));
+        assert_ne!(myers, patience.replace("b.txt", "a.txt"));
+
+        let both = BTreeMap::from([("a.txt".to_string(), pair.clone()), ("b.txt".to_string(), pair.clone())]);
+        let mixed =
+            format_diff(&both, |path| if path == "b.txt" { DiffAlgorithm::Patience } else { DiffAlgorithm::Myers });
+        assert_eq!(mixed, format!("{myers}{patience}"));
     }
 
     #[test]

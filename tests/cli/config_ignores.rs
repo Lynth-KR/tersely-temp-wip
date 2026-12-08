@@ -322,3 +322,39 @@ fn the_style_is_in_the_configuration() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn the_diff_algorithm_flag_overrides_the_key() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    let shown = |args: &[&str]| -> TestResult<serde_json::Value> {
+        let proc = run_check(tmp.path(), args)?;
+        assert_eq!(proc.code, 0, "{}", proc.stderr);
+        Ok(parse_json(&proc.stdout)?["diff_algorithm"].clone())
+    };
+    assert_eq!(shown(&["--show-settings"])?, serde_json::json!("myers"));
+    write_file(tmp.path(), ".tersely.toml", "diff-algorithm = \"patience\"\n")?;
+    assert_eq!(shown(&["--show-settings"])?, serde_json::json!("patience"));
+    assert_eq!(shown(&["--show-settings", "--diff-algorithm", "histogram"])?, serde_json::json!("histogram"));
+    Ok(())
+}
+
+#[test]
+fn an_unknown_diff_algorithm_fails_with_the_four_names_from_the_key_and_from_the_flag() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    let names = ["myers", "minimal", "patience", "histogram"];
+    write_file(tmp.path(), ".tersely.toml", "diff-algorithm = \"bogus\"\n")?;
+    let from_key = run_check(tmp.path(), &["--show-settings"])?;
+    assert_eq!(from_key.code, 2, "{}", from_key.stderr);
+    for name in names {
+        assert!(from_key.stderr.contains(&format!("`{name}`")), "{}", from_key.stderr);
+    }
+    fs::remove_file(tmp.path().join(".tersely.toml"))?;
+    let from_flag = run_check(tmp.path(), &["--diff-algorithm", "bogus"])?;
+    assert_eq!(from_flag.code, 2, "{}", from_flag.stderr);
+    for name in names {
+        assert!(from_flag.stderr.contains(name), "{}", from_flag.stderr);
+    }
+    Ok(())
+}

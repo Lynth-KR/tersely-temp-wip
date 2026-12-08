@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::config::Resolver;
 use crate::diff::differences;
 use crate::error::{Error, Result};
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_texts};
@@ -43,7 +44,7 @@ struct Pair {
 }
 
 /// Reports working-tree Markdown edits against `HEAD` that alter document structure.
-pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChange>> {
+pub(crate) fn structure_changes(root: &Path, paths: &[String], resolver: &mut Resolver) -> Result<Vec<HeadChange>> {
     let HeadChanges { tracked, untracked } = head_changes(root, paths)?;
     let mut out: Vec<HeadChange> = Vec::new();
     let mut modified: Vec<String> = Vec::new();
@@ -82,7 +83,8 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<Hea
             )));
         }
         for (index, pair) in pairs.iter().enumerate() {
-            let mut lines = differences(&found[2 * index], &found[2 * index + 1]);
+            let mut lines =
+                differences(&found[2 * index], &found[2 * index + 1], resolver.for_path(&pair.path)?.diff_algorithm);
             lines.sort_unstable();
             lines.dedup();
             out.extend(lines.into_iter().map(|line| HeadChange::new(pair.path.as_str(), line, EDITS)));
@@ -96,6 +98,7 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String]) -> Result<Vec<Hea
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diff::DiffAlgorithm;
     use crate::git::git;
 
     #[test]
@@ -105,8 +108,8 @@ mod tests {
         let heading = "## Title\n\nA **bold** claim with `code` and a [link](http://a.example).\n";
 
         let found = shapes(&[base, prose, heading])?;
-        assert_eq!(differences(&found[0], &found[1]), Vec::<usize>::new());
-        assert_eq!(differences(&found[0], &found[2]), vec![1]);
+        assert_eq!(differences(&found[0], &found[1], DiffAlgorithm::default()), Vec::<usize>::new());
+        assert_eq!(differences(&found[0], &found[2], DiffAlgorithm::default()), vec![1]);
         Ok(())
     }
 
@@ -129,7 +132,7 @@ mod tests {
         fs::write(root.join("c.md"), "New file.\n")?;
         fs::write(root.join("a.py"), "x = 2\n")?;
 
-        let found = structure_changes(root, &[])?;
+        let found = structure_changes(root, &[], &mut Resolver::new(root.to_path_buf(), None))?;
         assert_eq!(
             found,
             vec![
