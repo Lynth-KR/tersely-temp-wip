@@ -6,7 +6,7 @@ use crate::diagnostic::Finding;
 use crate::document::{Unit, View};
 use crate::text::char_column;
 
-use super::rules::{RuleMatch, Rules};
+use super::rules::{RuleMatch, Rules, one_line};
 
 /// Returns the findings of `rules` in the units of `view`, in the order of the units.
 /// `lines` holds the source lines, which turn the byte place of a match into a column.
@@ -33,7 +33,7 @@ fn finding_of(unit: &Unit, matched: RuleMatch, lines: &[String]) -> Option<Findi
     {
         let (start, name) = name_in_source(source, offset, &text);
         if name != text && !text.is_empty() {
-            message = message.replacen(&format!("'{text}'"), &format!("'{name}'"), 1);
+            message = message.replacen(&format!("'{}'", one_line(&text)), &format!("'{}'", one_line(&name)), 1);
         }
         (offset, text) = (start, name);
     }

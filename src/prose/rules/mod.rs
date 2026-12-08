@@ -119,7 +119,7 @@ impl Rules {
         let mut found = Vec::new();
         for rule in self.builtin.iter().filter(|rule| rule.reads.reads(scope)) {
             let severity = rule.severity;
-            let message = |matched: &str| rule.message.replacen("%s", matched, 1);
+            let message = |matched: &str| rule.message.replacen("%s", &one_line(matched), 1);
             let mut push = |start: usize, end: usize| {
                 let matched = text.get(start..end).unwrap_or_default();
                 found.push(RuleMatch {
@@ -159,6 +159,24 @@ impl Rules {
         found.dedup_by(|b, a| a.span.start == b.span.start && a.rule == b.rule);
         found
     }
+}
+
+/// Returns `text` with each run of white space, a line break included, as one space, so that a message stays on one line.
+pub(crate) fn one_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if !space {
+                out.push(' ');
+            }
+            space = true;
+        } else {
+            out.push(ch);
+            space = false;
+        }
+    }
+    out
 }
 
 /// Returns the sentences that a rule of the kind `pattern` reads.
@@ -369,6 +387,16 @@ mod tests {
             rules.check(text, Scope::Paragraph, sentences).iter().filter(|m| m.rule == "Ambiguity").count()
         };
         assert_eq!(ambiguity(&whole(text)), ambiguity(&split));
+        Ok(())
+    }
+
+    #[test]
+    fn a_message_holds_a_match_over_two_lines_on_one_line() -> TestResult {
+        let text = "Take the appropriate\n  length now.";
+        let found = plain()?.check(text, Scope::Paragraph, &whole(text));
+        assert_eq!(found.len(), 1);
+        assert_eq!(&text[found[0].span.start..found[0].span.end], "the appropriate\n  length");
+        assert!(found[0].message.starts_with("Vague qualifier: 'the appropriate length'"), "{}", found[0].message);
         Ok(())
     }
 
