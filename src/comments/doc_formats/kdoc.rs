@@ -27,7 +27,7 @@ fn link_re() -> &'static FancyRegex {
 }
 
 /// Marks Markdown code blocks and KDoc block tags across `rows`.
-pub(crate) fn read_kdoc(rows: &mut [Row], tags: &Tags) {
+fn read_kdoc(rows: &mut [Row], tags: &Tags) {
     let mut markdown = MarkdownCode::plain();
     for row in rows.iter_mut() {
         if row.role.is_some() {
@@ -58,7 +58,7 @@ pub(crate) fn read_kdoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Converts KDoc bracket links outside backtick spans into prose text or inline code.
-pub(crate) fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut edit = Edit::new(text, columns);
     let spans = span_ranges(text);
     for caps in outside_spans(text, &spans, link_re()) {

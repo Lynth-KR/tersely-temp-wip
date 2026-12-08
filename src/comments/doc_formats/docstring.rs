@@ -188,7 +188,7 @@ fn is_section(name: &str) -> bool {
 }
 
 /// Removes `reStructuredText` role prefixes before backtick spans while keeping `columns`.
-pub(crate) fn drop_roles(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn drop_roles(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut edit = Edit::new(text, columns);
     for m in role_re().find_iter(text).flatten() {
         edit.keep(m.start());
@@ -664,7 +664,7 @@ where
 }
 
 /// Classifies every non-blank line of a Python docstring as prose, markup, or code.
-pub(crate) fn read_docstring<F>(rows: &mut [Row], style: DocstringStyle, is_tag: F)
+fn read_docstring<F>(rows: &mut [Row], style: DocstringStyle, is_tag: F)
 where
     F: FnMut(&str) -> bool,
 {

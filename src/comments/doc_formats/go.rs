@@ -131,7 +131,7 @@ fn last_line(lines: &[String], block: &[usize]) -> Option<usize> {
 }
 
 /// Reports whether a comment block starts at column zero right before a declaration.
-pub(crate) fn declares(lines: &[String], block: &[usize]) -> bool {
+fn declares(lines: &[String], block: &[usize]) -> bool {
     let Some(end) = last_line(lines, block) else {
         return false;
     };
@@ -147,7 +147,7 @@ fn is_list(text: &str) -> bool {
 }
 
 /// Wraps each Go doc link in backticks while keeping source column mappings aligned.
-pub(crate) fn clean_go(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_go(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     backtick_ends(text, columns, doc_link_re().find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
@@ -166,7 +166,7 @@ fn common_lead(rows: &[Row]) -> usize {
 }
 
 /// Classifies the rows of a Go doc comment according to `go/doc/comment` spans.
-pub(crate) fn read_go(rows: &mut [Row]) {
+fn read_go(rows: &mut [Row]) {
     let common = common_lead(rows);
     if common > 0 {
         for row in rows.iter_mut() {

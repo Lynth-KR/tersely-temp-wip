@@ -108,7 +108,7 @@ fn inline(row: &Row) -> (String, Vec<Option<usize>>) {
 }
 
 /// Classifies the lines of a C# XML documentation comment as prose, markup, or code.
-pub(crate) fn read_csharp(rows: &mut [Row]) {
+fn read_csharp(rows: &mut [Row]) {
     let mut in_code = false;
     for row in rows.iter_mut() {
         if row.blank() {

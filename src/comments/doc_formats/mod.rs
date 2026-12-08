@@ -418,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn edit_and_clean_dart_preserve_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
+    fn edit_preserves_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
         let text = "See \u{03b1} [x] end.";
         let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
         let start = text.find("[x]").ok_or("missing [x]")?;
@@ -429,10 +429,7 @@ mod tests {
         let (edited, edited_cols) = edit.done();
         assert_eq!(edited, "See \u{03b1} `x` end.");
         assert_eq!(edited_cols.len(), edited.chars().count());
-
-        let (coded, kept_cols) = dart::clean_dart(text, &cols);
-        assert_eq!(coded, "See \u{03b1} `x` end.");
-        assert_eq!(kept_cols, cols);
+        assert_eq!(edited_cols[5..8], [Some(5), None, None]);
         Ok(())
     }
 

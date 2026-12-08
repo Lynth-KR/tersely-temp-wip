@@ -429,7 +429,7 @@ fn match_annotation(row: &Row) -> Option<(String, usize)> {
 }
 
 /// Classifies each row of a LuaCATS comment block as prose, markup, or code.
-pub(crate) fn read_luacats(rows: &mut [Row], tags: &Tags) {
+fn read_luacats(rows: &mut [Row], tags: &Tags) {
     let mut code = MarkdownCode::plain();
     let mut after_type = false;
     for index in 0..rows.len() {

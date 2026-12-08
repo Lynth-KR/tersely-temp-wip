@@ -126,7 +126,7 @@ fn head_end(texts: &[&str], tag: &str) -> Option<(usize, usize)> {
 }
 
 /// Classifies the rows of a JSDoc or TSDoc comment as prose, markup, or code.
-pub(crate) fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
+fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
     let mut in_example = false;
     for index in 0..rows.len() {
         if rows[index].role.is_some() || rows[index].blank() {

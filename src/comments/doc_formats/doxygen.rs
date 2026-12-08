@@ -119,7 +119,7 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Option<Closer> {
 }
 
 /// Classifies each row of a Doxygen comment block as prose, markup, or code.
-pub(crate) fn read_doxygen(rows: &mut [Row], tags: &Tags) {
+fn read_doxygen(rows: &mut [Row], tags: &Tags) {
     let mut scanner = Scanner::new(opener_re(), closer_of);
     let mut markdown = MarkdownCode::plain();
     for (index, row) in rows.iter_mut().enumerate() {
@@ -168,7 +168,7 @@ fn read_command(row: &mut Row, tags: &Tags) {
 }
 
 /// Removes inline Doxygen commands from prose while preserving backtick spans and source columns.
-pub(crate) fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     if !text.contains(['@', '\\']) {
         return (text.to_string(), columns.to_vec());
     }

@@ -37,7 +37,7 @@ fn decide_head(row: &mut Row, end: usize) {
 }
 
 /// Marks CommonMark code blocks and Swift callout heads across `rows`.
-pub(crate) fn read_swift(rows: &mut [Row], tags: &Tags) {
+fn read_swift(rows: &mut [Row], tags: &Tags) {
     let mut parameters: Option<usize> = None;
     let mut visit = |row: &mut Row| {
         let indent = row.indent();

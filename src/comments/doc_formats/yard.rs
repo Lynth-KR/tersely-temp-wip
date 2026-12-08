@@ -316,12 +316,12 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags:
 }
 
 /// Classifies each row of a YARD doc comment as prose, markup, or code.
-pub(crate) fn read_yard(rows: &mut [Row], tags: &Tags) {
+fn read_yard(rows: &mut [Row], tags: &Tags) {
     read_region(rows, 0, tags);
 }
 
 /// Rewrites YARD `{Name}`, `{Name text}`, and `+code+` inline spans into Markdown spans.
-pub(crate) fn clean_yard(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_yard(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let spans: Vec<(usize, usize)> = span_re().find_iter(text).map(|m| (m.start(), m.end())).collect();
     // Each edit is a byte range and whether it drops the range or turns its first byte into a backtick.
     let mut edits: Vec<(usize, usize, bool)> = Vec::new();

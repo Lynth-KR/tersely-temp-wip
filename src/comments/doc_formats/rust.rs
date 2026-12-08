@@ -7,7 +7,7 @@ use crate::comments::extract::Language;
 use crate::text::Tags;
 
 /// Marks fenced code, indented code, and link definitions in a rustdoc comment.
-pub(crate) fn read_rust(rows: &mut [Row], tags: &Tags) {
+fn read_rust(rows: &mut [Row], tags: &Tags) {
     unindent(rows);
     read_commonmark(rows, tags, None);
 }

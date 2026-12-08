@@ -75,7 +75,7 @@ fn tag_match(row: &Row) -> Option<(String, usize)> {
 }
 
 /// Classifies each row of an LDoc comment as prose, markup, or code.
-pub(crate) fn read_ldoc(rows: &mut [Row], tags: &Tags) {
+fn read_ldoc(rows: &mut [Row], tags: &Tags) {
     let mut index = 0usize;
     while index < rows.len() {
         let Some((name, tag_end)) = tag_match(&rows[index]) else {

@@ -60,7 +60,7 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
 }
 
 /// Classifies each row of a Scaladoc comment as prose, markup, or code.
-pub(crate) fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
+fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
     if let Some(rest) = rows.get_mut(1..) {
         unindent(rest);
     }
@@ -125,7 +125,7 @@ fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) 
 }
 
 /// Removes inline tags, HTML markup, wiki links, and `@define` variables from prose.
-pub(crate) fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut line = Line::new(text, columns);
     javadoc::clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {

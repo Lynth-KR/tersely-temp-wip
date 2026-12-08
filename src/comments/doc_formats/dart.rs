@@ -35,12 +35,12 @@ fn body_end_re() -> &'static Regex {
 }
 
 /// Wraps each Dart code reference in backticks while keeping source column mappings aligned.
-pub(crate) fn clean_dart(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_dart(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     backtick_ends(text, columns, reference_re().find_iter(text).flatten().map(|m| (m.start(), m.end())))
 }
 
 /// Marks CommonMark code blocks, dartdoc directives, and `{@tool}` or `{@inject-html}` bodies.
-pub(crate) fn read_dart(rows: &mut [Row], tags: &Tags) {
+fn read_dart(rows: &mut [Row], tags: &Tags) {
     let mut in_body = false;
     let mut visit = |row: &mut Row| {
         if in_body {
@@ -103,6 +103,15 @@ mod tests {
     fn row(number: usize, text: &str) -> Row {
         let cols = (0..text.chars().count()).map(Some).collect();
         Row::new(number, text.to_string(), cols, "///".to_string())
+    }
+
+    #[test]
+    fn clean_dart_keeps_the_columns_of_unicode_text() {
+        let text = "See \u{03b1} [x] end.";
+        let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
+        let (coded, kept_cols) = clean_dart(text, &cols);
+        assert_eq!(coded, "See \u{03b1} `x` end.");
+        assert_eq!(kept_cols, cols);
     }
 
     #[test]

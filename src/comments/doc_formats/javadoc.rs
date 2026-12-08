@@ -118,7 +118,7 @@ fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
 }
 
 /// Classifies each row of a `/** */` Javadoc comment as prose, markup, or code.
-pub(crate) fn read_javadoc(rows: &mut [Row], tags: &Tags) {
+fn read_javadoc(rows: &mut [Row], tags: &Tags) {
     let mut scanner = Scanner::new(opener_re(), |found| Some(closer_of(found)));
     for row in rows.iter_mut() {
         if row.role.is_some() || row.blank() {
@@ -150,7 +150,7 @@ pub(crate) fn read_javadoc(rows: &mut [Row], tags: &Tags) {
 }
 
 /// Classifies each row of a `///` Java Markdown comment as prose, markup, or code.
-pub(crate) fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
+fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
     unindent(rows);
     let mut markdown = MarkdownCode::new(Some(tags), true, 4, Some(0));
     let mut scanner = Scanner::new(opener_re(), |found| Some(closer_of(found)));
@@ -213,7 +213,7 @@ fn reference_end(text: &str, start: usize, end: usize) -> usize {
 }
 
 /// Removes inline Javadoc tags and HTML markup from prose while preserving source columns.
-pub(crate) fn clean_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut line = Line::new(text, columns);
     clean_javadoc_line(&mut line);
     line.into_owned()
@@ -262,7 +262,7 @@ pub(crate) fn clean_javadoc_line(line: &mut Line<'_>) {
 }
 
 /// Removes inline Javadoc tags, HTML markup, and Markdown reference link brackets from prose.
-pub(crate) fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
+fn clean_markdown_javadoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
     let mut line = Line::new(text, columns);
     clean_javadoc_line(&mut line);
     line.pass(|text, columns, spans| {
