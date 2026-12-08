@@ -125,6 +125,10 @@ impl ValePool {
         if !segments.iter().any(|segment| segment.pieces.iter().any(|piece| !piece.text.trim().is_empty())) {
             return Ok(View::default());
         }
+        #[cfg(test)]
+        {
+            self.calls += 1;
+        }
         self.session(terms)?.read_view(segments)
     }
 }

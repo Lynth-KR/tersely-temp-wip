@@ -108,10 +108,23 @@ pub(crate) fn fix_all(
     texts: &BTreeMap<String, String>,
     unsafe_fixes: bool,
 ) -> Result<FixOutcome> {
-    let mut vale = ValePool::new();
+    fix_all_with_pool(root, paths, resolver, texts, unsafe_fixes, &mut ValePool::new())
+}
+
+/// Does the work of `fix_all` with `vale`.
+fn fix_all_with_pool(
+    root: &Path,
+    paths: &[String],
+    resolver: &mut Resolver,
+    texts: &BTreeMap<String, String>,
+    unsafe_fixes: bool,
+    vale: &mut ValePool,
+) -> Result<FixOutcome> {
     let mut current = texts.clone();
     let mut old: BTreeMap<String, String> = BTreeMap::new();
-    let mut found = run_with_pool(root, paths, resolver, &current, &mut vale)?;
+    let mut found = run_with_pool(root, paths, resolver, &current, vale)?;
+    // The first round fixes every file with findings, and then only the files that the last round changed.
+    let mut todo: Option<Vec<String>> = None;
 
     for _ in 0..FIX_ROUNDS {
         // `found` stays sorted by path.
@@ -119,6 +132,9 @@ pub(crate) fn fix_all(
         let mut changed_paths: Vec<String> = Vec::new();
         for group in found.chunk_by(|a, b| a.0 == b.0) {
             let path = &group[0].0;
+            if todo.as_ref().is_some_and(|todo| todo.binary_search(path).is_err()) {
+                continue;
+            }
             let items: Vec<Finding> = group.iter().map(|(_, finding)| finding.clone()).collect();
             let text = if let Some(in_mem) = current.get(path) {
                 in_mem.clone()
@@ -127,7 +143,7 @@ pub(crate) fn fix_all(
                 String::from_utf8_lossy(&bytes).into_owned()
             };
             let settings = resolver.for_path(path)?;
-            let edits = edits_of(path, &text, &items, &settings, unsafe_fixes, &mut vale)?;
+            let edits = edits_of(path, &text, &items, &settings, unsafe_fixes, vale)?;
             let new = apply(&text, edits);
             if new != text {
                 old.entry(path.clone()).or_insert(text);
@@ -138,10 +154,11 @@ pub(crate) fn fix_all(
         if changed_paths.is_empty() {
             break;
         }
-        let rechecked = run_with_pool(root, &changed_paths, resolver, &current, &mut vale)?;
+        let rechecked = run_with_pool(root, &changed_paths, resolver, &current, vale)?;
         found.retain(|(path, _)| changed_paths.binary_search(path).is_err());
         found.extend(rechecked);
         found.sort_by(source_order);
+        todo = Some(changed_paths);
     }
 
     let changed = old
@@ -309,6 +326,32 @@ mod tests {
         let all = run_with_pool(dir.path(), &paths, &mut resolver, &after, &mut ValePool::new())?;
         assert_eq!(outcome.findings, all);
         assert!(outcome.findings.iter().any(|(path, finding)| path == "b.md" && finding.rule == "PhrasalVerbs"));
+        Ok(())
+    }
+
+    #[test]
+    fn fix_all_does_not_read_an_unchanged_file_again_in_a_later_round() -> std::result::Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
+        let cfg = Config { terms, line_length: 80, ..Config::default() };
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
+        let trailing =
+            "x = 1  # a comment after the code stays on its line, however long it grows, so a fix cannot break it.";
+        let texts = BTreeMap::from([
+            ("a.md".to_string(), "- Run audit. Check output.\n".to_string()),
+            ("u.py".to_string(), format!("{trailing}\n")),
+        ]);
+        let paths: Vec<String> = texts.keys().cloned().collect();
+        let before = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut ValePool::new())?;
+        assert!(before.iter().any(|(path, finding)| path == "u.py" && finding.rule == "LineLength"));
+        let outcome = fix_all(dir.path(), &paths, &mut resolver, &texts, true)?;
+        assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
+
+        let mut counted = ValePool::new();
+        let again = fix_all_with_pool(dir.path(), &paths, &mut resolver, &texts, true, &mut counted)?;
+        assert_eq!(again.findings, outcome.findings);
+        // The check, the fix of each file, the check of `a.md` again, and the second fix of `a.md` alone.
+        assert_eq!(counted.calls, 5);
         Ok(())
     }
 
