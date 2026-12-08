@@ -8,6 +8,7 @@ kind = "existence"
 description = "A comment that rates the code."
 message = "Self-praise: '%s'. Delete the praise, or state what breaks without it if the code shows it."
 level = "error"
+ascii = true
 ignore_case = true
 tokens = [
   '\bfor\s+(?:better\s+)?readability\b',

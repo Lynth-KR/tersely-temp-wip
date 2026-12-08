@@ -5,6 +5,7 @@ kind = "existence"
 description = "A phrase that marks generated text."
 message = "Stock word: '%s'. Use the plain word that says what it means, or cut it."
 level = "error"
+ascii = true
 ignore_case = true
 tokens = [
   '\bdelv(?:e|es|ed|ing)\b',
@@ -15,7 +16,7 @@ tokens = [
   '\bever[-\s]evolving\b',
   '\brapidly\s+evolving\b',
   '\bfast[-\s]paced\s+world\b',
-  '\bin\s+today.s\s+[\w\s]{0,20}world\b',
+  '\bin\s+today(?:\x27|’)s\s+[\w\s]{0,20}world\b',
   '\bnavigat(?:e|es|ing)\s+the\s+(?:complex|complexit|landscape|world|maze|nuance)',
   '\bunlock(?:s|ing)?\s+the\s+(?:potential|power|secret)',
   '\bharness(?:es|ing)?\s+the\s+power\b',
@@ -35,13 +36,13 @@ tokens = [
   '\brest\s+assured\b',
   '\bbuckle\s+up\b',
   '\bpicture\s+this\b',
-  '\blet.s\s+dive\s+in\b',
+  '\blet(?:\x27|’)s\s+dive\s+in\b',
   '\b(?:deep\s+dive|dive\s+deep)\s+into\b',
   '\bin\s+conclusion\b',
   '\bto\s+sum\s+(?:up|it\s+up)\b',
   '\bthe\s+bottom\s+line\s+is\b',
   '\bboils\s+down\s+to\b',
-  '\bwhether\s+you.re\s+a\s+[\w\s,]{0,40}\s+or\s+a\b',
+  '\bwhether\s+you(?:\x27|’)re\s+a\s+[\w\s,]{0,40}\s+or\s+a\b',
 ]
 
 [examples]

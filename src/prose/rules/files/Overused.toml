@@ -6,6 +6,7 @@ kind = "existence"
 description = "A word that generated text overuses."
 message = "Overused word: '%s'. Use a plain word that says what it means, or cut it."
 level = "suggestion"
+ascii = true
 ignore_case = true
 tokens = [
   '\brobust\b',

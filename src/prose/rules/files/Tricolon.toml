@@ -6,6 +6,7 @@ kind = "existence"
 description = "Three adverbs or three comparatives in a row."
 message = "Three items in a row: '%s'. Keep each item that makes a claim of its own, and cut the rest."
 level = "suggestion"
+ascii = true
 ignore_case = true
 tokens = [
   '\b\w+ly,\s+\w+ly,\s+and\s+\w+ly\b',

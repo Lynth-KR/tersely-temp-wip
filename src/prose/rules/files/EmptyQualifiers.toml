@@ -10,6 +10,7 @@ kind = "existence"
 description = "An adjective that narrows nothing."
 message = "Vague qualifier: '%s'. Name the condition that it limits the claim to if the code shows it, delete it if it limits nothing, or ask what it limits."
 level = "error"
+ascii = true
 ignore_case = true
 tokens = [
   '\bthe\s+(?:given|appropriate|relevant|necessary|proper|desired)\s+\w+',

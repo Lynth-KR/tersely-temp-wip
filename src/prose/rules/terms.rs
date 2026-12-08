@@ -65,7 +65,7 @@ impl TermsRule {
         names.sort_by_key(|name| std::cmp::Reverse(name.len()));
         let alternatives: Vec<String> =
             names.iter().map(|name| format!(r"\b{}\b", fancy_regex::escape(name))).collect();
-        let regex = build(&format!("(?:{})", alternatives.join("|")), true, true)?;
+        let regex = build(&format!("(?:{})", alternatives.join("|")), true, false, true)?;
         Ok(Some(Self { regex, terms: by_name }))
     }
 

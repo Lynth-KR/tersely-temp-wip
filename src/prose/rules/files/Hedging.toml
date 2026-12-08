@@ -4,6 +4,7 @@ kind = "existence"
 description = "A hedge, such as arguably."
 message = "Hedge: '%s'. If the code shows when the claim holds, state that condition. If the claim always holds, cut the hedge. Otherwise keep it, because it says how often the claim holds."
 level = "suggestion"
+ascii = true
 ignore_case = true
 tokens = [
   '\bit\s+could\s+be\s+argued\b',

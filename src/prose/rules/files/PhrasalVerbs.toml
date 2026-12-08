@@ -7,6 +7,7 @@ kind = "existence"
 description = "An idiomatic phrasal verb."
 message = "An idiomatic phrasal verb: '%s'. Use the one verb that states the action."
 level = "error"
+ascii = true
 ignore_case = true
 tokens = [
   '\b(?:leave|leaves|left|leaving)\s+(?:(?!(?:with|from|by|to|in|on|at|for|of|into|as|than|and|or|if|when|that|which)\b)\w+\s+){0,2}?out\b',  # Use omit or exclude.
@@ -120,6 +121,7 @@ positive = [
   "Set the flag up before running tests.",
   "Put the release off until Monday.",
   "We carried out the measurement.",
+  "Do not leave out을 a step.",
 ]
 negative = [
   "Move each edge out of the cell.",

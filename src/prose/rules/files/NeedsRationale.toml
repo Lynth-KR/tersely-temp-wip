@@ -5,6 +5,7 @@ kind = "existence"
 description = "The fixed line above code whose reason no comment gives."
 message = "The code below needs a comment that gives the reason for its implementation."
 level = "warning"
+ascii = true
 tokens = [
   'THE\s+IMPLEMENTATION\s+BELOW\s+IS\s+NON-OBVIOUS\s+AND\s+NEEDS\s+A\s+COMMENT\s+EXPLAINING\s+THE\s+RATIONALE\.',
 ]

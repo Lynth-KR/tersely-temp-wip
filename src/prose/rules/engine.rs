@@ -57,13 +57,17 @@ pub(super) struct Rule {
 /// Builds a regular expression with the flags of a rule.
 ///
 /// `^` and `$` match at each line, and the case folds when the rule asks for it.
+/// With `ascii`, `\w`, `\s` and `\b` read ASCII only, as the RE2 of Vale did, and the case folds for ASCII only.
+/// An expression of Unicode classes compiles into a far larger automaton, which costs tens of milliseconds for a
+/// rule of a hundred tokens.
 /// With `seek`, an expression with a look-around starts its backtracking where a plain approximation of it matches.
 /// A test shows that the matches stay the same, and the search of the rules that have such expressions is 100 times
 /// faster.
-pub(super) fn build(pattern: &str, ignore_case: bool, seek: bool) -> Result<Regex> {
+pub(super) fn build(pattern: &str, ignore_case: bool, ascii: bool, seek: bool) -> Result<Regex> {
     RegexBuilder::new(pattern)
         .multi_line(true)
         .case_insensitive(ignore_case)
+        .unicode_mode(!ascii)
         .seek(seek)
         .build()
         .map_err(|err| Error::config(format!("the expression {pattern:?}: {err}")))
@@ -82,7 +86,7 @@ impl Rule {
         let mut tokens = Vec::new();
         let mut used = Vec::new();
         for pattern in &raw.tokens {
-            let regex = build(pattern, raw.ignore_case, seek).map_err(wrap)?;
+            let regex = build(pattern, raw.ignore_case, raw.ascii, seek).map_err(wrap)?;
             let mut classes = Vec::new();
             for group in regex.capture_names().flatten() {
                 if let Some(class) = raw.classes.get(group) {
@@ -98,7 +102,10 @@ impl Rule {
         let exception = if raw.exceptions.is_empty() {
             None
         } else {
-            Some(build(&format!(r"\b(?:{})\b", raw.exceptions.join("|")), raw.ignore_case, seek).map_err(wrap)?)
+            Some(
+                build(&format!(r"\b(?:{})\b", raw.exceptions.join("|")), raw.ignore_case, raw.ascii, seek)
+                    .map_err(wrap)?,
+            )
         };
         Ok(Self {
             reports_as,

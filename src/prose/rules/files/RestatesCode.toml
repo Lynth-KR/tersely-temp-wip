@@ -8,6 +8,7 @@ kind = "existence"
 description = "A comment that repeats the code."
 message = "'%s' repeats the code. Rewrite the sentence to remove the repetition and keep each claim the reader needs."
 level = "error"
+ascii = true
 ignore_case = true
 tokens = [
   '(?<!that\s)\bThis\s+(?:function|method|class|helper|module|file|script|property|field)\s+(?:is\s+responsible\s+for\s+|simply\s+|just\s+)?(?:return(?:s|ing)?|tak(?:e|es|ing)|accept(?:s|ing)?|do(?:es|ing)?(?!\s+(?:neither|not)\b)|handl(?:e|es|ing)|manag(?:e|es|ing)|perform(?:s|ing)?|provid(?:e|es|ing)|allow(?:s|ing)?|enabl(?:e|es|ing)|represent(?:s|ing)?|stor(?:e|es|ing)|hold(?:s|ing)?)\b',

@@ -87,6 +87,9 @@ pub(super) struct Raw {
     pub(super) scope: Option<Reads>,
     #[serde(default)]
     pub(super) ignore_case: bool,
+    /// Whether the classes of the tokens read ASCII only.
+    #[serde(default)]
+    pub(super) ascii: bool,
     pub(super) tokens: Vec<String>,
     #[serde(default)]
     pub(super) exceptions: Vec<String>,

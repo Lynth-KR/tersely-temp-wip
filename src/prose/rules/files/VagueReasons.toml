@@ -8,6 +8,7 @@ kind = "existence"
 description = "A reason without the reason."
 message = "Non-reason: '%s'. Give the reason if the code or its history shows it, or ask for it."
 level = "error"
+ascii = true
 ignore_case = true
 tokens = [
   '\bfor\s+(?:various|obvious|a\s+variety\s+of)\s+reasons\b',

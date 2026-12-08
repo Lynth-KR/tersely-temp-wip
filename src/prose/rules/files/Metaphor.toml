@@ -19,6 +19,7 @@ kind = "existence"
 description = "An analogy in place of a mechanism."
 message = "Metaphor instead of mechanism: '%s'. Say what it does."
 level = "error"
+ascii = true
 ignore_case = true
 tokens = [
   '\breads?\s+as\s+(?:the|an)\b',

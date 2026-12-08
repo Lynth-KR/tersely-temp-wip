@@ -7,6 +7,7 @@ reports_as = "PassiveVoice"
 description = "A get-verb followed by a past participle."
 message = "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise keep it."
 level = "warning"
+ascii = true
 ignore_case = true
 tokens = [
   '\b(?:get|gets|got|getting|gotten)\s+(?P<participle>(?!wrong\b)\w+)',
