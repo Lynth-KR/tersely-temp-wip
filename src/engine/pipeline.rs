@@ -52,7 +52,8 @@ fn segment_prose_bytes(segment: &Segment) -> usize {
 }
 
 fn file_needs_vale(settings: &Config, path: &str, is_markdown: bool) -> bool {
-    needs_vale(|rule| settings.rule_enabled(path, rule), is_markdown, settings.use_directives)
+    let filter = settings.rule_filter(path);
+    needs_vale(|rule| filter.enabled(rule), is_markdown, settings.use_directives)
 }
 
 fn prepare_candidates(

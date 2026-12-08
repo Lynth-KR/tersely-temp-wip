@@ -97,8 +97,28 @@ impl Config {
         Tags::new(self.line_tags.iter().cloned(), self.paragraph_tags.iter().cloned())
     }
 
-    /// Reports whether `rule` applies to `path` under `select`, `ignore`, and `per-file-ignores`.
-    pub(crate) fn rule_enabled(&self, path: &str, rule: &str) -> bool {
+    /// Returns the rules that apply to `path` under `select`, `ignore`, and `per-file-ignores`.
+    pub(crate) fn rule_filter(&self, path: &str) -> RuleFilter<'_> {
+        let disabled = self
+            .per_file_ignores
+            .iter()
+            .filter(|(glob, _)| matches(path, std::slice::from_ref(*glob)))
+            .map(|(_, rules)| rules.as_slice())
+            .collect();
+        RuleFilter { select: &self.select, ignore: &self.ignore, disabled }
+    }
+}
+
+/// The rules that apply to one path, with the globs of `per-file-ignores` matched once.
+pub(crate) struct RuleFilter<'a> {
+    select: &'a [String],
+    ignore: &'a [String],
+    disabled: Vec<&'a [String]>,
+}
+
+impl RuleFilter<'_> {
+    /// Reports whether `rule` applies to the path.
+    pub(crate) fn enabled(&self, rule: &str) -> bool {
         if rule == "Suppression" {
             return true;
         }
@@ -106,10 +126,7 @@ impl Config {
         {
             return false;
         }
-        !self
-            .per_file_ignores
-            .iter()
-            .any(|(glob, rules)| rules.iter().any(|r| r == rule) && matches(path, std::slice::from_ref(glob)))
+        !self.disabled.iter().any(|rules| rules.iter().any(|r| r == rule))
     }
 }
 

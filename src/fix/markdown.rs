@@ -164,11 +164,12 @@ pub(super) fn markdown_edits(ctx: &ReflowContext<'_>, found: &[Finding], vale: &
     let kept = inline_directive_lines(&view);
     let mut edits = Vec::new();
 
-    if ctx.config.rule_enabled(ctx.path, "LineBreak") {
+    let filter = ctx.config.rule_filter(ctx.path);
+    if filter.enabled("LineBreak") {
         lead_free(&mut view.units, ctx.lines);
         let mut unbroken = suppressed_lines(&view, ctx.lines, ctx.config, "LineBreak");
         unbroken.extend(&kept);
-        let joined_only = if ctx.config.rule_enabled(ctx.path, "OneSentencePerLine") {
+        let joined_only = if filter.enabled("OneSentencePerLine") {
             suppressed_lines(&view, ctx.lines, ctx.config, "OneSentencePerLine")
         } else {
             (1..=ctx.lines.len()).collect()

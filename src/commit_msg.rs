@@ -119,8 +119,9 @@ pub(crate) fn check_commit_message(
 
     let file_alerts = alerts.into_values().next().unwrap_or_default();
     let mut found: Vec<(String, Finding)> = Vec::new();
+    let filter = settings.rule_filter(file_key);
     for mut finding in file_alerts.into_iter().chain(own) {
-        if !settings.rule_enabled(file_key, &finding.rule) {
+        if !filter.enabled(&finding.rule) {
             continue;
         }
         if finding.line == subject + 1 {

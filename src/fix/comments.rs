@@ -175,7 +175,7 @@ pub(super) fn comment_edits(ctx: &ReflowContext<'_>, text: &str, vale: &mut Vale
     };
     let source = classify_source(ctx.kind, text, ctx.config, comments);
     let view = vale.read_view(&source.classified.segments, &BTreeMap::new())?;
-    let split = ctx.config.rule_enabled(ctx.path, "OneSentencePerLine");
+    let split = ctx.config.rule_filter(ctx.path).enabled("OneSentencePerLine");
     let mut edits = Vec::new();
     for Reflow { first, last, lines: new } in
         comment_reflow_runs(ctx.lines, &source.comments, &view.units, ctx.config.line_length, split)

@@ -75,11 +75,11 @@ pub(crate) fn source_findings(
             language,
         }),
     };
-    let enabled = active_rules(|rule| config.rule_enabled(path, rule), false);
+    let filter = config.rule_filter(path);
+    let enabled = active_rules(|rule| filter.enabled(rule), false);
     found.extend(run_rules(&ctx, &enabled));
 
-    let settled =
-        settle(found, &directive_list, problems, |rule| config.rule_enabled(path, rule), config.use_directives);
+    let settled = settle(found, &directive_list, problems, |rule| filter.enabled(rule), config.use_directives);
     sorted_unique(settled)
 }
 
@@ -106,12 +106,12 @@ pub(crate) fn markdown_findings(
         options: config.rule_options(),
         input: Input::Markdown { hard_breaks: &hard_breaks },
     };
-    let enabled = active_rules(|rule| config.rule_enabled(path, rule), true);
+    let filter = config.rule_filter(path);
+    let enabled = active_rules(|rule| filter.enabled(rule), true);
     let mut found = alerts;
     found.extend(run_rules(&ctx, &enabled));
     found.retain(|f| !directives.contains_key(&f.line) || view.inline_html.contains_key(&f.line));
 
-    let settled =
-        settle(found, &directive_list, problems, |rule| config.rule_enabled(path, rule), config.use_directives);
+    let settled = settle(found, &directive_list, problems, |rule| filter.enabled(rule), config.use_directives);
     sorted_unique(settled)
 }
