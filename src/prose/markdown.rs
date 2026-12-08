@@ -57,14 +57,17 @@ impl Format for Markdown {
 
 /// The text of a block with the place of each byte.
 #[derive(Default)]
-struct Text {
+struct Buffer {
     text: String,
     places: Vec<Option<Place>>,
+    /// Whether a character of the text is not a mask and not a space, so the text is prose.
+    prose: bool,
 }
 
-impl Text {
+impl Buffer {
     /// Adds `ch` with `place` for each of its bytes.
     fn push(&mut self, ch: char, place: Option<Place>) {
+        self.prose |= !ch.is_whitespace();
         self.text.push(ch);
         self.places.extend(std::iter::repeat_n(place, ch.len_utf8()));
     }
@@ -163,7 +166,7 @@ impl Reader<'_> {
     /// Adds the unit of the inline content of `node`, and the units of the alt text of its images.
     /// Returns the index of the unit of the text, which is none when the text is blank.
     fn unit(&mut self, node: Node<'_>, scope: Scope) -> Option<usize> {
-        let mut text = Text::default();
+        let mut text = Buffer::default();
         let mut alts = Vec::new();
         self.inline(node, &mut text, &mut alts);
         let index = self.push(scope, text);
@@ -173,10 +176,11 @@ impl Reader<'_> {
         index
     }
 
-    fn push(&mut self, scope: Scope, mut text: Text) -> Option<usize> {
+    fn push(&mut self, scope: Scope, mut text: Buffer) -> Option<usize> {
         text.text.truncate(text.text.trim_end().len());
         text.places.truncate(text.text.len());
-        if text.text.is_empty() {
+        // A block of code alone is no prose, as a block of spaces is none.
+        if text.text.is_empty() || !text.prose {
             return None;
         }
         let mut unit = Unit::new(scope, text.text, text.places, Vec::new());
@@ -186,7 +190,7 @@ impl Reader<'_> {
     }
 
     /// Adds the text of the inline nodes under `node` to `out`.
-    fn inline(&mut self, node: Node<'_>, out: &mut Text, alts: &mut Vec<Text>) {
+    fn inline(&mut self, node: Node<'_>, out: &mut Buffer, alts: &mut Vec<Buffer>) {
         for child in node.children() {
             let value = child.data.borrow().value.clone();
             match value {
@@ -222,7 +226,7 @@ impl Reader<'_> {
                     }
                 }
                 NodeValue::Image(_) => {
-                    let mut alt = Text::default();
+                    let mut alt = Buffer::default();
                     self.inline(child, &mut alt, &mut Vec::new());
                     alts.push(alt);
                 }
@@ -233,7 +237,7 @@ impl Reader<'_> {
 
     /// Adds `*` for each byte of the source from `start` to `end`, with the place of that byte.
     /// A line feed stays one, and the markers of a container and the indent after it go.
-    fn mask(&self, start: usize, end: usize, out: &mut Text) {
+    fn mask(&self, start: usize, end: usize, out: &mut Buffer) {
         let bytes = self.source.text.as_bytes();
         let mut at = start;
         while at < end.min(bytes.len()) {
@@ -289,7 +293,7 @@ impl Reader<'_> {
             if !std::mem::take(&mut first)
                 && let Some((from, to)) = field_value(line)
             {
-                let mut value = Text::default();
+                let mut value = Buffer::default();
                 for (offset, ch) in line[from..to].char_indices() {
                     value.push(ch, self.source.place(at + from + offset));
                 }
@@ -454,6 +458,13 @@ mod tests {
 
     fn place(line: u32, offset: u32) -> Place {
         Place::on(line, offset)
+    }
+
+    #[test]
+    fn a_block_of_code_alone_is_no_unit_and_a_block_with_a_word_is_one() {
+        let view = read(false, "`code only` `more`\n\nText `x`\n\n- `item`\n- Item `y`\n\n# `name`\n");
+        assert_eq!(units(&view), [(Scope::Paragraph, "Text *"), (Scope::ListItem, "Item *")]);
+        assert_eq!(view.lists, [ProseList { lead: Some(0), items: vec![1] }]);
     }
 
     #[test]
