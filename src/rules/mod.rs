@@ -421,6 +421,37 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_without_places_gives_no_finding_at_line_zero() {
+        let text = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen \
+                    sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four \
+                    twenty-five twenty-six. And a second sentence follows here.";
+        let first = text.find(". And").map_or(0, |at| at + 1);
+        let unit = Unit::new(true, text.to_string(), vec![None; text.len()], vec![(0, first), (first + 1, text.len())]);
+        let view = View { units: vec![unit], ..View::default() };
+        let lines = vec![text.to_string()];
+        let comments = BTreeMap::new();
+        let directives = HashSet::new();
+        let classified = Classified::default();
+        let ctx = CheckContext {
+            lines: &lines,
+            view: &view,
+            options: RuleOptions::default(),
+            input: Input::Code(CommentContext {
+                comments: &comments,
+                directives: &directives,
+                classified: &classified,
+                language: None,
+            }),
+        };
+        let names = ["Fragment", "SentenceLength", "OneSentencePerLine", "LineBreak"];
+        let enabled = active_rules(|id| names.contains(&id), false);
+        assert_eq!(enabled.len(), names.len());
+        for found in run_rules(&ctx, &enabled) {
+            assert_ne!(found.line, 0, "{} reports a finding at line 0", found.rule);
+        }
+    }
+
+    #[test]
     fn sorted_unique_orders_and_drops_repeats() {
         assert_eq!(sorted_unique(vec![3, 1, 3, 2, 1]), [1, 2, 3]);
     }

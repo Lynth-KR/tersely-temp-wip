@@ -51,6 +51,9 @@ impl Rule for SentenceLength {
                 let words = sentence_words(text);
                 if words > MAX_WORDS {
                     let (line, offset) = unit.place(start);
+                    if line == 0 {
+                        continue;
+                    }
                     let message = format!(
                         "a sentence of {words} words, more than {MAX_WORDS}: split it into full sentences, each with a verb, or cut the words that add nothing"
                     );
