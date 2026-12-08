@@ -237,7 +237,8 @@ A line that opens with `@` outside code starts a block tag.
 - Tersely reads the inline tags and the HTML as in a `/** */` comment.
 
 In KDoc, Tersely reads the `/**` comments of `.kt` and `.kts` files as Dokka does.
-It parses the text of the description and of each block tag with `pulldown-cmark`, with the tables, strikethrough and task lists of the GFM flavour of Dokka.
+It parses the text of the description and of each block tag with `pulldown-cmark`.
+The extensions are the tables, strikethrough and task lists of the GFM flavor of Dokka.
 
 - A block tag that starts a line is markup.
   The text after `@return`, `@constructor` and `@receiver` is prose.

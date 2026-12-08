@@ -2,7 +2,7 @@
 //! This module gives each row of a Markdown doc comment the role that the Markdown parser of its doc tool gives it.
 //!
 //! The tool parses the text of the comment as CommonMark, and `pulldown-cmark` is the parser of rustdoc.
-//! The parsers of the other tools aim at CommonMark too, and `pulldown-cmark` reads their input the same way where the `Tool` comments say so.
+//! The parsers of the other tools aim at CommonMark too, and the `Tool` comments name where they differ.
 //! Its offsets tell which rows hold code and which hold a link reference definition.
 //! The rows of tags, callouts, and commands belong to the readers of the formats, which call this module for the body.
 
@@ -31,26 +31,24 @@ pub(crate) enum Tool {
     /// `stripCommentDelimiters` in `lib/src/utils.dart` removes `/// ` or `///` from each line and trims the text.
     /// `_toolRegExp`, `_htmlRegExp` and `_templateRegExp` in `lib/src/model/documentation_comment.dart` replace the
     /// `{@tool}` and `{@inject-html}` blocks with generated text, and the template directives go.
+    /// The `{@macro}` and `{@youtube}` directives expand to text that the rows do not hold, so their rows stay.
     ///
-    /// The known disagreements with `package:markdown` 7.3.1 are the examples of the CommonMark spec in which a label
-    /// has two link reference definitions (`#204` and `#544`): the parser marks both lines, and `pulldown-cmark` lists only the
-    /// first definition of a label.
-    /// All 652 examples agree on code, and the 118201 non-blank lines of the 30286 doc comments of the Flutter framework
-    /// agree on code and markup.
-    /// The `{@macro}` and `{@youtube}` directives expand to text that the rows do not hold, and the rows stay as they are.
+    /// `package:markdown` marks both lines when a label has two link reference definitions (spec examples 204 and 544).
+    /// `pulldown-cmark` lists only the first definition of a label, so the second line has no role.
+    /// The roles of code agree on all 652 spec examples.
     Dartdoc,
-    /// The tool is KDoc, which Dokka reads with the Markdown parser of `JetBrains` (`markdown-jvm` 0.7.10, GFM flavour).
-    /// `parseStringToDocNode` in `MarkdownParser.kt` of Dokka sets the flavour.
-    /// `KDocParser` and `KDocLexer` of the Kotlin compiler cut the comment into the default section and the block tags,
-    /// and `KDocTag.getContent` removes the asterisks and the name of the tag and of its subject.
+    /// The tool is KDoc, which Dokka reads with the Markdown parser of `JetBrains`.
+    /// That is `markdown-jvm` 0.7.10, and `parseStringToDocNode` in `MarkdownParser.kt` of Dokka sets the GFM flavor.
+    /// `KDocParser` and `KDocLexer` of the Kotlin compiler cut the comment into the default section and the block tags.
+    /// `KDocTag.getContent` removes the asterisks and the name of the tag and of its subject.
     ///
-    /// The known disagreements with `markdown-jvm` 0.7.10 are, in the examples of the CommonMark spec, `#146`, `#195`,
-    /// `#201`, `#204`, `#216`, `#307`, `#313` and `#544` (a fence whose info string holds backticks, some link reference
-    /// definitions and some nested lists, where `pulldown-cmark` follows the spec in `#146`, `#307` and `#313`).
-    /// The 11988 non-blank lines of the 1800 KDoc comments of kotlinx.coroutines agree.
-    /// `KDocTag.getContent` counts the indent from the asterisk, trims the indent of a line of less than four columns
-    /// that is no code, and drops the indent of a line with no asterisk, where the rows have lost one space after the
-    /// asterisk and the indent that all rows share.
+    /// `markdown-jvm` differs from the spec, and so from `pulldown-cmark`, in spec examples 146, 307 and 313.
+    /// Those are a fence whose info string holds backticks, and two nested lists.
+    /// It also differs in the link reference definitions of examples 195, 201, 204, 216 and 544.
+    /// `KDocTag.getContent` counts the indent from the asterisk and trims the indent of a text line of less than four
+    /// columns.
+    /// It drops the indent of a line with no asterisk.
+    /// The rows have lost one space after the asterisk and the indent that all rows share, so they hold none of this.
     Kdoc,
 }
 
@@ -67,26 +65,30 @@ impl Tool {
                     | Options::ENABLE_TASKLISTS
             }
             // `parseString` attaches the cmark-gfm extensions `table`, `strikethrough` and `tasklist`.
-            Self::Swift => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
+            // `GFMFlavourDescriptor` of `markdown-jvm` adds tables, strikethrough, autolinks and task list items.
+            Self::Swift | Self::Kdoc => {
+                Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+            }
             // JEP 467 says that simple GFM pipe tables are supported.
             Self::JavadocMarkdown => Options::ENABLE_TABLES,
-            // `MarkdownDocument` of dartdoc adds `TableSyntax` and `AlertBlockSyntax` (the quote tags of GFM) to the block
-            // syntaxes, and `StrikethroughSyntax` and `AutolinkExtensionSyntax` to the inline ones.
+            // `MarkdownDocument` of dartdoc adds `TableSyntax` and `AlertBlockSyntax` to the block syntaxes.
+            // `AlertBlockSyntax` reads the quote tags of GFM.
+            // The strikethrough and autolink syntaxes of dartdoc are inline, and they change no line.
             Self::Dartdoc => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_GFM,
-            // `GFMFlavourDescriptor` of `markdown-jvm` adds tables, strikethrough, autolinks and task list items.
-            Self::Kdoc => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
         }
     }
 
     /// Reports whether the tool separates a block tag, a line that opens with `@`, before the parse.
     /// `DocCommentParser.blockTags` of javac separates the tags, and the Markdown parser reads each part.
-    /// `KDocParser` of the Kotlin compiler ends a tag at the next `@` that opens a line, and Dokka parses each tag alone.
+    /// `KDocParser` of the Kotlin compiler ends a tag at the next `@` that opens a line.
+    /// Dokka parses each tag alone.
     fn splits_block_tags(self) -> bool {
         matches!(self, Self::JavadocMarkdown | Self::Kdoc)
     }
 
     /// Returns the rows that the steps of the tool before the parse keep.
-    /// dartdoc runs the `{@tool}` blocks and sets the `{@inject-html}` blocks aside, so the Markdown parser never sees their rows.
+    /// dartdoc runs the `{@tool}` blocks and sets the `{@inject-html}` blocks aside.
+    /// The Markdown parser never sees their rows.
     fn kept_rows(self, rows: &[Row]) -> Vec<usize> {
         if self != Self::Dartdoc {
             return (0..rows.len()).collect();
@@ -94,9 +96,7 @@ impl Tool {
         let mut in_body = false;
         let mut kept = Vec::with_capacity(rows.len());
         for (index, row) in rows.iter().enumerate() {
-            if in_body {
-                in_body = !BODY_END_RE.is_match(&row.text);
-            } else if BODY_START_RE.is_match(&row.text) {
+            if in_body || BODY_START_RE.is_match(&row.text) {
                 in_body = !BODY_END_RE.is_match(&row.text);
             } else if !TEMPLATE_RE.is_match(&row.text) {
                 kept.push(index);
@@ -106,7 +106,7 @@ impl Tool {
     }
 
     /// Returns the text that opens the part of a block tag, after the head of the tag.
-    /// `KDocTag.getContent` leaves out the subject of a tag that needs one: the name after `@param` or `@throws`.
+    /// `KDocTag.getContent` omits the subject of a tag that needs one: the name after `@param` or `@throws`.
     fn tag_text(self, text: &str, tag: &DocTag<'_>) -> String {
         let rest = text[tag.end..].trim_start();
         let named = self == Self::Kdoc
@@ -388,24 +388,25 @@ mod tests {
         );
     }
 
-    // The cases below are examples of the CommonMark spec in which `MarkdownCode` gave other roles than the Markdown parser
-    // of dartdoc (`package:markdown` 7.3.1) and the one of Dokka (`markdown-jvm` 0.7.10), and both parsers agree with `pulldown-cmark`.
+    // The cases below are examples of the CommonMark spec in which `MarkdownCode` gave other roles than the parsers.
+    // Those are `package:markdown` 7.3.1 of dartdoc and `markdown-jvm` 0.7.10 of Dokka.
+    // Both agree with `pulldown-cmark` there.
 
     #[test]
     fn dartdoc_and_dokka_read_the_block_structure_as_pulldown_cmark_does() {
         for tool in [Tool::Dartdoc, Tool::Kdoc] {
-            // Spec example 115: code follows a heading.
+            // Spec example 115 puts code after a heading.
             assert_eq!(
                 roles(tool, &["# Heading", "    foo", "Heading", "------", "    foo", "----"]),
                 [None, CODE, None, None, CODE, None]
             );
-            // Spec example 128: a fence in a quote ends with the quote.
+            // Spec example 128 ends a fence in a quote with the quote.
             assert_eq!(roles(tool, &["> ```", "> aaa", "", "bbb"]), [CODE, CODE, None, None]);
-            // Spec example 161: an HTML block holds no fence.
+            // Spec example 161 puts no fence in an HTML block.
             assert_eq!(roles(tool, &["<div></div>", "``` c", "int x = 33;", "```"]), [None, None, None, None]);
-            // Spec example 252: code in a quote counts from the quote marker.
+            // Spec example 252 counts the code in a quote from the quote marker.
             assert_eq!(roles(tool, &[">     code", "", ">    not code"]), [CODE, None, None]);
-            // Spec example 254: code in a list item counts from the content column of the item.
+            // Spec example 254 counts the code in a list item from the content column of the item.
             assert_eq!(
                 roles(
                     tool,
@@ -442,7 +443,8 @@ mod tests {
 
     #[test]
     fn dokka_parses_each_block_tag_after_its_subject() {
-        // `KDocParser` ends a tag at the next `@` that opens a line, and `KDocTag.getContent` drops the subject of `@param`.
+        // `KDocParser` ends a tag at the next `@` that opens a line.
+        // `KDocTag.getContent` drops the subject of `@param`.
         let tool = Tool::Kdoc;
         assert_eq!(roles(tool, &["Does.", "@param x the x", "", "    code"]), [None, None, None, CODE]);
         assert_eq!(roles(tool, &["@param x ```", "code", "```"]), [None, CODE, CODE]);
