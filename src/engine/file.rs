@@ -33,7 +33,7 @@ pub(crate) fn classify_source(
 ) -> Source {
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     if kind.ends_with("_test.go") {
-        mark_example_output(&mut comments);
+        mark_example_output(text, &mut comments);
     }
     let language = language_of(kind);
     let style = config.doc_style();

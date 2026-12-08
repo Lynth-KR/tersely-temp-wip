@@ -47,7 +47,7 @@ The level of a rule file is the default severity of the rule.
 | `Anthropomorphism` | suggestion | Code with intentions, such as `wants to` and `knows about` |
 | `Assistant` | error | Chat-assistant voice, such as `I hope this helps` |
 | `Ceremony` | suggestion | Frames before the point, such as `Note that` and `Under the hood` |
-| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. A project adds its own to `token-ignores`. The name that opens a Go doc comment, as Go asks, is no finding |
+| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. A project adds its own to `token-ignores`. The name that opens a Go doc comment, when the declaration after it declares that name, is no finding |
 | `Contractions` | error | Contractions, such as `don't`, `it's` and `we're`. A possessive `'s` is not a contraction |
 | `EmDash` | error | The em dash |
 | `EmptyQualifiers` | error | Adjectives that narrow nothing, such as `the appropriate handler` and `as needed` |
