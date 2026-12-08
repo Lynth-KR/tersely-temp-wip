@@ -8,7 +8,7 @@ mod state;
 use std::error::Error as StdError;
 use std::path::PathBuf;
 
-use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
+use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestId, Response};
 use lsp_types::notification::{
     DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument, Exit,
     LogMessage, Notification as _, PublishDiagnostics,
@@ -22,16 +22,16 @@ use lsp_types::{
     TextDocumentSyncSaveOptions, Uri,
 };
 
-use crate::config::{ConfigArgs, project_root};
+use crate::baseline;
+use crate::config::{CONFIG_FILE, ConfigArgs, PYPROJECT_FILE, project_root};
 use crate::paths::resolve_path;
 
 use convert::FIX_ALL_KIND;
 use position::{PositionEncoding, uri_to_path};
-use state::{ReloadOutcome, ServerState};
+use state::{Checked, ReloadOutcome, ServerState};
 
-const ERR_METHOD_NOT_FOUND: i32 = -32601;
-const ERR_INVALID_PARAMS: i32 = -32602;
-const ERR_INTERNAL: i32 = -32603;
+/// The files whose change reloads the settings.
+const WATCHED: [&str; 3] = [CONFIG_FILE, PYPROJECT_FILE, baseline::DEFAULT_FILE];
 
 /// Runs the Tersely LSP server over standard input and output until exit.
 pub fn run_stdio(settings: &ConfigArgs) -> Result<(), Box<dyn StdError>> {
@@ -78,6 +78,11 @@ fn server_capabilities(encoding: PositionEncoding) -> ServerCapabilities {
     }
 }
 
+#[expect(clippy::as_conversions, reason = "lsp_server gives no conversion from ErrorCode to its i32 value")]
+fn error_code(code: ErrorCode) -> i32 {
+    code as i32
+}
+
 fn send_message(connection: &Connection, message: Message) {
     let _ = connection.sender.send(message);
 }
@@ -94,16 +99,11 @@ fn publish_diagnostics(connection: &Connection, uri: Uri, diagnostics: Vec<Diagn
 }
 
 /// Logs the warning of a check, then publishes its diagnostics of the document at `version`.
-fn publish_checked(
-    connection: &Connection,
-    uri: Uri,
-    version: i32,
-    (diagnostics, warning): (Vec<Diagnostic>, Option<String>),
-) {
-    if let Some(msg) = warning {
+fn publish_checked(connection: &Connection, uri: Uri, checked: Checked) {
+    if let Some(msg) = checked.warning {
         send_log(connection, MessageType::WARNING, msg);
     }
-    publish_diagnostics(connection, uri, diagnostics, Some(version));
+    publish_diagnostics(connection, uri, checked.diagnostics, Some(checked.version));
 }
 
 /// Logs the warnings of a reload, then publishes the diagnostics of each open document.
@@ -111,13 +111,13 @@ fn publish_reload(connection: &Connection, reloaded: ReloadOutcome) {
     for msg in reloaded.warnings {
         send_log(connection, MessageType::WARNING, msg);
     }
-    for (uri, version, diagnostics) in reloaded.updates {
-        publish_diagnostics(connection, uri, diagnostics, Some(version));
+    for (uri, checked) in reloaded.updates {
+        publish_diagnostics(connection, uri, checked.diagnostics, Some(checked.version));
     }
 }
 
 fn register_watched_files(connection: &Connection) {
-    let watchers = [".tersely.toml", "pyproject.toml", "tersely-suppressions.json"]
+    let watchers = WATCHED
         .into_iter()
         .map(|name| FileSystemWatcher { glob_pattern: GlobPattern::String(format!("**/{name}")), kind: None })
         .collect();
@@ -141,31 +141,41 @@ fn register_watched_files(connection: &Connection) {
     send_message(connection, request.into());
 }
 
+/// Reads the parameters of `req`, and logs a warning that names `what` when they do not fit the method.
+fn request_params<R: lsp_types::request::Request>(
+    connection: &Connection,
+    req: Request,
+    what: &str,
+) -> Option<(RequestId, R::Params)> {
+    match req.extract::<R::Params>(R::METHOD) {
+        Ok(found) => Some(found),
+        Err(lsp_server::ExtractError::JsonError { error, .. }) => {
+            send_log(connection, MessageType::WARNING, format!("invalid {what} params: {error}"));
+            None
+        }
+        Err(lsp_server::ExtractError::MethodMismatch(_)) => None,
+    }
+}
+
 fn handle_request(connection: &Connection, state: &mut ServerState, req: Request) {
     match req.method.as_str() {
-        CodeActionRequest::METHOD => match req.extract::<lsp_types::CodeActionParams>(CodeActionRequest::METHOD) {
-            Ok((id, params)) => match state.code_actions(&params) {
-                Ok(actions) => send_message(connection, Response::new_ok(id, actions).into()),
-                Err(err) => send_message(connection, Response::new_err(id, ERR_INTERNAL, err.to_string()).into()),
-            },
-            Err(lsp_server::ExtractError::JsonError { error, .. }) => {
-                send_log(connection, MessageType::WARNING, format!("invalid codeAction params: {error}"));
+        CodeActionRequest::METHOD => {
+            if let Some((id, params)) = request_params::<CodeActionRequest>(connection, req, "codeAction") {
+                let response = match state.code_actions(&params) {
+                    Ok(actions) => Response::new_ok(id, actions),
+                    Err(err) => Response::new_err(id, error_code(ErrorCode::InternalError), err.to_string()),
+                };
+                send_message(connection, response.into());
             }
-            Err(lsp_server::ExtractError::MethodMismatch(_)) => {}
-        },
-        HoverRequest::METHOD => match req.extract::<lsp_types::HoverParams>(HoverRequest::METHOD) {
-            Ok((id, params)) => {
-                let hover = state.hover(&params);
-                send_message(connection, Response::new_ok(id, hover).into());
+        }
+        HoverRequest::METHOD => {
+            if let Some((id, params)) = request_params::<HoverRequest>(connection, req, "hover") {
+                send_message(connection, Response::new_ok(id, state.hover(&params)).into());
             }
-            Err(lsp_server::ExtractError::JsonError { error, .. }) => {
-                send_log(connection, MessageType::WARNING, format!("invalid hover params: {error}"));
-            }
-            Err(lsp_server::ExtractError::MethodMismatch(_)) => {}
-        },
+        }
         other => {
             let msg = format!("unsupported request method: {other}");
-            send_message(connection, Response::new_err(req.id, ERR_METHOD_NOT_FOUND, msg).into());
+            send_message(connection, Response::new_err(req.id, error_code(ErrorCode::MethodNotFound), msg).into());
         }
     }
 }
@@ -191,7 +201,7 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
             if let Some(params) = notification_params::<DidOpenTextDocument>(connection, not) {
                 let doc = params.text_document;
                 let checked = state.check_and_store(doc.uri.clone(), doc.text, doc.version);
-                publish_checked(connection, doc.uri, doc.version, checked);
+                publish_checked(connection, doc.uri, checked);
             }
         }
         DidChangeTextDocument::METHOD => {
@@ -201,7 +211,7 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
                 let uri = params.text_document.uri;
                 let version = params.text_document.version;
                 let checked = state.check_and_store(uri.clone(), change.text, version);
-                publish_checked(connection, uri, version, checked);
+                publish_checked(connection, uri, checked);
             }
         }
         DidSaveTextDocument::METHOD => {
@@ -212,9 +222,9 @@ fn handle_notification(connection: &Connection, state: &mut ServerState, not: No
                 } else if let Some(text) = params.text {
                     let version = state.document_version(&uri).unwrap_or(0);
                     let checked = state.check_and_store(uri.clone(), text, version);
-                    publish_checked(connection, uri, version, checked);
-                } else if let Some((version, diags, warning)) = state.recheck_open(&uri) {
-                    publish_checked(connection, uri, version, (diags, warning));
+                    publish_checked(connection, uri, checked);
+                } else if let Some(checked) = state.recheck_open(&uri) {
+                    publish_checked(connection, uri, checked);
                 }
             }
         }
@@ -242,7 +252,11 @@ fn run_connection(connection: &Connection, options: ConfigArgs) -> Result<(), Bo
     let init_params: InitializeParams = match serde_json::from_value(raw_params) {
         Ok(params) => params,
         Err(err) => {
-            let resp = Response::new_err(init_id, ERR_INVALID_PARAMS, format!("invalid initialize params: {err}"));
+            let resp = Response::new_err(
+                init_id,
+                error_code(ErrorCode::InvalidParams),
+                format!("invalid initialize params: {err}"),
+            );
             send_message(connection, resp.into());
             return Err(Box::new(err));
         }

@@ -12,7 +12,7 @@ use crate::assets::TERMS;
 use crate::config::Config;
 use crate::diagnostic::{Finding, Severity};
 use crate::error::Result;
-use crate::fix;
+use crate::fix::{self, Edit};
 use crate::rules::{default_severity, is_layout_rule, rule_text};
 use crate::vale::ValePool;
 
@@ -108,13 +108,35 @@ fn wants_kind(only: Option<&[CodeActionKind]>, target: &CodeActionKind) -> bool 
     })
 }
 
+fn quick_fix(
+    title: String,
+    preferred: bool,
+    target: &CodeActionTarget<'_>,
+    edits: &[Edit],
+    encoding: PositionEncoding,
+) -> CodeActionOrCommand {
+    let text_edits: Vec<TextEdit> =
+        edits.iter().map(|edit| target.index.edit_to_text_edit(target.text, edit, encoding)).collect();
+    CodeActionOrCommand::CodeAction(CodeAction {
+        title,
+        kind: Some(CodeActionKind::QUICKFIX),
+        edit: Some(single_file_edit(target.uri, text_edits)),
+        is_preferred: Some(preferred),
+        ..CodeAction::default()
+    })
+}
+
 fn single_file_edit(uri: &Uri, edits: Vec<TextEdit>) -> WorkspaceEdit {
     WorkspaceEdit { changes: Some(HashMap::from([(uri.clone(), edits)])), ..WorkspaceEdit::default() }
 }
 
 /// Computes quick-fix and safe fix-all LSP code actions overlapping the requested range.
+///
+/// `fixed` holds the text after the safe fixes.
+/// The first request that wants it fills it, and it stays valid until the document changes.
 pub(super) fn code_actions_for_range(
     target: &CodeActionTarget<'_>,
+    fixed: &mut Option<String>,
     params: &CodeActionParams,
     encoding: PositionEncoding,
     vale: &mut ValePool,
@@ -134,15 +156,7 @@ pub(super) fn code_actions_for_range(
         if !layout_items.is_empty() {
             let edits = fix::edits_of(target.key, target.text, &layout_items, target.settings, false, vale)?;
             if !edits.is_empty() {
-                let text_edits: Vec<TextEdit> =
-                    edits.iter().map(|edit| target.index.edit_to_text_edit(target.text, edit, encoding)).collect();
-                actions.push(CodeActionOrCommand::CodeAction(CodeAction {
-                    title: "Fix layout with Tersely".to_string(),
-                    kind: Some(CodeActionKind::QUICKFIX),
-                    edit: Some(single_file_edit(target.uri, text_edits)),
-                    is_preferred: Some(true),
-                    ..CodeAction::default()
-                }));
+                actions.push(quick_fix("Fix layout with Tersely".to_string(), true, target, &edits, encoding));
             }
         }
 
@@ -153,15 +167,8 @@ pub(super) fn code_actions_for_range(
                 let edits =
                     fix::edits_of(target.key, target.text, std::slice::from_ref(finding), target.settings, true, vale)?;
                 if !edits.is_empty() {
-                    let text_edits: Vec<TextEdit> =
-                        edits.iter().map(|edit| target.index.edit_to_text_edit(target.text, edit, encoding)).collect();
-                    actions.push(CodeActionOrCommand::CodeAction(CodeAction {
-                        title: format!("Replace with '{repl}' (Tersely Terms)"),
-                        kind: Some(CodeActionKind::QUICKFIX),
-                        edit: Some(single_file_edit(target.uri, text_edits)),
-                        is_preferred: Some(false),
-                        ..CodeAction::default()
-                    }));
+                    let title = format!("Replace with '{repl}' (Tersely Terms)");
+                    actions.push(quick_fix(title, false, target, &edits, encoding));
                 }
             }
         }
@@ -169,9 +176,12 @@ pub(super) fn code_actions_for_range(
 
     let fix_all_kind = CodeActionKind::new(FIX_ALL_KIND);
     if wants_kind(only, &fix_all_kind) {
-        let (_, fixed) = fix::fix_text(target.key, target.text, target.settings, false, vale)?;
+        let fixed = match fixed {
+            Some(text) => text,
+            None => fixed.insert(fix::fix_text(target.key, target.text, target.settings, false, vale)?.1),
+        };
         if fixed != target.text {
-            let full_edit = TextEdit::new(target.index.full_document_range(target.text, encoding), fixed);
+            let full_edit = TextEdit::new(target.index.full_document_range(target.text, encoding), fixed.clone());
             actions.push(CodeActionOrCommand::CodeAction(CodeAction {
                 title: "Fix all safe Tersely issues".to_string(),
                 kind: Some(fix_all_kind),

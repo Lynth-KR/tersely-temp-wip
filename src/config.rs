@@ -20,6 +20,11 @@ use crate::paths::{clean_path, kind_path, matches, resolve_path};
 use crate::rules::{RuleOptions, is_suppressible};
 use crate::text::Tags;
 
+/// The name of the Tersely configuration file of a folder.
+pub(crate) const CONFIG_FILE: &str = ".tersely.toml";
+/// The name of the Python project file that can hold the configuration under `[tool.tersely]`.
+pub(crate) const PYPROJECT_FILE: &str = "pyproject.toml";
+
 /// Settings for a repository or folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Config {
@@ -137,7 +142,7 @@ pub(crate) fn project_root() -> PathBuf {
     }
     let here = resolve_path(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     for folder in here.ancestors() {
-        if folder.join(".tersely.toml").is_file() || folder.join("pyproject.toml").is_file() {
+        if folder.join(CONFIG_FILE).is_file() || folder.join(PYPROJECT_FILE).is_file() {
             return folder.to_path_buf();
         }
     }
@@ -273,11 +278,11 @@ impl Resolver {
 }
 
 fn folder_config(folder: &Path) -> Option<PathBuf> {
-    let own = folder.join(".tersely.toml");
+    let own = folder.join(CONFIG_FILE);
     if own.is_file() {
         return Some(own);
     }
-    let pyproject = folder.join("pyproject.toml");
+    let pyproject = folder.join(PYPROJECT_FILE);
     if pyproject.is_file() {
         match read_raw(&pyproject) {
             Ok(Some(_)) | Err(_) => return Some(pyproject),
@@ -530,7 +535,7 @@ fn read_raw(path: &Path) -> Result<Option<RawConfig>> {
     let raw = fs::read_to_string(path).map_err(|err| Error::path_io(path, err))?;
     let invalid =
         |err: toml::de::Error| Error::config(format!("{} is not a valid configuration: {err}", path.display()));
-    if path.file_name().and_then(|s| s.to_str()) == Some("pyproject.toml") {
+    if path.file_name().and_then(|s| s.to_str()) == Some(PYPROJECT_FILE) {
         let pyproject: Pyproject = toml::from_str(&raw).map_err(invalid)?;
         return Ok(pyproject.tool.and_then(|tool| tool.tersely));
     }
