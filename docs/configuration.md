@@ -302,8 +302,8 @@ Tersely reads the `/**` comments of `.scala` files by that style.
 Both styles share these rules, which come from the cleaner and the pre-parser of the tool:
 
 - A block tag that starts a line, at any indent, is markup, except in code.
-  The text after `@see`, `@return`, `@note`, `@example`, `@todo`, `@deprecated`, `@constructor`, `@shortDescription`, `@author`, `@since` and `@version` is prose.
-  In `@see [[Name]] to do it instead.`, the name of the link is code.
+  The text after `@return`, `@note`, `@example`, `@todo`, `@deprecated`, `@constructor` and `@shortDescription` is prose.
+  The value of `@author`, `@version`, `@since` and `@see` is a name, a version or a reference, and Tersely reads it as markup in every format.
   The first word after `@param`, `@tparam`, `@throws` and `@groupdesc` is markup.
   It names the parameter, the type, the exception or the group, and the text after it is prose.
   The line of any other block tag, such as `@group`, `@groupname`, `@groupprio`, `@hideImplicitConversion`, `@define` and `@usecase`, is markup.

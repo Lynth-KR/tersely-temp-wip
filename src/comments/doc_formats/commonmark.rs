@@ -67,17 +67,11 @@ pub(crate) struct MarkdownCode<'a> {
     block: BlockState,
 }
 
-impl<'a> MarkdownCode<'a> {
+impl MarkdownCode<'_> {
     /// Creates a tracker with no project tags.
     /// It reads code that needs four columns of indent from a margin of zero.
     pub(crate) fn plain() -> Self {
         Self { tags: None, width: 4, margin: Some(0), fence: None, in_list: false, block: BlockState::Open }
-    }
-
-    /// Makes a row that opens with a tag of the project no code.
-    pub(crate) fn tags(mut self, tags: &'a Tags) -> Self {
-        self.tags = Some(tags);
-        self
     }
 
     /// Sets the number of columns that an indent needs to make code.

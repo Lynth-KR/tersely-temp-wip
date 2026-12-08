@@ -18,10 +18,11 @@ use crate::document::places_of;
 use crate::text::{DocTag, Tags, match_tag};
 
 /// Returns how many words of a block tag the head holds, or `None` when the whole tag line is markup.
-/// `MarkupConversion.parse` in `Comments.scala` of Scala 3 Scaladoc renders these tags as text.
-/// They are `author`, `see`, `result`, `version`, `since`, `todo`, `deprecated`, `note`, `example`, `constructor` and
-/// `shortDescription`.
-/// It renders `param`, `tparam`, `throws` and `groupdesc` as text after the name that the tag keys.
+/// `MarkupConversion.parse` in `Comments.scala` of Scala 3 Scaladoc renders `param`, `tparam`, `throws` and `groupdesc`
+/// as text after the name that the tag keys.
+/// It renders `return`, `todo`, `deprecated`, `note`, `example`, `constructor` and `shortDescription` as text.
+/// The value of `author`, `version`, `since` and `see` is a name, a version or a reference.
+/// Scaladoc renders those too, and ADR 22 of Tersely makes such a value markup in every format.
 /// The value of `group` (`markupToString`), `groupprio` (`toInt`), `groupname` (the title of a group), and
 /// `hideImplicitConversion` is an identifier, a number or a label.
 /// `removeSections` in `dotc/core/Comments.scala` takes `define` and `usecase` out of the body.
@@ -31,8 +32,7 @@ use crate::text::{DocTag, Tags, match_tag};
 fn prose_tag_words(name: &str) -> Option<usize> {
     match name {
         "param" | "tparam" | "throws" | "groupdesc" => Some(1),
-        "author" | "see" | "return" | "version" | "since" | "note" | "example" | "todo" | "deprecated"
-        | "constructor" | "shortDescription" => Some(0),
+        "return" | "note" | "example" | "todo" | "deprecated" | "constructor" | "shortDescription" => Some(0),
         _ => None,
     }
 }
@@ -608,22 +608,18 @@ mod tests {
                 ("@deprecated ", "Use the new reader."),
                 ("@constructor ", "Makes the map."),
                 ("@shortDescription ", "The map."),
-                ("@see ", "`Other` to do it instead."),
             ];
             for (head, description) in heads {
                 check(&["Does a thing.", "", &format!("{head}{description}")], &["Does a thing.", description])?;
             }
-            check(
-                &["Does a thing.", "", "@see [[Other]] to do it instead."],
-                &["Does a thing.", "`Other` to do it instead."],
-            )
+            Ok(())
         }
 
         #[test]
-        fn the_text_of_a_tag_that_scaladoc_renders_is_prose() -> TestResult {
-            // `MarkupConversion.parse` in `Comments.scala` of Scala 3 Scaladoc renders these tags as text.
-            for (line, text) in [("@since 2.12", "2.12"), ("@version 2", "2"), ("@author A Person", "A Person")] {
-                check(&["Does a thing.", "", line], &["Does a thing.", text])?;
+        fn a_name_a_version_or_a_reference_is_markup_in_every_format() -> TestResult {
+            // ADR 22 of Tersely, not Scaladoc: `MarkupConversion.parse` in `Comments.scala` renders these as text.
+            for line in ["@since 2.12", "@version 2", "@author A Person", "@see [[Other]] to do it instead."] {
+                check(&["Does a thing.", "", line], &["Does a thing."])?;
             }
             Ok(())
         }
@@ -845,7 +841,7 @@ mod tests {
         #[test]
         fn one_blank_after_the_star_goes_and_the_tags_are_the_same() -> TestResult {
             // `CleanCommentLine` in `CommentFactoryBase.scala` has `\*\s?`.
-            assert_eq!(prose(&["Does a thing.", "@since 2.12", "@group Ops"])?, ["Does a thing.", "2.12"]);
+            assert_eq!(prose(&["Does a thing.", "@since 2.12", "@group Ops"])?, ["Does a thing."]);
             Ok(())
         }
     }
