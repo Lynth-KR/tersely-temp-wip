@@ -60,30 +60,30 @@ fn rules_digest() -> String {
 
 /// Ensures the embedded Vale rules are unpacked in the cache and returns `StylesPath`.
 pub(crate) fn prepare_vale_styles() -> Result<PathBuf> {
-    let styles = vale_cache_dir().join("styles");
-    fs::create_dir_all(&styles).map_err(failed(format!("create {}", styles.display())))?;
-    let rules = styles.join("Tersely");
-    let digest = rules_digest();
-    let stamp = rules.join(".digest");
-    if stamp.is_file()
-        && let Ok(existing) = fs::read_to_string(&stamp)
-        && existing == digest
-    {
+    prepare_styles_in(&vale_cache_dir(), &rules_digest(), VALE_RULE_FILES)
+}
+
+/// Unpacks `files` as the style `Tersely` under `cache` and returns `StylesPath`.
+///
+/// Each stamp has its own `StylesPath`, which appears whole by one rename and never changes after.
+/// So two versions of Tersely that run at the same time never see each other's rules or a folder half written.
+fn prepare_styles_in(cache: &Path, digest: &str, files: &[(&str, &str)]) -> Result<PathBuf> {
+    let styles = cache.join("styles").join(digest);
+    if styles.is_dir() {
         return Ok(styles);
     }
-    let staged =
-        tempfile::Builder::new().prefix(".Tersely-new-").tempdir_in(&styles).map_err(failed("stage Vale rules"))?;
-    for (name, content) in VALE_RULE_FILES {
-        fs::write(staged.path().join(name), content).map_err(failed(format!("write rule {name}")))?;
+    let parent = cache.join("styles");
+    fs::create_dir_all(&parent).map_err(failed(format!("create {}", parent.display())))?;
+    let staged = tempfile::Builder::new().prefix(".new-").tempdir_in(&parent).map_err(failed("stage Vale rules"))?;
+    let rules = staged.path().join("Tersely");
+    fs::create_dir(&rules).map_err(failed("create the style Tersely"))?;
+    for (name, content) in files {
+        fs::write(rules.join(name), content).map_err(failed(format!("write rule {name}")))?;
     }
-    fs::write(staged.path().join(".digest"), &digest).map_err(failed("write rule digest"))?;
-
-    let retired =
-        tempfile::Builder::new().prefix(".Tersely-old-").tempdir_in(&styles).map_err(failed("create retire dir"))?;
-    let _ = fs::rename(&rules, retired.path().join("Tersely"));
-    let staged_path = staged.keep();
-    if fs::rename(&staged_path, &rules).is_err() {
-        let _ = fs::remove_dir_all(&staged_path);
+    if let Err(err) = fs::rename(staged.path(), &styles)
+        && !styles.is_dir()
+    {
+        return Err(failed(format!("move the Vale rules to {}", styles.display()))(err));
     }
     Ok(styles)
 }
@@ -165,5 +165,17 @@ mod tests {
         assert_eq!(cache_dir_in(None, local.clone(), home.clone(), false), env::temp_dir().join("home/.cache"));
         assert_eq!(cache_dir_in(None, None, None, true), env::temp_dir());
         assert_eq!(cache_dir_in(None, None, Some(PathBuf::from("relative")), false), env::temp_dir());
+    }
+
+    #[test]
+    fn a_styles_path_keeps_its_rules_when_another_version_prepares_the_cache()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let cache = tempfile::tempdir()?;
+        let old = prepare_styles_in(cache.path(), "old", &[("Rule.yml", "old rule")])?;
+        let new = prepare_styles_in(cache.path(), "new", &[("Rule.yml", "new rule")])?;
+        assert_eq!(fs::read_to_string(old.join("Tersely/Rule.yml"))?, "old rule");
+        assert_eq!(fs::read_to_string(new.join("Tersely/Rule.yml"))?, "new rule");
+        assert_eq!(prepare_styles_in(cache.path(), "old", &[("Rule.yml", "old rule")])?, old);
+        Ok(())
     }
 }

@@ -378,18 +378,20 @@ fn check_leaves_out_the_files_that_exclude_names() -> TestResult {
 }
 
 /// Finds the cache folder of the Vale rules that a run with `XDG_CACHE_HOME` set to `cache` unpacked.
+/// Returns the one `StylesPath` that Tersely unpacked under `cache`.
 fn unpacked_styles(cache: &Path) -> TestResult<PathBuf> {
-    let versions = cache.join("tersely/vale");
     let mut found = Vec::new();
-    for entry in fs::read_dir(&versions)? {
-        found.push(entry?.path().join("styles"));
+    for version in fs::read_dir(cache.join("tersely/vale"))? {
+        for stamp in fs::read_dir(version?.path().join("styles"))? {
+            found.push(stamp?.path());
+        }
     }
     assert_eq!(found.len(), 1, "{found:?}");
     Ok(found.remove(0))
 }
 
 #[test]
-fn install_rules_keeps_an_equal_copy_and_replaces_a_stale_one() -> TestResult {
+fn install_rules_keeps_its_copy_and_leaves_the_copy_of_another_version() -> TestResult {
     let root = repo_root();
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
@@ -409,18 +411,14 @@ fn install_rules_keeps_an_equal_copy_and_replaces_a_stale_one() -> TestResult {
     assert_eq!(run()?.code, 0);
     assert!(marker.is_file());
 
-    // A copy that differs from the embedded rules is stale.
-    fs::write(rules.join("Ceremony.yml"), "stale\n")?;
-    fs::write(rules.join(".digest"), "stale\n")?;
+    // Another version of Tersely keeps its rules beside these, and neither run touches the other copy.
+    let other = styles.with_file_name("0000000000000000").join("Tersely");
+    fs::create_dir_all(&other)?;
+    fs::write(other.join("Ceremony.yml"), "other\n")?;
     assert_eq!(run()?.code, 0);
     assert_eq!(fs::read_to_string(rules.join("Ceremony.yml"))?, source);
-    assert!(!marker.exists());
-
-    let mut names = Vec::new();
-    for entry in fs::read_dir(&styles)? {
-        names.push(entry?.file_name().to_string_lossy().into_owned());
-    }
-    assert_eq!(names, ["Tersely"]);
+    assert!(marker.is_file());
+    assert_eq!(fs::read_to_string(other.join("Ceremony.yml"))?, "other\n");
     Ok(())
 }
 
