@@ -112,8 +112,12 @@ struct Field {
 /// Converts the lines of a docstring to the lines of `reStructuredText` that napoleon gives to docutils.
 /// `numpy` selects `NumpyDocstring`, and `GoogleDocstring` otherwise.
 pub(super) fn convert(lines: Vec<Line>, numpy: bool) -> Vec<Line> {
-    flatten(Doc::new(lines, numpy).parse())
+    flatten(Doc::new(lines, numpy, 0).parse())
 }
+
+/// This limit stops the nesting of descriptions, which napoleon reads as docstrings of their own.
+/// Python stops napoleon at its recursion limit, and a description deeper than this limit stays text.
+const MAX_DEPTH: usize = 100;
 
 /// This struct holds the state of `GoogleDocstring`, and of `NumpyDocstring` when `numpy` is true.
 struct Doc {
@@ -121,10 +125,11 @@ struct Doc {
     numpy: bool,
     is_in_section: bool,
     section_indent: usize,
+    depth: usize,
 }
 
 impl Doc {
-    fn new(lines: Vec<Line>, numpy: bool) -> Self {
+    fn new(lines: Vec<Line>, numpy: bool, depth: usize) -> Self {
         // `self._lines = Deque(map(str.rstrip, lines))`.
         let lines = lines
             .into_iter()
@@ -133,7 +138,7 @@ impl Doc {
                 line
             })
             .collect();
-        Self { lines, numpy, is_in_section: false, section_indent: 0 }
+        Self { lines, numpy, is_in_section: false, section_indent: 0, depth }
     }
 
     /// `self._lines.get(n)`.
@@ -144,6 +149,15 @@ impl Doc {
     /// `self._lines.next()`.
     fn next(&mut self) -> Line {
         self.lines.pop_front().unwrap_or_default()
+    }
+
+    /// Reads the lines of a description as a docstring of its own.
+    /// This follows `self.__class__(_descs, self._config).lines()` in `_consume_field`.
+    fn describe(&self, desc: Vec<Line>) -> Vec<Line> {
+        if self.depth >= MAX_DEPTH {
+            return desc;
+        }
+        Self::new(desc, self.numpy, self.depth + 1).parse()
     }
 
     /// `GoogleDocstring._parse`.
@@ -273,7 +287,7 @@ impl Doc {
         let indent = indent_chars(&line.text) + 1;
         let mut desc: Vec<Line> = first.into_iter().collect();
         desc.extend(dedent(&self.consume_indented_block(indent)));
-        let desc = Self::new(desc, self.numpy).parse();
+        let desc = self.describe(desc);
         Field { name, kind, desc }
     }
 
@@ -318,7 +332,7 @@ impl Doc {
             };
             kind = split.before;
         }
-        let desc = Self::new(desc, self.numpy).parse();
+        let desc = self.describe(desc);
         vec![Field { name: String::new(), kind, desc }]
     }
 

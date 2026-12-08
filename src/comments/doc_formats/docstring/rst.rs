@@ -106,13 +106,18 @@ static ROMAN_RE: LazyLock<Regex> =
 pub(super) struct Parser<'a, F> {
     rows: &'a mut [Row],
     is_tag: F,
+    depth: usize,
 }
+
+/// This limit stops the nesting of blocks, such as quotes in quotes.
+/// Python stops docutils at its recursion limit, and a block deeper than this limit stays prose.
+const MAX_DEPTH: usize = 100;
 
 /// Parses `lines` as the content of a docstring.
 /// It can hold titles, and the Python domain reads its field lists.
 /// `is_tag` tells whether the text of a line is a tag of the project, and such a line is no term of a definition list.
 pub(super) fn read<F: FnMut(&str) -> bool>(rows: &mut [Row], lines: &[Line], is_tag: F) {
-    let mut parser = Parser { rows, is_tag };
+    let mut parser = Parser { rows, is_tag, depth: 0 };
     parser.body(lines, true, true);
 }
 
@@ -389,10 +394,15 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
     /// `titles` is `match_titles` of the state machine.
     /// `top` tells that the lines are the content of the docstring.
     fn body(&mut self, lines: &[Line], titles: bool, mut top: bool) {
+        if self.depth >= MAX_DEPTH {
+            return;
+        }
+        self.depth += 1;
         let mut at = 0;
         while at < lines.len() {
             at = self.transition(lines, at, titles, &mut top);
         }
+        self.depth -= 1;
     }
 
     /// Reads the content of a construct, as `RSTState.nested_parse` does with the `Body` state.

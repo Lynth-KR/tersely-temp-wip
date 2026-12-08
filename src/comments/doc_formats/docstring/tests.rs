@@ -1010,3 +1010,21 @@ fn a_role_before_or_after_a_span_in_backquotes_is_removed_where_docutils_reads_i
     assert_eq!(clean("See :\u{e9}:`Foo` here."), "See `Foo` here.");
     assert_eq!(clean("No x:class:`Foo` role."), "No x:class:`Foo` role.");
 }
+
+#[test]
+fn a_docstring_that_nests_its_blocks_very_deep_is_read_to_its_end() {
+    // Each row has one more space than the row above, so docutils reads a quote in a quote in a quote.
+    // Each field of the Google style has one more space too, and napoleon reads its description as a docstring.
+    let quotes: Vec<String> = (0..300).map(|depth| format!("{}text", " ".repeat(depth))).collect();
+    let fields: Vec<String> = (0..300).map(|depth| format!("{}x: text", " ".repeat(depth + 4))).collect();
+    for style in STYLE_NAMES {
+        let mut rows = rows_from(&quotes.iter().map(String::as_str).collect::<Vec<_>>());
+        read_docstring(&mut rows, style, |_| false);
+        assert!(rows.iter().all(|row| row.role.is_some()), "{style:?}");
+        let mut all = vec!["Summary.".to_string(), String::new(), "Args:".to_string()];
+        all.extend(fields.iter().cloned());
+        let mut rows = rows_from(&all.iter().map(String::as_str).collect::<Vec<_>>());
+        read_docstring(&mut rows, style, |_| false);
+        assert!(rows.iter().all(|row| row.blank() || row.role.is_some()), "{style:?}");
+    }
+}
