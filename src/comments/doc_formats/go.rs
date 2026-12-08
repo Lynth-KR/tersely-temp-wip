@@ -42,6 +42,11 @@ fn go_output_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:Unordered output|Output):"))
 }
 
+fn word_char_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| crate::compile_regex(r"\A\w\z"))
+}
+
 fn first_word_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| crate::compile_regex(r"\A\s*(?:(?:A|An|The)\s+)?(\w+)"))
@@ -62,6 +67,15 @@ pub(crate) fn mark_example_output(comments: &mut BTreeMap<usize, Comment>) {
     }
 }
 
+/// Reports whether `line` holds `word` as a whole word, with no word character on either side.
+fn has_word(line: &str, word: &str) -> bool {
+    let is_word = |ch: char| word_char_re().is_match(ch.encode_utf8(&mut [0; 4]));
+    line.match_indices(word).any(|(at, _)| {
+        !line[..at].chars().next_back().is_some_and(is_word)
+            && !line[at + word.len()..].chars().next().is_some_and(is_word)
+    })
+}
+
 /// Collects `(line, column)` locations where a Go doc comment opens with the name of the declared identifier.
 pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>) -> HashSet<(usize, usize)> {
     let mut found = HashSet::new();
@@ -80,10 +94,7 @@ pub(crate) fn go_doc_names(lines: &[String], comments: &BTreeMap<usize, Comment>
             continue;
         };
         let word = &caps[1];
-        let Ok(word_re) = Regex::new(&format!(r"\b{}\b", regex::escape(word))) else {
-            continue;
-        };
-        if word_re.is_match(&lines[last]) {
+        if has_word(&lines[last], word) {
             let line = &lines[first_num - 1];
             if let Some(m_pos) = line.find(&first.marker) {
                 let after = m_pos + first.marker.len();
@@ -269,6 +280,20 @@ mod tests {
         assert!(!declares(&lines, &[4]));
         assert!(declares(&lines, &[6, 7]));
         assert!(!declares(&lines, &[10]));
+    }
+
+    #[test]
+    fn names_a_declaration_only_by_a_whole_word() -> TestResult {
+        let named = "// Client does a thing.\nfunc Client() {}\n";
+        let longer = "// Client does a thing.\nfunc ClientPool() {}\n";
+        let prefixed = "// Client does a thing.\nfunc NewClient() {}\n";
+        let other = "// Client does a thing.\nfunc \u{03b1}Client() {}\n";
+        for (text, expected) in [(named, true), (longer, false), (prefixed, false), (other, false)] {
+            let lines: Vec<String> = text.lines().map(str::to_string).collect();
+            let comments = crate::comments::extract::comments_of("a.go", text).ok_or("no comments")?;
+            assert_eq!(go_doc_names(&lines, &comments).contains(&(1, 4)), expected, "{text}");
+        }
+        Ok(())
     }
 
     #[test]
