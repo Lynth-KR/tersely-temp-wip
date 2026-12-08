@@ -6,6 +6,7 @@ mod protocol;
 mod styles;
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
 
 use crate::assets::{TERMS, vale_alias};
@@ -91,18 +92,17 @@ impl ValePool {
     }
 
     fn session(&mut self, terms: &BTreeMap<String, Vec<String>>) -> Result<&ValeSession> {
-        if !self.sessions.contains_key(terms) {
-            let opened = if let Some(ref path) = self.styles {
-                ValeSession::open(path, terms)?
-            } else {
-                let prepared = prepare_vale_styles()?;
-                let session = ValeSession::open(&prepared, terms)?;
-                self.styles = Some(prepared);
-                session
-            };
-            self.sessions.insert(terms.clone(), opened);
+        let styles = if let Some(path) = &self.styles {
+            path.clone()
+        } else {
+            let prepared = prepare_vale_styles()?;
+            self.styles = Some(prepared.clone());
+            prepared
+        };
+        match self.sessions.entry(terms.clone()) {
+            Entry::Occupied(entry) => Ok(entry.into_mut()),
+            Entry::Vacant(entry) => Ok(entry.insert(ValeSession::open(&styles, terms)?)),
         }
-        self.sessions.get(terms).ok_or_else(|| Error::vale("missing cached Vale session"))
     }
 
     /// Parses `texts` under `terms`, skipping Vale initialization when `texts` is empty.

@@ -89,10 +89,29 @@ impl Drop for CBuffer {
     }
 }
 
-fn read_ffi_error(context: &str, err_ptr: *mut u8, err_len: usize) -> Error {
-    let err_buf = CBuffer { ptr: err_ptr, len: err_len };
-    let msg = String::from_utf8_lossy(err_buf.as_slice()).trim().to_string();
-    Error::vale(format!("{context}: {msg}"))
+/// The output and error buffers that one call into Go fills.
+struct Out {
+    ptr: *mut u8,
+    len: usize,
+    err_ptr: *mut u8,
+    err_len: usize,
+}
+
+impl Out {
+    fn new() -> Self {
+        Self { ptr: std::ptr::null_mut(), len: 0, err_ptr: std::ptr::null_mut(), err_len: 0 }
+    }
+
+    /// Takes the buffers after the call returned `rc`, and frees the one that the result does not need.
+    fn finish(self, rc: c_int, context: &str) -> Result<CBuffer> {
+        let out = CBuffer { ptr: self.ptr, len: self.len };
+        let err = CBuffer { ptr: self.err_ptr, len: self.err_len };
+        if rc != 0 {
+            let msg = String::from_utf8_lossy(err.as_slice()).trim().to_string();
+            return Err(Error::vale(format!("{context}: {msg}")));
+        }
+        Ok(out)
+    }
 }
 
 /// Owned opaque handle to an initialized Go `tersely-vale` session.
@@ -103,26 +122,25 @@ pub(super) struct RawSession {
 impl RawSession {
     pub(super) fn open(ini_bytes: &[u8]) -> Result<Self> {
         let mut handle: u64 = 0;
-        let mut err_ptr: *mut u8 = std::ptr::null_mut();
-        let mut err_len: usize = 0;
+        let mut out = Out::new();
 
         // SAFETY: `ini_bytes` and output pointers remain valid for the synchronous FFI call.
         #[expect(unsafe_code, reason = "borrowed config path bytes remain valid during the synchronous FFI call")]
         let rc = unsafe {
-            tersely_vale_open(ini_bytes.as_ptr(), ini_bytes.len(), &raw mut handle, &raw mut err_ptr, &raw mut err_len)
+            tersely_vale_open(
+                ini_bytes.as_ptr(),
+                ini_bytes.len(),
+                &raw mut handle,
+                &raw mut out.err_ptr,
+                &raw mut out.err_len,
+            )
         };
-        if rc != 0 {
-            return Err(read_ffi_error("tersely-vale failed", err_ptr, err_len));
-        }
-        drop(CBuffer { ptr: err_ptr, len: err_len });
+        out.finish(rc, "tersely-vale failed")?;
         Ok(Self { handle })
     }
 
     pub(super) fn batch(&self, docs_json: &[u8]) -> Result<CBuffer> {
-        let mut out_ptr: *mut u8 = std::ptr::null_mut();
-        let mut out_len: usize = 0;
-        let mut err_ptr: *mut u8 = std::ptr::null_mut();
-        let mut err_len: usize = 0;
+        let mut out = Out::new();
 
         // SAFETY: `docs_json` and output pointers address valid memory for the synchronous FFI call.
         #[expect(unsafe_code, reason = "borrowed input JSON slice remains valid during the synchronous FFI call")]
@@ -131,18 +149,13 @@ impl RawSession {
                 self.handle,
                 docs_json.as_ptr(),
                 docs_json.len(),
-                &raw mut out_ptr,
-                &raw mut out_len,
-                &raw mut err_ptr,
-                &raw mut err_len,
+                &raw mut out.ptr,
+                &raw mut out.len,
+                &raw mut out.err_ptr,
+                &raw mut out.err_len,
             )
         };
-        let out_buf = CBuffer { ptr: out_ptr, len: out_len };
-        if rc != 0 {
-            return Err(read_ffi_error("tersely-vale failed", err_ptr, err_len));
-        }
-        drop(CBuffer { ptr: err_ptr, len: err_len });
-        Ok(out_buf)
+        out.finish(rc, "tersely-vale failed")
     }
 }
 
@@ -158,10 +171,7 @@ impl Drop for RawSession {
 
 /// Runs a one-shot Vale batch read over `docs_json` using `ini_bytes`.
 pub(super) fn read_once(ini_bytes: &[u8], docs_json: &[u8]) -> Result<CBuffer> {
-    let mut out_ptr: *mut u8 = std::ptr::null_mut();
-    let mut out_len: usize = 0;
-    let mut err_ptr: *mut u8 = std::ptr::null_mut();
-    let mut err_len: usize = 0;
+    let mut out = Out::new();
 
     // SAFETY: Pointers and lengths address valid Rust slices for the duration of the FFI call.
     #[expect(unsafe_code, reason = "borrowed input byte slices remain valid during the synchronous FFI call")]
@@ -171,26 +181,18 @@ pub(super) fn read_once(ini_bytes: &[u8], docs_json: &[u8]) -> Result<CBuffer> {
             ini_bytes.len(),
             docs_json.as_ptr(),
             docs_json.len(),
-            &raw mut out_ptr,
-            &raw mut out_len,
-            &raw mut err_ptr,
-            &raw mut err_len,
+            &raw mut out.ptr,
+            &raw mut out.len,
+            &raw mut out.err_ptr,
+            &raw mut out.err_len,
         )
     };
-    let out_buf = CBuffer { ptr: out_ptr, len: out_len };
-    if rc != 0 {
-        return Err(read_ffi_error("tersely-vale failed", err_ptr, err_len));
-    }
-    drop(CBuffer { ptr: err_ptr, len: err_len });
-    Ok(out_buf)
+    out.finish(rc, "tersely-vale failed")
 }
 
 /// Runs a one-shot Vale structure analysis over `docs_json`.
 pub(super) fn structure_once(docs_json: &[u8]) -> Result<CBuffer> {
-    let mut out_ptr: *mut u8 = std::ptr::null_mut();
-    let mut out_len: usize = 0;
-    let mut err_ptr: *mut u8 = std::ptr::null_mut();
-    let mut err_len: usize = 0;
+    let mut out = Out::new();
 
     // SAFETY: Pointers and lengths address valid Rust slices for the duration of the FFI call.
     #[expect(unsafe_code, reason = "borrowed JSON byte slice remains valid during the synchronous FFI call")]
@@ -198,16 +200,11 @@ pub(super) fn structure_once(docs_json: &[u8]) -> Result<CBuffer> {
         tersely_vale_structure(
             docs_json.as_ptr(),
             docs_json.len(),
-            &raw mut out_ptr,
-            &raw mut out_len,
-            &raw mut err_ptr,
-            &raw mut err_len,
+            &raw mut out.ptr,
+            &raw mut out.len,
+            &raw mut out.err_ptr,
+            &raw mut out.err_len,
         )
     };
-    let out_buf = CBuffer { ptr: out_ptr, len: out_len };
-    if rc != 0 {
-        return Err(read_ffi_error("tersely-vale structure failed", err_ptr, err_len));
-    }
-    drop(CBuffer { ptr: err_ptr, len: err_len });
-    Ok(out_buf)
+    out.finish(rc, "tersely-vale structure failed")
 }
