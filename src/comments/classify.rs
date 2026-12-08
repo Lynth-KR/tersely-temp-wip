@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, block_joins, reader_for};
-use crate::comments::extract::{Comment, DOCSTRING, is_banner};
+use crate::comments::extract::{Comment, DOCSTRING, Language, is_banner};
 use crate::comments::ignores::align;
 use crate::document::{Piece, Segment, byte_spans_to_char};
 use crate::text::{
@@ -93,7 +93,7 @@ fn tool_label(lines: &[String], number: usize, comment: &Comment) -> bool {
 pub(crate) fn own_code_lines(
     lines: &[String],
     comments: &BTreeMap<usize, Comment>,
-    language: Option<&str>,
+    language: Option<Language>,
     style: DocStyle,
 ) -> HashSet<usize> {
     let mut found = HashSet::new();
@@ -188,7 +188,7 @@ fn still_open(lines: &[String], number: usize, comment: &Comment) -> bool {
 pub(crate) fn blocks(
     lines: &[String],
     comments: &BTreeMap<usize, Comment>,
-    language: Option<&str>,
+    language: Option<Language>,
     style: Option<DocStyle>,
 ) -> Vec<Vec<usize>> {
     let mut found: Vec<Vec<usize>> = Vec::new();
@@ -498,7 +498,7 @@ pub(crate) fn classify(
     comments: &BTreeMap<usize, Comment>,
     directives: &HashSet<usize>,
     tags: &Tags,
-    language: Option<&str>,
+    language: Option<Language>,
     style: DocStyle,
 ) -> Classified {
     let mut result = Classified::default();
@@ -617,7 +617,7 @@ mod tests {
             3,
             Comment { text: "line".to_string(), marker: "//".to_string(), code: false, after_code: false, column: 0 },
         );
-        assert_eq!(blocks(&lines, &comments, Some("c"), None), vec![vec![1, 2], vec![3]]);
+        assert_eq!(blocks(&lines, &comments, Some(Language::C), None), vec![vec![1, 2], vec![3]]);
     }
 
     #[test]
@@ -626,7 +626,7 @@ mod tests {
         let lines: Vec<String> = src.lines().map(ToString::to_string).collect();
         let comments = comments_of("a.py", src).ok_or("missing python comments")?;
         let classified =
-            classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some("python"), DocStyle::default());
+            classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some(Language::Python), DocStyle::default());
         assert_eq!(classified.not_prose.get(&2), Some(&NotProseReason::Aligned));
         assert_eq!(classified.not_prose.get(&3), Some(&NotProseReason::Banner));
         assert_eq!(classified.segments.len(), 2);
@@ -641,9 +641,10 @@ mod tests {
         let cpp_lines: Vec<String> = cpp.lines().map(ToString::to_string).collect();
         let cpp_comments = comments_of("a.cpp", cpp).ok_or("missing C++ comments")?;
         let style = DocStyle::default();
-        let own = own_code_lines(&cpp_lines, &cpp_comments, Some("cpp"), style);
+        let own = own_code_lines(&cpp_lines, &cpp_comments, Some(Language::Cpp), style);
         assert_eq!(own, HashSet::from([1, 2, 3, 4]));
-        let cpp_classified = classify(&cpp_lines, &cpp_comments, &HashSet::new(), &Tags::default(), Some("cpp"), style);
+        let cpp_classified =
+            classify(&cpp_lines, &cpp_comments, &HashSet::new(), &Tags::default(), Some(Language::Cpp), style);
         assert_eq!(cpp_classified.not_prose.get(&2), Some(&NotProseReason::Code));
         assert_eq!(cpp_classified.not_prose.get(&3), Some(&NotProseReason::Code));
         assert_eq!(cpp_classified.not_prose.get(&4), Some(&NotProseReason::Code));
@@ -653,9 +654,10 @@ mod tests {
         let py = "def f():\n    \"\"\"Summary.\n\n    Args:\n        x: Value here.\n    \"\"\"\n";
         let py_lines: Vec<String> = py.lines().map(ToString::to_string).collect();
         let py_comments = comments_of("a.py", py).ok_or("missing python comments")?;
-        let py_own = own_code_lines(&py_lines, &py_comments, Some("python"), style);
+        let py_own = own_code_lines(&py_lines, &py_comments, Some(Language::Python), style);
         assert!(py_own.is_empty());
-        let py_classified = classify(&py_lines, &py_comments, &HashSet::new(), &Tags::default(), Some("python"), style);
+        let py_classified =
+            classify(&py_lines, &py_comments, &HashSet::new(), &Tags::default(), Some(Language::Python), style);
         assert_eq!(py_classified.not_prose.get(&4), Some(&NotProseReason::Markup));
         assert_eq!(py_classified.segments.len(), 2);
         assert_eq!(py_classified.segments[0].text(), "Summary.");
@@ -669,7 +671,7 @@ mod tests {
         let lines: Vec<String> = src.lines().map(ToString::to_string).collect();
         let comments = comments_of("a.py", src).ok_or("missing python comments")?;
         let classified =
-            classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some("python"), DocStyle::default());
+            classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some(Language::Python), DocStyle::default());
         assert_eq!(classified.segments.len(), 1);
         assert_eq!(classified.segments[0].pieces[0].text, "Keep `café`            here.");
         assert_eq!(

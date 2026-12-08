@@ -10,6 +10,7 @@ use regex::Regex;
 use crate::comments::classify::blocks;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, byte_to_char_idx, char_to_byte_idx};
 use crate::comments::extract::Comment;
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 fn declaration_re() -> &'static Regex {
@@ -215,8 +216,8 @@ pub(crate) fn read_go(rows: &mut [Row], _tags: &Tags) {
 pub(crate) struct GoDoc;
 
 impl DocFormat for GoDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["go"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Go]
     }
 
     fn markers(&self) -> &'static [&'static str] {

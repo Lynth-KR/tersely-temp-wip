@@ -2,6 +2,7 @@
 //! Reader for JSDoc and TSDoc comments (`/** */`).
 
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::extract::Language;
 use crate::text::{Tags, match_tag};
 
 #[derive(Clone, Copy)]
@@ -190,8 +191,8 @@ pub(crate) fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
 pub(crate) struct JsDoc;
 
 impl DocFormat for JsDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["javascript", "typescript", "tsx"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::JavaScript, Language::TypeScript, Language::Tsx]
     }
 
     fn markers(&self) -> &'static [&'static str] {

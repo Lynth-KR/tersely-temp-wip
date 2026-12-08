@@ -7,6 +7,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::read_commonmark;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 const KINDS: &str = "\
@@ -63,8 +64,8 @@ pub(crate) fn read_swift(rows: &mut [Row], tags: &Tags) {
 pub(crate) struct SwiftDoc;
 
 impl DocFormat for SwiftDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["swift"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Swift]
     }
 
     fn markers(&self) -> &'static [&'static str] {

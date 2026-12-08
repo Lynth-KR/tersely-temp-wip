@@ -8,6 +8,7 @@ use regex::Regex;
 use crate::comments::doc_formats::{
     DocFormat, DocStyle, LuaDocStyle, Role, Row, byte_to_char_idx, mark_continuation, mark_head,
 };
+use crate::comments::extract::Language;
 use crate::text::{Tags, match_tag};
 
 fn is_named(name: &str) -> bool {
@@ -162,8 +163,8 @@ pub(crate) fn joins(first: &str, marker: &str) -> bool {
 pub(crate) struct LDoc;
 
 impl DocFormat for LDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["lua"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Lua]
     }
 
     fn markers(&self) -> &'static [&'static str] {

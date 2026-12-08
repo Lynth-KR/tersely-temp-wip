@@ -8,6 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::read_commonmark;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, byte_to_char_idx, splice};
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 fn directive_re() -> &'static Regex {
@@ -84,8 +85,8 @@ pub(crate) fn read_dart(rows: &mut [Row], tags: &Tags) {
 pub(crate) struct DartDoc;
 
 impl DocFormat for DartDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["dart"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Dart]
     }
 
     fn markers(&self) -> &'static [&'static str] {

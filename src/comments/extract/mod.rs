@@ -12,7 +12,7 @@ use languages::syntax_of;
 use scanner::scan;
 use treesitter::{python_comments, treesitter_comments};
 
-pub(crate) use languages::{language_of, python_language, readable, ts_language_for, ts_language_of};
+pub(crate) use languages::{Language, language_of, readable, ts_language_for};
 pub(crate) use treesitter::{
     first_non_extra_named_child, is_comment_node, is_plain_python_string, sole_non_extra_named_child,
 };
@@ -52,13 +52,10 @@ pub(crate) fn is_banner(text: &str) -> bool {
 
 /// Extracts all comments from `text` according to `path`, returning `None` for unsupported paths.
 pub(crate) fn comments_of(path: &str, text: &str) -> Option<BTreeMap<usize, Comment>> {
-    let mut found = if path.strip_suffix(".py").is_some() {
-        python_comments(text)
-    } else if let Some(lang) = ts_language_of(path) {
-        treesitter_comments(text, lang)
-    } else {
-        let syntax = syntax_of(path)?;
-        scan(text, syntax)
+    let mut found = match language_of(path) {
+        Some(Language::Python) => python_comments(text),
+        Some(lang) => treesitter_comments(text, lang),
+        None => scan(text, syntax_of(path)?),
     };
     if text.starts_with("#!") {
         found.remove(&1);
@@ -74,38 +71,35 @@ mod tests {
 
     #[test]
     fn language_detection_matches_step_one_extensions() {
-        assert_eq!(ts_language_of("src/main.rs"), Some("rust"));
-        assert_eq!(ts_language_of("src/main.c"), Some("c"));
-        assert_eq!(ts_language_of("include/api.h"), Some("c"));
-        assert_eq!(ts_language_of("src/main.cpp"), Some("cpp"));
-        assert_eq!(ts_language_of("include/api.hpp"), Some("cpp"));
-        assert_eq!(ts_language_of("a.cc"), Some("cpp"));
-        assert_eq!(ts_language_of("a.cxx"), Some("cpp"));
-        assert_eq!(ts_language_of("a.hh"), Some("cpp"));
-        assert_eq!(ts_language_of("a.hxx"), Some("cpp"));
-        assert_eq!(ts_language_of("main.go"), Some("go"));
-        assert_eq!(ts_language_of("app.jsx"), Some("javascript"));
-        assert_eq!(ts_language_of("mod.mts"), Some("typescript"));
-        assert_eq!(ts_language_of("view.tsx"), Some("tsx"));
-        assert_eq!(ts_language_of("Main.java"), Some("java"));
-        assert_eq!(ts_language_of("build.kts"), Some("kotlin"));
-        assert_eq!(ts_language_of("Program.cs"), Some("csharp"));
-        assert_eq!(ts_language_of("App.swift"), Some("swift"));
-        assert_eq!(ts_language_of("App.scala"), Some("scala"));
-        assert_eq!(ts_language_of("main.dart"), Some("dart"));
-        assert_eq!(ts_language_of("main.zig"), Some("zig"));
-        assert_eq!(ts_language_of("run.zsh"), Some("bash"));
-        assert_eq!(ts_language_of("app.rb"), Some("ruby"));
-        assert_eq!(ts_language_of("init.lua"), Some("lua"));
-        assert_eq!(ts_language_of("query.sql"), Some("sql"));
-        assert_eq!(ts_language_of("site.css"), Some("css"));
-        assert_eq!(ts_language_of("site.scss"), Some("scss"));
-        assert_eq!(language_of("a.py"), Some("python"));
-        assert_eq!(language_of("a.c"), Some("c"));
-        assert_eq!(language_of("a.rs"), Some("rust"));
-        assert!(ts_language_for("rust").is_some());
-        assert!(ts_language_for("scss").is_some());
-        assert!(ts_language_for("unknown").is_none());
+        assert_eq!(language_of("src/main.rs"), Some(Language::Rust));
+        assert_eq!(language_of("src/main.c"), Some(Language::C));
+        assert_eq!(language_of("include/api.h"), Some(Language::C));
+        assert_eq!(language_of("src/main.cpp"), Some(Language::Cpp));
+        assert_eq!(language_of("include/api.hpp"), Some(Language::Cpp));
+        assert_eq!(language_of("a.cc"), Some(Language::Cpp));
+        assert_eq!(language_of("a.cxx"), Some(Language::Cpp));
+        assert_eq!(language_of("a.hh"), Some(Language::Cpp));
+        assert_eq!(language_of("a.hxx"), Some(Language::Cpp));
+        assert_eq!(language_of("main.go"), Some(Language::Go));
+        assert_eq!(language_of("app.jsx"), Some(Language::JavaScript));
+        assert_eq!(language_of("mod.mts"), Some(Language::TypeScript));
+        assert_eq!(language_of("view.tsx"), Some(Language::Tsx));
+        assert_eq!(language_of("Main.java"), Some(Language::Java));
+        assert_eq!(language_of("build.kts"), Some(Language::Kotlin));
+        assert_eq!(language_of("Program.cs"), Some(Language::CSharp));
+        assert_eq!(language_of("App.swift"), Some(Language::Swift));
+        assert_eq!(language_of("App.scala"), Some(Language::Scala));
+        assert_eq!(language_of("main.dart"), Some(Language::Dart));
+        assert_eq!(language_of("main.zig"), Some(Language::Zig));
+        assert_eq!(language_of("run.zsh"), Some(Language::Bash));
+        assert_eq!(language_of("app.rb"), Some(Language::Ruby));
+        assert_eq!(language_of("init.lua"), Some(Language::Lua));
+        assert_eq!(language_of("query.sql"), Some(Language::Sql));
+        assert_eq!(language_of("site.css"), Some(Language::Css));
+        assert_eq!(language_of("site.scss"), Some(Language::Scss));
+        assert_eq!(language_of("a.py"), Some(Language::Python));
+        assert_eq!(language_of("a.c"), Some(Language::C));
+        assert_eq!(language_of("a.rs"), Some(Language::Rust));
         assert!(readable("a.py"));
         assert!(readable("a.c"));
         assert!(readable("a.hpp"));
@@ -190,13 +184,6 @@ mod tests {
         assert_eq!(rust_scan[&2].column, 14);
         assert_eq!(rust_scan[&2].text, "After.");
         Ok(())
-    }
-
-    #[test]
-    fn supports_all_twenty_treesitter_grammars() {
-        for &(_, lang) in TS_LANGUAGES {
-            assert!(ts_language_for(lang).is_some(), "missing grammar for {lang}");
-        }
     }
 
     #[test]
@@ -413,12 +400,10 @@ mod tests {
     fn each_grammar_loads_into_the_tree_sitter_of_tersely() -> Result<(), Box<dyn std::error::Error>> {
         let mut parser = tree_sitter::Parser::new();
         for &(_, lang) in TS_LANGUAGES {
-            let entry = languages::ts_entry_of(lang).ok_or(format!("no grammar for {lang}"))?;
-            parser.set_language(&entry.language).map_err(|err| format!("{lang}: {err}"))?;
-            assert!(entry.query.is_some(), "{lang} has no comment query");
+            let entry = languages::ts_entry_of(lang);
+            parser.set_language(&entry.language).map_err(|err| format!("{lang:?}: {err}"))?;
+            assert!(entry.query.is_some(), "{lang:?} has no comment query");
         }
-        parser.set_language(python_language())?;
-        assert!(languages::python_comment_query().is_some(), "python has no comment query");
         Ok(())
     }
 

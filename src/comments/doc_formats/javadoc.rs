@@ -11,6 +11,7 @@ use crate::comments::doc_formats::inline::{
     Closer, Edit, Scanner, apply_spans, head_end, outside_spans, outside_spans_plain, skip_spaces,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::extract::Language;
 use crate::text::{Tags, match_tag, span_ranges};
 
 const TAG_OF_HTML: &str = concat!(
@@ -345,8 +346,8 @@ fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, s
 pub(crate) struct Javadoc;
 
 impl DocFormat for Javadoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["java"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Java]
     }
 
     fn markers(&self) -> &'static [&'static str] {
@@ -366,8 +367,8 @@ impl DocFormat for Javadoc {
 pub(crate) struct JavadocMarkdown;
 
 impl DocFormat for JavadocMarkdown {
-    fn languages(&self) -> &'static [&'static str] {
-        &["java"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Java]
     }
 
     fn markers(&self) -> &'static [&'static str] {

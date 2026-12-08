@@ -12,6 +12,7 @@ use crate::comments::doc_formats::inline::{
     Closer, Edit, Scanner, apply_spans, head_end, outside_spans, skip_spaces, skip_word, trim_stop,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::extract::Language;
 use crate::text::{Tags, match_tag};
 
 const INLINE_COMMANDS: &[&str] = &["a", "b", "c", "cite", "e", "em", "emoji", "link", "endlink", "n", "p", "ref"];
@@ -276,8 +277,8 @@ pub(crate) fn clean_doxygen(text: &str, columns: &[Option<usize>]) -> (String, V
 pub(crate) struct Doxygen;
 
 impl DocFormat for Doxygen {
-    fn languages(&self) -> &'static [&'static str] {
-        &["c", "cpp"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::C, Language::Cpp]
     }
 
     fn markers(&self) -> &'static [&'static str] {

@@ -161,6 +161,7 @@ mod tests {
     use super::*;
     use crate::comments::classify::Classified;
     use crate::comments::extract::Comment;
+    use crate::comments::extract::Language;
     use crate::document::View;
     use crate::rules::{CommentContext, RuleOptions, active_rules, run_rules};
 
@@ -194,7 +195,7 @@ mod tests {
                 comments: &comments,
                 seen: &seen,
                 classified: &classified,
-                language: Some("python"),
+                language: Some(Language::Python),
             }),
         };
         let enabled = active_rules(|id| id == "LineLength", false);

@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::comments::extract::Comment;
+use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
 use crate::rules::{CheckContext, Rule, make_finding};
 use crate::text::{
@@ -66,7 +67,7 @@ impl Rule for ExceptionReason {
         let Some(cc) = &ctx.comments else {
             return;
         };
-        let rust = cc.language == Some("rust");
+        let rust = cc.language == Some(Language::Rust);
         for (idx, line) in ctx.lines.iter().enumerate() {
             let number = idx + 1;
             let comment = cc.seen.get(&number);

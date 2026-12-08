@@ -11,6 +11,7 @@ use crate::comments::doc_formats::inline::{
     Closer, Edit, Scanner, apply_spans, head_end, outside_spans, outside_spans_plain,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, javadoc, splice};
+use crate::comments::extract::Language;
 use crate::text::{Tags, match_tag};
 
 fn prose_tag_words(name: &str) -> Option<usize> {
@@ -168,8 +169,8 @@ pub(crate) fn clean_scaladoc(text: &str, columns: &[Option<usize>]) -> (String, 
 pub(crate) struct Scaladoc;
 
 impl DocFormat for Scaladoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["scala"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Scala]
     }
 
     fn markers(&self) -> &'static [&'static str] {

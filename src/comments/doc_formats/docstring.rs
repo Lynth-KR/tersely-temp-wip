@@ -8,6 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row, char_to_byte_idx};
 use crate::comments::extract::DOCSTRING;
+use crate::comments::extract::Language;
 use crate::text::{Tags, tag_of};
 
 const DOCTEST: &str = ">>>";
@@ -706,8 +707,8 @@ where
 pub(crate) struct Docstring;
 
 impl DocFormat for Docstring {
-    fn languages(&self) -> &'static [&'static str] {
-        &["python"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Python]
     }
 
     fn markers(&self) -> &'static [&'static str] {
@@ -897,7 +898,7 @@ mod tests {
         let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
         let comments = comments_of("a.py", text).ok_or("missing python comments")?;
         let style = DocStyle { docstring: style, ..DocStyle::default() };
-        let classified = classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some("python"), style);
+        let classified = classify(&lines, &comments, &HashSet::new(), &Tags::default(), Some(Language::Python), style);
         Ok(classified.segments.iter().map(crate::document::Segment::text).collect::<Vec<_>>().join("\n\n"))
     }
 

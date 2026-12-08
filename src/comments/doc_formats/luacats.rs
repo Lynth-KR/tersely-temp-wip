@@ -8,6 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::{DocFormat, DocStyle, LuaDocStyle, Role, Row, mark_head};
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 fn is_known_annotation(name: &str) -> bool {
@@ -502,8 +503,8 @@ pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
 pub(crate) struct LuaCats;
 
 impl DocFormat for LuaCats {
-    fn languages(&self) -> &'static [&'static str] {
-        &["lua"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Lua]
     }
 
     fn markers(&self) -> &'static [&'static str] {
@@ -833,35 +834,40 @@ mod tests {
         let lines_of = |items: &[&str]| -> Vec<String> { items.iter().map(ToString::to_string).collect() };
         let ruby = (lines_of(&["# Does it.", "def f; end"]), vec![1]);
         let lua = (lines_of(&["--- Does it.", "---@param x number", "function f() end"]), vec![1, 2]);
-        let read_cases = [("ruby", "#", &ruby), ("ruby", "##", &ruby), ("lua", "---", &lua), ("lua", "----", &lua)];
+        let read_cases = [
+            (Language::Ruby, "#", &ruby),
+            (Language::Ruby, "##", &ruby),
+            (Language::Lua, "---", &lua),
+            (Language::Lua, "----", &lua),
+        ];
         for (language, marker, (lines, block)) in read_cases {
             assert!(
                 reader_for(Some(language), marker, style, Some(lines), Some(block)).is_some(),
-                "{language} {marker}"
+                "{language:?} {marker}"
             );
         }
         let comment_cases = [
-            ("ruby", "//", &ruby),
-            ("ruby", "###", &ruby),
-            ("lua", "--", &lua),
-            ("lua", "--[[", &lua),
-            ("rust", "---", &lua),
+            (Language::Ruby, "//", &ruby),
+            (Language::Ruby, "###", &ruby),
+            (Language::Lua, "--", &lua),
+            (Language::Lua, "--[[", &lua),
+            (Language::Rust, "---", &lua),
         ];
         for (language, marker, (lines, block)) in comment_cases {
             assert!(
                 reader_for(Some(language), marker, style, Some(lines), Some(block)).is_none(),
-                "{language} {marker}"
+                "{language:?} {marker}"
             );
         }
         let plain = lines_of(&["# Does it.", "x = 1"]);
-        assert!(reader_for(Some("ruby"), "#", style, Some(&plain), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Ruby), "#", style, Some(&plain), Some(&[1])).is_none());
         let inline = lines_of(&["local x = 1 --- A count."]);
-        assert!(reader_for(Some("lua"), "---", style, Some(&inline), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Lua), "---", style, Some(&inline), Some(&[1])).is_none());
         let bare = lines_of(&["--- Does it.", "function f() end"]);
-        assert!(reader_for(Some("lua"), "---", style, Some(&bare), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Lua), "---", style, Some(&bare), Some(&[1])).is_none());
         let ldoc = DocStyle { lua_doc: LuaDocStyle::LDoc, ..style };
-        assert!(reader_for(Some("lua"), "---", ldoc, Some(&bare), Some(&[1])).is_some());
-        assert!(reader_for(Some("lua"), "---", ldoc, Some(&inline), Some(&[1])).is_none());
+        assert!(reader_for(Some(Language::Lua), "---", ldoc, Some(&bare), Some(&[1])).is_some());
+        assert!(reader_for(Some(Language::Lua), "---", ldoc, Some(&inline), Some(&[1])).is_none());
     }
 
     #[test]

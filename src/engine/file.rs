@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
 use crate::comments::doc_formats::go::{go_doc_names, mark_example_output};
-use crate::comments::extract::{Comment, language_of, ts_language_of};
+use crate::comments::extract::{Comment, Language, language_of};
 use crate::comments::ignores::blank_ignored;
 use crate::config::Config;
 use crate::diagnostic::Finding;
@@ -65,7 +65,7 @@ pub(crate) fn source_findings(
         .collect();
 
     let mut found = alerts.to_vec();
-    if ts_language_of(&kind) == Some("go") {
+    if language == Some(Language::Go) {
         let names = go_doc_names(&source.lines, &source.comments);
         found.retain(|f| !(f.rule == "CodeName" && names.contains(&(f.line, f.column))));
     }

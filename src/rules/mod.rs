@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use crate::assets::{TERMS, VALE_RULE_FILES, is_vale_rule, vale_alias, vale_cases, vale_default_severity, vale_rules};
 use crate::comments::classify::Classified;
 use crate::comments::extract::Comment;
+use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::document::{View, splitlines};
 
@@ -47,7 +48,7 @@ pub(crate) struct CommentContext<'a> {
     pub(crate) comments: &'a BTreeMap<usize, Comment>,
     pub(crate) seen: &'a BTreeMap<usize, Comment>,
     pub(crate) classified: &'a Classified,
-    pub(crate) language: Option<&'a str>,
+    pub(crate) language: Option<Language>,
 }
 
 /// Immutable per-file input passed to each active `Rule`.

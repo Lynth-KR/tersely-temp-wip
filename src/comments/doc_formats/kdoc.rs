@@ -8,6 +8,7 @@ use fancy_regex::Regex as FancyRegex;
 use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{Edit, head_end, outside_spans};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::extract::Language;
 use crate::text::{Tags, match_tag};
 
 fn prose_tag_words(name: &str) -> Option<usize> {
@@ -79,8 +80,8 @@ pub(crate) fn clean_kdoc(text: &str, columns: &[Option<usize>]) -> (String, Vec<
 pub(crate) struct KDoc;
 
 impl DocFormat for KDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["kotlin"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Kotlin]
     }
 
     fn markers(&self) -> &'static [&'static str] {

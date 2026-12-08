@@ -8,8 +8,8 @@ use std::path::Path;
 use tree_sitter::{Node, Parser};
 
 use crate::comments::extract::{
-    comments_of, first_non_extra_named_child, is_comment_node, is_plain_python_string, python_language,
-    sole_non_extra_named_child, ts_language_for, ts_language_of,
+    Language, comments_of, first_non_extra_named_child, is_comment_node, is_plain_python_string, language_of,
+    sole_non_extra_named_child, ts_language_for,
 };
 use crate::difflib::differences;
 use crate::document::splitlines;
@@ -210,7 +210,7 @@ pub(crate) type LineToken = (usize, (String, Vec<u8>));
 /// Tokenizes Python `text` via `tree-sitter-python`, omitting comments and docstrings.
 pub(crate) fn python_tokens(text: &str) -> std::result::Result<Vec<LineToken>, usize> {
     let mut parser = Parser::new();
-    if parser.set_language(python_language()).is_err() {
+    if parser.set_language(ts_language_for(Language::Python)).is_err() {
         return Err(1);
     }
     let src = text.as_bytes();
@@ -234,12 +234,9 @@ pub(crate) fn python_tokens(text: &str) -> std::result::Result<Vec<LineToken>, u
 }
 
 /// Returns leaf tokens of `text` parsed with grammar `lang`, omitting comment nodes.
-pub(crate) fn treesitter_tokens(text: &str, lang: &str) -> Vec<(usize, (String, Vec<u8>))> {
-    let Some(language) = ts_language_for(lang) else {
-        return Vec::new();
-    };
+pub(crate) fn treesitter_tokens(text: &str, lang: Language) -> Vec<(usize, (String, Vec<u8>))> {
     let mut parser = Parser::new();
-    if parser.set_language(&language).is_err() {
+    if parser.set_language(ts_language_for(lang)).is_err() {
         return Vec::new();
     }
     let src = text.as_bytes();
@@ -272,7 +269,8 @@ pub(crate) fn treesitter_tokens(text: &str, lang: &str) -> Vec<(usize, (String, 
 /// Reports lines where `new` alters code rather than only comments relative to `old`.
 pub(crate) fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, String)> {
     let edits = "the change edits code, not only comments";
-    if path.strip_suffix(".py").is_some() {
+    let language = language_of(path);
+    if language == Some(Language::Python) {
         if let Ok(old_tokens) = python_tokens(old) {
             return match python_tokens(new) {
                 Ok(new_tokens) => {
@@ -281,7 +279,7 @@ pub(crate) fn code_differences(path: &str, old: &str, new: &str) -> Vec<(usize, 
                 Err(err_line) => vec![(err_line.max(1), "Python cannot parse the file after the change".to_string())],
             };
         }
-    } else if let Some(lang) = ts_language_of(path) {
+    } else if let Some(lang) = language {
         let old_tokens = treesitter_tokens(old, lang);
         let new_tokens = treesitter_tokens(new, lang);
         return differences(&old_tokens, &new_tokens).into_iter().map(|line| (line, edits.to_string())).collect();

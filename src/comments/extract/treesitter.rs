@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use regex::Regex;
-use tree_sitter::{Language, Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
+use tree_sitter::{Language as TsLanguage, Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
 use crate::document::splitlines;
 
 use super::delimiters::{split_line_comment, strip_comment_delimiters};
-use super::languages::{python_comment_query, python_language, ts_entry_of};
+use super::languages::{Language, ts_entry_of};
 use super::{Comment, DOCSTRING};
 
 const RUST_OUTER_DOC: &[&str] = &["line_outer_doc_comment", "block_outer_doc_comment"];
@@ -34,7 +34,7 @@ fn metadata_line_regex() -> &'static Regex {
 
 struct TsThreadState {
     parser: Parser,
-    last_lang: Option<&'static str>,
+    last_lang: Option<Language>,
     cursor: QueryCursor,
 }
 
@@ -48,7 +48,7 @@ thread_local! {
     static TS_STATE: RefCell<TsThreadState> = RefCell::new(TsThreadState::new());
 }
 
-fn parse_tree(lang_key: &'static str, language: &Language, src: &[u8]) -> Option<Tree> {
+fn parse_tree(lang_key: Language, language: &TsLanguage, src: &[u8]) -> Option<Tree> {
     TS_STATE.with(|cell| {
         let mut state = cell.borrow_mut();
         if state.last_lang != Some(lang_key) {
@@ -219,7 +219,8 @@ fn cgo_preamble(root: Node<'_>, nodes: &[Node<'_>], src: &[u8]) -> BTreeSet<usiz
 pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
     let mut found = BTreeMap::new();
     let src = text.as_bytes();
-    let Some(tree) = parse_tree("python", python_language(), src) else {
+    let entry = ts_entry_of(Language::Python);
+    let Some(tree) = parse_tree(Language::Python, &entry.language, src) else {
         return found;
     };
     let root = tree.root_node();
@@ -227,7 +228,7 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
         return found;
     }
     let lines = splitlines(text);
-    for node in comment_nodes(root, python_comment_query(), src) {
+    for node in comment_nodes(root, entry.query.as_ref(), src) {
         let raw_cow = String::from_utf8_lossy(&src[node.start_byte()..node.end_byte()]);
         let raw = raw_cow.trim_end_matches(['\r', '\n']);
         let start_row = node.start_position().row;
@@ -289,18 +290,16 @@ pub(super) fn python_comments(text: &str) -> BTreeMap<usize, Comment> {
     found
 }
 
-pub(super) fn treesitter_comments(text: &str, lang: &'static str) -> BTreeMap<usize, Comment> {
+pub(super) fn treesitter_comments(text: &str, lang: Language) -> BTreeMap<usize, Comment> {
     let mut found: BTreeMap<usize, Comment> = BTreeMap::new();
-    let Some(entry) = ts_entry_of(lang) else {
-        return found;
-    };
+    let entry = ts_entry_of(lang);
     let src = text.as_bytes();
     let Some(tree) = parse_tree(lang, &entry.language, src) else {
         return found;
     };
     let root = tree.root_node();
     let mut nodes = comment_nodes(root, entry.query.as_ref(), src);
-    if lang == "go" {
+    if lang == Language::Go {
         let preamble = cgo_preamble(root, &nodes, src);
         nodes.retain(|node| !preamble.contains(&node.start_byte()));
     }

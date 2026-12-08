@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, byte_to_char_idx, splice};
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 const NAMING: &[&str] = &["cref", "langword", "name", "href"];
@@ -162,8 +163,8 @@ pub(crate) fn read_csharp(rows: &mut [Row], _tags: &Tags) {
 pub(crate) struct CSharpDoc;
 
 impl DocFormat for CSharpDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["csharp"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::CSharp]
     }
 
     fn markers(&self) -> &'static [&'static str] {

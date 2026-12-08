@@ -20,6 +20,7 @@ pub(crate) mod yard;
 
 use serde::Serialize;
 
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 pub(crate) use csharp::CSharpDoc;
@@ -188,8 +189,8 @@ pub(crate) fn keep(text: &str, columns: &[Option<usize>]) -> (String, Vec<Option
 
 /// Contract implemented by every doc comment format in `DOC_FORMATS`.
 pub(crate) trait DocFormat: Sync {
-    /// Returns the source language names handled by this format.
-    fn languages(&self) -> &'static [&'static str];
+    /// Returns the source languages handled by this format.
+    fn languages(&self) -> &'static [Language];
 
     /// Returns the comment delimiters handled by this format.
     fn markers(&self) -> &'static [&'static str];
@@ -244,7 +245,7 @@ pub(crate) static DOC_FORMATS: &[&dyn DocFormat] = &[
 
 /// Returns the doc comment format reader matching `language`, `marker`, and `style`.
 pub(crate) fn reader_for(
-    language: Option<&str>,
+    language: Option<Language>,
     marker: &str,
     style: DocStyle,
     lines: Option<&[String]>,
@@ -257,7 +258,7 @@ pub(crate) fn reader_for(
 }
 
 /// Reports whether a line with `marker` continues a block that opened with `first`.
-pub(crate) fn block_joins(language: Option<&str>, first: &str, marker: &str, style: DocStyle) -> bool {
+pub(crate) fn block_joins(language: Option<Language>, first: &str, marker: &str, style: DocStyle) -> bool {
     let Some(lang) = language else {
         return false;
     };
@@ -420,12 +421,12 @@ mod tests {
     fn registry_selects_step_one_readers() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(DOC_FORMATS.len(), 15);
         let style = DocStyle::default();
-        let py = reader_for(Some("python"), DOCSTRING, style, None, None).ok_or("missing python reader")?;
+        let py = reader_for(Some(Language::Python), DOCSTRING, style, None, None).ok_or("missing python reader")?;
         assert!(py.dedent());
         assert!(!py.own_code());
-        assert!(reader_for(Some("python"), "#", style, None, None).is_none());
+        assert!(reader_for(Some(Language::Python), "#", style, None, None).is_none());
 
-        for lang in ["c", "cpp"] {
+        for lang in [Language::C, Language::Cpp] {
             for marker in ["///", "//!", "/**", "/*!"] {
                 let reader = reader_for(Some(lang), marker, style, None, None).ok_or("missing doxygen reader")?;
                 assert!(!reader.dedent());
@@ -433,9 +434,9 @@ mod tests {
             }
             assert!(reader_for(Some(lang), "//", style, None, None).is_none());
         }
-        assert!(block_joins(Some("lua"), "---", "--", DocStyle { lua_doc: LuaDocStyle::LuaCats, ..style }));
-        assert!(block_joins(Some("lua"), "---", "--", DocStyle { lua_doc: LuaDocStyle::LDoc, ..style }));
-        assert!(!block_joins(Some("cpp"), "///", "///", style));
+        assert!(block_joins(Some(Language::Lua), "---", "--", DocStyle { lua_doc: LuaDocStyle::LuaCats, ..style }));
+        assert!(block_joins(Some(Language::Lua), "---", "--", DocStyle { lua_doc: LuaDocStyle::LDoc, ..style }));
+        assert!(!block_joins(Some(Language::Cpp), "///", "///", style));
         Ok(())
     }
 
@@ -469,49 +470,49 @@ mod tests {
     fn the_registry_finds_the_reader_from_the_language_and_the_marker() {
         let style = DocStyle::default();
         for (language, marker) in [
-            ("python", DOCSTRING),
-            ("javascript", "/**"),
-            ("typescript", "/**"),
-            ("tsx", "/**"),
-            ("rust", "///"),
-            ("rust", "//!"),
-            ("rust", "/**"),
-            ("rust", "/*!"),
-            ("dart", "///"),
-            ("dart", "/**"),
-            ("swift", "///"),
-            ("swift", "/**"),
-            ("csharp", "///"),
-            ("csharp", "/**"),
-            ("c", "///"),
-            ("c", "/**"),
-            ("cpp", "//!"),
-            ("cpp", "/*!"),
-            ("java", "/**"),
-            ("kotlin", "/**"),
-            ("java", "///"),
-            ("scala", "/**"),
+            (Language::Python, DOCSTRING),
+            (Language::JavaScript, "/**"),
+            (Language::TypeScript, "/**"),
+            (Language::Tsx, "/**"),
+            (Language::Rust, "///"),
+            (Language::Rust, "//!"),
+            (Language::Rust, "/**"),
+            (Language::Rust, "/*!"),
+            (Language::Dart, "///"),
+            (Language::Dart, "/**"),
+            (Language::Swift, "///"),
+            (Language::Swift, "/**"),
+            (Language::CSharp, "///"),
+            (Language::CSharp, "/**"),
+            (Language::C, "///"),
+            (Language::C, "/**"),
+            (Language::Cpp, "//!"),
+            (Language::Cpp, "/*!"),
+            (Language::Java, "/**"),
+            (Language::Kotlin, "/**"),
+            (Language::Java, "///"),
+            (Language::Scala, "/**"),
         ] {
-            assert!(reader_for(Some(language), marker, style, None, None).is_some(), "{language} {marker}");
+            assert!(reader_for(Some(language), marker, style, None, None).is_some(), "{language:?} {marker}");
         }
         for (language, marker) in [
-            (Some("python"), "#"),
-            (Some("python"), "/**"),
-            (Some("javascript"), "//"),
-            (Some("javascript"), "/*"),
-            (Some("cpp"), "//"),
-            (Some("cpp"), "/*"),
-            (Some("c"), "#"),
-            (Some("java"), "//"),
-            (Some("scala"), "//"),
-            (Some("scala"), "/*"),
-            (Some("kotlin"), "//"),
-            (Some("kotlin"), "/*"),
+            (Some(Language::Python), "#"),
+            (Some(Language::Python), "/**"),
+            (Some(Language::JavaScript), "//"),
+            (Some(Language::JavaScript), "/*"),
+            (Some(Language::Cpp), "//"),
+            (Some(Language::Cpp), "/*"),
+            (Some(Language::C), "#"),
+            (Some(Language::Java), "//"),
+            (Some(Language::Scala), "//"),
+            (Some(Language::Scala), "/*"),
+            (Some(Language::Kotlin), "//"),
+            (Some(Language::Kotlin), "/*"),
             (None, "/**"),
-            (Some("rust"), "//"),
-            (Some("csharp"), "/*"),
-            (Some("go"), "/*"),
-            (Some("go"), "///"),
+            (Some(Language::Rust), "//"),
+            (Some(Language::CSharp), "/*"),
+            (Some(Language::Go), "/*"),
+            (Some(Language::Go), "///"),
         ] {
             assert!(reader_for(language, marker, style, None, None).is_none(), "{language:?} {marker}");
         }
@@ -522,9 +523,9 @@ mod tests {
         let style = DocStyle::default();
         let lines: Vec<String> =
             ["// Name does a thing.", "func Name() {}", "", "// A note.", "", "x := 1"].map(String::from).to_vec();
-        assert!(reader_for(Some("go"), "//", style, Some(&lines), Some(&[1])).is_some());
-        assert!(reader_for(Some("go"), "//", style, Some(&lines), Some(&[4])).is_none());
-        assert!(reader_for(Some("go"), "//", style, None, None).is_none());
+        assert!(reader_for(Some(Language::Go), "//", style, Some(&lines), Some(&[1])).is_some());
+        assert!(reader_for(Some(Language::Go), "//", style, Some(&lines), Some(&[4])).is_none());
+        assert!(reader_for(Some(Language::Go), "//", style, None, None).is_none());
     }
 
     #[test]

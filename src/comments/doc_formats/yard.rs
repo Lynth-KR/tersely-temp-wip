@@ -10,6 +10,7 @@ use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::{
     DocFormat, DocStyle, Role, Row, byte_to_char_idx, char_to_byte_idx, mark_continuation, mark_head,
 };
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 const TYPES_OPEN: &str = "[({<";
@@ -411,8 +412,8 @@ pub(crate) fn matches_block(lines: &[String], block: &[usize]) -> bool {
 pub(crate) struct Yard;
 
 impl DocFormat for Yard {
-    fn languages(&self) -> &'static [&'static str] {
-        &["ruby"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Ruby]
     }
 
     fn markers(&self) -> &'static [&'static str] {

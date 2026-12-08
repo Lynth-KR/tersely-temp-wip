@@ -613,7 +613,7 @@ fn the_documents_name_each_kind_of_file_that_tersely_reads() -> TestResult {
     // The patterns are the string lists of `SYNTAXES` and `TS_LANGUAGES`.
     let source = fs::read_to_string(root.join("src/comments/extract/languages.rs"))?;
     let from = source.find("const SYNTAXES").ok_or("no SYNTAXES")?;
-    let to = source.find("/// Returns the tree-sitter language name").ok_or("no end of TS_LANGUAGES")?;
+    let to = source.find("/// Returns the language of a supported source path").ok_or("no end of TS_LANGUAGES")?;
     let list = Regex::new(r#"&\[((?:"[^"]*",?\s*)+)\]"#)?;
     let string = Regex::new(r#""([^"]*)""#)?;
     let mut patterns: BTreeSet<String> = BTreeSet::from(["*.py".to_string()]);

@@ -3,6 +3,7 @@
 
 use crate::comments::doc_formats::commonmark::{read_commonmark, unindent};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Row};
+use crate::comments::extract::Language;
 use crate::text::Tags;
 
 /// Marks fenced code, indented code, and link definitions in a rustdoc comment.
@@ -15,8 +16,8 @@ pub(crate) fn read_rust(rows: &mut [Row], tags: &Tags) {
 pub(crate) struct RustDoc;
 
 impl DocFormat for RustDoc {
-    fn languages(&self) -> &'static [&'static str] {
-        &["rust"]
+    fn languages(&self) -> &'static [Language] {
+        &[Language::Rust]
     }
 
     fn markers(&self) -> &'static [&'static str] {
