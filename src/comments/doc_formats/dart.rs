@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::read_commonmark;
+use crate::comments::doc_formats::cmark::{Tool, read_body};
 use crate::comments::doc_formats::inline::{Edit, backtick_ends};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
@@ -19,9 +19,15 @@ static REFERENCE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
     crate::compile_fancy_regex(r"(?<![\w\])])\[(?:(?:new|const) )?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[:])")
 });
 
-static BODY_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@(?:tool|inject-html)\b"));
+/// The `{@tool}` and `{@inject-html}` blocks of `documentation_comment.dart` of dartdoc start and end at these.
+pub(crate) static BODY_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@(?:tool|inject-html)\b"));
 
-static BODY_END_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@end-(?:tool|inject-html)\}"));
+pub(crate) static BODY_END_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\{@end-(?:tool|inject-html)\}"));
+
+/// Matches a row that holds a `{@template}` or `{@endtemplate}` directive alone, which dartdoc strips from the text.
+pub(crate) static TEMPLATE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\s*\{@(?:template\b[^}]*|endtemplate)\}\s*\z"));
 
 /// Wraps each Dart code reference in backticks while keeping source column mappings aligned.
 fn clean_dart(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
@@ -29,7 +35,7 @@ fn clean_dart(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
 }
 
 /// Marks CommonMark code blocks, dartdoc directives, and `{@tool}` or `{@inject-html}` bodies.
-fn read_dart(rows: &mut [Row], tags: &Tags) {
+fn read_dart(rows: &mut [Row]) {
     let mut in_body = false;
     let visit = |row: &mut Row| {
         if in_body {
@@ -59,7 +65,7 @@ fn read_dart(rows: &mut [Row], tags: &Tags) {
             }
         }
     };
-    read_commonmark(rows, tags, visit);
+    read_body(rows, Tool::Dartdoc, visit);
 }
 
 pub(crate) struct DartDoc;
@@ -73,8 +79,8 @@ impl DocFormat for DartDoc {
         &["///", "/**"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_dart(rows, tags);
+    fn read(&self, rows: &mut [Row], _tags: &Tags, _style: DocStyle) {
+        read_dart(rows);
     }
 
     fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
@@ -118,7 +124,6 @@ mod tests {
 
     #[test]
     fn marks_directives_inline_directives_and_tool_bodies() {
-        let tags = Tags::default();
         let mut rows = vec![
             row(1, "Fetches \u{03b1} page. {@macro cached}"),
             row(2, "Before {@nodoc} after."),
@@ -128,7 +133,7 @@ mod tests {
             row(6, "{@end-tool}"),
             row(7, "End."),
         ];
-        read_dart(&mut rows, &tags);
+        read_dart(&mut rows);
         assert_eq!(rows[0].text, "Fetches \u{03b1} page.");
         assert_eq!(rows[0].columns.len(), rows[0].text.len());
         assert_eq!(rows[0].role, None);
@@ -143,9 +148,8 @@ mod tests {
 
     #[test]
     fn marks_fenced_and_indented_code() {
-        let tags = Tags::default();
         let mut rows = vec![row(1, "Intro."), row(2, ""), row(3, "```dart"), row(4, "print(1);"), row(5, "```")];
-        read_dart(&mut rows, &tags);
+        read_dart(&mut rows);
         assert_eq!(rows[2].role, Some(Role::Code));
         assert_eq!(rows[3].role, Some(Role::Code));
         assert_eq!(rows[4].role, Some(Role::Code));

@@ -12,8 +12,6 @@ static FENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A( *
 
 static ITEM_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|\z)"));
 
-static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}\[[^\]]+\]:\s*\S"));
-
 /// Matches the fence regex against `trimmed`, after a check that skips the regex for a row that cannot hold a fence.
 fn fence_captures(trimmed: &str) -> Option<regex::Captures<'_>> {
     trimmed.trim_start_matches(' ').starts_with(['`', '~']).then(|| FENCE_RE.captures(trimmed)).flatten()
@@ -55,15 +53,13 @@ enum BlockState {
     Indented,
 }
 
-/// This classifier keeps state across the rows and marks fenced code, indented code and link definitions.
+/// This classifier keeps state across the rows and marks fenced code and indented code.
 /// It copies a few patterns of CommonMark into a line-by-line state machine, so its block structure is approximate.
 /// The readers whose doc tool parses the body as CommonMark use `cmark::body_roles` instead.
 /// The other readers keep this classifier until each gets a port of its own tool.
-/// Those tools are dartdoc (`package:markdown`), KDoc (the Markdown parser of `JetBrains`), Scaladoc, Doxygen,
-/// `LuaCATS`, and YARD (`RDoc`).
+/// Those tools are Scaladoc, Doxygen, `LuaCATS`, and YARD (`RDoc`).
 pub(crate) struct MarkdownCode<'a> {
     tags: Option<&'a Tags>,
-    definitions: bool,
     width: usize,
     margin: Option<usize>,
     fence: Option<(char, usize)>,
@@ -72,29 +68,15 @@ pub(crate) struct MarkdownCode<'a> {
 }
 
 impl<'a> MarkdownCode<'a> {
-    /// Creates a tracker with no project tags and no link definitions.
+    /// Creates a tracker with no project tags.
     /// It reads code that needs four columns of indent from a margin of zero.
     pub(crate) fn plain() -> Self {
-        Self {
-            tags: None,
-            definitions: false,
-            width: 4,
-            margin: Some(0),
-            fence: None,
-            in_list: false,
-            block: BlockState::Open,
-        }
+        Self { tags: None, width: 4, margin: Some(0), fence: None, in_list: false, block: BlockState::Open }
     }
 
     /// Makes a row that opens with a tag of the project no code.
     pub(crate) fn tags(mut self, tags: &'a Tags) -> Self {
         self.tags = Some(tags);
-        self
-    }
-
-    /// Makes the tracker read link definitions as markup.
-    pub(crate) fn definitions(mut self) -> Self {
-        self.definitions = true;
         self
     }
 
@@ -115,7 +97,7 @@ impl<'a> MarkdownCode<'a> {
         self.block = if row.blank() || row.role == Some(Role::Code) { BlockState::Open } else { BlockState::Closed };
     }
 
-    /// Advances by one row and returns `Some(Role::Code)`, `Some(Role::Markup)`, or `None`.
+    /// Advances by one row and returns `Some(Role::Code)` or `None`.
     pub(crate) fn step(&mut self, row: &Row, indented: bool) -> Option<Role> {
         let text = &row.text;
         let trimmed = text.trim_end();
@@ -155,9 +137,6 @@ impl<'a> MarkdownCode<'a> {
             self.block = BlockState::Indented;
             return Some(Role::Code);
         }
-        if self.definitions && self.block == BlockState::Open && DEFINITION_RE.is_match(text) {
-            return Some(Role::Markup);
-        }
         if ITEM_RE.is_match(text) {
             self.in_list = true;
         } else if self.block == BlockState::Open && size < margin.saturating_add(2) {
@@ -173,26 +152,6 @@ impl<'a> MarkdownCode<'a> {
     /// Advances by one row and reports whether the line is code.
     pub(crate) fn reads(&mut self, row: &Row, indented: bool) -> bool {
         self.step(row, indented) == Some(Role::Code)
-    }
-}
-
-/// Marks fenced code, indented code, and link definitions across `rows` with the state machine of `MarkdownCode`.
-/// `visit` sees each row that is no code and no definition, before its indent decides.
-/// Only the readers whose tool has no port in `cmark` use it.
-pub(crate) fn read_commonmark(rows: &mut [Row], tags: &Tags, mut visit: impl FnMut(&mut Row)) {
-    let mut code = MarkdownCode::plain().tags(tags).definitions();
-    for row in rows.iter_mut() {
-        if row.role.is_some() {
-            continue;
-        }
-        if let Some(kind) = code.step(row, true) {
-            row.role = Some(kind);
-            continue;
-        }
-        visit(row);
-        if row.role.is_none() && indent_of(&row.text) > 0 {
-            row.role = Some(Role::Prose);
-        }
     }
 }
 
@@ -228,9 +187,8 @@ mod tests {
     }
 
     #[test]
-    fn markdown_code_handles_fences_indents_lists_and_definitions() {
-        let tags = Tags::default();
-        let mut rows = vec![
+    fn markdown_code_handles_fences_indents_and_lists() {
+        let rows = vec![
             row(1, "Intro."),
             row(2, ""),
             row(3, "    let x = 1;"),
@@ -241,18 +199,12 @@ mod tests {
             row(8, "fn f() {}"),
             row(9, "```"),
             row(10, ""),
-            row(11, "[ref]: https://example.com"),
-            row(12, "After."),
+            row(11, "After."),
         ];
-        read_commonmark(&mut rows, &tags, |_| {});
-        assert_eq!(rows[0].role, None);
-        assert_eq!(rows[2].role, Some(Role::Code));
-        assert_eq!(rows[5].role, Some(Role::Prose));
-        assert_eq!(rows[6].role, Some(Role::Code));
-        assert_eq!(rows[7].role, Some(Role::Code));
-        assert_eq!(rows[8].role, Some(Role::Code));
-        assert_eq!(rows[10].role, Some(Role::Markup));
-        assert_eq!(rows[11].role, None);
+        let mut code = MarkdownCode::plain();
+        let roles: Vec<Option<Role>> = rows.iter().map(|row| code.step(row, true)).collect();
+        let code = Some(Role::Code);
+        assert_eq!(roles, [None, None, code, None, None, None, code, code, code, None, None]);
     }
 
     #[test]
@@ -266,7 +218,7 @@ mod tests {
     }
 
     fn roles(texts: &[&str], indent: usize, margin: Option<usize>) -> Vec<Option<Role>> {
-        let code = MarkdownCode::plain().definitions().indent(indent);
+        let code = MarkdownCode::plain().indent(indent);
         let mut code = if margin.is_none() { code.margin_from_first_row() } else { code };
         texts.iter().enumerate().map(|(number, text)| code.step(&row(number + 1, text), true)).collect()
     }
@@ -303,11 +255,6 @@ mod tests {
         );
         assert_eq!(plain_roles(&["text", "", "\tyes"]), [None, None, code]);
         assert_eq!(plain_roles(&["text", "", "   no"]), [None, None, None]);
-    }
-
-    #[test]
-    fn a_link_definition_is_markup_and_does_not_interrupt_a_paragraph() {
-        assert_eq!(plain_roles(&["text", "[a]: b", "", "[a]: b"]), [None, None, None, Some(Role::Markup)]);
     }
 
     #[test]

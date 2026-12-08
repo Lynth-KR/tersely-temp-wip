@@ -5,9 +5,9 @@ use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
 
-use crate::comments::doc_formats::commonmark::MarkdownCode;
+use crate::comments::doc_formats::cmark::{Tool, read_body};
 use crate::comments::doc_formats::inline::{Edit, decide_tag, outside_spans};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Row};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag, span_ranges};
 
@@ -25,28 +25,21 @@ static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
 
 /// Marks Markdown code blocks and KDoc block tags across `rows`.
 fn read_kdoc(rows: &mut [Row], tags: &Tags) {
-    let mut markdown = MarkdownCode::plain();
-    for row in rows.iter_mut() {
-        if row.role.is_some() {
-            continue;
-        }
-        if markdown.reads(row, true) {
-            row.role = Some(Role::Code);
-            continue;
-        }
+    let visit = |row: &mut Row| {
         if row.blank() {
-            continue;
+            return;
         }
         let Some(DocTag { sigil, name, end: found_end }) = match_tag(&row.text) else {
-            continue;
+            return;
         };
         if sigil != '@' || tags.contains(name) {
-            continue;
+            return;
         }
         let has_bracket = row.text[..found_end].ends_with(']');
         let words = prose_tag_words(name).map(|base| if has_bracket { 0 } else { base });
         decide_tag(row, found_end, words);
-    }
+    };
+    read_body(rows, Tool::Kdoc, visit);
 }
 
 /// Converts KDoc bracket links outside backtick spans into prose text or inline code.
@@ -92,6 +85,7 @@ impl DocFormat for KDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::comments::doc_formats::Role;
     use crate::comments::doc_formats::testing::applied;
     use crate::document::places_of;
 
