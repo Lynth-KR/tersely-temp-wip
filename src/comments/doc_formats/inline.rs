@@ -282,10 +282,32 @@ impl Closer {
 
 /// One inline or multiline code span found on a single line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Span {
-    pub(crate) start: usize,
-    pub(crate) end: Option<usize>,
-    pub(crate) inner: Option<(usize, usize)>,
+pub(crate) enum Span {
+    /// A construct that starts here and stays open to the end of the line.
+    /// A construct that an earlier line opened and this line leaves open starts at 0.
+    Open { start: usize },
+    /// The end of a construct that an earlier line opened: bytes `0..end` are code.
+    Carried { end: usize },
+    /// A construct that starts and ends on this line, with the text between its delimiters in `inner`.
+    Closed { start: usize, end: usize, inner: (usize, usize) },
+}
+
+impl Span {
+    /// Returns the byte index where the span starts.
+    fn start(self) -> usize {
+        match self {
+            Span::Open { start } | Span::Closed { start, .. } => start,
+            Span::Carried { .. } => 0,
+        }
+    }
+
+    /// Returns the byte index where the span ends on a line of `len` bytes.
+    fn end(self, len: usize) -> usize {
+        match self {
+            Span::Open { .. } => len,
+            Span::Carried { end } | Span::Closed { end, .. } => end,
+        }
+    }
 }
 
 /// Stateful scanner for inline and multiline code blocks across consecutive rows.
@@ -335,12 +357,15 @@ impl Scanner {
             let closing = active.find(text, pos);
             match closing {
                 None => {
-                    spans.push(Span { start, end: None, inner: None });
+                    spans.push(Span::Open { start });
                     return spans;
                 }
                 Some((close_start, close_end)) => {
-                    let span_inner = if carried { None } else { Some((inner, close_start)) };
-                    spans.push(Span { start, end: Some(close_end), inner: span_inner });
+                    spans.push(if carried {
+                        Span::Carried { end: close_end }
+                    } else {
+                        Span::Closed { start, end: close_end, inner: (inner, close_start) }
+                    });
                     self.closer = None;
                     pos = close_end;
                 }
@@ -365,8 +390,8 @@ pub(crate) fn apply_spans(row: &mut Row, spans: &[Span]) {
     let mut covered = 0usize;
     let mut all_code_or_space = true;
     for span in spans {
-        all_code_or_space &= row.text.get(covered..span.start).is_none_or(|gap| gap.trim().is_empty());
-        covered = covered.max(span.end.unwrap_or(row.text.len()));
+        all_code_or_space &= row.text.get(covered..span.start()).is_none_or(|gap| gap.trim().is_empty());
+        covered = covered.max(span.end(row.text.len()));
     }
     all_code_or_space &= row.text[covered..].trim().is_empty();
     if all_code_or_space {
@@ -375,18 +400,17 @@ pub(crate) fn apply_spans(row: &mut Row, spans: &[Span]) {
     }
     let mut edit = Edit::new(&row.text, &row.columns);
     for span in spans {
-        edit.keep(span.start);
-        let until = span.end.unwrap_or(row.text.len());
-        match span.inner {
-            None => edit.drop(until),
-            Some((inner_start, inner_end)) => edit.code(inner_start, inner_end, until),
+        edit.keep(span.start());
+        match *span {
+            Span::Closed { end, inner: (inner_start, inner_end), .. } => edit.code(inner_start, inner_end, end),
+            _ => edit.drop(span.end(row.text.len())),
         }
     }
     if let Some((text, columns)) = edit.done() {
         row.text = text;
         row.columns = columns;
     }
-    if spans[0].start == 0 {
+    if spans[0].start() == 0 {
         let lead = row.indent();
         row.trim_leading(lead);
     }
@@ -440,7 +464,7 @@ mod tests {
 
     #[test]
     fn a_row_is_code_when_only_space_sits_between_its_spans() {
-        let span = |start, end| Span { start, end: Some(end), inner: Some((start + 1, end - 1)) };
+        let span = |start, end| Span::Closed { start, end, inner: (start + 1, end - 1) };
         let mut row = Row::new(1, "`a`  `b`".to_string(), places_of("`a`  `b`", 0), "///".to_string());
         apply_spans(&mut row, &[span(0, 3), span(5, 8)]);
         assert_eq!(row.role, Some(Role::Code));
