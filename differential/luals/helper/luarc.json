@@ -1,0 +1,9 @@
+{
+  "Lua.docScriptPath": "/../helper/docscript.lua",
+  "Lua.diagnostics.enable": false,
+  "Lua.workspace.preloadFileSize": 20000,
+  "Lua.workspace.checkThirdParty": false,
+  "Lua.workspace.useGitIgnore": false,
+  "Lua.workspace.library": [],
+  "Lua.telemetry.enable": false
+}

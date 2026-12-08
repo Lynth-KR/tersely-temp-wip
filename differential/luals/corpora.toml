@@ -1,0 +1,14 @@
+# The Lua of lazy.nvim, and the Lua runtime of Neovim, which the port of the reader used.
+[[corpus]]
+name = "lazy-nvim"
+url = "https://github.com/folke/lazy.nvim/archive/refs/tags/v11.17.5.tar.gz"
+version = "v11.17.5"
+sha256 = "54f4db00d3e0fadbe29a26ba5df9959a2331556dcab317cfd4e945d443b7c2ee"
+root = "lazy.nvim-11.17.5/lua"
+
+[[corpus]]
+name = "neovim-runtime-lua"
+url = "https://github.com/neovim/neovim/archive/refs/tags/v0.12.7.tar.gz"
+version = "v0.12.7"
+sha256 = "9cf5b3019131c9394ac4dcf3599ff332872ad351c75e1eef3c6868dc521370e5"
+root = "neovim-0.12.7/runtime/lua"
