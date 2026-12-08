@@ -53,6 +53,7 @@ An indent marks code where the format says so.
 | YARD in the `#` comments before a definition in Ruby files | None |
 | LuaCATS annotations (LuaLS, EmmyLua) in the `---` comments of Lua files | `lua-doc-style = "luacats"`, the default |
 | LDoc in the `---` comments of Lua files | `lua-doc-style = "ldoc"` |
+| LDoc with a Markdown `format` in its `config.ld` | `lua-doc-style = "ldoc-markdown"` |
 
 Tersely does not support the other doc comment formats yet, such as these:
 
@@ -144,7 +145,7 @@ Tersely reads any other block as a comment.
   A Markdown project that indents a paragraph by one to three spaces gets that paragraph as code.
   A fenced block is code too.
 
-In Lua, the project names its style with `lua-doc-style`: `"luacats"` (the default) or `"ldoc"`.
+In Lua, the project names its style with `lua-doc-style`: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
 Tersely reads a block of comments in `.lua` files that starts with `---` by that style, and reads any other block as a comment.
 It never guesses the style from the block.
 
@@ -182,9 +183,22 @@ A line of `---` alone is an empty line.
   It drops the value of a tag that it does not know.
   A project that defines tags in its `config.ld` lists them in `line-tags` and `paragraph-tags`.
 - The text of `@usage`, up to the next tag, is code.
-  LDoc reads plain text unless the project sets `format = 'markdown'`, so no fence and no indent marks code elsewhere.
-  Tersely does not read the `config.ld`.
+  Under `"ldoc"`, LDoc shows all other text as it is, because its default `format` is plain.
+  So no fence and no indent marks code, and the text before the first tag is prose.
 - Tersely reads a reference `@{name}` as code, and `@{name|text}` as its text.
+
+Set `"ldoc-markdown"` when the `config.ld` of the project sets `format` to `markdown`, `discount`, `lunamark` or `commonmark`.
+Tersely does not read the `config.ld`, so the setting must agree with it.
+Everything else is as in `"ldoc"`, but LDoc then hands each text to its Markdown formatter, and Tersely reads that text as Markdown:
+
+- The summary, the description and the text of `@param`, `@return` and the other tags that LDoc shows are Markdown, each text on its own.
+  A fenced block, and a block indented by four columns after a blank line, are code.
+  LDoc keeps the space after `--`, so four spaces after `--` make a block.
+- A comment with `@module`, `@script`, `@classmod`, `@submodule`, `@topic`, `@example` or `@file` is a module.
+  There LDoc reads a block indented by four columns (a tab is four) as code at any line, even right after a paragraph.
+  The block spans the lines until the next line without an indent.
+  A fence there is code when it starts at the first column of the text, which `--` followed by a space does not give.
+  The formatter reads that fence.
 
 In these formats, Tersely reads the tags of the project (`line-tags` and `paragraph-tags`) on top of the format.
 In a tag of LuaCATS and YARD, a fenced block is code too.
@@ -403,7 +417,7 @@ A folder below the root can hold its own configuration, as in ruff:
   `check --fix-dry-run`, `check --comments-only`, `check --same-structure` and `deletions` use it, and `--diff-algorithm` takes the same names and wins over the key.
 - `docstring-style` is the style of the docstrings of Python code: `"google"` (the default), `"numpy"` or `"sphinx"`.
   Tersely reads each docstring by that style (see [Doc comment formats](#doc-comment-formats)).
-- `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default) or `"ldoc"`.
+- `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
   Tersely reads each doc comment by that style.
   A block that the style does not take is a comment.
 - `extensions` is a table from an extension to an extension that Tersely reads, such as `inc = "cpp"` or `mdx = "md"`.

@@ -4,14 +4,18 @@
 //! The rules follow LDoc (`lunarmodules/ldoc`).
 //! The files `ldoc/lang.lua` and `ldoc/parse.lua` decide which comments are doc comments and how they split into tags.
 //! The file `ldoc/doc.lua` gives the kind of each tag, and `ldoc/markup.lua` renders the text.
-//! LDoc renders its text as plain text unless the project sets `format = 'markdown'`, which Tersely does not read.
+//! LDoc renders its text as plain text unless the project sets a Markdown `format` in its `config.ld`.
+//! Tersely knows that from the style `ldoc-markdown`.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::comments::doc_formats::cmark::ldoc_roles;
 use crate::comments::doc_formats::inline::Edit;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Row, mark_continuation, mark_head};
+use crate::comments::doc_formats::{
+    DocFormat, DocStyle, Edited, LuaDocStyle, Role, Row, head_place, mark_continuation,
+};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -70,6 +74,10 @@ static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\
 /// This follows `Lang:start_comment` and `end_comment_` of `Lua:_init` in `ldoc/lang.lua`: `[^%-]%-%-+[^-]*\n$`.
 static END_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[^-]--+[^-]*\n\z"));
 
+/// Finds the end of the summary.
+/// This follows `extract_tags` in `ldoc/parse.lua`, which matches `^(.-[%.?])(%s.+)`.
+static SUMMARY_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?s)\A(.*?[.?])\s."));
+
 /// Matches a reference as `resolve_inline_references` in `ldoc/markup.lua` does: `@{([^}]-)}`.
 static REFERENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"@\{([^}]*)\}"));
 
@@ -105,30 +113,177 @@ enum Tag {
     Shape(Shape),
 }
 
-/// Returns the tag that opens `row` and the byte index where its name and modifiers end.
-fn tag_match(row: &Row, tags: &Tags) -> Option<(Tag, usize)> {
+/// These tags make the item a module, whose text `markdown_processor` hands to `process_multiline_markdown`.
+/// The table `known_tags._project_level` in `ldoc/doc.lua` lists them.
+const PROJECT_LEVEL_TAGS: [&str; 7] = ["module", "script", "example", "topic", "submodule", "classmod", "file"];
+
+/// A tag row of the comment.
+struct Start {
+    index: usize,
+    tag: Tag,
+    /// The byte index where the name and the modifiers of the tag end.
+    end: usize,
+    module: bool,
+}
+
+/// Returns the tag that opens `row`.
+fn tag_match(index: usize, row: &Row, tags: &Tags) -> Option<Start> {
     if row.role.is_some() {
         return None;
     }
     let caps = TAG_RE.captures(&row.text)?;
     let name = caps.get(1)?.as_str();
     let end = caps.get(0)?.end();
-    if tags.contains(name) {
-        return Some((Tag::Project, end));
+    let tag = if tags.contains(name) { Tag::Project } else { Tag::Shape(shape_of(name)) };
+    Some(Start { index, tag, end, module: PROJECT_LEVEL_TAGS.contains(&name) })
+}
+
+/// The text that LDoc hands to a formatter keeps the space after the dashes, which the rows have lost.
+fn padded(text: &str) -> String {
+    [" ", text].concat()
+}
+
+/// Returns the width of the indent of `line`, with a tab as four columns.
+/// This follows `indent_line` in `ldoc/markup.lua`.
+fn indent_width(line: &str) -> usize {
+    line.replace('\t', "    ").len() - line.replace('\t', "    ").trim_start().len()
+}
+
+/// Finds the code that `process_multiline_markdown` in `ldoc/markup.lua` takes from the text of a module.
+/// A line that opens with three backticks starts a fence that the next such line ends.
+/// A line with an indent of four columns starts a block, which spans blank lines and indented lines.
+/// A line `@lookup name` sets the context of the references.
+fn multiline_roles(lines: &[&str]) -> Vec<Option<Role>> {
+    let mut roles = vec![None; lines.len()];
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        if line
+            .strip_prefix("@lookup")
+            .is_some_and(|rest| rest.starts_with(char::is_whitespace) && !rest.trim().is_empty())
+        {
+            roles[index] = Some(Role::Markup);
+            index += 1;
+        } else if line.starts_with("```") {
+            roles[index] = Some(Role::Code);
+            index += 1;
+            while index < lines.len() {
+                roles[index] = Some(Role::Code);
+                index += 1;
+                if lines[index - 1].starts_with("```") {
+                    break;
+                }
+            }
+        } else if indent_width(line) >= 4 && !line.trim().is_empty() {
+            while index < lines.len() && (indent_width(lines[index]) >= 4 || lines[index].trim().is_empty()) {
+                if !lines[index].trim().is_empty() {
+                    roles[index] = Some(Role::Code);
+                }
+                index += 1;
+            }
+        } else {
+            index += 1;
+        }
     }
-    Some((Tag::Shape(shape_of(name)), end))
+    roles
+}
+
+/// Returns the role that the Markdown formatter of LDoc gives each line of one text.
+/// `process_multiline_markdown` reads the text of a module first, and the formatter reads the rest.
+fn formatter_roles(lines: &[&str], module: bool) -> Vec<Option<Role>> {
+    if !module {
+        return ldoc_roles(lines);
+    }
+    let own = multiline_roles(lines);
+    let rest: Vec<&str> = lines.iter().zip(&own).map(|(line, role)| if role.is_some() { "" } else { line }).collect();
+    let mut roles = ldoc_roles(&rest);
+    for (role, found) in roles.iter_mut().zip(own) {
+        if found.is_some() {
+            *role = found;
+        }
+    }
+    roles
+}
+
+/// Decides the rows of one text that LDoc shows through its formatter.
+/// `first` replaces the text of the first row, which starts after the head of a tag.
+fn read_markdown_part(rows: &mut [Row], first: Option<&str>, module: bool, tagged: bool) {
+    let texts: Vec<String> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            if index == 0
+                && let Some(text) = first
+            {
+                text.to_string()
+            } else {
+                padded(&row.text)
+            }
+        })
+        .collect();
+    let lines: Vec<&str> = texts.iter().map(String::as_str).collect();
+    for (index, role) in formatter_roles(&lines, module).into_iter().enumerate() {
+        let row = &mut rows[index];
+        if row.role.is_some() || row.blank() {
+            continue;
+        }
+        match role {
+            Some(Role::Code) if tagged => row.tag_code(),
+            Some(Role::Code) => row.code(),
+            Some(Role::Markup) if tagged => row.tag_markup(),
+            Some(Role::Markup) => row.markup(),
+            _ if tagged => row.tag_continuation(),
+            _ if row.indent() > 0 => row.prose(),
+            _ => {}
+        }
+    }
+}
+
+/// Finds the row where the description of the preamble starts.
+/// `extract_tags` in `ldoc/parse.lua` cuts the summary at the first `.` or `?` that a blank follows, or else at the
+/// first empty line.
+fn description_start(rows: &[Row]) -> usize {
+    let text = rows.iter().map(|row| padded(&row.text)).collect::<Vec<_>>().join("\n");
+    let at = SUMMARY_RE.captures(&text).and_then(|caps| caps.get(1)).map(|found| found.end());
+    let Some(at) = at else {
+        return rows.iter().position(Row::blank).map_or(rows.len(), |blank| blank + 1);
+    };
+    let mut offset = 0;
+    for (index, row) in rows.iter().enumerate() {
+        offset += row.text.len() + 2;
+        if at < offset {
+            return if at + 1 == offset { index + 1 } else { index };
+        }
+    }
+    rows.len()
+}
+
+/// Decides the rows before the first tag, which are the summary and the description.
+fn read_preamble(rows: &mut [Row], module: bool, markdown: bool) {
+    if !markdown {
+        // `text_processor` in `ldoc/markup.lua` shows the whole text as it is.
+        for row in rows.iter_mut().filter(|row| row.role.is_none() && !row.blank()) {
+            row.prose();
+        }
+        return;
+    }
+    // `markdown_processor` formats the summary and the description each on its own.
+    let split = description_start(rows);
+    let (summary, description) = rows.split_at_mut(split);
+    read_markdown_part(summary, None, module, false);
+    read_markdown_part(description, None, module, false);
 }
 
 /// Classifies each row of an LDoc comment as prose, markup, or code.
 /// In `parse_at_tags` of `ldoc/parse.lua`, a tag runs from its line to the line before the next tag.
-fn read_ldoc(rows: &mut [Row], tags: &Tags) {
-    let starts: Vec<(usize, Tag, usize)> = rows
-        .iter()
-        .enumerate()
-        .filter_map(|(index, row)| tag_match(row, tags).map(|(tag, tag_end)| (index, tag, tag_end)))
-        .collect();
-    for (position, &(index, tag, tag_end)) in starts.iter().enumerate() {
-        let end = starts.get(position + 1).map_or(rows.len(), |next| next.0);
+fn read_ldoc(rows: &mut [Row], tags: &Tags, markdown: bool) {
+    let starts: Vec<Start> = rows.iter().enumerate().filter_map(|(index, row)| tag_match(index, row, tags)).collect();
+    let module = starts.iter().any(|start| start.module);
+    let preamble_end = starts.first().map_or(rows.len(), |start| start.index);
+    read_preamble(&mut rows[..preamble_end], module, markdown);
+    for (position, start) in starts.iter().enumerate() {
+        let Start { index, tag, end: tag_end, .. } = *start;
+        let end = starts.get(position + 1).map_or(rows.len(), |next| next.index);
         let shape = match tag {
             Tag::Project => continue,
             Tag::Shape(shape) => shape,
@@ -150,10 +305,20 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
                 }
             }
             _ => {
-                if mark_head(rows, index, end, tag_end, |text| Some(head_offset(shape, text))) {
-                    mark_continuation(&mut rows[index + 1..end], None);
-                } else {
+                let Some((last, column)) = head_place(rows, index, end, tag_end, |text| Some(head_offset(shape, text)))
+                else {
                     rows[index].tag_markup();
+                    continue;
+                };
+                for head in &mut rows[index..last] {
+                    head.tag_markup();
+                }
+                rows[last].head_at(column);
+                if markdown {
+                    let first = rows[last].text[column..].to_string();
+                    read_markdown_part(&mut rows[last..end], Some(&first), module, true);
+                } else {
+                    mark_continuation(&mut rows[last + 1..end], None);
                 }
             }
         }
@@ -217,6 +382,10 @@ fn joins_run(first: &str, marker: &str) -> bool {
     first.starts_with("---") && marker.len() >= 2 && marker.bytes().all(|byte| byte == b'-')
 }
 
+fn is_ldoc(style: DocStyle) -> bool {
+    matches!(style.lua_doc, LuaDocStyle::LDoc | LuaDocStyle::LDocMarkdown)
+}
+
 pub(crate) struct LDoc;
 
 impl DocFormat for LDoc {
@@ -229,7 +398,7 @@ impl DocFormat for LDoc {
     }
 
     fn matches(&self, style: DocStyle, lines: &[String], block: &[usize]) -> bool {
-        style.lua_doc == LuaDocStyle::LDoc && matches_block(lines, block)
+        is_ldoc(style) && matches_block(lines, block)
     }
 
     fn dedent(&self) -> bool {
@@ -237,11 +406,11 @@ impl DocFormat for LDoc {
     }
 
     fn joins(&self, first: &str, marker: &str, style: DocStyle) -> bool {
-        style.lua_doc == LuaDocStyle::LDoc && joins_run(first, marker)
+        is_ldoc(style) && joins_run(first, marker)
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_ldoc(rows, tags);
+    fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle) {
+        read_ldoc(rows, tags, style.lua_doc == LuaDocStyle::LDocMarkdown);
     }
 
     fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
@@ -276,9 +445,9 @@ mod tests {
             row(5, "  local x = fetch('u')"),
             row(6, "@see other.thing"),
         ];
-        read_ldoc(&mut rows, &tags);
+        read_ldoc(&mut rows, &tags, false);
 
-        assert_eq!(rows[0].role, None);
+        assert_eq!(rows[0].role, Some(Role::Prose));
         assert_eq!(rows[1].role, Some(Role::Prose));
         assert_eq!(&rows[1].text[rows[1].start..], "The count of");
         assert!(rows[1].begin);
@@ -554,5 +723,81 @@ mod tests {
             assert_eq!(cleaned, expected, "{line}");
             assert_eq!(out_cols.len(), cleaned.len(), "{line}");
         }
+    }
+
+    fn markdown_style() -> DocStyle {
+        DocStyle { lua_doc: LuaDocStyle::LDocMarkdown, ..DocStyle::default() }
+    }
+
+    #[test]
+    fn the_text_of_a_plain_project_is_prose_whatever_its_indent() -> TestResult {
+        // The function `text_processor` in `ldoc/markup.lua` shows the text as it is, so an indented line is text.
+        let text = "--- Does it.\n--\n--     indented()\n-- @return The text.\nfunction f() end\n";
+        assert_eq!(prose_of(text, &Tags::default(), ldoc_style())?, owned(&["Does it.\n\nindented()", "The text."]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_markdown_project_reads_code_in_the_description() -> TestResult {
+        // The function `markdown_processor` in `ldoc/markup.lua` hands the description to the formatter.
+        // LDoc keeps the space after the dashes, so four columns after `--` is an indented block.
+        let text = "--- Does it.\n--\n--    indented()\n--\n-- Then it ends.\n-- @usage f()\nfunction f() end\n";
+        assert_eq!(prose_of(text, &Tags::default(), markdown_style())?, owned(&["Does it.", "Then it ends."]));
+        let text = "--- Does it.\n--\n-- ```lua\n-- f(1)\n-- ```\n--\n-- Then it ends.\nfunction f() end\n";
+        assert_eq!(prose_of(text, &Tags::default(), markdown_style())?, owned(&["Does it.", "Then it ends."]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_markdown_project_reads_the_text_of_a_tag_as_markdown() -> TestResult {
+        // The text of `@param` and `@return` goes to the formatter on its own.
+        let text = doc("@param x The x:\n\n```\nf(x)\n```\n\nThe end.\n@return The text.");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), markdown_style())?,
+            owned(&["Does a thing.", "The x:", "The end.", "The text."])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_module_takes_a_block_at_four_columns_even_after_a_paragraph() -> TestResult {
+        // The function `process_multiline_markdown` in `ldoc/markup.lua` starts a block at any line with four columns.
+        // A function goes to the formatter, where the line continues the paragraph.
+        let module = "--- Does it\n--    indented()\n-- @module m\n";
+        assert_eq!(prose_of(module, &Tags::default(), markdown_style())?, owned(&["Does it"]));
+        let function = "--- Does it\n--    indented()\nfunction f() end\n";
+        assert_eq!(prose_of(function, &Tags::default(), markdown_style())?, owned(&["Does it\n   indented()"]));
+        Ok(())
+    }
+
+    #[test]
+    fn the_roles_of_a_module_follow_the_multiline_pass() {
+        let lines = ["```lua", "f()", "```", "text", "\tcode", "", "    more", "text", "@lookup pl"];
+        assert_eq!(
+            multiline_roles(&lines),
+            [
+                Some(Role::Code),
+                Some(Role::Code),
+                Some(Role::Code),
+                None,
+                Some(Role::Code),
+                None,
+                Some(Role::Code),
+                None,
+                Some(Role::Markup)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_summary_ends_where_extract_tags_ends_it() {
+        // The function `extract_tags` in `ldoc/parse.lua` matches `^(.-[%.?])(%s.+)`, or else cuts at an empty line.
+        let rows = |texts: &[&str]| -> Vec<Row> {
+            texts.iter().enumerate().map(|(number, text)| row(number + 1, text)).collect()
+        };
+        assert_eq!(description_start(&rows(&["Does it.", "More."])), 1);
+        assert_eq!(description_start(&rows(&["Does it. More.", "More."])), 0);
+        assert_eq!(description_start(&rows(&["Does it", "", "More"])), 2);
+        assert_eq!(description_start(&rows(&["Does it", "more"])), 2);
     }
 }

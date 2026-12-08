@@ -50,6 +50,12 @@ pub(crate) enum Tool {
     /// It drops the indent of a line with no asterisk.
     /// The rows have lost one space after the asterisk and the indent that all rows share, so they hold none of this.
     Kdoc,
+    /// The tool is LDoc with a Markdown `format` in its `config.ld`.
+    /// `get_formatter` in `ldoc/markup.lua` picks `markdown.lua`, `discount`, `lunamark` or `commonmark`.
+    /// Those are not one parser, and the roles of code agree on indented and fenced blocks, which is all that the
+    /// reader takes.
+    /// `markdown_processor` passes each text of the comment to the formatter on its own.
+    Ldoc,
 }
 
 impl Tool {
@@ -70,7 +76,8 @@ impl Tool {
                 Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
             }
             // JEP 467 says that simple GFM pipe tables are supported.
-            Self::JavadocMarkdown => Options::ENABLE_TABLES,
+            // The manual of LDoc names the table syntax of discount.
+            Self::JavadocMarkdown | Self::Ldoc => Options::ENABLE_TABLES,
             // `MarkdownDocument` of dartdoc adds `TableSyntax` and `AlertBlockSyntax` to the block syntaxes.
             // `AlertBlockSyntax` reads the quote tags of GFM.
             // The strikethrough and autolink syntaxes of dartdoc are inline, and they change no line.
@@ -194,6 +201,11 @@ fn roles_by_tags(texts: &[&str], tool: Tool) -> Vec<Option<Role>> {
         }
     }
     roles
+}
+
+/// Returns the role of each line of one text that LDoc hands to its Markdown formatter.
+pub(crate) fn ldoc_roles(lines: &[&str]) -> Vec<Option<Role>> {
+    roles_of(lines, Tool::Ldoc.options())
 }
 
 /// Parses `lines` as one CommonMark text and returns the role of each line.

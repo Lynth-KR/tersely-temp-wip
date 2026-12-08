@@ -55,7 +55,11 @@ pub(crate) enum DocstringStyle {
 pub(crate) enum LuaDocStyle {
     #[default]
     LuaCats,
+    /// LDoc with the default format `plain`.
     LDoc,
+    /// LDoc with a Markdown `format` in its `config.ld`.
+    #[serde(rename = "ldoc-markdown")]
+    LDocMarkdown,
 }
 
 /// This struct passes the selections of the doc comment dialects to the format readers.
