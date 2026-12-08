@@ -1,470 +1,168 @@
 // SPDX-License-Identifier: MIT
 //! This module reads LuaCATS annotations (EmmyLua and LuaLS) in Lua.
+//!
+//! LuaLS reads a comment line in `buildLuaDoc` of `script/parser/luadoc.lua`: an annotation is a line whose text
+//! after the first dash is `@` and a name, and any other line is a description.
+//! The parser in `parse.rs` ports that file, and this module maps what it consumed to the roles of the rows.
+
+mod parse;
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::MarkdownCode;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Role, Row, mark_head};
+use crate::comments::doc_formats::cmark::{Tool, body_roles};
+use crate::comments::doc_formats::{DocFormat, DocStyle, LuaDocStyle, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
-/// The kind of a LuaCATS annotation sets where its head ends.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Shape {
-    /// This variant represents an annotation with no head, such as `private`.
-    NoHead,
-    /// This variant represents an annotation whose whole line is markup, such as `see`.
-    Line,
-    Alias,
-    Class,
-    Enum,
-    Param,
-    Field,
-    Return,
-    /// The annotations of this kind hold a list of types: `type` and `vararg`.
-    Types,
-    Generic,
-    Overload,
-    Meta,
-    Module,
-}
-
-impl Shape {
-    /// Classifies the annotation `name`, and returns `None` when LuaCATS has no such annotation.
-    fn of(name: &str) -> Option<Self> {
-        match name {
-            "async" | "deprecated" | "nodiscard" | "package" | "private" | "protected" | "public" => Some(Self::NoHead),
-            "as" | "cast" | "diagnostic" | "operator" | "see" | "source" | "version" => Some(Self::Line),
-            "alias" => Some(Self::Alias),
-            "class" => Some(Self::Class),
-            "enum" => Some(Self::Enum),
-            "param" => Some(Self::Param),
-            "field" => Some(Self::Field),
-            "return" => Some(Self::Return),
-            "type" | "vararg" => Some(Self::Types),
-            "generic" => Some(Self::Generic),
-            "overload" => Some(Self::Overload),
-            "meta" => Some(Self::Meta),
-            "module" => Some(Self::Module),
-            _ => None,
-        }
-    }
-}
-
-static NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(
-        r"\A[A-Za-z_\u{0080}-\u{d7ff}\u{e000}-\u{10ffff}][\w.*\-\u{0080}-\u{d7ff}\u{e000}-\u{10ffff}]*",
+/// Reports whether `docSwitch` in `script/parser/luadoc.lua` has a case for the annotation `name`.
+fn known(name: &str) -> bool {
+    matches!(
+        name,
+        "class"
+            | "type"
+            | "alias"
+            | "param"
+            | "return"
+            | "field"
+            | "generic"
+            | "vararg"
+            | "overload"
+            | "deprecated"
+            | "meta"
+            | "version"
+            | "see"
+            | "diagnostic"
+            | "module"
+            | "async"
+            | "nodiscard"
+            | "as"
+            | "cast"
+            | "operator"
+            | "source"
+            | "enum"
+            | "private"
+            | "protected"
+            | "public"
+            | "package"
     )
-});
-
-/// Returns the end of the integer that starts at `offset`, or `None` when a `.` follows its digits.
-fn integer_end(text: &str, offset: usize) -> Option<usize> {
-    let rest = &text[offset..];
-    let digits = rest.strip_prefix('-').unwrap_or(rest);
-    let count = digits.bytes().take_while(u8::is_ascii_digit).count();
-    let end = offset + (rest.len() - digits.len()) + count;
-    (count > 0 && !text[end..].starts_with('.')).then_some(end)
 }
 
-static ATTRIBUTE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\([\w\s,]*\)"));
-
-static VISIBILITY_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A(?:public|protected|private|package)\s+"));
-
+/// The name that the reader of the project tags takes: `[A-Za-z_]\w*`, as `split_tag` takes it.
 static ANNOTATION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*@([A-Za-z_]\w*)"));
 
-static VALUE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\|"));
+static ANNOTATION_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"---\s*@"));
 
-static ANNOTATION_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"---\s*@([A-Za-z_]\w*)"));
-
-fn space(text: &str, mut offset: usize) -> usize {
-    while let Some(&b) = text.as_bytes().get(offset) {
-        if matches!(b, b' ' | b'\t' | b'\x0b' | b'\x0c') {
-            offset += 1;
-        } else {
-            break;
-        }
+/// Decides the rows of the annotation at `index` and returns the rows that its parse consumed.
+/// The text after the consumed end of a row is the tail comment that `buildLuaDoc` keeps, so it is prose.
+fn read_annotation(
+    rows: &mut [Row],
+    lines: &[String],
+    numbers: &[usize],
+    index: usize,
+) -> Option<(Vec<usize>, String)> {
+    let parsed = parse::annotation(lines, numbers, index)?;
+    if !parsed.ok || parsed.whole {
+        rows[index].tag_markup();
+        return Some((Vec::new(), parsed.name));
     }
-    offset
-}
-
-fn quoted(text: &str, mut offset: usize) -> usize {
-    let Some(quote) = text[offset..].chars().next() else {
-        return text.len();
-    };
-    offset += quote.len_utf8();
-    while let Some(ch) = text[offset..].chars().next() {
-        if ch == quote || ch == '\n' {
-            break;
-        }
-        offset += ch.len_utf8();
-        if ch == '\\'
-            && let Some(escaped) = text[offset..].chars().next()
-        {
-            offset += escaped.len_utf8();
-        }
-    }
-    if text[offset..].starts_with(quote) { (offset + quote.len_utf8()).min(text.len()) } else { offset.min(text.len()) }
-}
-
-fn line_end(text: &str, offset: usize) -> usize {
-    text[offset..].find('\n').map_or(text.len(), |rel| offset + rel)
-}
-
-fn balanced(text: &str, offset: usize) -> usize {
-    let Some(open_char) = text[offset..].chars().next() else {
-        return line_end(text, offset);
-    };
-    let close_char = match open_char {
-        '(' => ')',
-        '{' => '}',
-        '[' => ']',
-        _ => '>',
-    };
-    let mut depth: isize = 0;
-    let mut index = offset;
-    while let Some(ch) = text[index..].chars().next() {
-        if matches!(ch, '"' | '\'' | '`') {
-            index = quoted(text, index);
+    let mut touched = Vec::new();
+    for (at, end) in parsed.ends.iter().enumerate() {
+        let Some(end) = *end else {
+            continue;
+        };
+        touched.push(at);
+        if rows[at].blank() {
             continue;
         }
-        if ch == open_char {
-            depth += 1;
-        } else if ch == close_char {
-            depth -= 1;
-        }
-        index += ch.len_utf8();
-        if depth == 0 {
-            return index;
-        }
-    }
-    line_end(text, offset)
-}
-
-fn suffixes(text: &str, mut offset: usize) -> usize {
-    loop {
-        if text[offset..].starts_with('<') {
-            offset = balanced(text, offset);
-        } else if text[offset..].starts_with("[]") {
-            offset += 2;
+        let start = if parsed.values[at] {
+            parse::value_tail_start(&lines[at], end)
         } else {
-            return offset;
-        }
-    }
-}
-
-fn function(text: &str, mut offset: usize) -> Option<usize> {
-    let mut found = NAME_RE.find(&text[offset..]);
-    if let Some(m) = found
-        && m.as_str() == "async"
-    {
-        offset = space(text, offset + m.end());
-        found = NAME_RE.find(&text[offset..]);
-    }
-    let m = found?;
-    if m.as_str() != "fun" {
-        return None;
-    }
-    offset += m.end();
-    if text[offset..].starts_with('<') {
-        offset = balanced(text, offset);
-    }
-    if !text[offset..].starts_with('(') {
-        return Some(offset);
-    }
-    offset = balanced(text, offset);
-    let after = space(text, offset);
-    if !text[after..].starts_with(':') {
-        return Some(offset);
-    }
-    let after_colon = space(text, after + 1);
-    let paren = text[after_colon..].starts_with('(');
-    let mut after = space(text, after_colon + usize::from(paren));
-    loop {
-        if let Some(label) = NAME_RE.find(&text[after..]) {
-            let label_end = after + label.end();
-            if text[label_end..].starts_with(':') {
-                after = space(text, label_end + 1);
-            }
-        }
-        let Some(end) = type_end(text, after) else {
-            break;
+            parse::tail_start(&lines[at], end)
         };
-        offset = end;
-        after = space(text, end);
-        if !text[after..].starts_with(',') {
-            break;
-        }
-        after = space(text, after + 1);
-    }
-    if paren && text[after..].starts_with(')') {
-        offset = after + 1;
-    }
-    Some(offset)
-}
-
-fn unit(text: &str, offset: usize) -> Option<usize> {
-    let ch = text[offset..].chars().next()?;
-    if let Some(end) = function(text, offset) {
-        return Some(suffixes(text, end));
-    }
-    if matches!(ch, '"' | '\'') {
-        return Some(suffixes(text, quoted(text, offset)));
-    }
-    if ch == '`' {
-        return Some(text[offset + 1..].find('`').map_or(text.len(), |rel| offset + 1 + rel + 1));
-    }
-    if matches!(ch, '(' | '{' | '[') {
-        return Some(suffixes(text, balanced(text, offset)));
-    }
-    if let Some(end) = integer_end(text, offset) {
-        return Some(end);
-    }
-    if let Some(found) = NAME_RE.find(&text[offset..]) {
-        return Some(suffixes(text, offset + found.end()));
-    }
-    if text[offset..].starts_with("...") {
-        return Some(offset + 3);
-    }
-    None
-}
-
-fn type_end(text: &str, mut offset: usize) -> Option<usize> {
-    let mut end: Option<usize> = None;
-    while let Some(found) = unit(text, offset) {
-        end = Some(found);
-        let after = space(text, found);
-        if !text[after..].starts_with('|') {
-            break;
-        }
-        offset = space(text, after + 1);
-    }
-    if let Some(e) = end
-        && text[e..].starts_with('?')
-    {
-        return Some(e + 1);
-    }
-    end
-}
-
-fn name_end(text: &str, offset: usize) -> Option<usize> {
-    if let Some(found) = NAME_RE.find(&text[offset..]) {
-        return Some(offset + found.end());
-    }
-    text[offset..].starts_with("...").then_some(offset + 3)
-}
-
-fn after_names(text: &str, mut offset: usize) -> usize {
-    while let Some(end) = name_end(text, offset) {
-        offset = end;
-        let mut after = space(text, offset);
-        if text[after..].starts_with(':') {
-            offset = type_end(text, space(text, after + 1)).unwrap_or(offset);
-            after = space(text, offset);
-        }
-        if !text[after..].starts_with(',') {
-            break;
-        }
-        offset = space(text, after + 1);
-    }
-    offset
-}
-
-fn types_list(text: &str, mut offset: usize) -> usize {
-    let mut end = offset;
-    while let Some(found) = type_end(text, offset) {
-        end = found;
-        let after = space(text, found);
-        if !text[after..].starts_with(',') {
-            break;
-        }
-        offset = space(text, after + 1);
-    }
-    end
-}
-
-fn optional(text: &str, offset: usize) -> usize {
-    offset + usize::from(text[offset..].starts_with('?'))
-}
-
-fn class_or_alias_head_end(shape: Shape, text: &str, mut start: usize) -> usize {
-    if let Some(found) = ATTRIBUTE_RE.find(&text[start..]) {
-        start = space(text, start + found.end());
-    }
-    let Some(mut end) = name_end(text, start) else {
-        return start;
-    };
-    if text[end..].starts_with('<') {
-        end = balanced(text, end);
-    }
-    if shape == Shape::Enum {
-        return end;
-    }
-    let mut after = space(text, end);
-    if shape == Shape::Alias {
-        return type_end(text, after).unwrap_or(end);
-    }
-    if !text[after..].starts_with(':') {
-        return end;
-    }
-    end = after + 1;
-    loop {
-        after = space(text, end);
-        if text[after..].starts_with('{') || text[after..].starts_with('[') {
-            end = balanced(text, after);
-        } else if let Some(found) = NAME_RE.find(&text[after..]) {
-            end = suffixes(text, after + found.end());
+        if start >= lines[at].len() {
+            rows[at].tag_markup();
         } else {
-            return end;
-        }
-        after = space(text, end);
-        if !text[after..].starts_with(',') {
-            return end;
-        }
-        end = after + 1;
-    }
-}
-
-fn field_head_end(text: &str, mut start: usize) -> usize {
-    if let Some(word) = VISIBILITY_RE.find(&text[start..]) {
-        let word_end = start + word.end();
-        let only_name_on_line = NAME_RE.find(&text[word_end..]).is_some_and(|name| {
-            let after_name = space(text, word_end + name.end());
-            text[after_name..].split('\n').next().unwrap_or("").trim().is_empty()
-        });
-        if !only_name_on_line {
-            start = word_end;
+            // The text of a line has one char in front of `rows[at].text`.
+            rows[at].prose_from(start - 1, true);
         }
     }
-    let end = if text[start..].starts_with('[') { Some(balanced(text, start)) } else { name_end(text, start) };
-    let Some(mut end) = end else {
-        return start;
-    };
-    end = optional(text, end);
-    type_end(text, space(text, end)).unwrap_or(end)
-}
-
-fn return_head_end(text: &str, start: usize) -> usize {
-    let mut end = start;
-    while let Some(found) = type_end(text, end) {
-        end = optional(text, found);
-        let mut after = space(text, end);
-        if let Some(label) = name_end(text, after) {
-            end = label;
-        }
-        after = space(text, end);
-        if !text[after..].starts_with(',') {
-            break;
-        }
-        end = space(text, after + 1);
-    }
-    end
-}
-
-fn head_end(shape: Shape, text: &str) -> usize {
-    let start = space(text, 0);
-    match shape {
-        Shape::NoHead => start,
-        Shape::Line => line_end(text, start),
-        Shape::Alias | Shape::Class | Shape::Enum => class_or_alias_head_end(shape, text, start),
-        Shape::Param => {
-            let Some(mut end) = name_end(text, start) else {
-                return start;
-            };
-            end = optional(text, end);
-            type_end(text, space(text, end)).unwrap_or(end)
-        }
-        Shape::Field => field_head_end(text, start),
-        Shape::Return => return_head_end(text, start),
-        Shape::Types => types_list(text, start),
-        Shape::Generic => after_names(text, start),
-        Shape::Overload => function(text, start).unwrap_or(start),
-        Shape::Meta => name_end(text, start).unwrap_or(start),
-        Shape::Module => {
-            if text[start..].starts_with('"') || text[start..].starts_with('\'') {
-                quoted(text, start)
-            } else {
-                start
-            }
-        }
-    }
-}
-
-fn description_start(text: &str, offset: usize) -> usize {
-    let start = space(text, offset);
-    for mark in ["#", "--"] {
-        if text[start..].starts_with(mark) {
-            return space(text, start + mark.len());
-        }
-    }
-    start
-}
-
-fn match_annotation(row: &Row) -> Option<(&str, usize)> {
-    if !row.triple_dash {
-        return None;
-    }
-    let caps = ANNOTATION_RE.captures(&row.text)?;
-    let name = caps.get(1)?.as_str();
-    let end = caps.get(0)?.end();
-    Some((name, end))
+    Some((touched, parsed.name))
 }
 
 /// Classifies each row of a LuaCATS comment block as prose, markup, or code.
 fn read_luacats(rows: &mut [Row], tags: &Tags) {
-    let mut code = MarkdownCode::plain();
-    let mut after_type = false;
+    // `comment.text` in `script/parser/compile.lua` is the text after `--`: a dash of `---` is in it.
+    let lines: Vec<String> =
+        rows.iter().map(|row| format!("{}{}", if row.triple_dash { '-' } else { ' ' }, row.text)).collect();
+    let numbers: Vec<usize> = rows.iter().map(|row| row.number).collect();
+    let mut separators = Vec::new();
+    let mut skipped = vec![false; rows.len()];
     for index in 0..rows.len() {
-        if rows[index].role.is_some() || rows[index].blank() {
-            code.settle(&rows[index]);
-            if rows[index].role.is_none() && code.reads(&rows[index], true) {
-                rows[index].role = Some(Role::Code);
-            }
+        if skipped[index] || rows[index].role.is_some() || rows[index].blank() {
             continue;
         }
-        if let Some((name, ann_end)) = match_annotation(&rows[index]) {
-            let project_tag = tags.contains(name);
-            match Shape::of(name) {
-                None if !project_tag => {
-                    rows[index].tag_markup();
-                    continue;
-                }
-                Some(shape) if !project_tag => {
-                    let follow = rows[index + 1..]
-                        .iter()
-                        .take_while(|later| {
-                            later.triple_dash && !later.blank() && !later.text.trim_start().starts_with(['@', '|'])
-                        })
-                        .count();
-                    mark_head(rows, index, index + 1 + follow, ann_end, |text| {
-                        Some(description_start(text, head_end(shape, text)))
-                    });
-                    code.settle(&rows[index]);
-                    after_type = true;
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        if after_type
-            && rows[index].triple_dash
-            && let Some(value) = VALUE_RE.find(&rows[index].text)
-        {
-            let after_val = space(&rows[index].text, value.end());
-            let end = unit(&rows[index].text, after_val);
-            let start = description_start(&rows[index].text, end.unwrap_or(rows[index].text.len()));
-            if rows[index].text[start..].trim().is_empty() {
-                rows[index].tag_markup();
-            } else {
-                rows[index].prose_from(start, true);
-            }
+        if !rows[index].triple_dash {
             continue;
         }
-        after_type = false;
-        if code.reads(&rows[index], true) {
-            rows[index].role = Some(Role::Code);
+        let project_tag = ANNOTATION_RE
+            .captures(&rows[index].text)
+            .and_then(|caps| caps.get(1))
+            .is_some_and(|name| tags.contains(name.as_str()));
+        if project_tag {
+            continue;
+        }
+        let Some((touched, name)) = read_annotation(rows, &lines, &numbers, index) else {
+            continue;
+        };
+        for &at in &touched {
+            skipped[at] = true;
+        }
+        skipped[index] = true;
+        // A line that `buildLuaDoc` makes a plain comment of, or that has no tail, adds nothing to the Markdown.
+        // `markdown:string` in `script/provider/markdown.lua` starts a block before and after a line that begins
+        // with `@`, as the `@*param*` and `@*return*` lines of `getFinish` in `getFunctionCommentMarkdown` do.
+        let has_tail = rows[index].role == Some(Role::Prose);
+        if (matches!(name.as_str(), "param" | "return") && has_tail) || name == "overload" {
+            separators.push(index);
+        }
+    }
+    read_description(rows, &skipped, &separators);
+}
+
+/// Gives the rows of the description the roles of its Markdown.
+/// `normalizeComment` in `script/core/hover/description.lua` removes one dash from each line and no more,
+/// so the Markdown has the space that `Row::new` has already cut.
+fn read_description(rows: &mut [Row], skipped: &[bool], separators: &[usize]) {
+    let mut texts: Vec<Row> = Vec::new();
+    let mut origin: Vec<usize> = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        let blank = row.blank() || separators.contains(&index);
+        if skipped[index] && !separators.contains(&index) {
+            continue;
+        }
+        if row.role.is_some() && !separators.contains(&index) {
+            continue;
+        }
+        let text = if blank { String::new() } else { format!(" {}", row.text) };
+        texts.push(Row::new(row.number, text, Vec::new(), "---"));
+        origin.push(index);
+    }
+    let roles = body_roles(&texts, Tool::LuaLs);
+    for (position, role) in roles.into_iter().enumerate() {
+        let row = &mut rows[origin[position]];
+        if row.role.is_some() || row.blank() {
+            continue;
+        }
+        match role {
+            Some(Role::Code) => row.code(),
+            Some(Role::Markup) => row.markup(),
+            _ => {
+                if row.indent() > 0 {
+                    row.prose();
+                }
+            }
         }
     }
 }
@@ -475,9 +173,9 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
         number
             .checked_sub(1)
             .and_then(|idx| lines.get(idx))
-            .and_then(|line| ANNOTATION_LINE_RE.captures(line))
-            .and_then(|caps| caps.get(1))
-            .is_some_and(|m| Shape::of(m.as_str()).is_some())
+            .and_then(|line| ANNOTATION_LINE_RE.find(line))
+            .and_then(|found| parse::tag_name(&lines[number - 1][found.end()..]))
+            .is_some_and(|name| known(&name))
     })
 }
 
@@ -496,20 +194,12 @@ impl DocFormat for LuaCats {
         style.lua_doc == LuaDocStyle::LuaCats && matches_block(lines, block)
     }
 
-    fn dedent(&self) -> bool {
-        true
-    }
-
     fn joins(&self, first: &str, marker: &str, style: DocStyle) -> bool {
         style.lua_doc == LuaDocStyle::LuaCats && super::ldoc::joins(first, marker)
     }
 
     fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
         read_luacats(rows, tags);
-    }
-
-    fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
-        super::ldoc::clean_ldoc(text, columns)
     }
 }
 
@@ -686,7 +376,7 @@ mod tests {
             ("@nodiscard ", Some("Use the result.")),
             ("@private ", Some("Only the module uses it.")),
             ("@see vim.fn.foo", None),
-            ("@see https://example.com/page#part", None),
+            ("@source file:///a.lua:1:2", None),
             ("@diagnostic disable-next-line: unused", None),
             ("@meta mymod ", Some("The meta file.")),
             ("@enum Kind ", Some("The kinds.")),
@@ -848,10 +538,14 @@ mod tests {
         let classified = read_file("a.rb", ruby, &Tags::default(), DocStyle::default())?;
         let prose: Vec<String> = classified.segments.iter().map(|s| s.text().trim().to_string()).collect();
         assert_eq!(prose, owned(&["Does it.", "The URL.\nMore of the URL."]));
+        // `markdown:string` in `script/provider/markdown.lua` puts a blank line after the `@*param*` line of
+        // `getFunctionCommentMarkdown`, so five spaces after the dashes start a code block.
         let lua = "--- Does it.\n---@param url string The URL.\n---     More of the URL.\nfunction f() end\n";
+        assert_eq!(prose_of(lua, &Tags::default(), DocStyle::default())?, owned(&["Does it.", "The URL."]));
+        let lua = "--- Does it.\n---@param url string The URL.\n---  More of the URL.\nfunction f() end\n";
         assert_eq!(
             prose_of(lua, &Tags::default(), DocStyle::default())?,
-            owned(&["Does it.", "The URL.\nMore of the URL."])
+            owned(&["Does it.", "The URL.\n More of the URL."])
         );
         Ok(())
     }
@@ -883,10 +577,138 @@ mod tests {
         Ok(())
     }
 
+    fn roles_of(text: &str) -> Result<Vec<(usize, Option<NotProseReason>)>, Box<dyn std::error::Error>> {
+        let classified = read(text, &Tags::default(), DocStyle::default())?;
+        let count = text.lines().count();
+        Ok((1..=count).map(|number| (number, classified.not_prose.get(&number).copied())).collect())
+    }
+
+    const MARKUP: Option<NotProseReason> = Some(NotProseReason::Markup);
+    const CODE: Option<NotProseReason> = Some(NotProseReason::Code);
+
     #[test]
-    fn a_decimal_literal_is_no_integer_type() {
-        assert_eq!(unit("12", 0), Some(2));
-        assert_eq!(unit("-3 x", 0), Some(2));
-        assert_eq!(unit("12.5", 0), None);
+    fn the_head_is_what_the_parser_of_luals_consumes() {
+        // `convertTokens` reads the name as a `name` token, which holds `.`, `*` and `-`, so `param.x` has no `docSwitch` case.
+        let lines = vec!["-@param.x number The x.".to_string()];
+        let parsed = parse::annotation(&lines, &[1], 0).expect("an annotation");
+        assert!(!parsed.ok);
+        // `docSwitch` case `param` returns nil without a name, and `buildLuaDoc` then makes a plain comment of the line.
+        let lines = vec!["-@param".to_string()];
+        assert!(!parse::annotation(&lines, &[1], 0).expect("an annotation").ok);
+        let lines = vec!["-@field x".to_string()];
+        assert!(!parse::annotation(&lines, &[1], 0).expect("an annotation").ok);
+        // `headPos` is `^%-%s*@`: a text that does not start with one dash and `@` is no annotation.
+        assert!(parse::annotation(&["--@param x number".to_string()], &[1], 0).is_none());
+    }
+
+    #[test]
+    fn the_tail_comment_loses_the_mark_that_trim_tail_comment_removes() {
+        // `trimTailComment` in `script/parser/luadoc.lua` removes one `@`, `#` or `--`, and the quotes of a string.
+        let cases = [
+            ("@param x number @The x.", "The x."),
+            ("@param x number # The x.", "The x."),
+            ("@param x number -- The x.", "The x."),
+            ("@param x number \"The x.\"", "The x.\""),
+            ("@param x number 'The x.'", "The x.'"),
+            ("@return string @The text.", "The text."),
+            ("@field x string The x.", "The x."),
+            ("@type string The x.", "The x."),
+            ("@class Foo<T> The class.", "The class."),
+            ("@meta mymod The file.", "The file."),
+            ("@see foo The foo.", "The foo."),
+            ("@enum (key) Kind The kinds.", "The kinds."),
+            ("@deprecated Use g.", "Use g."),
+            ("@alias Mode 'r'|'w' The mode.", "The mode."),
+            ("@generic T : table The type.", "The type."),
+            ("@overload fun(a: integer): string The overload.", "The overload."),
+            ("@param f async fun(a: integer): string The callback.", "The callback."),
+            ("@param t [string, integer] The pair.", "The pair."),
+            ("@param t table<string, fun(x: integer): boolean> The table.", "The table."),
+            ("@param key `T` The key.", "The key."),
+            ("@operator add(number): Vec The sum.", "The sum."),
+            ("@cast x +string, -nil The cast.", "The cast."),
+            ("@diagnostic disable-next-line: unused The reason.", "The reason."),
+        ];
+        for (head, want) in cases {
+            let line = format!("-{head}");
+            let parsed = parse::annotation(std::slice::from_ref(&line), &[1], 0).expect("an annotation");
+            assert!(parsed.ok, "{head}");
+            let end = parsed.ends[0].expect("an end");
+            let start = parse::tail_start(&line, end);
+            assert_eq!(&line[start..], want, "{head}");
+        }
+    }
+
+    #[test]
+    fn a_type_in_brackets_takes_the_next_comment_lines() {
+        // `slideToNextLine` takes the next line when the tokens end, and stops at a line that starts an annotation.
+        let text = doc("@param opts {\n  id: number,\n  names: string[],\n} The options.\n@return string");
+        assert_eq!(
+            roles_of(&text).expect("roles"),
+            [(1, None), (2, MARKUP), (3, MARKUP), (4, MARKUP), (5, None), (6, MARKUP), (7, None)]
+        );
+        // The text after the type on the last line is the tail comment that the original drops, and it stays prose.
+        assert_eq!(
+            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
+            owned(&["Does a thing.", "The options."])
+        );
+        // `fun(` takes its arguments from the next line too.
+        let text = doc("@param cb fun(\n  a: integer,\n  b: string,\n): boolean The callback.");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
+            owned(&["Does a thing.", "The callback."])
+        );
+        // An annotation line stops the slide, so the table stays open and the line is read as an annotation.
+        let text = doc("@param opts {\n@return string # The text.");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
+            owned(&["Does a thing.", "The text."])
+        );
+    }
+
+    #[test]
+    fn a_value_line_follows_any_type_after_plain_lines() {
+        // `pushResume` in `parseType` reads the `---|` lines after the type of every annotation, and skips plain
+        // lines between them.
+        let text = doc("@param mode string\n| 'r' # Read.\nA word.\n| 'w' # Write.");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
+            owned(&["Does a thing.", "Read.\nA word.", "Write."])
+        );
+        // A line of pipes after a plain line that no type precedes is no value.
+        let text = doc("A word.\n| 'w' # Write.");
+        assert_eq!(
+            prose_of(&text, &Tags::default(), DocStyle::default()).expect("prose"),
+            owned(&["Does a thing.\nA word.\n| 'w' # Write."])
+        );
+    }
+
+    #[test]
+    fn the_comment_of_a_value_starts_after_the_one_char_that_follows_the_value() {
+        // `nextComm.text:match('%s*#?%s*(.+)', resume.finish - nextComm.start)` starts one char after the value.
+        let line = "-| 'r' # Read.".to_string();
+        let end = 6;
+        assert_eq!(&line[parse::value_tail_start(&line, end)..], "Read.");
+        let line = "-| 'r'# Read.".to_string();
+        assert_eq!(&line[parse::value_tail_start(&line, end)..], "Read.");
+        let line = "-| 'r' Read.".to_string();
+        assert_eq!(&line[parse::value_tail_start(&line, end)..], "Read.");
+    }
+
+    #[test]
+    fn four_spaces_after_the_dashes_are_code_because_luals_cuts_one_dash_only() {
+        // `normalizeComment` in `script/core/hover/description.lua` removes the third dash and no space.
+        let text = "--- Does it.\n---\n---    code\n---@param x number\n";
+        assert_eq!(roles_of(text).expect("roles"), [(1, None), (2, None), (3, CODE), (4, MARKUP)]);
+    }
+
+    #[test]
+    fn a_line_after_a_tag_with_a_tail_comment_starts_a_new_block_of_the_description() {
+        // `markdown:string` puts a blank line after a line that starts with `@`.
+        let text = "--- Does it.\n---@param x number The x.\n---    code\nfunction f(x) end\n";
+        assert_eq!(roles_of(text).expect("roles"), [(1, None), (2, None), (3, CODE), (4, None)]);
+        // With no tail comment the line is no `@*param*` entry, so the paragraph goes on.
+        let text = "--- Does it.\n---@param x number\n---    code\nfunction f(x) end\n";
+        assert_eq!(roles_of(text).expect("roles"), [(1, None), (2, MARKUP), (3, None), (4, None)]);
     }
 }

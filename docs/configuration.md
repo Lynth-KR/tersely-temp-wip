@@ -226,18 +226,20 @@ In LuaCATS, a block is a doc comment if it holds an annotation: `---@` or `--- @
 An annotation after code on its line counts too.
 A line of `---` alone is an empty line, and the `--` lines below the block are descriptions, as LuaLS binds them.
 
-- The head of an annotation is not prose.
-  The head is the name with its optional `?`, and the type.
-  The type can hold `|`, generics, `fun(...): ...`, `{ ... }` and `[]`.
-  The head of `@return` also holds the name after the type, as LuaLS reads it, unless `#` follows the type.
-  The head of `@class` holds its parents, and the head of `@field` holds its visibility.
-- The comment after the head is prose, with the `#` that can open it.
-  A type in brackets can take many lines.
-- A `---|` line after an annotation is a value of its type: it is markup, and the comment after it is prose.
-- The whole line of `@diagnostic`, `@cast`, `@operator`, `@see`, `@source`, `@version` and `@as` is markup.
-  So is an annotation that LuaLS does not read.
-- The text after `@deprecated`, `@async`, `@nodiscard`, `@private`, `@protected`, `@public` and `@package` is prose.
-- LuaLS shows the descriptions as Markdown, so a fenced block, and an indent of four spaces after a blank line, are code.
+- Tersely splits an annotation as the parser of LuaLS does.
+  The head is the text that the parser reads: the name of the annotation, and what its tag takes, such as a parameter name and its type, or a class name with its parents.
+  A type that is open at the end of its line, such as `{` or `fun(`, goes on in the next `---` line, as in LuaLS.
+  The head is not prose.
+- The text after the head is prose, without the `@`, `#` or `--` that can open it.
+  This holds for `@deprecated`, `@async`, `@nodiscard`, `@private`, `@protected`, `@public` and `@package` too.
+  A comment that is one quoted string loses its opening quote.
+- A `---|` line after a type is a value of the type: it is markup, and the comment after it is prose.
+  LuaLS reads these lines after the type of any annotation, and plain lines may stand between them.
+- The line of an annotation that LuaLS does not read is markup: an unknown name, a name with `.` in it, or a tag that lacks its name or its type, such as `@field x`.
+  So is the line of `@source`.
+- LuaLS shows the descriptions as Markdown, and cuts one dash from each line.
+  So a fenced block, and four spaces after the dashes with a blank line before, are code.
+  A line after `@param` or `@return` with a description starts a new paragraph in LuaLS, so a line of four spaces or more there is code.
 
 In LDoc, a block is a doc comment if its first line starts with `---`, as LDoc reads it.
 A line of dashes alone opens a doc comment too.

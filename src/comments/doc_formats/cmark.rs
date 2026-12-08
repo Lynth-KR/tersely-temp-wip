@@ -67,6 +67,9 @@ pub(crate) enum Tool {
     /// The `default` preset of `markdown-it` has CommonMark, tables and strikethrough, and it has no task list.
     /// `linkify` and `html` change no block, so the roles of code agree with CommonMark.
     MarkdownIt,
+    /// The tool is LuaLS, which gives the description to the client as Markdown and has no Markdown parser.
+    /// `normalizeComment` in `script/core/hover/description.lua` cuts one dash from each line.
+    LuaLs,
 }
 
 impl Tool {
@@ -97,6 +100,9 @@ impl Tool {
             // `AlertBlockSyntax` reads the quote tags of GFM.
             // The strikethrough and autolink syntaxes of dartdoc are inline, and they change no line.
             Self::Dartdoc => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_GFM,
+            Self::JavadocMarkdown => Options::ENABLE_TABLES,
+            // LuaLS names no extension, so the parse is plain CommonMark.
+            Self::LuaLs => Options::empty(),
         }
     }
 
