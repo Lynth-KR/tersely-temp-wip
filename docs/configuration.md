@@ -327,24 +327,34 @@ In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.c
   A line that starts with `>>>` or `$ ` is prose.
 - The `<` after `///` or `//!` in the doc comment of the member before it is markup.
 
-In Javadoc, Tersely reads the `/**` comments of `.java` files.
+In Javadoc, Tersely reads the `/**` comments of `.java` files as the parser of javac reads them (`DocCommentParser`).
 Javadoc ignores the indent of a line, so no indent marks code.
+A block tag starts at an `@` that opens a line, wherever that line is, also inside `<pre>`.
+`@@` and `@*` at the start of a line are text.
+An inline tag, an HTML tag and an HTML comment can run over several lines.
 
 - A block tag that starts a line is markup.
-  The text after `@return`, `@deprecated`, `@apiNote`, `@implSpec`, `@implNote` and `@serialData` is prose.
-  The first word after `@param`, `@throws`, `@exception`, `@provides` and `@uses` is markup, and so are the first two words after `@serialField`.
+  The text after `@return`, `@deprecated`, `@apiNote`, `@implSpec`, `@implNote`, `@serialData` and `@serial` is prose.
+  The reference or the name after `@param`, `@throws`, `@exception`, `@provides` and `@uses` is markup, and so are the name and the type after `@serialField`.
+  A reference ends at the first whitespace outside `()` and `<>`.
   They name what the text is about, and the text after them is prose.
-  The line of any other block tag, such as `@see`, `@since`, `@author`, `@version`, `@hidden` and `@serial include`, is markup.
-- `{@code}` and `{@literal}` show their text as it is, so they are code, and so is `{@snippet}`.
-  The target of `{@link}` and `{@linkplain}` names code, so it is code.
+  The first line of any other block tag, such as `@see`, `@since`, `@author`, `@version`, `@hidden` and `@serial include`, is markup, and its other lines are prose.
+  A block tag with a reference that javac rejects, such as `@throws {@code Foo}`, is an error in javac, and its text is prose as it is.
+- `{@code}` shows its text as it is, so it is code, and so is the body of `{@snippet}`.
+  The attributes of `{@snippet}` are markup.
+  The target of `{@link}` and `{@linkplain}` names code, so it is code, unless the link has a label.
   The label of a link is a text that the author wrote, so it is prose.
   `{@value}` and `{@systemProperty}` show a name, so they are code, and so is `<code>`.
+  `{@literal}` shows its text as text, so it is prose.
   The term of `{@index}` and the text of `{@summary}` and `{@return}` are prose.
   `{@inheritDoc}` and `{@docRoot}` are markup.
+  The name of an inline tag is case sensitive and has letters, digits, `.`, `-`, `:` and `_`, so `{@Code x}` and `{@code_y x}` are tags that javac does not know, and their text is prose.
 - `<pre>` ... `</pre>` is code.
-  An HTML tag, such as `<p>`, `<b>` or `<a href>`, is markup.
+  An HTML tag, such as `<p>`, `<b>` or `<a href>`, is markup, and so is an HTML comment.
+  Any name is an element, so `<section>` and `<T>` are markup.
   A line of HTML with no text, such as `<ul>`, a heading and a line of a table are markup.
-  An element of a block, such as `<p>` and `<li>`, starts a new paragraph.
+  An element of a block, such as `<p>`, `<li>` and `<section>`, starts a new paragraph.
+  The elements of a block are the ones that `HtmlTag` of javadoc gives a `BlockType` of BLOCK, LIST_ITEM or TABLE_ITEM, and `<br>` is not one of them.
 
 In the `///` comments of `.java` files (JEP 467), Tersely reads CommonMark with the tags of Javadoc.
 The comment loses the indent that all its lines share, as javac removes it.
