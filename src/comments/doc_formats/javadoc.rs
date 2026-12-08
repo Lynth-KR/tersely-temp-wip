@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Scanner, apply_spans, head_end, outside_spans, outside_spans_plain, skip_spaces,
+    Closer, Edit, Scanner, apply_spans, close_brace, decide_tag, outside_spans, outside_spans_plain, skip_spaces,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
@@ -191,33 +191,11 @@ fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
     if tags.contains(name) {
         return;
     }
-    let Some(words) = prose_tag_words(name) else {
-        row.decide(Role::Markup, 0, false, true);
-        return;
-    };
     if name == "serial" && matches!(row.text[end..].trim(), "include" | "exclude") {
         row.decide(Role::Markup, 0, false, true);
     } else {
-        let start = head_end(&row.text, end, words);
-        row.decide(Role::Prose, start, true, true);
+        decide_tag(row, end, prose_tag_words(name));
     }
-}
-
-fn brace_end(text: &str, start: usize) -> Option<usize> {
-    let mut depth: isize = 0;
-    for (rel, ch) in text[start..].char_indices() {
-        match ch {
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(start + rel);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 fn reference_end(text: &str, start: usize, end: usize) -> usize {
@@ -298,7 +276,7 @@ fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, s
             continue;
         }
         let name_end = open_at + 2 + name_match.end();
-        let (body_end, until) = match brace_end(text, open_at) {
+        let (body_end, until) = match close_brace(text, open_at + 1, &mut 1) {
             Some(close) if close < end => (close, close + 1),
             _ => (end, end),
         };

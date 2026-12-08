@@ -133,6 +133,32 @@ pub(crate) fn trim_stop(text: &str, start: usize, mut end: usize) -> usize {
     end
 }
 
+/// Returns the byte index of the `}` that brings `depth` to zero, scanning `text` from `start`.
+pub(crate) fn close_brace(text: &str, start: usize, depth: &mut usize) -> Option<usize> {
+    for (idx, ch) in text[start..].char_indices() {
+        if ch == '{' {
+            *depth += 1;
+        } else if ch == '}' {
+            *depth = depth.saturating_sub(1);
+            if *depth == 0 {
+                return Some(start + idx);
+            }
+        }
+    }
+    None
+}
+
+/// Decides a row that opens with a tag: prose after `words` header words, or markup when `words` is `None`.
+pub(crate) fn decide_tag(row: &mut Row, end: usize, words: Option<usize>) {
+    match words {
+        Some(words) => {
+            let start = head_end(&row.text, end, words);
+            row.decide(Role::Prose, start, true, true);
+        }
+        None => row.decide(Role::Markup, 0, false, true),
+    }
+}
+
 /// Matcher that finds where an inline or multiline doc code construct ends.
 #[derive(Clone, Debug)]
 pub(crate) enum Closer {
@@ -147,20 +173,7 @@ impl Closer {
         match self {
             Closer::Pattern(re) => re.find_from_pos(text, start).ok().flatten().map(|m| (m.start(), m.end())),
             Closer::Plain(re) => re.find_at(text, start).map(|m| (m.start(), m.end())),
-            Closer::Braces { depth } => {
-                for (idx, ch) in text[start..].char_indices() {
-                    if ch == '{' {
-                        *depth += 1;
-                    } else if ch == '}' {
-                        *depth = depth.saturating_sub(1);
-                        if *depth == 0 {
-                            let abs = start + idx;
-                            return Some((abs, abs + 1));
-                        }
-                    }
-                }
-                None
-            }
+            Closer::Braces { depth } => close_brace(text, start, depth).map(|at| (at, at + 1)),
         }
     }
 }

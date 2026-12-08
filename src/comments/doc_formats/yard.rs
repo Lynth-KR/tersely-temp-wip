@@ -7,6 +7,7 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
+use crate::comments::doc_formats::inline::{skip_spaces, skip_word};
 use crate::comments::doc_formats::{
     DocFormat, DocStyle, Role, Row, byte_to_char_idx, char_to_byte_idx, mark_continuation, mark_head,
 };
@@ -165,45 +166,33 @@ fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)>
     Some((has_before, end))
 }
 
-fn skip_space(text: &str, offset: usize) -> usize {
-    let rest = &text[offset..];
-    let advance = rest.char_indices().find(|&(_, ch)| !ch.is_whitespace()).map_or(rest.len(), |(idx, _)| idx);
-    offset + advance
-}
-
-fn skip_word(text: &str, offset: usize) -> usize {
-    let rest = &text[offset..];
-    let advance = rest.char_indices().find(|&(_, ch)| ch.is_whitespace()).map_or(rest.len(), |(idx, _)| idx);
-    offset + advance
-}
-
 fn types_head(text: &str, named: bool) -> Option<usize> {
     let found = scan_types(text, TYPES_OPEN, TYPES_CLOSE);
     let mut offset = found.map_or(0, |(_, end)| end);
     if let Some((has_before, _)) = found
         && has_before
     {
-        return if named { Some(skip_space(text, offset)) } else { None };
+        return if named { Some(skip_spaces(text, offset)) } else { None };
     }
     if named {
-        offset = skip_word(text, skip_space(text, offset));
+        offset = skip_word(text, offset);
     }
-    Some(skip_space(text, offset))
+    Some(skip_spaces(text, offset))
 }
 
 fn option_head(text: &str) -> usize {
-    let offset = skip_word(text, skip_space(text, 0));
+    let offset = skip_word(text, 0);
     let rest = &text[offset..];
     let found = scan_types(rest, "[{<", "]}>");
     let mut start = found.map_or(0, |(_, end)| end);
     if found.is_none_or(|(has_before, _)| !has_before) {
-        start = skip_word(rest, skip_space(rest, start));
+        start = skip_word(rest, start);
     }
-    start = skip_space(rest, start);
+    start = skip_spaces(rest, start);
     if rest[start..].starts_with('(')
         && let Some((_, end)) = scan_types(&rest[start..], "(", ")")
     {
-        start = skip_space(rest, start + end);
+        start = skip_spaces(rest, start + end);
     }
     offset + start
 }
@@ -216,9 +205,9 @@ fn head_offset(name: &str, text: &str) -> Option<usize> {
     } else if name == "option" {
         Some(option_head(text))
     } else if name == "see" {
-        Some(skip_space(text, skip_word(text, skip_space(text, 0))))
+        Some(skip_spaces(text, skip_word(text, 0)))
     } else if is_text(name) {
-        Some(skip_space(text, 0))
+        Some(skip_spaces(text, 0))
     } else {
         None
     }

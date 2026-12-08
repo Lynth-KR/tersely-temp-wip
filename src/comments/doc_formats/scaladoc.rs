@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
 use crate::comments::doc_formats::inline::{
-    Closer, Edit, Scanner, apply_spans, head_end, outside_spans, outside_spans_plain,
+    Closer, Edit, Scanner, apply_spans, decide_tag, outside_spans, outside_spans_plain,
 };
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row, javadoc, splice};
 use crate::comments::extract::Language;
@@ -111,12 +111,7 @@ fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
     if tags.contains(name) {
         return;
     }
-    if let Some(words) = prose_tag_words(name) {
-        let start = head_end(&row.text, end, words);
-        row.decide(Role::Prose, start, true, true);
-    } else {
-        row.decide(Role::Markup, 0, false, true);
-    }
+    decide_tag(row, end, prose_tag_words(name));
 }
 
 fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) {

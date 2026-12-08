@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for JSDoc and TSDoc comments (`/** */`).
 
+use crate::comments::doc_formats::inline::skip_spaces;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
@@ -27,16 +28,10 @@ fn head_of(tag: &str) -> Option<Head> {
     }
 }
 
-fn skip_line_space(line: &str, column: usize) -> usize {
-    let rest = &line[column..];
-    let offset = rest.char_indices().find(|&(_, ch)| !ch.is_whitespace()).map_or(rest.len(), |(idx, _)| idx);
-    column + offset
-}
-
 fn skip_space(texts: &[&str], mut index: usize, mut column: usize) -> (usize, usize) {
     loop {
         let line = texts[index];
-        column = skip_line_space(line, column);
+        column = skip_spaces(line, column);
         if column < line.len() || index + 1 >= texts.len() {
             return (index, column);
         }
@@ -119,12 +114,12 @@ fn head_end(texts: &[&str], tag: &str) -> Option<(usize, usize)> {
         };
         let line = texts[index];
         let is_dash = &line[column..end_column] == "-";
-        column = skip_line_space(line, end_column);
+        column = skip_spaces(line, end_column);
         if !is_dash
             && line[column..].starts_with('-')
             && matches!(line[column + 1..].chars().next(), None | Some(' ' | '\t'))
         {
-            column = skip_line_space(line, column + 1);
+            column = skip_spaces(line, column + 1);
         }
     }
     Some((index, column))
