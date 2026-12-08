@@ -432,7 +432,7 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
             let project_tag = tags.contains(&name);
             if !is_known_annotation(&name) {
                 if !project_tag {
-                    rows[index].decide(Role::Markup, 0, false, true);
+                    rows[index].tag_markup();
                     continue;
                 }
             } else if !project_tag {
@@ -458,9 +458,9 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
             let end = unit(&rows[index].text, after_val);
             let start = description_start(&rows[index].text, end.unwrap_or(rows[index].text.len()));
             if rows[index].text[start..].trim().is_empty() {
-                rows[index].decide(Role::Markup, 0, false, true);
+                rows[index].tag_markup();
             } else {
-                rows[index].decide(Role::Prose, start, true, true);
+                rows[index].prose_from(start, true);
             }
             continue;
         }

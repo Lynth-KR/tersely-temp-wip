@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::read_commonmark;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Role, Row};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -22,14 +22,6 @@ static CALLOUT_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static NESTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*[-*+]\s+\S+\s*:\s*"));
 
-fn decide_head(row: &mut Row, end: usize) {
-    if row.text[end..].trim().is_empty() {
-        row.decide(Role::Markup, 0, false, true);
-    } else {
-        row.decide(Role::Prose, end, true, true);
-    }
-}
-
 /// Marks CommonMark code blocks and Swift callout heads across `rows`.
 fn read_swift(rows: &mut [Row], tags: &Tags) {
     let mut parameters: Option<usize> = None;
@@ -39,7 +31,7 @@ fn read_swift(rows: &mut [Row], tags: &Tags) {
             && indent > param_indent
         {
             if let Some(nested) = NESTED_RE.find(&row.text) {
-                decide_head(row, nested.end());
+                row.head_at(nested.end());
             }
             return;
         }
@@ -48,7 +40,7 @@ fn read_swift(rows: &mut [Row], tags: &Tags) {
         if let Some(caps) = found
             && let Some(full) = caps.get(0)
         {
-            decide_head(row, full.end());
+            row.head_at(full.end());
         }
     };
     read_commonmark(rows, tags, Some(&mut visit));
@@ -79,6 +71,7 @@ impl DocFormat for SwiftDoc {
 mod tests {
     use super::*;
     use crate::comments::classify::NotProseReason;
+    use crate::comments::doc_formats::Role;
     use crate::comments::doc_formats::testing::{TestResult, prose_of, reasons_of};
     use crate::document::places_of;
 

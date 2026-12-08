@@ -250,19 +250,19 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags:
     }
     if directive && name == "parse" && found.has_bang {
         for later in &mut rows[index..end] {
-            later.decide(Role::Code, 0, false, false);
+            later.code();
         }
     } else if name == "example" && !directive {
-        rows[index].decide(Role::Markup, 0, false, true);
+        rows[index].tag_markup();
         for later in &mut rows[index + 1..end] {
-            later.decide(Role::Code, 0, false, false);
+            later.code();
         }
     } else if is_nested(name) || is_line_directive(name) {
         if !(directive || name == "overload") {
-            rows[index].decide(Role::Markup, 0, false, true);
+            rows[index].tag_markup();
             return;
         }
-        rows[index].decide(Role::Markup, 0, false, true);
+        rows[index].tag_markup();
         if is_nested(name)
             && let Some(sub_base) = rows[index + 1..end].iter().filter(|later| !later.blank()).map(Row::indent).min()
         {
@@ -279,10 +279,10 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags:
         if found_head {
             mark_continuation(&mut rows[index + 1..end], Some(code));
         } else {
-            rows[index].decide(Role::Markup, 0, false, true);
+            rows[index].tag_markup();
         }
     } else {
-        rows[index].decide(Role::Markup, 0, false, true);
+        rows[index].tag_markup();
     }
 }
 

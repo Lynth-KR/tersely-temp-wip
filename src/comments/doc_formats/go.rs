@@ -174,7 +174,7 @@ fn read_go(rows: &mut [Row]) {
                 for row in &mut rows[start..end] {
                     if !row.blank() {
                         let start = row.text.floor_char_boundary(base);
-                        row.decide(Role::Prose, start, false, false);
+                        row.prose_at(start);
                     }
                 }
             } else {

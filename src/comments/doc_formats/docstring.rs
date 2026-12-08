@@ -219,7 +219,7 @@ fn mark_literal(rows: &mut [Row], index: usize) {
         }
     };
     match keep_len {
-        None => rows[index].decide(Role::Markup, 0, false, false),
+        None => rows[index].markup(),
         Some(bytes) => {
             let trimmed = rows[index].text.trim_end();
             let kept_text = trimmed[..bytes].to_string();
@@ -231,7 +231,7 @@ fn mark_literal(rows: &mut [Row], index: usize) {
     let end = block_end(rows, index + 1, indent);
     for follower in &mut rows[index + 1..end] {
         if !follower.blank() && follower.role.is_none() {
-            follower.decide(Role::Code, 0, false, false);
+            follower.code();
         }
     }
 }
@@ -253,13 +253,13 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
         if let Some(f_end) = foot_end
             && f_end < trimmed_len
         {
-            rows[index].decide(Role::Prose, f_end, true, false);
+            rows[index].prose_from(f_end, false);
             return index + 1;
         }
         for body in &mut rows[index..end] {
             body.explicit = true;
             if body.role.is_none() {
-                body.decide(Role::Markup, 0, false, false);
+                body.markup();
             }
         }
         return end;
@@ -274,9 +274,9 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
         start = rows[index].text.len();
     }
     if start < trimmed_len {
-        rows[index].decide(Role::Prose, start, true, false);
+        rows[index].prose_from(start, false);
     } else {
-        rows[index].decide(Role::Markup, 0, false, false);
+        rows[index].markup();
     }
 
     let mut options = index + 1;
@@ -285,7 +285,7 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
         if !FIELD_RE.is_match(&rows[options].text[opt_indent..]).unwrap_or(false) {
             break;
         }
-        rows[options].decide(Role::Markup, 0, false, false);
+        rows[options].markup();
         rows[options].explicit = true;
         options += 1;
     }
@@ -301,7 +301,7 @@ fn mark_explicit(rows: &mut [Row], index: usize) -> usize {
             && body.role.is_none()
             && !body.blank()
         {
-            body.decide(role, 0, false, false);
+            body.untagged(role);
         }
     }
     options
@@ -313,8 +313,7 @@ fn mark_first_body(rows: &mut [Row], index: usize, end: usize) {
             continue;
         }
         if body.role.is_none() {
-            body.begin = true;
-            body.tagged = true;
+            body.begin_tagged();
         }
         return;
     }
@@ -336,16 +335,16 @@ fn mark_field(rows: &mut [Row], index: usize, match_start: usize, match_end: usi
     if is_type_field(&name) {
         for body in &mut rows[index..end] {
             if body.role.is_none() {
-                body.decide(Role::Markup, 0, false, false);
+                body.markup();
             }
         }
         return end;
     }
     if rows[index].text[match_end..].trim().is_empty() {
-        rows[index].decide(Role::Markup, 0, false, false);
+        rows[index].markup();
         mark_first_body(rows, index, end);
     } else {
-        rows[index].decide(Role::Prose, match_end, true, true);
+        rows[index].prose_from(match_end, true);
     }
     index + 1
 }
@@ -360,7 +359,7 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
         let stripped = rows[index].text.trim();
         if stripped.starts_with(DOCTEST) {
             while index < rows.len() && !rows[index].blank() {
-                rows[index].decide(Role::Code, 0, false, false);
+                rows[index].code();
                 index += 1;
             }
             continue;
@@ -370,14 +369,14 @@ fn mark_rest(rows: &mut [Row], fields: bool) {
             let over = index + 2 < rows.len() && !rows[index + 1].blank() && is_adornment(rows[index + 2].text.trim());
             let count = if over { 3 } else { 1 };
             for step in 0..count {
-                rows[index + step].decide(Role::Markup, 0, false, false);
+                rows[index + step].markup();
             }
             index += count;
             continue;
         }
         if block_start && index + 1 < rows.len() && title_underline(stripped, rows[index + 1].text.trim()) {
-            rows[index].decide(Role::Markup, 0, false, false);
-            rows[index + 1].decide(Role::Markup, 0, false, false);
+            rows[index].markup();
+            rows[index + 1].markup();
             index += 2;
             continue;
         }
@@ -479,7 +478,7 @@ fn numpy_sections(rows: &[Row]) -> Vec<Section> {
 fn split_field(rows: &mut [Row], index: usize) -> bool {
     let row = &mut rows[index];
     let Some(colon) = colon_of(&row.text) else {
-        row.decide(Role::Markup, 0, false, false);
+        row.markup();
         return false;
     };
     let mut start = colon + 1;
@@ -488,10 +487,10 @@ fn split_field(rows: &mut [Row], index: usize) -> bool {
         start += 1;
     }
     if start >= row.text.trim_end().len() {
-        row.decide(Role::Markup, 0, false, false);
+        row.markup();
         return false;
     }
-    row.decide(Role::Prose, start, true, true);
+    row.prose_from(start, true);
     true
 }
 
@@ -507,8 +506,7 @@ fn google_fields(rows: &mut [Row], section: &Section) {
             indent = Some(row_indent);
             waiting = if split_field(rows, index) { None } else { Some(index) };
         } else if waiting.is_some() {
-            rows[index].begin = true;
-            rows[index].tagged = true;
+            rows[index].begin_tagged();
             waiting = None;
         }
     }
@@ -522,8 +520,7 @@ fn google_returns(rows: &mut [Row], section: &Section) {
         return;
     }
     if colon_of(&rows[first].text).is_none() {
-        rows[first].begin = true;
-        rows[first].tagged = true;
+        rows[first].begin_tagged();
     } else if !split_field(rows, first) {
         mark_first_body(rows, first, section.end);
     }
@@ -541,11 +538,10 @@ fn numpy_fields(rows: &mut [Row], section: &Section) {
             continue;
         }
         if row.indent() <= base {
-            row.decide(Role::Markup, 0, false, false);
+            row.markup();
             waiting = true;
         } else if waiting {
-            row.begin = true;
-            row.tagged = true;
+            row.begin_tagged();
             waiting = false;
         }
     }
@@ -564,8 +560,7 @@ fn numpy_see_also(rows: &mut [Row], section: &Section) {
         }
         if row.indent() > base {
             if waiting {
-                row.begin = true;
-                row.tagged = true;
+                row.begin_tagged();
                 waiting = false;
             }
             continue;
@@ -574,10 +569,10 @@ fn numpy_see_also(rows: &mut [Row], section: &Section) {
             None => waiting = false,
             Some(caps) => {
                 if let Some(desc) = caps.name("desc").filter(|m| !m.as_str().is_empty()) {
-                    row.decide(Role::Prose, desc.start(), true, true);
+                    row.prose_from(desc.start(), true);
                     waiting = false;
                 } else {
-                    row.decide(Role::Markup, 0, false, false);
+                    row.markup();
                     waiting = true;
                 }
             }
@@ -590,7 +585,7 @@ fn mark_sections(rows: &mut [Row], style: DocstringStyle) {
     let sections = if google { google_sections(rows) } else { numpy_sections(rows) };
     for section in &sections {
         for row in &mut rows[section.header..section.start] {
-            row.decide(Role::Markup, 0, false, false);
+            row.markup();
         }
         if is_field_section(&section.name) {
             if google {
@@ -629,7 +624,7 @@ where
                 && block_start
         };
         if is_def {
-            rows[index].decide(Role::Markup, 0, false, false);
+            rows[index].markup();
             rows[index + 1].begin = true;
         }
     }

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::comments::doc_formats::inline::Edit;
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Role, Row, mark_continuation, mark_head};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Row, mark_continuation, mark_head};
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
@@ -82,15 +82,18 @@ fn read_ldoc(rows: &mut [Row], tags: &Tags) {
             continue;
         }
         if name == "usage" {
-            let role = if rows[index].text[tag_end..].trim().is_empty() { Role::Markup } else { Role::Code };
-            rows[index].decide(role, 0, false, true);
+            if rows[index].text[tag_end..].trim().is_empty() {
+                rows[index].tag_markup();
+            } else {
+                rows[index].tag_code();
+            }
             for later in &mut rows[index + 1..end] {
-                later.decide(Role::Code, 0, false, false);
+                later.code();
             }
         } else if mark_head(rows, index, end, tag_end, |text| head_offset(&name, text)) {
             mark_continuation(&mut rows[index + 1..end], None);
         } else {
-            rows[index].decide(Role::Markup, 0, false, true);
+            rows[index].tag_markup();
         }
         index = end;
     }
@@ -170,6 +173,7 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
+    use crate::comments::doc_formats::Role;
     use crate::comments::doc_formats::testing::applied;
     use crate::comments::extract::{comments_of, language_of};
     use crate::document::places_of;

@@ -136,7 +136,7 @@ fn read_doxygen(rows: &mut [Row], tags: &Tags) {
         if index == 0
             && let Some(start) = is_trailing_doc(&row.text)
         {
-            row.decide(Role::Prose, start, true, false);
+            row.prose_from(start, false);
             continue;
         }
         read_command(row, tags);
@@ -152,9 +152,9 @@ fn read_command(row: &mut Row, tags: &Tags) {
     }
     if let Some(words) = prose_command_words(name) {
         let start = head_end(&row.text, end, words);
-        row.decide(Role::Prose, start, true, true);
+        row.prose_from(start, true);
     } else if LINE_COMMANDS.contains(name) || sigil == '@' {
-        row.decide(Role::Markup, 0, false, true);
+        row.tag_markup();
     }
 }
 

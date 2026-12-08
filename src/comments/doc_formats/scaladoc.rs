@@ -86,9 +86,9 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
             || javadoc::is_heading_start(&row.text)
             || javadoc::is_only_html(&row.text)
         {
-            row.decide(Role::Markup, 0, false, false);
+            row.markup();
         } else if let Some(block_end) = javadoc::block_match_end(&row.text) {
-            row.decide(Role::Prose, block_end, true, false);
+            row.prose_from(block_end, false);
         } else if indent_of(&row.text) > 0 {
             row.role = Some(Role::Prose);
         }
@@ -112,7 +112,7 @@ fn read_title(row: &mut Row, eq_len: usize, text_start: usize, text_end: usize) 
         row.text = text;
         row.columns = columns;
     }
-    row.decide(Role::Prose, 0, false, false);
+    row.prose();
 }
 
 /// Removes inline tags, HTML markup, wiki links, and `@define` variables from prose.

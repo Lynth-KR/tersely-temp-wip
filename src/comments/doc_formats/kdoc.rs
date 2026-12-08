@@ -44,13 +44,13 @@ fn read_kdoc(rows: &mut [Row], tags: &Tags) {
             continue;
         }
         let Some(base_words) = prose_tag_words(name) else {
-            row.decide(Role::Markup, 0, false, true);
+            row.tag_markup();
             continue;
         };
         let has_bracket = row.text[..found_end].ends_with(']');
         let words = if has_bracket { 0 } else { base_words };
         let start = head_end(&row.text, found_end, words);
-        row.decide(Role::Prose, start, true, true);
+        row.prose_from(start, true);
     }
 }
 

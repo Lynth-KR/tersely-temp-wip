@@ -109,11 +109,72 @@ impl Row {
     }
 
     /// Sets the role, byte start offset, and segment flags on this row.
-    pub(crate) fn decide(&mut self, role: Role, start: usize, begin: bool, tagged: bool) {
+    fn decide(&mut self, role: Role, start: usize, begin: bool, tagged: bool) {
         self.role = Some(role);
         self.start = start;
         self.begin = begin;
         self.tagged = tagged;
+    }
+
+    /// Decides the row as markup outside any tag.
+    pub(crate) fn markup(&mut self) {
+        self.decide(Role::Markup, 0, false, false);
+    }
+
+    /// Decides the row as the markup of a tag.
+    pub(crate) fn tag_markup(&mut self) {
+        self.decide(Role::Markup, 0, false, true);
+    }
+
+    /// Decides the row as code outside any tag.
+    pub(crate) fn code(&mut self) {
+        self.decide(Role::Code, 0, false, false);
+    }
+
+    /// Decides the row as code on the line of a tag.
+    pub(crate) fn tag_code(&mut self) {
+        self.decide(Role::Code, 0, false, true);
+    }
+
+    /// Decides the row as prose outside any tag.
+    pub(crate) fn prose(&mut self) {
+        self.decide(Role::Prose, 0, false, false);
+    }
+
+    /// Decides the row as prose from byte `start`, continuing the prose before it.
+    pub(crate) fn prose_at(&mut self, start: usize) {
+        self.decide(Role::Prose, start, false, false);
+    }
+
+    /// Decides the row as prose that starts a segment at byte `start`, after the head of a tag when `tagged`.
+    pub(crate) fn prose_from(&mut self, start: usize, tagged: bool) {
+        self.decide(Role::Prose, start, true, tagged);
+    }
+
+    /// Decides the row as prose that continues the text of a tag.
+    pub(crate) fn tag_continuation(&mut self) {
+        self.decide(Role::Prose, 0, false, true);
+    }
+
+    /// Decides the row as `role` outside any tag.
+    pub(crate) fn untagged(&mut self, role: Role) {
+        self.decide(role, 0, false, false);
+    }
+
+    /// Decides the head of a tag that ends at byte `end`.
+    /// The row is markup when the rest of it is blank, and prose from `end` otherwise.
+    pub(crate) fn head_at(&mut self, end: usize) {
+        if self.text[end..].trim().is_empty() {
+            self.tag_markup();
+        } else {
+            self.prose_from(end, true);
+        }
+    }
+
+    /// Makes the row start a segment of a tag, and leaves its role open.
+    pub(crate) fn begin_tagged(&mut self) {
+        self.begin = true;
+        self.tagged = true;
     }
 
     /// Slices `text` and `columns` from `self.start`.
@@ -244,14 +305,9 @@ pub(crate) fn mark_head(
         column += tag_end;
     }
     for head in &mut rows[index..index + line] {
-        head.decide(Role::Markup, 0, false, true);
+        head.tag_markup();
     }
-    let last = &mut rows[index + line];
-    if last.text[column..].trim().is_empty() {
-        last.decide(Role::Markup, 0, false, true);
-    } else {
-        last.decide(Role::Prose, column, true, true);
-    }
+    rows[index + line].head_at(column);
     true
 }
 
@@ -266,7 +322,7 @@ pub(crate) fn mark_continuation(rows: &mut [Row], mut code: Option<&mut commonma
         {
             row.role = Some(Role::Code);
         } else if !row.blank() {
-            row.decide(Role::Prose, 0, false, true);
+            row.tag_continuation();
         }
     }
 }
@@ -347,7 +403,7 @@ mod tests {
         let mut row = Row::new(1, text.to_string(), cols, "///".to_string());
         assert_eq!(row.indent(), 2);
         let byte_start = text.find("prose").ok_or("missing prose offset")?;
-        row.decide(Role::Prose, byte_start, true, false);
+        row.prose_from(byte_start, false);
         let (sliced_text, sliced_cols) = row.apply_start();
         assert_eq!(sliced_text, "prose");
         assert_eq!(sliced_cols, &[Some(7), Some(8), Some(9), Some(10), Some(11)]);

@@ -116,9 +116,9 @@ fn read_javadoc(rows: &mut [Row], tags: &Tags) {
             let name = name.to_string();
             read_tag(row, &name, end, tags);
         } else if is_table_start(&row.text) || is_heading_start(&row.text) || is_only_html(&row.text) {
-            row.decide(Role::Markup, 0, false, false);
+            row.markup();
         } else if let Some(block_end) = block_match_end(&row.text) {
-            row.decide(Role::Prose, block_end, true, false);
+            row.prose_from(block_end, false);
         }
     }
 }
@@ -155,7 +155,7 @@ fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
             let name = name.to_string();
             read_tag(row, &name, end, tags);
         } else if is_only_html(&row.text) {
-            row.decide(Role::Markup, 0, false, false);
+            row.markup();
         } else if indent_of(&row.text) > 0 {
             row.role = Some(Role::Prose);
         }
@@ -167,7 +167,7 @@ fn read_tag(row: &mut Row, name: &str, end: usize, tags: &Tags) {
         return;
     }
     if name == "serial" && matches!(row.text[end..].trim(), "include" | "exclude") {
-        row.decide(Role::Markup, 0, false, true);
+        row.tag_markup();
     } else {
         decide_tag(row, end, prose_tag_words(name));
     }

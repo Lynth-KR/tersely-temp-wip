@@ -111,9 +111,9 @@ fn read_csharp(rows: &mut [Row]) {
             in_code = true;
             let rest_blank = row.text[opening.end()..].trim().is_empty();
             if rest_blank {
-                row.decide(Role::Markup, 0, false, true);
+                row.tag_markup();
             } else {
-                row.decide(Role::Code, 0, false, false);
+                row.code();
             }
             continue;
         }
@@ -128,7 +128,11 @@ fn read_csharp(rows: &mut [Row]) {
         let tagged = is_field(&name);
         let edited = inline(row);
         if edited.as_ref().map_or_else(|| row.blank(), |(text, _)| text.trim().is_empty()) {
-            row.decide(Role::Markup, 0, false, tagged);
+            if tagged {
+                row.tag_markup();
+            } else {
+                row.markup();
+            }
         } else {
             if let Some((text, columns)) = edited {
                 row.text = text;
@@ -137,7 +141,7 @@ fn read_csharp(rows: &mut [Row]) {
             let lead = row.indent();
             row.trim_leading(lead);
             if starts {
-                row.decide(Role::Prose, 0, true, tagged);
+                row.prose_from(0, tagged);
             }
         }
     }

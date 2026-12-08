@@ -163,21 +163,21 @@ fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
         };
         let Some((line, column)) = end else {
             if !tags.contains(name) {
-                rows[index].decide(Role::Markup, 0, false, true);
+                rows[index].tag_markup();
             }
             continue;
         };
         let tag_end = if line == 0 { found_end } else { 0 };
         for head in &mut rows[index..index + line] {
-            head.decide(Role::Markup, 0, false, true);
+            head.tag_markup();
         }
         let last = &mut rows[index + line];
         if line == 0 {
-            last.decide(Role::Prose, tag_end + column, true, true);
+            last.prose_from(tag_end + column, true);
         } else if !last.text[column..].trim().is_empty() {
-            last.decide(Role::Prose, column, true, true);
+            last.prose_from(column, true);
         } else {
-            last.decide(Role::Markup, 0, false, true);
+            last.tag_markup();
         }
     }
 }

@@ -240,9 +240,9 @@ pub(crate) fn decide_tag(row: &mut Row, end: usize, words: Option<usize>) {
     match words {
         Some(words) => {
             let start = head_end(&row.text, end, words);
-            row.decide(Role::Prose, start, true, true);
+            row.prose_from(start, true);
         }
-        None => row.decide(Role::Markup, 0, false, true),
+        None => row.tag_markup(),
     }
 }
 
