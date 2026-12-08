@@ -35,8 +35,7 @@ const LAYERS: &[(&str, usize)] = &[
     ("lsp", 8),
 ];
 
-/// `document` re-exports `Scope` of `prose` for the modules that read units, so this one edge points up.
-const ALLOWED_EDGES: &[(&str, &str)] = &[("document", "prose")];
+const ALLOWED_EDGES: &[(&str, &str)] = &[];
 
 const IGNORED_CRATE_ITEMS: &[&str] = &["compile_regex", "compile_fancy_regex", "self"];
 

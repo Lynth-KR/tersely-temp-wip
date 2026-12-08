@@ -9,7 +9,6 @@ use std::sync::{Arc, LazyLock};
 use regex::Regex;
 
 use crate::error::{Error, Result};
-pub(crate) use crate::prose::Scope;
 
 /// A piece is one line of a document passed to Vale, with the 0-based byte offset in the source line of each byte.
 /// Every byte of a character holds the offset of that character, so `columns.len() == text.len()`.
@@ -172,6 +171,20 @@ fn line_table(text: &str, places: &[Option<Place>]) -> Vec<LineSpan> {
         span.end = span.end.max(end.unwrap_or(0));
     }
     table
+}
+
+/// The kind of block that a unit of prose comes from, which decides the rules that read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Scope {
+    Paragraph,
+    /// A heading, with its level from 1 to 6.
+    Heading(u8),
+    ListItem,
+    Quote,
+    TableHeader,
+    TableCell,
+    AltText,
+    FrontMatter,
 }
 
 /// A unit is a block of prose that Vale returns, with source places and sentence byte spans.

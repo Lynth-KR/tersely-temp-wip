@@ -97,8 +97,8 @@ mod tests {
         for word in ["encoded", "initialized", "written", "set", "split", "frozen", "hidden", "matched", "woken"] {
             assert!(class.contains(word), "{word} is no participle");
         }
-        // Harper marks `undefined` as an adjective that starts with `un`, and `output` is a noun for Tersely.
-        for word in ["undefined", "unchanged", "output", "the", "file", "recipe"] {
+        // Harper marks `undefined` as an adjective that starts with `un`.
+        for word in ["undefined", "unchanged", "the", "file", "recipe"] {
             assert!(!class.contains(word), "{word} is a participle");
         }
         Ok(())

@@ -7,13 +7,12 @@
 pub(crate) mod markdown;
 pub(crate) mod rst;
 pub(crate) mod rules;
-mod scope;
 pub(crate) mod sentences;
 mod source;
 
 use crate::document::{Segment, View};
 
-pub(crate) use scope::Scope;
+pub(crate) use crate::document::Scope;
 pub(crate) use source::Source;
 
 /// A format turns a source into units with a scope.

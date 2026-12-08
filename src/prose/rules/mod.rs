@@ -335,7 +335,7 @@ mod tests {
             assert_eq!(rule_names(scope), Vec::<&str>::new());
         }
         let text = "Note that it works.";
-        for scope in [Scope::Paragraph, Scope::Heading(1), Scope::TableHeader, Scope::Caption, Scope::FrontMatter] {
+        for scope in [Scope::Paragraph, Scope::Heading(1), Scope::TableHeader, Scope::FrontMatter] {
             assert_eq!(rules.check(text, scope, &whole(text))[0].rule, "Ceremony");
         }
         Ok(())
@@ -401,6 +401,7 @@ mod tests {
         assert_eq!(passive("The list is split in two."), 1);
         assert_eq!(passive("The list is not deleted."), 1);
         assert_eq!(passive("The list IS DELETED."), 1);
+        assert_eq!(passive("The file is output to stdout."), 1);
         // The match starts at `is` and ends with the participle.
         let text = "It is not deleted by the test.";
         let found = rules.check(text, Scope::Paragraph, &whole(text));
@@ -412,7 +413,7 @@ mod tests {
             "It is a deleted file.",
             "The files are supported.",
             "The test gets the deleted files.",
-            "The file is output here.",
+            "The file is the output.",
         ] {
             assert_eq!(passive(text), 0, "{text}");
         }
