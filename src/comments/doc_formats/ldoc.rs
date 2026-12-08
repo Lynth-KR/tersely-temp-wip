@@ -10,20 +10,29 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Row
 use crate::comments::extract::Language;
 use crate::text::{DocTag, Tags, match_tag};
 
-fn is_named(name: &str) -> bool {
-    matches!(name, "param" | "field" | "string" | "number" | "int" | "bool" | "func" | "tab" | "thread")
+/// The kind of an LDoc tag name, which sets where its head ends.
+#[derive(Clone, Copy)]
+enum Shape {
+    /// The text follows at once: `return`, `todo` and the like.
+    Text,
+    /// A name follows: `param`, `field` and the like.
+    Named,
+    /// A type and a name follow: `tparam` and `tfield`.
+    TypedNamed,
+    /// A type follows: `treturn`.
+    Typed,
 }
 
-fn is_typed_named(name: &str) -> bool {
-    matches!(name, "tparam" | "tfield")
-}
-
-fn is_typed(name: &str) -> bool {
-    name == "treturn"
-}
-
-fn is_text(name: &str) -> bool {
-    matches!(name, "return" | "raise" | "description" | "summary" | "fixme" | "todo" | "warning")
+impl Shape {
+    fn of(name: &str) -> Option<Self> {
+        match name {
+            "return" | "raise" | "description" | "summary" | "fixme" | "todo" | "warning" => Some(Self::Text),
+            "param" | "field" | "string" | "number" | "int" | "bool" | "func" | "tab" | "thread" => Some(Self::Named),
+            "tparam" | "tfield" => Some(Self::TypedNamed),
+            "treturn" => Some(Self::Typed),
+            _ => None,
+        }
+    }
 }
 
 static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*[\w.:]+"));
@@ -32,70 +41,85 @@ static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\
 
 static REFERENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"@\{([^{}|\s]+)(?:\|([^{}]*))?\}"));
 
-fn head_offset(name: &str, text: &str) -> Option<usize> {
-    if is_text(name) {
-        let trimmed = text.trim_start_matches([' ', '\t']);
-        return Some(text.len() - trimmed.len());
+fn head_offset(shape: Shape, text: &str) -> usize {
+    if matches!(shape, Shape::Text) {
+        return text.len() - text.trim_start_matches([' ', '\t']).len();
     }
     let mut offset = 0usize;
-    if is_typed_named(name) || is_typed(name) {
+    if matches!(shape, Shape::TypedNamed | Shape::Typed) {
         let Some(found) = WORD_RE.find(text) else {
-            return Some(0);
+            return 0;
         };
         offset = found.end();
     }
-    if is_named(name) || is_typed_named(name) {
+    if matches!(shape, Shape::Named | Shape::TypedNamed) {
         let Some(found) = NAME_RE.find(&text[offset..]) else {
-            return Some(offset);
+            return offset;
         };
         offset += found.end();
-    } else if !is_typed(name) {
-        return None;
     }
     let rest = &text[offset..];
-    let trimmed = rest.trim_start_matches([' ', '\t']);
-    Some(offset + (rest.len() - trimmed.len()))
+    offset + rest.len() - rest.trim_start_matches([' ', '\t']).len()
 }
 
-fn tag_match(row: &Row) -> Option<(String, usize)> {
+/// What an LDoc tag row asks of the reader.
+#[derive(Clone, Copy)]
+enum Tag {
+    /// A tag of the project, which the reader leaves alone.
+    Project,
+    Usage,
+    /// A tag with the head of this shape, or a tag that LDoc does not know when the shape is `None`.
+    Head(Option<Shape>),
+}
+
+/// Returns the tag that opens `row` and the byte index where its name ends.
+fn tag_match(row: &Row, tags: &Tags) -> Option<(Tag, usize)> {
     if row.role.is_some() {
         return None;
     }
     let DocTag { sigil, name, end } = match_tag(&row.text)?;
-    (sigil == '@').then_some((name.to_string(), end))
+    if sigil != '@' {
+        return None;
+    }
+    let tag = if tags.contains(name) {
+        Tag::Project
+    } else if name == "usage" {
+        Tag::Usage
+    } else {
+        Tag::Head(Shape::of(name))
+    };
+    Some((tag, end))
 }
 
 /// Classifies each row of an LDoc comment as prose, markup, or code.
 fn read_ldoc(rows: &mut [Row], tags: &Tags) {
-    let mut index = 0usize;
-    while index < rows.len() {
-        let Some((name, tag_end)) = tag_match(&rows[index]) else {
-            index += 1;
-            continue;
-        };
-        let mut end = index + 1;
-        while end < rows.len() && tag_match(&rows[end]).is_none() {
-            end += 1;
-        }
-        if tags.contains(&name) {
-            index = end;
-            continue;
-        }
-        if name == "usage" {
-            if rows[index].text[tag_end..].trim().is_empty() {
-                rows[index].tag_markup();
-            } else {
-                rows[index].tag_code();
+    let starts: Vec<(usize, Tag, usize)> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(index, row)| tag_match(row, tags).map(|(tag, tag_end)| (index, tag, tag_end)))
+        .collect();
+    for (position, &(index, tag, tag_end)) in starts.iter().enumerate() {
+        let end = starts.get(position + 1).map_or(rows.len(), |next| next.0);
+        match tag {
+            Tag::Project => {}
+            Tag::Usage => {
+                if rows[index].text[tag_end..].trim().is_empty() {
+                    rows[index].tag_markup();
+                } else {
+                    rows[index].tag_code();
+                }
+                for later in &mut rows[index + 1..end] {
+                    later.code();
+                }
             }
-            for later in &mut rows[index + 1..end] {
-                later.code();
+            Tag::Head(shape) => {
+                if mark_head(rows, index, end, tag_end, |text| shape.map(|shape| head_offset(shape, text))) {
+                    mark_continuation(&mut rows[index + 1..end], None);
+                } else {
+                    rows[index].tag_markup();
+                }
             }
-        } else if mark_head(rows, index, end, tag_end, |text| head_offset(&name, text)) {
-            mark_continuation(&mut rows[index + 1..end], None);
-        } else {
-            rows[index].tag_markup();
         }
-        index = end;
     }
 }
 
