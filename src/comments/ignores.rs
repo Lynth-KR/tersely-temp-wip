@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::comments::extract::Comment;
 use crate::document::places_of;
-use crate::ignores::{blank, compile_ignore_patterns, mask};
+use crate::ignores::{IgnorePattern, blank, mask};
 
 /// Maps each byte of `text` to the byte offset in `line` of its character.
 /// The search starts at the byte `begin` of `line`.
@@ -99,11 +99,9 @@ fn apply_edit(comments: &mut BTreeMap<usize, Comment>, lines: &mut [String], num
 pub(crate) fn blank_ignored(
     comments: &mut BTreeMap<usize, Comment>,
     lines: &mut [String],
-    block_ignores: &[String],
-    token_ignores: &[String],
+    block_patterns: &[IgnorePattern],
+    token_patterns: &[IgnorePattern],
 ) {
-    let block_patterns = compile_ignore_patterns(block_ignores);
-    let token_patterns = compile_ignore_patterns(token_ignores);
     if block_patterns.is_empty() && token_patterns.is_empty() {
         return;
     }
@@ -112,7 +110,7 @@ pub(crate) fn blank_ignored(
         for block in blocks(comments) {
             let joined: String = block.iter().map(|n| comments[n].text.as_str()).collect::<Vec<_>>().join("\n");
             let mut byte_spans = Vec::new();
-            for pat in &block_patterns {
+            for pat in block_patterns {
                 pat.find_ranges(&joined, &mut byte_spans);
             }
             if byte_spans.is_empty() {
@@ -130,7 +128,7 @@ pub(crate) fn blank_ignored(
         for number in numbers {
             let text = &comments[&number].text;
             let mut byte_spans = Vec::new();
-            for pat in &token_patterns {
+            for pat in token_patterns {
                 pat.find_ranges(text, &mut byte_spans);
             }
             if byte_spans.is_empty() {
@@ -145,6 +143,7 @@ pub(crate) fn blank_ignored(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ignores::compile_ignore_patterns;
 
     #[test]
     fn align_uses_unicode_char_indices() {
@@ -169,7 +168,7 @@ mod tests {
                 column: 12,
             },
         )]);
-        blank_ignored(&mut comments, &mut lines, &[], &["skip".to_string()]);
+        blank_ignored(&mut comments, &mut lines, &[], &compile_ignore_patterns(&["skip".to_string()]));
         assert_eq!(lines[0], "x = \"skip\"  # café `__` here.");
         assert_eq!(comments[&1].text, "café `__` here.");
     }
@@ -216,8 +215,8 @@ mod tests {
         blank_ignored(
             &mut comments,
             &mut lines,
-            &[r"(?s)café.*skip\.".to_string()],
-            &[r"(?<=@contract )\S+:?".to_string()],
+            &compile_ignore_patterns(&[r"(?s)café.*skip\.".to_string()]),
+            &compile_ignore_patterns(&[r"(?<=@contract )\S+:?".to_string()]),
         );
         // A blanked character keeps its byte width, so a byte offset in the text is an offset in the line.
         assert_eq!(comments[&1].text, "One;       ");

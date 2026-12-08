@@ -156,7 +156,7 @@ fn sentence_splits(lines: &[String], units: &[Unit], rows: &HashSet<usize>) -> V
 
 /// Computes Markdown reflow and sentence-split edits using a shared Vale pool.
 pub(super) fn markdown_edits(ctx: &ReflowContext<'_>, found: &[Finding], vale: &mut ValePool) -> Result<Vec<Edit>> {
-    let seg = segment_of_file(ctx.lines, &ctx.config.block_ignores, &ctx.config.token_ignores, &ctx.config.tags());
+    let seg = segment_of_file(ctx.lines, ctx.config.block_patterns(), ctx.config.token_patterns(), ctx.config.tags());
     let mut view = vale.read_view(&[seg], &ctx.config.terms)?;
     let mut reflowed = HashSet::new();
     let kept = inline_directive_lines(&view);

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Compiles `block-ignores` and `token-ignores` patterns and masks matched spans in prose.
 
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, RwLock};
-
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 /// Compiled ignore pattern backed by `regex::Regex` when possible and `fancy_regex::Regex` for lookaround.
+#[derive(Clone, Debug)]
 pub(crate) enum IgnorePattern {
     Plain(Regex),
     Fancy(FancyRegex),
 }
 
 impl IgnorePattern {
-    fn compile(pattern: &str) -> Option<Self> {
+    pub(crate) fn compile(pattern: &str) -> Option<Self> {
         Regex::new(pattern).ok().map(Self::Plain).or_else(|| FancyRegex::new(pattern).ok().map(Self::Fancy))
     }
 
@@ -27,40 +25,33 @@ impl IgnorePattern {
     }
 }
 
-static IGNORE_CACHE: LazyLock<RwLock<HashMap<String, Option<Arc<IgnorePattern>>>>> =
-    LazyLock::new(|| RwLock::new(HashMap::new()));
-
-/// Returns the cached compiled `pattern`, or `None` when it is not a valid expression.
-fn compiled(pattern: &str) -> Option<Arc<IgnorePattern>> {
-    let cache = &*IGNORE_CACHE;
-    if let Ok(guard) = cache.read()
-        && let Some(entry) = guard.get(pattern)
-    {
-        return entry.clone();
-    }
-    let entry = IgnorePattern::compile(pattern).map(Arc::new);
-    match cache.write() {
-        Ok(mut guard) => guard.entry(pattern.to_string()).or_insert(entry).clone(),
-        Err(_) => entry,
-    }
+/// Returns the compiled ignore patterns in the order of `patterns`, skipping invalid expressions.
+pub(crate) fn compile_ignore_patterns(patterns: &[String]) -> Vec<IgnorePattern> {
+    patterns.iter().filter_map(|pattern| IgnorePattern::compile(pattern)).collect()
 }
 
-/// Returns cached compiled ignore patterns in the order of `patterns`, skipping invalid expressions.
-pub(crate) fn compile_ignore_patterns(patterns: &[String]) -> Vec<Arc<IgnorePattern>> {
-    patterns.iter().filter_map(|pattern| compiled(pattern)).collect()
-}
-
-/// Returns each character of `text` with its byte offset.
-/// A character that starts inside one of the byte `spans` becomes spaces as wide as the character.
+/// Returns the bytes of `text` with every character that starts inside one of the byte `spans` replaced by spaces.
 /// A line feed stays.
 /// The replacement keeps the byte length of the text, so an offset in the replaced text is an offset in `text`.
-fn blank_characters(text: &str, spans: &[(usize, usize)]) -> Vec<(usize, String)> {
-    text.char_indices()
-        .map(|(at, ch)| {
-            let inside = spans.iter().any(|&(start, end)| start <= at && at < end);
-            (at, if inside && ch != '\n' { " ".repeat(ch.len_utf8()) } else { ch.to_string() })
-        })
-        .collect()
+fn blank_bytes(text: &str, spans: &[(usize, usize)]) -> Vec<u8> {
+    let mut out = text.as_bytes().to_vec();
+    for &(start, end) in spans {
+        let (from, to) = (text.ceil_char_boundary(start.min(text.len())), text.ceil_char_boundary(end.min(text.len())));
+        if from >= to {
+            continue;
+        }
+        for (at, ch) in text[from..to].char_indices() {
+            if ch != '\n' {
+                out[from + at..from + at + ch.len_utf8()].fill(b' ');
+            }
+        }
+    }
+    out
+}
+
+/// Returns the text of `bytes`, which holds ASCII in place of whole characters of `text`.
+fn text_of_bytes(bytes: Vec<u8>, text: &str) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|_| text.to_string())
 }
 
 /// Replaces every character inside the byte `spans` with spaces of the same width, keeping newlines intact.
@@ -68,7 +59,7 @@ pub(crate) fn blank(text: &str, spans: &[(usize, usize)]) -> String {
     if spans.is_empty() {
         return text.to_string();
     }
-    blank_characters(text, spans).into_iter().map(|(_, replaced)| replaced).collect()
+    text_of_bytes(blank_bytes(text, spans), text)
 }
 
 /// Masks matches from `token-ignores` given as byte `spans`, using inline backtick placeholders where needed.
@@ -77,24 +68,36 @@ pub(crate) fn mask(text: &str, spans: &[(usize, usize)]) -> String {
     if spans.is_empty() {
         return text.to_string();
     }
-    let mut chars = blank_characters(text, spans);
-    let width = |at: usize| text[at..].chars().next().map_or(1, char::len_utf8);
+    let mut out = blank_bytes(text, spans);
     for &(start, end) in spans {
         let hi = end.min(text.len());
         let lo = start.min(hi);
-        let (first, last) = (chars.partition_point(|&(at, _)| at < lo), chars.partition_point(|&(at, _)| at < hi));
-        if last - first >= 3 {
-            let line = text[hi..].split('\n').next().unwrap_or_default();
-            if line.chars().any(|c| !c.is_whitespace()) {
-                chars[first].1 = format!("`{}", "_".repeat(width(chars[first].0) - 1));
-                for (at, replaced) in &mut chars[first + 1..last - 1] {
-                    *replaced = "_".repeat(width(*at));
-                }
-                chars[last - 1].1 = format!("{}`", "_".repeat(width(chars[last - 1].0) - 1));
+        let (from, to) = (text.ceil_char_boundary(lo), text.ceil_char_boundary(hi));
+        let covered = &text[from..to];
+        let count = covered.chars().count();
+        if count < 3
+            || !text
+                .get(hi..)
+                .unwrap_or_default()
+                .split('\n')
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .any(|c| !c.is_whitespace())
+        {
+            continue;
+        }
+        for (step, (at, ch)) in covered.char_indices().enumerate() {
+            let range = from + at..from + at + ch.len_utf8();
+            out[range.clone()].fill(b'_');
+            if step == 0 {
+                out[range.start] = b'`';
+            } else if step + 1 == count {
+                out[range.end - 1] = b'`';
             }
         }
     }
-    chars.into_iter().map(|(_, replaced)| replaced).collect()
+    text_of_bytes(out, text)
 }
 
 #[cfg(test)]
@@ -111,15 +114,17 @@ mod tests {
     }
 
     #[test]
-    fn compile_ignore_patterns_caches_and_prefers_plain_regex() {
+    fn overlapping_spans_apply_one_after_the_other() {
+        assert_eq!(mask("ab cdefgh ij", &[(3, 9), (5, 8)]), "ab `_`_`` ij");
+        assert_eq!(blank("abcdef\ngh", &[(1, 4), (3, 8)]), "a     \n h");
+    }
+
+    #[test]
+    fn compile_ignore_patterns_prefers_plain_regex_and_skips_invalid_ones() {
         let patterns = vec![r"\bHiGHS\b".to_string(), r"(?<=@contract )\w+:?".to_string(), "[unclosed".to_string()];
-        let first = compile_ignore_patterns(&patterns);
-        let second = compile_ignore_patterns(&patterns);
-        assert_eq!(first.len(), 2);
-        assert_eq!(second.len(), 2);
-        assert!(Arc::ptr_eq(&first[0], &second[0]));
-        assert!(Arc::ptr_eq(&first[1], &second[1]));
-        assert!(matches!(*first[0], IgnorePattern::Plain(_)));
-        assert!(matches!(*first[1], IgnorePattern::Fancy(_)));
+        let compiled = compile_ignore_patterns(&patterns);
+        assert_eq!(compiled.len(), 2);
+        assert!(matches!(compiled[0], IgnorePattern::Plain(_)));
+        assert!(matches!(compiled[1], IgnorePattern::Fancy(_)));
     }
 }

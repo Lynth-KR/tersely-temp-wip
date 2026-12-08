@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use clap::Args;
 use fancy_regex::Regex as FancyRegex;
@@ -16,6 +16,7 @@ use crate::comments::doc_formats::{DocStyle, DocstringStyle, LuaDocStyle};
 use crate::diagnostic::Severity;
 use crate::error::{Error, Result};
 use crate::git::git_root;
+use crate::ignores::{IgnorePattern, compile_ignore_patterns};
 use crate::paths::{clean_path, kind_path, matches, resolve_path};
 use crate::rules::{RuleOptions, is_suppressible};
 use crate::text::Tags;
@@ -48,7 +49,26 @@ pub(crate) struct Config {
     pub(crate) lua_doc_style: LuaDocStyle,
     pub(crate) required_version: String,
     pub(crate) use_directives: bool,
+    #[serde(skip)]
+    pub(crate) compiled: Compiled,
 }
+
+/// What `Config` builds from its lists the first time that a check asks for it.
+/// It stays out of the comparison of two configurations.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Compiled {
+    tags: OnceLock<Tags>,
+    block_ignores: OnceLock<Vec<IgnorePattern>>,
+    token_ignores: OnceLock<Vec<IgnorePattern>>,
+}
+
+impl PartialEq for Compiled {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Compiled {}
 
 impl Default for Config {
     fn default() -> Self {
@@ -73,6 +93,7 @@ impl Default for Config {
             lua_doc_style: LuaDocStyle::LuaCats,
             required_version: String::new(),
             use_directives: true,
+            compiled: Compiled::default(),
         }
     }
 }
@@ -97,9 +118,19 @@ impl Config {
         DocStyle { docstring: self.docstring_style, lua_doc: self.lua_doc_style }
     }
 
-    /// Returns project line and paragraph tags as hash sets.
-    pub(crate) fn tags(&self) -> Tags {
-        Tags::new(self.line_tags.iter().cloned(), self.paragraph_tags.iter().cloned())
+    /// Returns the project line and paragraph tags, which a `Config` builds once.
+    pub(crate) fn tags(&self) -> &Tags {
+        self.compiled.tags.get_or_init(|| Tags::new(&self.line_tags, &self.paragraph_tags))
+    }
+
+    /// Returns the compiled `block-ignores`, which a `Config` builds once.
+    pub(crate) fn block_patterns(&self) -> &[IgnorePattern] {
+        self.compiled.block_ignores.get_or_init(|| compile_ignore_patterns(&self.block_ignores))
+    }
+
+    /// Returns the compiled `token-ignores`, which a `Config` builds once.
+    pub(crate) fn token_patterns(&self) -> &[IgnorePattern] {
+        self.compiled.token_ignores.get_or_init(|| compile_ignore_patterns(&self.token_ignores))
     }
 
     /// Returns the rules that apply to `path` under `select`, `ignore`, and `per-file-ignores`.
@@ -430,6 +461,7 @@ impl RawConfig {
             lua_doc_style: self.lua_doc_style.unwrap_or(default.lua_doc_style),
             required_version: self.required_version.unwrap_or(default.required_version),
             use_directives: default.use_directives,
+            compiled: Compiled::default(),
         }
     }
 
@@ -750,5 +782,27 @@ mod tests {
     #[test]
     fn the_default_style_is_google() {
         assert_eq!(Config::default().docstring_style, DocstringStyle::Google);
+    }
+
+    #[test]
+    fn a_config_builds_its_tags_and_patterns_once() {
+        let config = Config {
+            line_tags: vec!["Guide:".to_string()],
+            block_ignores: vec!["a+".to_string()],
+            ..Config::default()
+        };
+        assert!(std::ptr::eq(config.tags(), config.tags()));
+        assert!(std::ptr::eq(config.block_patterns(), config.block_patterns()));
+        assert_eq!(config.tags().kind_of("Guide:"), Some(crate::text::TagKind::Line));
+        assert_eq!(config.block_patterns().len(), 1);
+        assert!(config.token_patterns().is_empty());
+        assert_eq!(
+            config,
+            Config {
+                line_tags: vec!["Guide:".to_string()],
+                block_ignores: vec!["a+".to_string()],
+                ..Config::default()
+            }
+        );
     }
 }

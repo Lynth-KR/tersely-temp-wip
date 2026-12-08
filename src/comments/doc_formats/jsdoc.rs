@@ -162,7 +162,7 @@ fn read_jsdoc(rows: &mut [Row], tags: &Tags) {
             head_end(&texts, name)
         };
         let Some((line, column)) = end else {
-            if !tags.is_paragraph(name) {
+            if !tags.contains(name) {
                 rows[index].decide(Role::Markup, 0, false, true);
             }
             continue;

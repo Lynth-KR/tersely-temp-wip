@@ -2,7 +2,7 @@
 //! Shared comment-marker constants, inline code span masking, tags, and directive helpers.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::LazyLock;
 
@@ -68,59 +68,46 @@ pub(crate) enum TagKind {
 /// Project tags and labels read across all comment formats and Markdown.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tags {
-    line: HashSet<String>,
-    paragraph: HashSet<String>,
+    kinds: HashMap<String, TagKind>,
+    /// The tags that end with a colon, ordered by name.
     labels: Vec<(String, TagKind)>,
 }
 
 impl Tags {
     /// Builds the tags from the names of line tags and paragraph tags, and orders the labels once.
+    /// A line tag wins over a paragraph tag of the same name.
     pub(crate) fn new<L, P, S>(line: L, paragraph: P) -> Self
     where
         L: IntoIterator<Item = S>,
         P: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        let line: HashSet<String> = line.into_iter().map(Into::into).collect();
-        let paragraph: HashSet<String> = paragraph.into_iter().map(Into::into).collect();
-        let mut labels: Vec<(String, TagKind)> = line
-            .iter()
-            .map(|tag| (tag, TagKind::Line))
-            .chain(paragraph.iter().map(|tag| (tag, TagKind::Paragraph)))
-            .filter(|(tag, _)| tag.ends_with(':'))
-            .map(|(tag, kind)| (tag.clone(), kind))
-            .collect();
-        labels.sort_unstable_by(|a, b| {
-            a.0.cmp(&b.0).then_with(|| (a.1 == TagKind::Paragraph).cmp(&(b.1 == TagKind::Paragraph)))
-        });
-        labels.dedup_by(|later, first| later.0 == first.0);
-        Self { line, paragraph, labels }
+        let mut kinds: HashMap<String, TagKind> = HashMap::new();
+        for tag in paragraph {
+            kinds.insert(tag.into(), TagKind::Paragraph);
+        }
+        for tag in line {
+            kinds.insert(tag.into(), TagKind::Line);
+        }
+        let mut labels: Vec<(String, TagKind)> =
+            kinds.iter().filter(|(tag, _)| tag.ends_with(':')).map(|(tag, &kind)| (tag.clone(), kind)).collect();
+        labels.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        Self { kinds, labels }
     }
 
-    /// Returns the kind of the tag `name`, and a line tag wins over a paragraph tag of the same name.
+    /// Returns the kind of the tag `name`.
     pub(crate) fn kind_of(&self, name: &str) -> Option<TagKind> {
-        if self.line.contains(name) {
-            Some(TagKind::Line)
-        } else if self.paragraph.contains(name) {
-            Some(TagKind::Paragraph)
-        } else {
-            None
-        }
+        self.kinds.get(name).copied()
     }
 
     /// Reports whether `name` is a line tag or a paragraph tag.
     pub(crate) fn contains(&self, name: &str) -> bool {
-        self.kind_of(name).is_some()
+        self.kinds.contains_key(name)
     }
 
     /// Reports whether `name` is a line tag.
     pub(crate) fn is_line(&self, name: &str) -> bool {
-        self.line.contains(name)
-    }
-
-    /// Reports whether `name` is a paragraph tag.
-    pub(crate) fn is_paragraph(&self, name: &str) -> bool {
-        self.paragraph.contains(name)
+        self.kind_of(name) == Some(TagKind::Line)
     }
 }
 

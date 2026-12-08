@@ -89,8 +89,12 @@ fn parse_in_memory(path: &str, kind: &str, is_markdown: bool, text: &str, settin
     if is_markdown {
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let (segment, prose_bytes) = if file_needs_vale(settings, path, true) {
-            let seg =
-                markdown::segment_of_file(&lines, &settings.block_ignores, &settings.token_ignores, &settings.tags());
+            let seg = markdown::segment_of_file(
+                &lines,
+                settings.block_patterns(),
+                settings.token_patterns(),
+                settings.tags(),
+            );
             let bytes = segment_prose_bytes(&seg);
             (Some(seg), bytes)
         } else {

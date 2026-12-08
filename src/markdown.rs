@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Findings for Markdown files under the prose rules of `tersely`.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
@@ -9,7 +10,7 @@ use regex::Regex;
 use crate::comments::extract::Comment;
 use crate::diagnostic::{Finding, Severity};
 use crate::document::{Piece, RawLine, Segment, Unit, View, markdown_segment};
-use crate::ignores::{blank, compile_ignore_patterns, mask};
+use crate::ignores::{IgnorePattern, blank, mask};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
 static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*<!--\s*(tersely:.*?)\s*-->\s*\z"));
@@ -71,48 +72,55 @@ pub(crate) fn vale_comments(view: &View, lines: &[String]) -> Vec<Finding> {
 }
 
 /// Blanks `<!-- vale ... -->` markers, `block-ignores`, and masks `token-ignores` while keeping line numbers intact.
-pub(crate) fn blanked(text: &str, block_ignores: &[String], token_ignores: &[String]) -> String {
+pub(crate) fn blanked<'a>(
+    text: &'a str,
+    block_patterns: &[IgnorePattern],
+    token_patterns: &[IgnorePattern],
+) -> Cow<'a, str> {
     let text = VALE_COMMENT_RE
-        .replace_all(text, |caps: &regex::Captures<'_>| format!("{}{}", &caps[1], " ".repeat(caps[2].len())))
-        .into_owned();
+        .replace_all(text, |caps: &regex::Captures<'_>| format!("{}{}", &caps[1], " ".repeat(caps[2].len())));
 
-    let block_res = compile_ignore_patterns(block_ignores);
-    let text = if block_res.is_empty() {
+    let text = if block_patterns.is_empty() {
         text
     } else {
         let mut byte_spans = Vec::new();
-        for re in &block_res {
+        for re in block_patterns {
             re.find_ranges(&text, &mut byte_spans);
         }
-        if byte_spans.is_empty() { text } else { blank(&text, &byte_spans) }
+        if byte_spans.is_empty() { text } else { Cow::Owned(blank(&text, &byte_spans)) }
     };
 
-    let token_res = compile_ignore_patterns(token_ignores);
-    if token_res.is_empty() {
+    if token_patterns.is_empty() {
         return text;
     }
-    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
-    for line in &mut lines {
+    let mut out = String::with_capacity(text.len());
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
         let mut byte_spans = Vec::new();
-        for re in &token_res {
+        for re in token_patterns {
             re.find_ranges(line, &mut byte_spans);
         }
-        if !byte_spans.is_empty() {
-            *line = mask(line, &byte_spans);
+        if byte_spans.is_empty() {
+            out.push_str(line);
+        } else {
+            out.push_str(&mask(line, &byte_spans));
         }
     }
-    lines.join("\n")
+    Cow::Owned(out)
 }
 
 /// Converts Markdown lines into a single `Segment` with ignores blanked and project labels stripped.
 pub(crate) fn segment_of_file(
     lines: &[String],
-    block_ignores: &[String],
-    token_ignores: &[String],
+    block_patterns: &[IgnorePattern],
+    token_patterns: &[IgnorePattern],
     tags: &Tags,
 ) -> Segment {
     let joined = lines.join("\n");
-    let mut segment = markdown_segment(blanked(&joined, block_ignores, token_ignores).split('\n').map(str::to_string));
+    let mut segment =
+        markdown_segment(blanked(&joined, block_patterns, token_patterns).split('\n').map(str::to_string));
     for piece in &mut segment.pieces {
         let Some((kind, rest)) = label_of(&piece.text, tags) else {
             continue;
@@ -120,14 +128,10 @@ pub(crate) fn segment_of_file(
         if kind == TagKind::Line {
             *piece = Piece { line: piece.line, text: String::new(), columns: Vec::new() };
         } else {
-            let rest_owned = rest.to_string();
-            let trimmed = piece.text.trim_start();
-            let indent_bytes = piece.text.len() - trimmed.len();
-            let start_bytes = piece.text.len() - rest_owned.len();
-            let mut columns = piece.columns[..indent_bytes].to_vec();
-            columns.extend_from_slice(&piece.columns[start_bytes..]);
-            let new_text = format!("{}{}", &piece.text[..indent_bytes], rest_owned);
-            *piece = Piece { line: piece.line, text: new_text, columns };
+            let indent = piece.text.len() - piece.text.trim_start().len();
+            let start = piece.text.len() - rest.len();
+            piece.text.replace_range(indent..start, "");
+            piece.columns.drain(indent..start);
         }
     }
     segment
@@ -149,17 +153,24 @@ pub(crate) fn lead_free(units: &mut [Unit], lines: &[String]) {
 }
 
 /// Removes inline `tersely:` directives from line ends so line width ignores trailing directives.
-pub(crate) fn strip_inline_directives(view: &View, lines: &[String]) -> Vec<String> {
+/// The lines stay borrowed when no line has one.
+pub(crate) fn strip_inline_directives<'a>(view: &View, lines: &'a [String]) -> Cow<'a, [String]> {
     let kept = inline_directive_lines(view);
+    if kept.is_empty() {
+        return Cow::Borrowed(lines);
+    }
     let trailing_re = &*TRAILING_DIRECTIVE_RE;
-    lines
-        .iter()
-        .enumerate()
-        .map(|(idx, line)| {
-            let number = idx + 1;
-            if kept.contains(&number) { trailing_re.replace(line, "").into_owned() } else { line.clone() }
-        })
-        .collect()
+    Cow::Owned(
+        lines
+            .iter()
+            .enumerate()
+            .map(
+                |(idx, line)| {
+                    if kept.contains(&(idx + 1)) { trailing_re.replace(line, "").into_owned() } else { line.clone() }
+                },
+            )
+            .collect(),
+    )
 }
 
 /// Returns 1-based line numbers ending with a Markdown hard line break.
@@ -172,12 +183,13 @@ pub(crate) fn hard_break_lines(lines: &[String]) -> HashSet<usize> {
 mod tests {
     use super::*;
     use crate::document::{Place, Span};
+    use crate::ignores::compile_ignore_patterns;
     use std::error::Error;
 
     #[test]
     fn segment_of_file_handles_unicode_token_ignores_and_labels() {
         let tags = Tags::new(["Guide:"], ["cause:"]);
-        let token_ignores = vec![r"\bMathOpt\b".to_string()];
+        let token_ignores = compile_ignore_patterns(&[r"\bMathOpt\b".to_string()]);
         let lines =
             vec!["\u{00a0}cause: café.".to_string(), "Guide: docs/a.md".to_string(), "Café MathOpt text.".to_string()];
         let seg = segment_of_file(&lines, &[], &token_ignores, &tags);
@@ -192,7 +204,8 @@ mod tests {
     #[test]
     fn an_ignored_non_ascii_text_keeps_the_byte_offsets_of_its_line() {
         let lines = vec!["\u{65e5}\u{672c} x \u{e9}.".to_string()];
-        let seg = segment_of_file(&lines, &[], &["\u{65e5}\u{672c}".to_string()], &Tags::default());
+        let seg =
+            segment_of_file(&lines, &[], &compile_ignore_patterns(&["\u{65e5}\u{672c}".to_string()]), &Tags::default());
         assert_eq!(seg.pieces[0].text, "       x \u{e9}.");
         let x = lines[0].find('x').unwrap_or_default();
         assert_eq!(seg.pieces[0].columns[x], Some(x));
@@ -201,7 +214,7 @@ mod tests {
 
     #[test]
     fn blanked_replaces_vale_comments_and_ignores() {
-        let block_ignores = vec![r"Skip block\.".to_string()];
+        let block_ignores = compile_ignore_patterns(&[r"Skip block\.".to_string()]);
         let text = "<!-- vale off -->\nSkip block.\nKeep.";
         let out = blanked(text, &block_ignores, &[]);
         assert_eq!(out, "<!--      off -->\n           \nKeep.");

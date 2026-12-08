@@ -252,7 +252,7 @@ mod tests {
         let mut segs = BTreeMap::new();
         segs.insert(
             "a.md".to_string(),
-            vec![segment_of_file(&lines, &cfg.block_ignores, &cfg.token_ignores, &cfg.tags())],
+            vec![segment_of_file(&lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags())],
         );
         let sources = BTreeMap::from([("a.md".to_string(), lines.as_slice())]);
         let (views, alerts) = read_prose(&styles, &segs, &sources, &cfg.terms)?;
@@ -267,7 +267,7 @@ mod tests {
         let mut second_segs = BTreeMap::new();
         second_segs.insert(
             "a.md".to_string(),
-            vec![segment_of_file(&second_lines, &cfg.block_ignores, &cfg.token_ignores, &cfg.tags())],
+            vec![segment_of_file(&second_lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags())],
         );
         let second_sources = BTreeMap::from([("a.md".to_string(), second_lines.as_slice())]);
         let (second_views, second_alerts) = read_prose(&styles, &second_segs, &second_sources, &cfg.terms)?;

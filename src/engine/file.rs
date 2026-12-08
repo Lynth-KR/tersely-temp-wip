@@ -38,10 +38,10 @@ pub(crate) fn classify_source(
     let style = config.doc_style();
     let own = own_code_lines(&lines, &comments, language, style);
     mark_code(&mut comments, &own);
-    blank_ignored(&mut comments, &mut lines, &config.block_ignores, &config.token_ignores);
+    blank_ignored(&mut comments, &mut lines, config.block_patterns(), config.token_patterns());
     let directives: HashSet<usize> = directive_lines(&comments).into_iter().collect();
     let tags = config.tags();
-    let classified = classify(&lines, &comments, &directives, &tags, language, style);
+    let classified = classify(&lines, &comments, &directives, tags, language, style);
     Source { comments, lines, directives, classified, language }
 }
 
