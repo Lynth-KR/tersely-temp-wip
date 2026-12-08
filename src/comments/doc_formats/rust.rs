@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! This module reads rustdoc comments (`///`, `//!`, `/** */`, and `/*! */`).
 
-use crate::comments::doc_formats::commonmark::{read_commonmark, unindent};
+use crate::comments::doc_formats::cmark::{Tool, read_body, unindent_rustdoc};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
 /// Marks fenced code, indented code, and link definitions in a rustdoc comment.
-fn read_rust(rows: &mut [Row], tags: &Tags) {
-    unindent(rows);
-    read_commonmark(rows, tags, |_| {});
+/// Project tags need no rule, because rustdoc has no tags: a tag at an indent of four columns is code there too.
+fn read_rust(rows: &mut [Row]) {
+    unindent_rustdoc(rows);
+    read_body(rows, Tool::Rustdoc, |_| {});
 }
 
 pub(crate) struct RustDoc;
@@ -23,8 +24,8 @@ impl DocFormat for RustDoc {
         &["///", "//!", "/**", "/*!"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_rust(rows, tags);
+    fn read(&self, rows: &mut [Row], _tags: &Tags, _style: DocStyle) {
+        read_rust(rows);
     }
 }
 
@@ -46,7 +47,6 @@ mod tests {
 
     #[test]
     fn marks_fenced_indented_code_and_link_definitions() {
-        let tags = Tags::default();
         let mut rows = vec![
             row(1, "Returns the [`Name`] of the [Client]."),
             row(2, ""),
@@ -58,7 +58,7 @@ mod tests {
             row(8, ""),
             row(9, "[Client]: crate::Client"),
         ];
-        read_rust(&mut rows, &tags);
+        read_rust(&mut rows);
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[2].role, Some(Role::Code));
         assert_eq!(rows[3].role, Some(Role::Code));
@@ -69,7 +69,6 @@ mod tests {
 
     #[test]
     fn unindents_shared_indent_and_keeps_list_paragraphs_prose() {
-        let tags = Tags::default();
         let mut rows = vec![
             row(1, "    Items \u{03b1}:"),
             row(2, ""),
@@ -77,7 +76,7 @@ mod tests {
             row(4, ""),
             row(5, "        Nested paragraph."),
         ];
-        read_rust(&mut rows, &tags);
+        read_rust(&mut rows);
         assert_eq!(rows[0].text, "Items \u{03b1}:");
         assert_eq!(rows[0].columns, places_of("Items \u{03b1}:", 4));
         assert_eq!(rows[2].role, None);
@@ -86,21 +85,12 @@ mod tests {
     }
 
     #[test]
-    fn honors_project_tags_in_indented_blocks() {
-        let tags = Tags::new([], ["note", "Safety:"]);
-        let mut rows = vec![
-            row(1, "Does a thing."),
-            row(2, ""),
-            row(3, "    @note The tag is prose."),
-            row(4, ""),
-            row(5, "    Safety: The label is prose."),
-            row(6, ""),
-            row(7, "    let x = 1;"),
-        ];
-        read_rust(&mut rows, &tags);
-        assert_eq!(rows[2].role, Some(Role::Prose));
-        assert_eq!(rows[4].role, Some(Role::Prose));
-        assert_eq!(rows[6].role, Some(Role::Code));
+    fn a_project_tag_at_four_columns_is_code_as_in_rustdoc() {
+        let mut rows =
+            vec![row(1, "Does a thing."), row(2, ""), row(3, "    @note The tag is code."), row(4, "    let x = 1;")];
+        read_rust(&mut rows);
+        assert_eq!(rows[2].role, Some(Role::Code));
+        assert_eq!(rows[3].role, Some(Role::Code));
     }
 
     #[test]

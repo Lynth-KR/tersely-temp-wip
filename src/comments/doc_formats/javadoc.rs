@@ -6,7 +6,8 @@ use std::sync::LazyLock;
 use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
 use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::{MarkdownCode, indent_of, unindent};
+use crate::comments::doc_formats::cmark::{Tool, body_roles};
+use crate::comments::doc_formats::commonmark::{indent_of, unindent};
 use crate::comments::doc_formats::inline::{
     Closer, Edit, Line, Scanner, close_brace, decide_tag, in_span, outside_spans, outside_spans_plain, scan_row,
     skip_spaces,
@@ -123,14 +124,14 @@ fn read_javadoc(rows: &mut [Row], tags: &Tags) {
 /// Classifies each row of a `///` Java Markdown comment as prose, markup, or code.
 fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
     unindent(rows);
-    let mut markdown = MarkdownCode::plain().tags(tags).definitions();
+    let roles = body_roles(rows, Tool::JavadocMarkdown);
     let mut scanner = Scanner::new(&OPENER_RE, |found| Some(closer_of(found)));
-    for row in rows.iter_mut() {
+    for (row, role) in rows.iter_mut().zip(roles) {
         if row.role.is_some() {
             continue;
         }
         if (row.blank() || !scanner.is_open())
-            && let Some(kind) = markdown.step(row, true)
+            && let Some(kind) = role
         {
             row.role = Some(kind);
             continue;
@@ -139,7 +140,6 @@ fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
             continue;
         }
         if scan_row(&mut scanner, row) {
-            markdown.settle(row);
             continue;
         }
         if let Some(DocTag { sigil, name, end }) = match_tag(&row.text)

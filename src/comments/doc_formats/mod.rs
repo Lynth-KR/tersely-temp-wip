@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The readers of the doc comment formats live in this module, and so do the row types that they share.
 
+pub(crate) mod cmark;
 pub(crate) mod commonmark;
 pub(crate) mod csharp;
 pub(crate) mod dart;

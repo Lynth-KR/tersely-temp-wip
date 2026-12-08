@@ -56,6 +56,11 @@ enum BlockState {
 }
 
 /// This classifier keeps state across the rows and marks fenced code, indented code and link definitions.
+/// It copies a few patterns of CommonMark into a line-by-line state machine, and it approximates the block structure.
+/// The readers whose doc tool parses the body as CommonMark use `cmark::body_roles` instead.
+/// The readers of the other tools keep this classifier until each gets a port of its own tool: dartdoc (`package:markdown`),
+/// KDoc (the Markdown parser of JetBrains), Scaladoc (wiki syntax of Scala 2, flexmark of Scala 3), Doxygen (`markdown.cpp`),
+/// LuaCATS, and YARD (RDoc).
 pub(crate) struct MarkdownCode<'a> {
     tags: Option<&'a Tags>,
     definitions: bool,
@@ -171,8 +176,9 @@ impl<'a> MarkdownCode<'a> {
     }
 }
 
-/// Marks fenced code, indented code, and link definitions across `rows`.
+/// Marks fenced code, indented code, and link definitions across `rows` with the state machine of `MarkdownCode`.
 /// `visit` sees each row that is no code and no definition, before its indent decides.
+/// Only the readers whose tool has no port in `cmark` use it.
 pub(crate) fn read_commonmark(rows: &mut [Row], tags: &Tags, mut visit: impl FnMut(&mut Row)) {
     let mut code = MarkdownCode::plain().tags(tags).definitions();
     for row in rows.iter_mut() {

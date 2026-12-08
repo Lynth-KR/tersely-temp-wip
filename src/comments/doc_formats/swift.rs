@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::read_commonmark;
+use crate::comments::doc_formats::cmark::{Tool, read_body};
 use crate::comments::doc_formats::{DocFormat, DocStyle, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
@@ -23,7 +23,7 @@ static CALLOUT_RE: LazyLock<Regex> = LazyLock::new(|| {
 static NESTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*[-*+]\s+\S+\s*:\s*"));
 
 /// Marks CommonMark code blocks and Swift callout heads across `rows`.
-fn read_swift(rows: &mut [Row], tags: &Tags) {
+fn read_swift(rows: &mut [Row]) {
     let mut parameters: Option<usize> = None;
     let visit = |row: &mut Row| {
         let indent = row.indent();
@@ -43,7 +43,7 @@ fn read_swift(rows: &mut [Row], tags: &Tags) {
             row.head_at(full.end());
         }
     };
-    read_commonmark(rows, tags, visit);
+    read_body(rows, Tool::Swift, visit);
 }
 
 pub(crate) struct SwiftDoc;
@@ -61,8 +61,8 @@ impl DocFormat for SwiftDoc {
         true
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_swift(rows, tags);
+    fn read(&self, rows: &mut [Row], _tags: &Tags, _style: DocStyle) {
+        read_swift(rows);
     }
 }
 
@@ -81,7 +81,6 @@ mod tests {
 
     #[test]
     fn classifies_callouts_and_nested_parameters() {
-        let tags = Tags::default();
         let mut rows = vec![
             row(1, "Fetches a page."),
             row(2, ""),
@@ -94,7 +93,7 @@ mod tests {
             row(9, "  The page body."),
             row(10, "- Throws: An error."),
         ];
-        read_swift(&mut rows, &tags);
+        read_swift(&mut rows);
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[2].role, Some(Role::Prose));
         assert_eq!(&rows[2].text[rows[2].start..], "The value.");
@@ -116,10 +115,9 @@ mod tests {
 
     #[test]
     fn keeps_non_callout_items_and_marks_fenced_code() {
-        let tags = Tags::default();
         let mut rows =
             vec![row(1, "- Safety: Is not a callout."), row(2, ""), row(3, "```swift"), row(4, "f(1)"), row(5, "```")];
-        read_swift(&mut rows, &tags);
+        read_swift(&mut rows);
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[2].role, Some(Role::Code));
         assert_eq!(rows[3].role, Some(Role::Code));
