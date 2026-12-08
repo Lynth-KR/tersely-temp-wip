@@ -116,7 +116,7 @@ Tersely reads the text as `go/ast` does (`CommentGroup.Text`), and then as `Pars
 - `CommentGroup.Text` keeps the lines of a `/* */` comment as they are.
   Text can follow `/*` on its line, and the comment can have more lines.
   Then the first line starts with a space that the other lines lack, so it is code.
-  Tersely drops the stars that border the lines, and reads the lines that remain.
+  The stars that border the lines are text, so a comment of ` * text` lines is one paragraph.
 
 The name that opens a Go doc comment is no finding of `CodeName` when the declaration on the next line declares that name.
 

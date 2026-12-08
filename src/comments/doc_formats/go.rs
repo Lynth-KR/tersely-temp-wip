@@ -6,7 +6,6 @@
 //! `go/doc/comment` `Parser.Parse` removes the shared indent (`unindent`) and cuts the text into spans (`parse_spans`).
 //! `read_go` gives each row the role of the span that holds it.
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -18,6 +17,7 @@ use crate::comments::doc_formats::inline::backtick_ends;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
+use crate::document::places_of;
 use crate::text::{Tags, char_column};
 
 /// The line after a doc comment starts with one of these keywords at column zero.
@@ -80,8 +80,6 @@ struct GoLine {
 /// This is the text of a comment group, as `go/ast` `CommentGroup.Text` gives it before it drops blank lines.
 struct GoGroup {
     lines: Vec<GoLine>,
-    /// These are the source lines of the directives that `Text` drops.
-    directives: Vec<usize>,
     /// This is true when code follows a comment on its last line.
     trailing_code: bool,
     /// This is true when the last comment has no end in the lines.
@@ -98,7 +96,7 @@ fn strip_trailing_whitespace(text: &str) -> &str {
 /// A `/* */` comment loses its two delimiters and keeps its other characters.
 /// Each line loses its trailing whitespace.
 fn go_group(raw: &[&str]) -> GoGroup {
-    let mut group = GoGroup { lines: Vec::new(), directives: Vec::new(), trailing_code: false, open: false };
+    let mut group = GoGroup { lines: Vec::new(), trailing_code: false, open: false };
     let (mut row, mut at) = (0, 0);
     while row < raw.len() {
         let line = raw[row];
@@ -111,9 +109,7 @@ fn go_group(raw: &[&str]) -> GoGroup {
         } else if let Some(c) = body.strip_prefix("//") {
             if let Some(text) = c.strip_prefix(' ') {
                 group.lines.push(GoLine { row, offset: start + 3, text: strip_trailing_whitespace(text).to_string() });
-            } else if !c.is_empty() && is_directive(c) {
-                group.directives.push(row);
-            } else {
+            } else if c.is_empty() || !is_directive(c) {
                 group.lines.push(GoLine { row, offset: start + 2, text: strip_trailing_whitespace(c).to_string() });
             }
             row += 1;
@@ -378,48 +374,21 @@ fn parse_spans(lines: &[&str]) -> Vec<Span> {
     spans
 }
 
-thread_local! {
-    /// This is the source of the last block that `matches` accepted: the line numbers and the lines.
-    static BLOCK: RefCell<Option<(Vec<usize>, Vec<String>)>> = const { RefCell::new(None) };
-}
-
-/// Returns the source lines of the rows of a block, and the source byte where the text of each row starts.
-/// `GoDoc::matches` has stored the source of the block.
-/// A `Row` keeps no source line, and extraction changes the text of a `/* */` comment.
-/// It trims the first line, and it removes the indent and the stars of the other lines.
-/// A row with no stored source gets the text of a `//` comment line with one space after its marker.
-fn source_of(rows: &[Row]) -> (Vec<String>, Vec<usize>) {
-    let stored = BLOCK.with(|cell| {
-        cell.borrow().as_ref().filter(|(numbers, _)| numbers.iter().eq(rows.iter().map(|row| &row.number))).cloned()
-    });
-    match stored {
-        Some((_, raw)) => {
-            let starts = rows
-                .iter()
-                .map(|row| row.columns.first().copied().flatten().and_then(|at| usize::try_from(at).ok()).unwrap_or(0))
-                .collect();
-            (raw, starts)
-        }
-        None => (rows.iter().map(|row| format!("// {}", row.text)).collect(), vec![3; rows.len()]),
-    }
-}
-
 /// Removes the shared indent from the rows, finds the spans, and gives each row the role of its span.
-/// `Parse` cuts the text of the whole group, so a row and a line of the text can differ.
-/// Extraction has removed leading characters of a `/* */` row, so `read_go` cuts only what remains of the indent.
+/// A row holds the text that `CommentGroup.Text` gives (`GoDoc::source_text`), so the rows are the lines of `Parse`.
 fn read_go(rows: &mut [Row]) {
-    let (raw, starts) = source_of(rows);
-    let raw: Vec<&str> = raw.iter().map(String::as_str).collect();
-    let group = go_group(&raw);
-    for &row in &group.directives {
-        rows[row].markup();
-    }
-    let lines: Vec<GoLine> = unindent(group.lines).into_iter().filter(|line| line.row < rows.len()).collect();
-    let mut trimmed = vec![false; rows.len()];
+    let before: Vec<usize> = rows
+        .iter()
+        .map(|row| row.columns.first().copied().flatten().and_then(|at| usize::try_from(at).ok()).unwrap_or(0))
+        .collect();
+    let lines = unindent(
+        rows.iter()
+            .enumerate()
+            .map(|(row, line)| GoLine { row, offset: before[row], text: line.text.trim_end().to_string() })
+            .collect(),
+    );
     for line in lines.iter().filter(|line| !line.text.is_empty()) {
-        if !std::mem::replace(&mut trimmed[line.row], true) {
-            rows[line.row].trim_leading(line.offset.saturating_sub(starts[line.row]));
-        }
+        rows[line.row].trim_leading(line.offset - before[line.row]);
     }
     let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
     for span in parse_spans(&texts) {
@@ -473,7 +442,7 @@ fn read_go(rows: &mut [Row]) {
                     continue;
                 }
                 for row in members_rows() {
-                    // A line that `go/doc/comment` reads as unindented keeps no indent that the extraction left.
+                    // A line of another whitespace than spaces and tabs is text, and it is no indent.
                     let lead = rows[row].text.len() - rows[row].text.trim_start_matches([' ', '\t']).len();
                     if span.kind == Kind::OldHeading {
                         // `comment.Printer` writes an old heading as `# Heading`, which is how Vale reads a heading.
@@ -702,12 +671,29 @@ impl DocFormat for GoDoc {
     }
 
     fn matches(&self, _style: DocStyle, lines: &[String], block: &[usize]) -> bool {
-        let found = doc_comment(lines, block);
-        if let Some((raw, _)) = &found {
-            let raw = raw.iter().map(|line| (*line).to_string()).collect();
-            BLOCK.with(|cell| *cell.borrow_mut() = Some((block.to_vec(), raw)));
+        doc_comment(lines, block).is_some()
+    }
+
+    /// `CommentGroup.Text` in `go/ast/ast.go` cuts the text of the comments from the source.
+    /// A row that holds no text, such as a directive, gets an empty text.
+    fn source_text(
+        &self,
+        lines: &[String],
+        _comments: &BTreeMap<usize, Comment>,
+        block: &[usize],
+    ) -> Option<Vec<Edited>> {
+        let (raw, _) = doc_comment(lines, block)?;
+        let first = *block.first()?;
+        let mut found: Vec<Edited> = vec![(String::new(), Vec::new()); block.len()];
+        for line in go_group(&raw).lines {
+            let Some(at) = block.iter().position(|&number| number - first == line.row) else {
+                continue;
+            };
+            if found[at].0.is_empty() {
+                found[at] = (line.text.clone(), places_of(&line.text, line.offset));
+            }
         }
-        found.is_some()
+        Some(found)
     }
 
     fn read(&self, rows: &mut [Row], _tags: &Tags, _style: DocStyle) {
@@ -818,11 +804,10 @@ mod tests {
         // `CommentGroup.Text` drops `//go:noinline` before `Parse` unindents the text.
         let text = "//  Fn draws a thing.\n//go:noinline\nfunc Fn() {}\n";
         assert_eq!(prose_of("a.go", text, &Tags::default())?, ["Fn draws a thing."]);
-        assert_eq!(not_prose_of(text)?, BTreeMap::from([(2, NotProseReason::Markup)]));
+        assert_eq!(not_prose_of(text)?, BTreeMap::new());
         // A space after the marker makes it text.
         let group = go_group(&["// Fn draws a thing.", "// go:noinline"]);
         assert_eq!(group.lines.len(), 2);
-        assert_eq!(group.directives, Vec::<usize>::new());
         Ok(())
     }
 
@@ -1191,11 +1176,11 @@ mod tests {
     }
 
     #[test]
-    fn the_stars_of_a_block_comment_are_text_and_no_indent() -> TestResult {
+    fn the_stars_of_a_block_comment_are_text() -> TestResult {
         // `CommentGroup.Text` keeps the stars, so after the shared space every line is unindented.
-        // Then `more code` is part of the paragraph.
+        // The whole comment is one paragraph, and the stars are in its text.
         let text = "/*\n * Fn draws a thing.\n *\n *    more code\n */\nfunc Fn() {}\n";
-        assert_eq!(prose_of("a.go", text, &Tags::default())?, ["Fn draws a thing.\n\nmore code"]);
+        assert_eq!(prose_of("a.go", text, &Tags::default())?, ["* Fn draws a thing.\n*\n*    more code"]);
         Ok(())
     }
 
