@@ -436,3 +436,71 @@ pub(super) fn marks(lines: &[&str]) -> Vec<Option<Mark>> {
     let _ = parser.parse(0);
     parser.marks
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CODE: Option<Mark> = Some(Mark::Verbatim);
+    const SYNTAX: Option<Mark> = Some(Mark::Syntax);
+
+    // The expected marks are the structures that `RDoc::Markup::Parser.parse` of rdoc 6.6.3.1 gives:
+    // a `para` is no mark, a `verb` holds the lines marked `CODE`, and a `rule` or a `bloc` is syntax.
+
+    #[test]
+    fn a_line_right_of_the_margin_is_verbatim_after_a_paragraph_line() {
+        // `[doc: [para: "a"], [verb: "b\n", "  c\n"], [para: "d"]]`
+        assert_eq!(marks(&["a", "  b", "    c", "d"]), [None, CODE, CODE, None]);
+        // `[doc: [para: "a"], blankline, [verb: "b\n"], [para: "c"]]`
+        assert_eq!(marks(&["a", "", "  b", "", "c"]), [None, None, CODE, None, None]);
+    }
+
+    #[test]
+    fn a_list_item_sets_the_margin_of_its_text() {
+        // `[list: BULLET [item: [para: "a ", "b"], [verb: "c\n"]], [item: [para: "d"]]]`
+        assert_eq!(marks(&["* a", "  b", "    c", "* d"]), [None, None, CODE, None]);
+        // `[item: [para: "three"], [verb: "code"]]`
+        assert_eq!(marks(&["1. one", "2. two", "   more", "3. three", "    code"]), [None, None, None, None, CODE]);
+        // The text of `*  a` starts in column 3.
+        assert_eq!(marks(&["*  a", "    b"]), [None, CODE]);
+    }
+
+    #[test]
+    fn a_label_has_its_description_on_the_next_line() {
+        // `[list: LABEL [item: ["x"]; [para: "desc"]], [item: ["y"]; ]]`
+        assert_eq!(marks(&["[x]", "  desc", "[y]"]), [None, None, None]);
+        // `[list: NOTE [item: ["x"]; [para: "desc"]]]`
+        assert_eq!(marks(&["x::", "  desc"]), [None, None]);
+    }
+
+    #[test]
+    fn a_rule_and_a_block_quote_are_syntax() {
+        // `[doc: [rule:1], [para: "text"]]`
+        assert_eq!(marks(&["---", "text"]), [SYNTAX, None]);
+        // `[doc: [bloc: [para: "quote"]], [para: "after"]]`
+        assert_eq!(marks(&[">>>", "  quote", "after"]), [SYNTAX, None, None]);
+    }
+
+    #[test]
+    fn a_heading_takes_its_text_and_may_take_the_next_line() {
+        // `[doc: [head: 1 "text"]]` for `= text`.
+        assert_eq!(marks(&["= text"]), [Some(Mark::Heading(2))]);
+        // The whitespace after `=` holds the newline, so the heading of `= \ntext` is `text`.
+        assert_eq!(marks(&["= ", "text"]), [SYNTAX, None]);
+        // `[doc: [head: 1 ""], blankline, [para: "text"]]`
+        assert_eq!(marks(&["=", "text"]), [SYNTAX, None]);
+    }
+
+    #[test]
+    fn two_spaces_at_the_end_of_a_line_break_the_paragraph() {
+        // `[doc: [para: "para"], blankline, [para: "next"]]`
+        assert_eq!(marks(&["para  ", "  next"]), [None, CODE]);
+        assert_eq!(marks(&["para  ", "next"]), [None, None]);
+    }
+
+    #[test]
+    fn a_tab_is_text_and_a_fence_is_text() {
+        // `tokenize` skips spaces only, and has no rule for a fence.
+        assert_eq!(marks(&["\ta", "```", "b", "```"]), [None, None, None, None]);
+    }
+}

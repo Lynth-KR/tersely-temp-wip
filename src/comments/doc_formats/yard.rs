@@ -88,8 +88,9 @@ static MAGIC_RE: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+// `resolve_links_in_text` in `html_helper.rb`: `\{Name}` and `!{Name}` stay text, and so does `{|` of a block parameter.
 static LINK_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"\{(?!\})([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
+    LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\\!])\{(?![}|])([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
 
 static CODE_PLUS_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"));
@@ -112,7 +113,7 @@ static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex
 // and `PublicClassMethodHandler` pass the docstring to the `def` that they decorate (`process_decorator`).
 static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(
-        r"\A\s*(?:(?:(?:private|protected|public|module_function|private_class_method|public_class_method)\s+)+def\b|(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*\s*=[^=~>]|@@\w+\s*=[^=~>])",
+        r"\A\s*(?:(?:(?:private|protected|public|module_function|private_class_method|public_class_method)(?:\s+|\s*\())+def\b|(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*\s*=[^=~>]|@@\w+\s*=[^=~>])",
     )
 });
 
@@ -121,11 +122,8 @@ static SINGLETON_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\
 
 // `DSLHandler` takes a call whose first argument names a method: `property :name`.
 // `IGNORE_METHODS` in `dsl_handler_methods.rb` lists the calls that other handlers take.
-static DSL_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(
-        r#"\A\s*(?:(?:[a-z_]\w*[?!]?)|[A-Z]\w*(?:::[A-Z]\w*)*\.[a-z_]\w*)(?:\s+|\s*\(\s*)(?::[A-Za-z_]|["'])"#,
-    )
-});
+static DSL_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r#"\A\s*[A-Za-z_@][\w:.@]*[?!]?(?:\s+|\s*\(\s*)(?::[A-Za-z_]|["'])"#));
 
 static DSL_IGNORED_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(
@@ -1093,6 +1091,13 @@ mod tests {
             "A_CONSTANT = 1",
             "alias_method :a, :b",
             "alias a b",
+            "@@v = 1",
+            "private_class_method def self.k; end",
+            "protected def f; end",
+            "module_function def f; end",
+            "private(def f; end)",
+            "Foo = Struct.new(:a)",
+            "A = 1 if x",
         ] {
             let text = format!("# Does it.\n# @param url [String] The URL.\n{code}\n");
             assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does it.", "The URL."]), "{code}");
@@ -1105,7 +1110,23 @@ mod tests {
     #[test]
     fn another_comment_is_read_as_a_comment() -> TestResult {
         let tags = Tags::default();
-        for code in ["x = 1", "puts 1", "if x", "\n\ndef f; end"] {
+        // These statements have no handler in `lib/yard/handlers/ruby`, so YARD documents nothing with the comment.
+        // `A ||= 1` is an `opassign`, `ConstantHandler` handles `assign`. `ClassHandler` takes `class << self` for a
+        // scope and registers no docstring, and `process_decorator` passes the docstring to a `def` only.
+        for code in [
+            "x = 1",
+            "puts 1",
+            "if x",
+            "\n\ndef f; end",
+            "A ||= 1",
+            "A += 1",
+            "class << self",
+            "alias $a $b",
+            "private attr_reader :a",
+            "private :f",
+            "A == 1",
+            "property :name",
+        ] {
             let text = format!("# Does it.\n# @param url [String] The URL.\n{code}\n");
             assert_eq!(
                 prose_of(&text, &tags, DocStyle::default())?,
@@ -1115,6 +1136,54 @@ mod tests {
         }
         let text = "x = 1 # @param url [String] The URL.\n";
         assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["@param url [String] The URL."]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_call_is_documented_when_the_comment_asks_for_a_method() -> TestResult {
+        // `DSLHandlerMethods#handle_comments` registers a method for a call when the comment opens with `##`, or holds
+        // one of the tags of `implicit_docstring?`. `IGNORE_METHODS` lists the calls that other handlers take.
+        let tags = Tags::default();
+        let docs = owned(&["Does it.", "The URL."]);
+        for (comment, code) in [
+            ("##\n# Does it.\n# @note The URL.", "property :name"),
+            ("# Does it.\n# @return [String] The URL.", "property :name"),
+            ("# Does it.\n# @return [String] The URL.", "memoize(\"name\")"),
+            ("# Does it.\n# @return [String] The URL.", "Foo.define :name"),
+        ] {
+            let text = format!("{comment}\n{code}\n");
+            assert_eq!(prose_of(&text, &tags, DocStyle::default())?, docs, "{code}");
+        }
+        let text = "# Does it.\n# @return [String] The URL.\ninclude Foo\n";
+        assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it.\n@return [String] The URL."]));
+        Ok(())
+    }
+
+    #[test]
+    fn lines_of_signs_join_whatever_their_count_and_a_dash_ends_the_docstring() -> TestResult {
+        // `on_comment` in `ruby_parser.rb` takes `/^(\#+)\s{0,1}/` off each line and joins the lines of one column.
+        // `add_comment` drops a comment whose last line is `#-`.
+        let tags = Tags::default();
+        let text = "## Does it.\n# @param url [String] The URL.\ndef f(url); end\n";
+        assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it.", "The URL."]));
+        let text = "### Does it.\n### @param url [String] The URL.\ndef f(url); end\n";
+        assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it.", "The URL."]));
+        let lines: Vec<String> = ["# Does it.", "#-", "def f; end"].map(ToString::to_string).to_vec();
+        assert!(!matches_block(&lines, &[1, 2]));
+        let lines: Vec<String> = ["# Does it.", "def f; end"].map(ToString::to_string).to_vec();
+        assert!(matches_block(&lines, &[1]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_magic_comment_before_a_definition_is_no_prose() -> TestResult {
+        // `on_comment` in `ruby_parser.rb` drops `SHEBANG_LINE`, `ENCODING_LINE` and `FROZEN_STRING_LINE`
+        // before the first token of a file.
+        let tags = Tags::default();
+        let text = "# frozen_string_literal: true\nclass A; end\n";
+        assert_eq!(prose_of(text, &tags, DocStyle::default())?, Vec::<String>::new());
+        let text = "# frozen_string_literal: true\n\n# encoding: utf-8\n# Does it.\nclass A; end\n";
+        assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it."]));
         Ok(())
     }
 
@@ -1200,6 +1269,14 @@ mod tests {
         assert_eq!(end_of("@a.b.c x"), Some(6));
         assert_eq!(end_of("@a..b x"), None);
         assert_eq!(end_of("@param: x"), None);
+    }
+
+    #[test]
+    fn an_escaped_link_stays_text() {
+        // `resolve_links_in_text` in `html_helper.rb` drops the `\\` or the `!` of an escaped link and makes no link.
+        let cleaned = |line: &str| applied(clean_yard, line, &places_of(line, 0)).0;
+        assert_eq!(cleaned("See \\{Foo} and !{Bar} and {Baz}."), "See \\{Foo} and !{Bar} and `Baz`.");
+        assert_eq!(cleaned("A block {|x| x} is no link."), "A block {|x| x} is no link.");
     }
 
     #[test]
