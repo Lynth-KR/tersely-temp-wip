@@ -227,12 +227,14 @@ In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.c
   An option in braces, as in `@include{lineno}`, belongs to the command.
 - The text after `@brief`, `@short`, `@details`, `@return`, `@returns`, `@result`, `@pre`, `@post`, `@invariant`, `@note`, `@warning` and `@attention` is prose.
   So is the text after `@remark`, `@remarks`, `@important`, `@todo`, `@bug`, `@test`, `@deprecated`, `@arg` and `@li`.
-  So is the text after `@see`, `@sa`, `@author`, `@authors`, `@since`, `@version`, `@date`, `@copyright` and `@par`.
+- The value after `@see`, `@sa`, `@author`, `@authors`, `@since`, `@version`, `@date` and `@copyright` is markup, as a value is in every format.
+  It covers the rows of the paragraph, up to a blank line or the next command.
 - The names after `@param` (also `@param[in]` and `@param [in]`), `@tparam`, `@retval`, `@throw`, `@throws` and `@exception` are markup, and the text after them is prose.
   A list such as `x, y`, a quoted name and a type before a variable, as in `int $x`, are names too.
 - The title after the name of `@section`, `@subsection`, `@subsubsection`, `@paragraph`, `@subparagraph` and `@subsubparagraph` is prose.
   So is the title after the name of `@page`, `@defgroup`, `@addtogroup`, `@weakgroup`, `@requirement`, `@satisfies` and `@verifies`.
-  So is the title after `@mainpage`, `@name` and `@vhdlflow`.
+  So is the title after `@mainpage`, `@name`, `@par` and `@vhdlflow`.
+  The rules read a title as a Markdown heading, so a title needs no stop.
 - The text after the name of `@subpage`, `@anchor`, `@ianchor` and `@doxyconfig` is prose.
   So is the text after the condition of `@if`, `@ifnot` and `@elseif`.
   So is the text after `@else`, `@endif` and the other commands that take no argument.

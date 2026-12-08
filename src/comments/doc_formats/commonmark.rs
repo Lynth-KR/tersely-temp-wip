@@ -57,7 +57,7 @@ enum BlockState {
 /// It copies a few patterns of CommonMark into a line-by-line state machine, so its block structure is approximate.
 /// The readers whose doc tool parses the body as CommonMark use `cmark::body_roles` instead.
 /// The other readers keep this classifier until each gets a port of its own tool.
-/// Those tools are Scaladoc, Doxygen, `LuaCATS`, and YARD (`RDoc`).
+/// Those tools are Scaladoc, `LuaCATS`, and YARD (`RDoc`).
 pub(crate) struct MarkdownCode<'a> {
     tags: Option<&'a Tags>,
     width: usize,

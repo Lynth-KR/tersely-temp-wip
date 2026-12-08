@@ -31,6 +31,13 @@ enum Head {
     /// This command appears in a sentence or before a title, and its words are as many as the field says.
     /// The text after the words is prose, and the row is markup if no text follows.
     Inline(usize),
+    /// This command holds a value: a name, a date, a version or a reference.
+    /// Doxygen reads its text as a paragraph, but Tersely reads the value as markup in every format (ADR 22).
+    /// The row and the rows of the paragraph after it are markup.
+    Value,
+    /// This command takes a title after its words, which are as many as the field says.
+    /// Doxygen renders the title as text, and Tersely gives Vale a Markdown heading, so that the rules read a title.
+    Title(usize),
     /// This command takes the name list of `\param` and its kin.
     Names,
     /// This command takes a key and two quoted titles, as `\xrefitem` does.
@@ -53,17 +60,20 @@ const HEADS: &[(Head, &str)] = &[
     ),
     (
         Head::Paragraph(0),
-        "arg attention author authors brief bug copyright date deprecated details important invariant li note par post \
-         pre remark remarks result return returns sa see short since test todo version warning",
+        "arg attention brief bug deprecated details important invariant li note post pre remark remarks result return \
+         returns short test todo warning",
     ),
+    (Head::Value, "author authors copyright date sa see since version"),
+    (
+        Head::Title(1),
+        "addtogroup defgroup page paragraph requirement satisfies section subparagraph subsection subsubparagraph \
+         subsubsection verifies weakgroup",
+    ),
+    (Head::Title(0), "mainpage name par vhdlflow"),
     (Head::Names, "param tparam retval throw throws exception"),
     (Head::XRef, "xrefitem"),
     (Head::Guard, "if ifnot elseif"),
-    (
-        Head::Inline(1),
-        "addtogroup anchor defgroup doxyconfig ianchor page paragraph requirement satisfies section subpage \
-         subparagraph subsection subsubparagraph subsubsection verifies weakgroup",
-    ),
+    (Head::Inline(1), "anchor doxyconfig ianchor subpage"),
     (
         Head::Inline(0),
         "callergraph callgraph collaborationgraph directorygraph else endcode endcond enddocbookonly enddot endicode \
@@ -71,7 +81,7 @@ const HEADS: &[(Head, &str)] = &[
          endrtfonly endsecreflist enduml endverbatim endxmlonly fileinfo groupgraph hidecallergraph hidecallgraph \
          hidecollaborationgraph hidedirectorygraph hideenumvalues hidegroupgraph hideincludedbygraph hideincludegraph \
          hideinheritancegraph hideinitializer hideinlinesource hiderefby hiderefs includedbygraph includegraph \
-         inheritancegraph inheritdoc internal lineinfo mainpage name nosubgrouping parblock private privatesection \
+         inheritancegraph inheritdoc internal lineinfo nosubgrouping parblock private privatesection \
          protected protectedsection pure public publicsection secreflist showenumvalues showinitializer \
          showinlinesource showrefby showrefs static tableofcontents vhdlflow",
     ),
@@ -290,29 +300,38 @@ fn guard_end(text: &str, at: usize) -> Option<usize> {
 }
 
 /// Reads the row that holds a command of Doxygen as the parser of the comment reads it.
-fn read_command(row: &mut Row, tags: &Tags) {
+/// It returns true if the row opens the value of a command that holds a value.
+fn read_command(row: &mut Row, tags: &Tags) -> bool {
     // `commentscan.l` (`<Comment>{B}*{CMD}"{"`, `{CMD}"}"`) opens and closes a group of members.
     let text = row.text.trim_start();
     if let Some(group) = text.strip_prefix(['@', '\\']).filter(|rest| rest.starts_with(['{', '}'])) {
         let end = row.text.len() - group.len() + 1;
         row.head_at(end);
-        return;
+        return false;
     }
     let Some(Command { name, alias, end }) = command_at(&row.text) else {
-        return;
+        return false;
     };
     // The project tags play the role of `ALIASES`, which `commentcnv.l` expands before `commentscan.l` reads a command.
     if tags.contains(alias) || INLINE_COMMANDS.contains(&name) {
-        return;
+        return false;
     }
     // `docnode.cpp` (`DocPara::handleCommand`) keeps an unknown command, of either sigil, as a word of the text.
     let Some(&head) = HEAD_OF.get(name) else {
-        return;
+        return false;
     };
     let text = &row.text;
     let words = |count: usize| (0..count).fold(end, |at, _| name_end(text, at));
     match head {
         Head::Row => row.tag_markup(),
+        Head::Value => {
+            row.tag_markup();
+            return true;
+        }
+        Head::Title(count) => {
+            let start = skip_spaces(text, words(count));
+            read_title(row, start, title_level(name));
+        }
         Head::Paragraph(count) => {
             let start = skip_spaces(text, words(count));
             row.prose_from(start, true);
@@ -335,6 +354,41 @@ fn read_command(row: &mut Row, tags: &Tags) {
             None => row.tag_markup(),
         },
     }
+    false
+}
+
+/// Returns the level of the Markdown heading for the title of a command, from the level of its section.
+fn title_level(name: &str) -> usize {
+    match name {
+        "subsection" => 2,
+        "subsubsection" => 3,
+        "paragraph" => 4,
+        "subparagraph" => 5,
+        "subsubparagraph" => 6,
+        _ => 1,
+    }
+}
+
+/// `commentscan.l` stores the title that starts at byte `from` as text (`<SectionTitle>`, `<GroupDocArg2>`).
+/// The row becomes a Markdown heading, so that the rules read a title, which has no stop, and not a sentence.
+/// A row without a title is markup.
+fn read_title(row: &mut Row, from: usize, level: usize) {
+    let title = row.text[from..].trim_end();
+    if title.is_empty() {
+        row.tag_markup();
+        return;
+    }
+    let end = from + title.len();
+    let mut edit = Edit::new(&row.text, &row.columns);
+    edit.put(&format!("{} ", "#".repeat(level)), None);
+    edit.drop(from);
+    edit.keep(end);
+    edit.drop(row.text.len());
+    if let Some((text, columns)) = edit.done() {
+        row.text = text;
+        row.columns = columns;
+    }
+    row.prose();
 }
 
 /// `codeBlockIndent` of `markdown.cpp` gives the columns of indent beyond the text before that make code.
@@ -591,19 +645,35 @@ impl DoxygenMarkdown {
 fn read_doxygen(rows: &mut [Row], tags: &Tags) {
     let mut scanner = Scanner::new(&OPENER_RE, closer_of);
     let mut markdown = DoxygenMarkdown::new(rows);
+    // This flag is true while the paragraph of a command that holds a value continues.
+    let mut in_value = false;
     for index in 0..rows.len() {
         if rows[index].role.is_some() {
+            in_value = false;
             continue;
         }
         if !scanner.is_open() && markdown.reads(rows, index) {
+            in_value = false;
             continue;
         }
         let row = &mut rows[index];
         if row.blank() {
+            in_value = false;
             continue;
         }
         if (scanner.is_open() || row.text.contains(['@', '\\'])) && scan_row(&mut scanner, row) {
+            in_value = false;
             continue;
+        }
+        // `commentscan.l` ends the paragraph of a command at a blank row or at the next command that has a handler.
+        if in_value {
+            let next = command_at(&row.text)
+                .is_some_and(|found| tags.contains(found.alias) || HEAD_OF.contains_key(found.name));
+            if !next {
+                row.tag_markup();
+                continue;
+            }
+            in_value = false;
         }
         if index == 0
             && let Some(start) = is_trailing_doc(&row.text)
@@ -611,7 +681,7 @@ fn read_doxygen(rows: &mut [Row], tags: &Tags) {
             row.prose_from(start, false);
             continue;
         }
-        read_command(row, tags);
+        in_value = read_command(row, tags);
         // `markdown.cpp` reads an indented row that is no code, in a paragraph or an item, as text.
         if row.role.is_none() && indent_of(&row.text) > 0 {
             row.prose();
@@ -699,9 +769,8 @@ mod tests {
         assert!(rows[1].begin);
         assert!(rows[1].tagged);
 
-        // `DocPara::handleCommand` of `docnode.cpp` gives `\see` a paragraph, as it gives `\note`.
-        assert_eq!(rows[2].role, Some(Role::Prose));
-        assert_eq!(&rows[2].text[rows[2].start..], "Other::read");
+        // ADR 22 makes the value of `\see` markup, although Doxygen renders it as a paragraph.
+        assert_eq!(rows[2].role, Some(Role::Markup));
         assert!(rows[2].tagged);
 
         assert_eq!(rows[3].role, Some(Role::Code));
@@ -1024,29 +1093,11 @@ mod tests {
             check(&["@param [x] y"], &["y"])
         }
 
-        /// `commentscan.l` and `docnode.cpp` give these commands a paragraph or a title, which Doxygen renders as text.
-        /// The states `<SectionTitle>`, `<GroupDocArg2>` and `<PageDocArg2>` read the titles.
+        /// `commentscan.l` and `docnode.cpp` give these commands a text after a name or a condition.
+        /// Doxygen renders that text as text.
         #[test]
-        fn a_paragraph_or_a_title_after_a_command_is_prose() -> TestResult {
+        fn a_paragraph_or_a_text_after_a_command_is_prose() -> TestResult {
             let heads = [
-                ("@see ", "Other::read."),
-                ("@sa ", "Other::read."),
-                ("\\since ", "Version 1.2."),
-                ("@version ", "Release 2."),
-                ("@date ", "In 2026."),
-                ("@author ", "A person."),
-                ("@authors ", "Some people."),
-                ("@copyright ", "The people."),
-                ("@par ", "A title."),
-                ("@section usage ", "The usage."),
-                ("@subsection usage ", "The usage."),
-                ("@paragraph usage ", "The usage."),
-                ("@page intro ", "The introduction."),
-                ("@page \"intro page\" ", "The introduction."),
-                ("@defgroup io ", "The group."),
-                ("@addtogroup io ", "The group."),
-                ("@mainpage ", "The project."),
-                ("@name ", "The members."),
                 ("@subpage start ", "Starts here."),
                 ("@anchor start ", "Then the text."),
                 ("@if DEBUG ", "Then the text."),
@@ -1055,11 +1106,55 @@ mod tests {
                 ("@endif ", "Then the text."),
                 ("@internal ", "Then the text."),
                 ("@xrefitem key \"Heading\" \"List\" ", "The text."),
-                ("@requirement REQ-1 ", "The title."),
                 ("@param x ", "The text."),
             ];
             for (head, text) in heads {
                 check(&["Does a thing.", "", &format!("{head}{text}")], &["Does a thing.", text])?;
+            }
+            Ok(())
+        }
+
+        /// ADR 22 makes the value of these commands markup, as it did before the port, with all rows of its paragraph.
+        /// Doxygen renders the paragraph as text (`handleSimpleSection` in `docnode.cpp`), but Tersely does not.
+        #[test]
+        fn the_value_of_a_command_is_markup_to_the_end_of_its_paragraph() -> TestResult {
+            for head in ["@see", "@sa", "\\since", "@version", "@date", "@author", "@authors", "@copyright"] {
+                check(
+                    &["Does a thing.", "", &format!("{head} Other::read"), "  more of it", "", "Then more."],
+                    &["Does a thing.", "Then more."],
+                )?;
+                check(
+                    &["Does a thing.", &format!("{head} a"), "@return The count."],
+                    &["Does a thing.", "The count."],
+                )?;
+            }
+            Ok(())
+        }
+
+        /// `<SectionTitle>`, `<GroupDocArg2>` and `<PageDocArg2>` of `commentscan.l` read the title as text.
+        /// Tersely gives it to Vale as a Markdown heading.
+        #[test]
+        fn a_title_is_a_markdown_heading() -> TestResult {
+            let titles = [
+                ("@section usage ", "# "),
+                ("@subsection usage ", "## "),
+                ("@subsubsection usage ", "### "),
+                ("@paragraph usage ", "#### "),
+                ("@page intro ", "# "),
+                ("@page \"intro page\" ", "# "),
+                ("@defgroup io ", "# "),
+                ("@addtogroup io ", "# "),
+                ("@weakgroup io ", "# "),
+                ("@mainpage ", "# "),
+                ("@name ", "# "),
+                ("@par ", "# "),
+                ("@requirement REQ-1 ", "# "),
+            ];
+            for (head, mark) in titles {
+                check(
+                    &["Does a thing.", "", &format!("{head}The title")],
+                    &[format!("Does a thing.\n\n{mark}The title").as_str()],
+                )?;
             }
             Ok(())
         }
