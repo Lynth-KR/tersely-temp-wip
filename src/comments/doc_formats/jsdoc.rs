@@ -60,54 +60,24 @@ fn text_of(name: &str) -> Text {
         "returns" | "return" | "yields" | "yield" | "throws" | "exception" => Text::Prose(Head::TYPE),
         // `@example` keeps its whitespace and its text is the code of the example (`keepsWhitespace` in `definitions.js`).
         "example" => Text::Code,
-        // The text of each of these tags is a description or a note that the template renders as text:
-        // `description`, `classdesc`, `summary`, `deprecated`, `todo`, `see`, `author`, `copyright`, `license` and `file`
-        // in `baseTags`, and `remarks`, `privateRemarks`, `decorator` and `defaultValue` in `StandardTags.ts` of TSDoc.
-        "description" | "desc" | "classdesc" | "summary" | "deprecated" | "todo" | "see" | "author" | "copyright"
-        | "license" | "preserve" | "file" | "fileoverview" | "overview" | "remarks" | "privateremarks"
-        | "decorator" => Text::Prose(Head::NONE),
-        // These tags take no text in JSDoc (`mustNotHaveValue`), and in TSDoc a modifier tag leaves the text after it
-        // in the block that it ends (`TSDocTagSyntaxKind.ModifierTag` in `_parseAndPushBlock` of `NodeParser.ts`).
-        "abstract"
-        | "virtual"
-        | "async"
-        | "generator"
-        | "global"
-        | "hideconstructor"
-        | "ignore"
-        | "inheritdoc"
-        | "inner"
-        | "instance"
-        | "static"
-        | "undocumented"
-        | "public"
-        | "private"
-        | "protected"
-        | "package"
-        | "readonly"
-        | "final"
-        | "override"
-        | "internal"
-        | "alpha"
-        | "beta"
-        | "experimental"
-        | "sealed"
-        | "eventproperty"
-        | "packagedocumentation"
-        | "export" => Text::Prose(Head::NONE),
         // The text of each of these tags is a name, a type or a value of the doclet, and `onTagged` of the tag does not
         // pass it to the description (`definitions.js`). The closure tags with `onTagged: ignore` are here too.
+        // The last six are tags of TypeScript and of TSDoc that no dictionary of the two tools holds: a type or a pragma.
         "access" | "alias" | "augments" | "extends" | "borrows" | "callback" | "typedef" | "constant" | "const"
         | "constructs" | "default" | "defaultvalue" | "enum" | "event" | "exports" | "external" | "host" | "fires"
         | "emits" | "function" | "func" | "method" | "implements" | "interface" | "kind" | "lends" | "listens"
         | "member" | "var" | "memberof" | "memberof!" | "mixes" | "mixin" | "modifies" | "module" | "name"
         | "namespace" | "requires" | "since" | "this" | "tutorial" | "type" | "variation" | "version" | "template"
         | "define" | "dict" | "externs" | "implicitcast" | "noalias" | "nocompile" | "nosideeffects" | "polymer"
-        | "polymerbehavior" | "struct" | "suppress" | "unrestricted" | "nocollapse" => Text::Value,
-        // Neither tool knows these tags. TypeScript reads them as a type or a pragma, and no prose follows.
-        "satisfies" | "import" | "overload" | "jsx" | "jsxruntime" | "jsxfrag" | "jsximportsource" => Text::Value,
-        // A tag that no dictionary defines keeps its text as text: JSDoc adds it to `tags` of the doclet (`addTag` in
-        // `doclet.js`), and TSDoc leaves the text in the block (`_pushNode(docBlockTag)` in `_parseAndPushBlock`).
+        | "polymerbehavior" | "struct" | "suppress" | "unrestricted" | "nocollapse" | "satisfies" | "import"
+        | "overload" | "jsx" | "jsxruntime" | "jsxfrag" | "jsximportsource" => Text::Value,
+        // The text of every other tag is prose after the name of the tag.
+        // The tags that render a description or a note (`description`, `classdesc`, `summary`, `deprecated`, `todo`, `see`,
+        // `author`, `copyright`, `license`, `file` in `baseTags`; `remarks`, `privateRemarks` in `StandardTags.ts`) are such tags.
+        // So are the tags with no value in JSDoc (`mustNotHaveValue`), where a modifier tag of TSDoc leaves the text after it
+        // in the block that it ends (`TSDocTagSyntaxKind.ModifierTag` in `_parseAndPushBlock` of `NodeParser.ts`).
+        // So is a tag that no dictionary defines: JSDoc adds it to `tags` of the doclet (`addTag` in `doclet.js`),
+        // and TSDoc leaves the text in the block (`_pushNode(docBlockTag)` in `_parseAndPushBlock`).
         _ => Text::Prose(Head::NONE),
     }
 }
@@ -149,23 +119,19 @@ fn type_span(text: &str) -> Option<Range<usize>> {
     None
 }
 
-/// Returns the offset of the description in `rest` as `REGEXP_DESCRIPTION` in `lib/jsdoc/name.js` finds it.
-/// The outer `Option` is `None` when `rest` does not match, and the inner one is `None` when `rest` is empty.
+/// Returns the offset of the description in a non-empty `rest` as `REGEXP_DESCRIPTION` in `lib/jsdoc/name.js` finds it.
 /// The pattern is `(?:(?:[ \t]*\-\s*|\s+)(\S[\s\S]*))?$`: a dash on the line of the name, or a space, and then the text.
-fn description_after(rest: &str) -> Option<Option<usize>> {
-    if rest.is_empty() {
-        return Some(None);
-    }
+fn description_after(rest: &str) -> Option<usize> {
     let blanks = rest.len() - rest.trim_start_matches([' ', '\t']).len();
     if rest[blanks..].starts_with('-') {
         let after = blanks + 1;
         let found = after + (rest[after..].len() - rest[after..].trim_start().len());
         if found < rest.len() {
-            return Some(Some(found));
+            return Some(found);
         }
     }
     let found = rest.len() - rest.trim_start().len();
-    (found > 0 && found < rest.len()).then_some(Some(found))
+    (found > 0 && found < rest.len()).then_some(found)
 }
 
 /// Returns the end of the name that opens with `[` in `text`, `None` when its brackets or its quotes do not close.
@@ -204,20 +170,21 @@ fn description_of(text: &str) -> Option<usize> {
         // `splitNameMatchingBrackets` searches the text from the closing bracket, and the pattern has no start anchor.
         return text[end..]
             .char_indices()
-            .map(|(at, _)| at)
-            .chain([text.len() - end])
-            .find_map(|at| description_after(&text[end + at..]).map(|found| found.map(|found| end + at + found)))
-            .flatten();
+            .find_map(|(at, _)| description_after(&text[end + at..]).map(|found| end + at + found));
     }
     // `REGEXP_NAME_DESCRIPTION` takes a name in brackets when the text goes on as a description, and a word otherwise.
     let bracketed = text.starts_with('[').then(|| text[1..].find(']').filter(|&close| close > 0)).flatten();
-    if let Some(close) = bracketed
-        && let Some(found) = description_after(&text[close + 2..])
-    {
-        return found.map(|found| close + 2 + found);
+    if let Some(close) = bracketed {
+        let rest = &text[close + 2..];
+        if rest.is_empty() {
+            return None;
+        }
+        if let Some(found) = description_after(rest) {
+            return Some(close + 2 + found);
+        }
     }
     let end = text.find(char::is_whitespace).unwrap_or(text.len());
-    description_after(&text[end..]).flatten().map(|found| end + found)
+    (end < text.len()).then(|| description_after(&text[end..]).map(|found| end + found)).flatten()
 }
 
 /// Returns the byte offset where the description of a tag starts in `text`.
@@ -467,6 +434,31 @@ mod tests {
             let texts: Vec<&str> = text.split('\n').collect();
             let last = texts.len() - 1;
             assert_eq!(prose_start(&texts, last), expected, "{text}");
+        }
+    }
+
+    // The lines of the test `05 Invalid JSDoc syntax in @param blocks` in `ParsingBasics.test.ts` of TSDoc 0.18.0.
+    // TSDoc skips the JSDoc type and the optional name of each, and so does `splitName` of JSDoc.
+    // The lines `{"{"} c` and `g {"{"}` are left out: TSDoc reads a quote in a type, and `extractTypeExpression` does not.
+
+    #[test]
+    fn the_params_that_tsdoc_reads_as_jsdoc_have_the_same_description() {
+        let lines = [
+            "@param {type} a - description",
+            "@param {{}} b - description",
+            "@param {\"\\\"\"} d - description",
+            "@param e {type} - description",
+            "@param f {{}} - description",
+            "@param h - {type} description",
+            "@param i - {{}} description",
+            "@param [k] - description",
+            "@param [l=] - description",
+            "@param [m=[]] - description",
+            "@param [n=\"[\"] - description",
+            "@param [o=\"\\\"\"] - description",
+        ];
+        for line in lines {
+            assert_eq!(prose_start(&[line], 0), "description", "{line}");
         }
     }
 
