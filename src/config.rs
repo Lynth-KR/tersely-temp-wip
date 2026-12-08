@@ -202,13 +202,24 @@ pub(crate) struct Resolver {
     fixed: Option<Config>,
     overrides: Option<CliOverrides>,
     cache: HashMap<Option<PathBuf>, Arc<Config>>,
+    /// The configuration file of each folder under the name of the caller, before the path resolves.
+    named_folders: HashMap<PathBuf, Option<PathBuf>>,
+    /// The configuration file of each resolved folder.
     folders: HashMap<PathBuf, Option<PathBuf>>,
 }
 
 impl Resolver {
     pub(crate) fn new(root: PathBuf, fixed: Option<Config>) -> Self {
         let root_resolved = resolve_path(&root);
-        Self { root, root_resolved, fixed, overrides: None, cache: HashMap::new(), folders: HashMap::new() }
+        Self {
+            root,
+            root_resolved,
+            fixed,
+            overrides: None,
+            cache: HashMap::new(),
+            named_folders: HashMap::new(),
+            folders: HashMap::new(),
+        }
     }
 
     /// Applies `overrides` to each configuration that this resolver loads.
@@ -228,10 +239,20 @@ impl Resolver {
     }
 
     pub(crate) fn folder_source(&mut self, folder: &Path) -> Option<PathBuf> {
-        let mut cur = resolve_path(folder);
-        if !cur.starts_with(&self.root_resolved) {
-            cur.clone_from(&self.root_resolved);
+        if let Some(cached) = self.named_folders.get(folder) {
+            return cached.clone();
         }
+        let mut resolved = resolve_path(folder);
+        if !resolved.starts_with(&self.root_resolved) {
+            resolved.clone_from(&self.root_resolved);
+        }
+        let found = self.resolved_folder_source(resolved);
+        self.named_folders.insert(folder.to_path_buf(), found.clone());
+        found
+    }
+
+    /// Finds the configuration file of the resolved folder `cur` or of its nearest ancestor under the root.
+    fn resolved_folder_source(&mut self, cur: PathBuf) -> Option<PathBuf> {
         if let Some(cached) = self.folders.get(&cur) {
             return cached.clone();
         }
@@ -240,7 +261,7 @@ impl Resolver {
             && cur != self.root_resolved
             && let Some(parent) = cur.parent()
         {
-            found = self.folder_source(parent);
+            found = self.resolved_folder_source(parent.to_path_buf());
         }
         self.folders.insert(cur, found.clone());
         found
