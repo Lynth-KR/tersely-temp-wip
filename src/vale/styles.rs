@@ -14,15 +14,29 @@ use crate::error::{Error, Result};
 
 const VALE_VERSION: &str = "3.29.0";
 
+/// Returns the folder that holds the cache of the Vale rules.
+///
+/// The folder is never relative, so the cache never lands in the folder that Tersely checks.
 fn vale_cache_dir() -> PathBuf {
-    let base = env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()).map_or_else(
-        || {
-            let home = env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from);
-            home.join(".cache")
-        },
-        PathBuf::from,
-    );
-    base.join("tersely").join("vale").join(VALE_VERSION)
+    let var = |name| env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
+    cache_dir_in(var("XDG_CACHE_HOME"), var("LOCALAPPDATA"), env::home_dir(), cfg!(windows))
+        .join("tersely")
+        .join("vale")
+        .join(VALE_VERSION)
+}
+
+/// Picks the base of the cache.
+/// The order is the XDG folder, `LOCALAPPDATA` on Windows, the home folder, and the temporary folder.
+fn cache_dir_in(
+    xdg: Option<PathBuf>,
+    local_app_data: Option<PathBuf>,
+    home: Option<PathBuf>,
+    windows: bool,
+) -> PathBuf {
+    let local_app_data = local_app_data.filter(|_| windows);
+    xdg.or(local_app_data)
+        .or_else(|| home.filter(|path| path.is_absolute()).map(|path| path.join(".cache")))
+        .unwrap_or_else(env::temp_dir)
 }
 
 fn rules_digest() -> String {
@@ -146,4 +160,23 @@ pub(super) fn stage_vale_config(
     fs::write(&ini_path, vale_config(&active_styles))
         .map_err(|err| Error::vale(format!("failed to write .vale.ini: {err}")))?;
     Ok((tmp, ini_path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn abs(path: &str) -> PathBuf {
+        env::temp_dir().join(path)
+    }
+
+    #[test]
+    fn the_cache_base_follows_xdg_then_local_app_data_then_home_then_the_temporary_folder() {
+        let (xdg, local, home) = (Some(abs("xdg")), Some(abs("local")), Some(abs("home")));
+        assert_eq!(cache_dir_in(xdg.clone(), local.clone(), home.clone(), true), env::temp_dir().join("xdg"));
+        assert_eq!(cache_dir_in(None, local.clone(), home.clone(), true), env::temp_dir().join("local"));
+        assert_eq!(cache_dir_in(None, local.clone(), home.clone(), false), env::temp_dir().join("home/.cache"));
+        assert_eq!(cache_dir_in(None, None, None, true), env::temp_dir());
+        assert_eq!(cache_dir_in(None, None, Some(PathBuf::from("relative")), false), env::temp_dir());
+    }
 }

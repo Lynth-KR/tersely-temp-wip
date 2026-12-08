@@ -425,6 +425,24 @@ fn install_rules_keeps_an_equal_copy_and_replaces_a_stale_one() -> TestResult {
 }
 
 #[test]
+fn the_vale_cache_never_lands_in_the_checked_folder() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    write_file(tmp.path(), "a.md", "Text.\n")?;
+    let output = std::process::Command::new(crate::common::rust_bin())
+        .args(["check", "a.md"])
+        .current_dir(tmp.path())
+        .env_remove("HOME")
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("USERPROFILE")
+        .env_remove("LOCALAPPDATA")
+        .output()?;
+    assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(!tmp.path().join(".cache").exists());
+    Ok(())
+}
+
+#[test]
 fn the_vale_rules_are_the_rule_files_less_the_aliases_and_no_rule_has_two_implementations() -> TestResult {
     // The listing holds each built-in rule once, and each Vale rule once under its own name.
     let tmp = tempfile::tempdir()?;
