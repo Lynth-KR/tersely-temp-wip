@@ -621,24 +621,50 @@ fn version_key(text: &str) -> Result<VersionKey> {
     Ok(VersionKey { release, phase, dev })
 }
 
-pub(crate) fn version_meets(version: &str, specifier: &str) -> Result<bool> {
+/// A comparison of a specifier such as `>=0.0.4`.
+#[derive(Clone, Copy)]
+enum Comparison {
+    Equal,
+    NotEqual,
+    AtLeast,
+    AtMost,
+    Above,
+    Below,
+}
+
+impl Comparison {
+    fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "==" => Self::Equal,
+            "!=" => Self::NotEqual,
+            ">=" => Self::AtLeast,
+            "<=" => Self::AtMost,
+            ">" => Self::Above,
+            "<" => Self::Below,
+            _ => return None,
+        })
+    }
+
+    fn holds(self, have: VersionKey, target: VersionKey) -> bool {
+        match self {
+            Self::Equal => have == target,
+            Self::NotEqual => have != target,
+            Self::AtLeast => have >= target,
+            Self::AtMost => have <= target,
+            Self::Above => have > target,
+            Self::Below => have < target,
+        }
+    }
+}
+
+fn version_meets(version: &str, specifier: &str) -> Result<bool> {
     let re = &*SPEC_RE;
     let have = version_key(version)?;
     for clause in specifier.split(',') {
-        let caps = re
-            .captures(clause)
-            .ok_or_else(|| Error::config(format!("\"{}\" is not a comparison, such as >=0.0.4", clause.trim())))?;
-        let target = version_key(&caps[2])?;
-        let ok = match &caps[1] {
-            "==" => have == target,
-            "!=" => have != target,
-            ">=" => have >= target,
-            "<=" => have <= target,
-            ">" => have > target,
-            "<" => have < target,
-            _ => false,
-        };
-        if !ok {
+        let not_a_comparison = || Error::config(format!("\"{}\" is not a comparison, such as >=0.0.4", clause.trim()));
+        let caps = re.captures(clause).ok_or_else(not_a_comparison)?;
+        let comparison = Comparison::parse(&caps[1]).ok_or_else(not_a_comparison)?;
+        if !comparison.holds(have, version_key(&caps[2])?) {
             return Ok(false);
         }
     }

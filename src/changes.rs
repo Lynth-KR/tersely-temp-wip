@@ -12,7 +12,7 @@ use crate::comments::extract::{
     ts_language_for,
 };
 use crate::error::Result;
-use crate::git::{HeadChange, HeadChanges, head_changes, show_many};
+use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_many};
 use crate::text::differences;
 
 /// Returns non-empty code lines of `text` with comments stripped as 1-based `(line, text)` pairs.
@@ -211,7 +211,7 @@ pub(crate) fn code_changes(root: &Path, paths: &[String]) -> Result<Vec<HeadChan
     let HeadChanges { tracked, untracked } = head_changes(root, paths)?;
     let mut out: Vec<HeadChange> = Vec::new();
     let mut modified: Vec<String> = Vec::new();
-    for (path, status) in tracked {
+    for TrackedChange { path, status } in tracked {
         if let Some(message) = status.whole_file_message() {
             out.push(HeadChange::new(path, 1, message));
         } else {

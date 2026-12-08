@@ -80,9 +80,15 @@ impl Status {
     }
 }
 
+/// A tracked file that differs from `HEAD`.
+pub(crate) struct TrackedChange {
+    pub(crate) path: String,
+    pub(crate) status: Status,
+}
+
 /// The files of a working tree that differ from `HEAD`, and the files that Git does not track yet.
 pub(crate) struct HeadChanges {
-    pub(crate) tracked: Vec<(String, Status)>,
+    pub(crate) tracked: Vec<TrackedChange>,
     pub(crate) untracked: Vec<String>,
 }
 
@@ -121,7 +127,7 @@ pub(crate) fn head_changes(root: &Path, paths: &[String]) -> Result<HeadChanges>
                 "D" => Status::Deleted,
                 _ => Status::Modified,
             };
-            (path.clone(), status)
+            TrackedChange { path: path.clone(), status }
         })
         .collect();
 
