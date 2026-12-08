@@ -31,8 +31,8 @@ fn finding_of(unit: &Unit, matched: RuleMatch, lines: &[String]) -> Option<Findi
     if matched.rule == CODE_NAME
         && let Some(source) = source
     {
-        // The finding names the name as the source writes it, with the code, the address of a link and the HTML that
-        // the unit leaves out or masks.
+        // The finding names the name as the source writes it.
+        // The unit masks code, and it drops the address of a link and inline HTML.
         let written = unit
             .end_place(matched.span.end)
             .filter(|end| end.line() == line && end.offset() > offset)

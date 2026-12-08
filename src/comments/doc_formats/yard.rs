@@ -531,7 +531,7 @@ fn read_described(rows: &mut [Row], base: usize, tag: &TagPiece, shape: Shape, s
     apply(rows, &lines, true, syntax);
 }
 
-/// Makes the text of `row` from byte `from` a Markdown heading, so that a rendered title reads as a heading.
+/// Makes the text of `row` from byte `from` a Markdown heading, so that a rendered title is a heading.
 /// The title of `@example` starts after the name of the tag, because `example.erb` shows it as text.
 fn retitle(row: &mut Row, from: usize) {
     let rest = row.text[from..].trim_start_matches(is_space);

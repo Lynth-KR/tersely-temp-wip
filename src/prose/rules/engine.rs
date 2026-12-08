@@ -58,8 +58,7 @@ pub(super) struct Rule {
 ///
 /// `^` and `$` match at each line, and the case folds when the rule asks for it.
 /// With `ascii`, `\w`, `\s` and `\b` read ASCII only, as the RE2 of Vale did, and the case folds for ASCII only.
-/// An expression of Unicode classes compiles into a far larger automaton, which costs tens of milliseconds for a
-/// rule of a hundred tokens.
+/// Unicode classes compile into a far larger automaton: a rule of a hundred tokens costs tens of milliseconds.
 /// With `seek`, an expression with a look-around starts its backtracking where a plain approximation of it matches.
 /// A test shows that the matches stay the same, and the search of the rules that have such expressions is 100 times
 /// faster.

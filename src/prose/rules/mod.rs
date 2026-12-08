@@ -167,7 +167,8 @@ impl Rules {
     }
 }
 
-/// Returns `text` with each run of white space, a line break included, as one space, so that a message stays on one line.
+/// Returns `text` with each run of white space, a line break included, as one space.
+/// So a message stays on one line.
 pub(crate) fn one_line(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut space = false;
