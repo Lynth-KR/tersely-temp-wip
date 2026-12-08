@@ -41,7 +41,7 @@ fn raw(text: &str) -> Vec<Span> {
 /// Joins a span to the one before it in four cases.
 /// No space follows the stop (`os.Exit`).
 /// The span before ends in no stop (a list marker).
-/// The span before ends in an ellipsis after a space, which leaves out words inside a sentence (`<pre> ... </pre>`).
+/// The span before ends in an ellipsis after a space, which omits words inside a sentence (`<pre> ... </pre>`).
 /// The span begins with a closing bracket, `,` or `;`.
 fn merge(text: &str, spans: Vec<Span>) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::with_capacity(spans.len());
