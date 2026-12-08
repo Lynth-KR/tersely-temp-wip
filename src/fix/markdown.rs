@@ -9,6 +9,7 @@ use crate::document::{Place, Unit};
 use crate::engine::Reuse;
 use crate::error::Result;
 use crate::markdown::{HARD_BREAK_RE, directive_comments, inline_directive_lines, lead_free, segment_of_file};
+use crate::rules::ONE_SENTENCE_PER_LINE;
 use crate::suppress::suppressions;
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
 
@@ -183,7 +184,7 @@ pub(super) fn markdown_edits(
 
     let rows: HashSet<usize> = found
         .iter()
-        .filter(|f| f.rule == "OneSentencePerLine")
+        .filter(|f| f.rule == ONE_SENTENCE_PER_LINE)
         .map(|f| f.line)
         .filter(|n| !reflowed.contains(n) && !kept.contains(n))
         .collect();

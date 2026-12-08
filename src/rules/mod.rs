@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Defines the `Rule` contract, context structs, built-in rule registry, and rule executor.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
 use crate::assets::{TERMS, VALE_RULE_FILES, VALE_RULES, is_vale_rule, vale_alias, vale_cases, vale_default_severity};
@@ -30,6 +31,7 @@ mod sentence_length;
 mod suppression;
 mod unused_suppression;
 
+pub(crate) use one_sentence_per_line::ONE_SENTENCE_PER_LINE;
 pub(crate) use suppression::Suppression;
 pub(crate) use unused_suppression::UnusedSuppression;
 
@@ -155,11 +157,11 @@ pub(crate) trait Rule: Sync {
     fn check(&self, _ctx: &CheckContext<'_>, _out: &mut Vec<Finding>) {}
 
     /// Creates a finding of this rule at its default severity.
-    fn finding(&self, line: usize, column: usize, message: impl Into<String>) -> Finding
+    fn finding(&self, line: usize, column: usize, message: impl Into<Cow<'static, str>>) -> Finding
     where
         Self: Sized,
     {
-        Finding::new(line, self.id(), message, self.default_severity(), column)
+        Finding { fix: self.fix_kind(), ..Finding::new(line, self.id(), message, self.default_severity(), column) }
     }
 }
 
@@ -206,9 +208,10 @@ pub(crate) fn default_severity(rule: &str) -> Option<Severity> {
 
 /// Creates a finding of `rule` at its default severity, for tests that name the rule by its ID.
 #[cfg(test)]
-pub(crate) fn test_finding(line: usize, rule: &str, message: &str, column: usize) -> Finding {
+pub(crate) fn test_finding(line: usize, rule: &'static str, message: &'static str, column: usize) -> Finding {
     let severity = default_severity(rule).unwrap_or(Severity::Error);
-    Finding::new(line, rule, message, severity, column)
+    let fix = find_rule(rule).map_or(FixKind::None, Rule::fix_kind);
+    Finding { fix, ..Finding::new(line, rule, message, severity, column) }
 }
 
 /// Returns the short description of any built-in or Vale rule.

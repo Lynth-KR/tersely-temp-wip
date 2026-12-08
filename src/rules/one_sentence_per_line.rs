@@ -10,9 +10,12 @@ use crate::rules::{CheckContext, Rule};
 /// Reports lines that contain more than one sentence.
 pub(crate) struct OneSentencePerLine;
 
+/// The identifier of the rule.
+pub(crate) const ONE_SENTENCE_PER_LINE: &str = "OneSentencePerLine";
+
 impl Rule for OneSentencePerLine {
     fn id(&self) -> &'static str {
-        "OneSentencePerLine"
+        ONE_SENTENCE_PER_LINE
     }
 
     fn description(&self) -> &'static str {

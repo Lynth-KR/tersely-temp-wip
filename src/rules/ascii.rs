@@ -121,7 +121,7 @@ mod tests {
         let enabled = active_rules(|id| matches!(id, "Modals" | "Semicolon" | "Ascii"), false);
         let mut found = run_rules(&ctx, &enabled);
         found.sort_by_key(|f| f.column);
-        let by_rule: Vec<(&str, usize)> = found.iter().map(|f| (f.rule.as_str(), f.column)).collect();
+        let by_rule: Vec<(&str, usize)> = found.iter().map(|f| (f.rule, f.column)).collect();
         assert_eq!(by_rule, vec![("Ascii", 6), ("Modals", 8), ("Semicolon", 19), ("Ascii", 24)]);
     }
 }

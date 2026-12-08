@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Core diagnostic types, rule scope enums, and documentation payloads.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -54,7 +55,7 @@ pub(crate) enum ProseNeed {
 }
 
 /// What kind of automated edit fixes findings of a rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum FixKind {
     None,
     Layout,
@@ -74,30 +75,39 @@ pub(crate) struct RuleDoc {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Finding {
     pub(crate) line: usize,
-    pub(crate) rule: String,
-    pub(crate) message: String,
+    pub(crate) rule: &'static str,
+    pub(crate) message: Cow<'static, str>,
     pub(crate) severity: Severity,
     pub(crate) column: usize,
     pub(crate) length: usize,
     pub(crate) replacement: Option<String>,
+    /// The kind of fix of the rule, so that a reader asks the finding and not the registry of rules.
+    pub(crate) fix: FixKind,
 }
 
 impl Finding {
     /// Creates a finding with explicit `severity` and empty span metadata.
     pub(crate) fn new(
         line: usize,
-        rule: impl Into<String>,
-        message: impl Into<String>,
+        rule: &'static str,
+        message: impl Into<Cow<'static, str>>,
         severity: Severity,
         column: usize,
     ) -> Self {
-        Self { line, rule: rule.into(), message: message.into(), severity, column, length: 0, replacement: None }
+        Self { line, rule, message: message.into(), severity, column, length: 0, replacement: None, fix: FixKind::None }
+    }
+}
+
+impl Finding {
+    /// Reports whether `--fix` handles this finding as a safe layout finding.
+    pub(crate) fn is_layout(&self) -> bool {
+        self.fix == FixKind::Layout
     }
 }
 
 /// Applies a configured per-rule severity override to `finding`.
 pub(crate) fn with_severity(mut finding: Finding, overrides: &BTreeMap<String, Severity>) -> Finding {
-    if let Some(&level) = overrides.get(&finding.rule) {
+    if let Some(&level) = overrides.get(finding.rule) {
         finding.severity = level;
     }
     finding

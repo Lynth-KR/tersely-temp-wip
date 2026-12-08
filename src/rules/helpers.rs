@@ -20,7 +20,7 @@ pub(crate) fn report_reason(
     ctx: &CheckContext<'_>,
     out: &mut Vec<Finding>,
     reason: NotProseReason,
-    message: &str,
+    message: &'static str,
 ) {
     let Some(cc) = ctx.code() else {
         return;

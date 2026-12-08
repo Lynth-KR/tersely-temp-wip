@@ -208,7 +208,7 @@ pub(crate) fn settle<F: Fn(&str) -> bool>(
     enabled: F,
     use_directives: bool,
 ) -> Vec<Finding> {
-    let found: Vec<Finding> = found.into_iter().filter(|f| enabled(&f.rule)).collect();
+    let found: Vec<Finding> = found.into_iter().filter(|f| enabled(f.rule)).collect();
     if !use_directives {
         return found;
     }
@@ -228,8 +228,8 @@ pub(crate) fn settle<F: Fn(&str) -> bool>(
         let mut suppressed = false;
         for &index in by_line.get(&finding.line).into_iter().flatten().chain(&wide) {
             let directive = &directives[index];
-            if directive.applies(&finding.rule, finding.line) {
-                used.insert((index, directive.rules.get(&finding.rule).map_or("", String::as_str)));
+            if directive.applies(finding.rule, finding.line) {
+                used.insert((index, directive.rules.get(finding.rule).map_or("", String::as_str)));
                 suppressed = true;
             }
         }

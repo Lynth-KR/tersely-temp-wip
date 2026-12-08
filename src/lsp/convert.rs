@@ -13,7 +13,7 @@ use crate::config::Config;
 use crate::diagnostic::{Finding, Severity};
 use crate::error::Result;
 use crate::fix::{self, Edit};
-use crate::rules::{default_severity, is_layout_rule, rule_text};
+use crate::rules::{default_severity, rule_text};
 use crate::vale::ValePool;
 
 use super::position::{LineIndex, PositionEncoding, range_contains, ranges_overlap};
@@ -50,9 +50,9 @@ pub(super) fn finding_to_diagnostic(
     Diagnostic::new(
         index.finding_range(text, finding, encoding),
         Some(severity_to_lsp(finding.severity)),
-        Some(NumberOrString::String(finding.rule.clone())),
+        Some(NumberOrString::String(finding.rule.to_string())),
         Some(SOURCE_NAME.to_string()),
-        finding.message.clone(),
+        finding.message.to_string(),
         None,
         None,
     )
@@ -67,7 +67,7 @@ pub(super) fn hover_for_position(
     pos: Position,
     encoding: PositionEncoding,
 ) -> Option<Hover> {
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     let mut sections: Vec<String> = Vec::new();
     let mut first_range: Option<Range> = None;
 
@@ -79,10 +79,10 @@ pub(super) fn hover_for_position(
         if first_range.is_none() {
             first_range = Some(range);
         }
-        if seen.insert(finding.rule.clone()) {
-            let default = default_severity(&finding.rule).unwrap_or(Severity::Error);
-            let shown = settings.severity.get(&finding.rule).copied().unwrap_or(default);
-            sections.push(rule_text(&finding.rule, shown, default));
+        if seen.insert(finding.rule) {
+            let default = default_severity(finding.rule).unwrap_or(Severity::Error);
+            let shown = settings.severity.get(finding.rule).copied().unwrap_or(default);
+            sections.push(rule_text(finding.rule, shown, default));
         }
     }
 
@@ -151,8 +151,7 @@ pub(super) fn code_actions_for_range(
             .filter(|f| ranges_overlap(target.index.finding_range(target.text, f, encoding), params.range))
             .collect();
 
-        let layout_items: Vec<Finding> =
-            overlapping.iter().copied().filter(|f| is_layout_rule(&f.rule)).cloned().collect();
+        let layout_items: Vec<Finding> = overlapping.iter().copied().filter(|f| f.is_layout()).cloned().collect();
         if !layout_items.is_empty() {
             let edits = fix::edits_of(target.key, target.text, &layout_items, target.settings, false, vale)?;
             if !edits.is_empty() {

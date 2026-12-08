@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::assets::CODE_NAME;
 use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
 use crate::comments::doc_formats::go::{go_doc_names, mark_example_output};
 use crate::comments::extract::{Comment, Language, language_of};
@@ -62,7 +63,7 @@ pub(crate) fn source_findings(
     let mut found = alerts;
     if language == Some(Language::Go) {
         let names = go_doc_names(&source.lines, &source.comments);
-        found.retain(|f| !(f.rule == "CodeName" && names.contains(&(f.line, f.column))));
+        found.retain(|f| !(f.rule == CODE_NAME && names.contains(&(f.line, f.column))));
     }
 
     let ctx = CheckContext {

@@ -16,7 +16,7 @@ use crate::document::{Segment, View};
 use crate::error::Result;
 use crate::markdown;
 use crate::paths::matches;
-use crate::rules::{is_layout_rule, needs_vale};
+use crate::rules::needs_vale;
 use crate::vale::{ValeDoc, ValePool, absorb};
 
 use super::file::{Source, classify_source, markdown_findings, source_findings};
@@ -193,7 +193,7 @@ fn check_one_file(file: ParsedFile<'_>, docs_for_file: Vec<Option<ValeDoc>>, set
         }
     };
     let found: Vec<Finding> = found.into_iter().map(|f| with_severity(f, &settings.severity)).collect();
-    let reuse = reuse.filter(|_| found.iter().any(|f| is_layout_rule(&f.rule)));
+    let reuse = reuse.filter(|_| found.iter().any(Finding::is_layout));
     Checked {
         reuse: reuse.map(|reuse| (path.clone(), reuse)).into_iter().collect(),
         found: found.into_iter().map(|f| (path.clone(), f)).collect(),

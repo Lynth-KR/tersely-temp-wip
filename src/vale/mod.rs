@@ -9,7 +9,7 @@ mod view;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use crate::assets::{TERMS, vale_alias};
+use crate::assets::{CODE_NAME, TERMS, vale_alias, vale_rule_id};
 use crate::diagnostic::Finding;
 use crate::document::{Segment, View};
 use crate::error::{Error, Result};
@@ -229,7 +229,9 @@ fn alert_findings(
         let Some(raw_rule) = alert.check.strip_prefix("Tersely.") else {
             continue;
         };
-        let rule = vale_alias(raw_rule).unwrap_or(raw_rule);
+        let Some(rule) = vale_rule_id(vale_alias(raw_rule).unwrap_or(raw_rule)) else {
+            continue;
+        };
         if alert.line == 0 || alert.line > segment.pieces.len() {
             continue;
         }
@@ -239,7 +241,7 @@ fn alert_findings(
         let mut index = byte_of_char(&piece.text, alert.span[0].saturating_sub(1));
         let mut matched = alert.matched;
         let mut message = alert.message;
-        if rule == "CodeName" {
+        if rule == CODE_NAME {
             let (new_idx, name) = name_in_source(&piece.text, index, &matched);
             index = new_idx;
             if !matched.is_empty() {
@@ -295,7 +297,7 @@ mod tests {
         let lines = vec!["Alpha &emsp; audit.".to_string()];
         let (view, alerts) = ValePool::new().read_file(&[markdown_segment(&lines)], &lines, &terms)?;
         assert_eq!(view.units[0].text, "Alpha \u{2003} audit.");
-        let finding = alerts.iter().find(|f| f.rule == "Terms").ok_or("missing Terms finding")?;
+        let finding = alerts.iter().find(|f| f.rule == TERMS).ok_or("missing Terms finding")?;
         assert_eq!(finding.column, 14);
         assert_eq!(finding.replacement.as_deref(), Some("check"));
         Ok(())

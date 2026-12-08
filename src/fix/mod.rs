@@ -19,7 +19,6 @@ use crate::diff::DiffAlgorithm;
 use crate::engine::{Reuse, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
-use crate::rules::is_layout_rule;
 use crate::text::{lines_with_starts, sorted_unique};
 use crate::vale::ValePool;
 
@@ -75,7 +74,7 @@ fn edits_from(
     vale: &mut ValePool,
     reuse: Option<Reuse>,
 ) -> Result<Vec<Edit>> {
-    let layout: HashSet<usize> = found.iter().filter(|f| is_layout_rule(&f.rule)).map(|f| f.line).collect();
+    let layout: HashSet<usize> = found.iter().filter(|f| f.is_layout()).map(|f| f.line).collect();
     if layout.is_empty() && !unsafe_fixes {
         return Ok(Vec::new());
     }

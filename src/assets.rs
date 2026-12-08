@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Embedded Vale rules, positive/negative rule cases, and AI template assets.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -14,6 +14,9 @@ include!(concat!(env!("OUT_DIR"), "/embedded_ai.rs"));
 
 /// Rule name for project terminology replacements.
 pub(crate) const TERMS: &str = "Terms";
+
+/// Rule name for a name of code outside backticks.
+pub(crate) const CODE_NAME: &str = "CodeName";
 
 /// Vale rule descriptions.
 pub(crate) const VALE_DESCRIPTIONS: &[(&str, &str)] = &[
@@ -67,6 +70,17 @@ pub(crate) static VALE_RULES: LazyLock<BTreeMap<String, String>> = LazyLock::new
     );
     map
 });
+
+/// The names of the Vale rules, which a Vale alert takes its rule from.
+static VALE_IDS: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| {
+    let stems = VALE_RULE_FILES.iter().map(|(filename, _)| filename.strip_suffix(".yml").unwrap_or(filename));
+    stems.filter(|stem| vale_alias(stem).is_none()).chain([TERMS]).collect()
+});
+
+/// Returns the identifier of the Vale rule that `name` names, or `None` when Tersely has no such rule.
+pub(crate) fn vale_rule_id(name: &str) -> Option<&'static str> {
+    VALE_IDS.get(name).copied()
+}
 
 /// Reports whether `rule` names a Vale rule or `Terms`.
 pub(crate) fn is_vale_rule(rule: &str) -> bool {

@@ -133,7 +133,7 @@ struct SarifLog<'a> {
 
 /// Writes findings as a SARIF 2.1.0 JSON log.
 fn write_sarif<W: io::Write>(writer: &mut W, found: &[&(String, Finding)], version: &str) -> io::Result<()> {
-    let rules: BTreeSet<&str> = found.iter().map(|(_, f)| f.rule.as_str()).collect();
+    let rules: BTreeSet<&str> = found.iter().map(|(_, f)| f.rule).collect();
     let sarif_rules = rules
         .into_iter()
         .map(|rule| SarifRule { id: rule, short_description: SarifText { text: rule_description(rule) } })
@@ -177,7 +177,7 @@ struct Repeat {
 }
 
 fn repeat_key(f: &Finding) -> (&str, Severity, &str) {
-    (f.rule.as_str(), f.severity, f.message.as_str())
+    (f.rule, f.severity, &f.message)
 }
 
 /// Groups findings under their file paths and moves repeated messages to per-file footnotes.
@@ -214,7 +214,7 @@ fn write_grouped<W: io::Write>(writer: &mut W, found: &[&(String, Finding)]) -> 
 
         writeln!(writer, "{path}")?;
         for ((place, f), footnote) in places.iter().zip(&findings).zip(&footnotes) {
-            let text = footnote.map_or_else(|| f.message.clone(), |id| format!("[{id}]"));
+            let text = footnote.map_or_else(|| f.message.to_string(), |id| format!("[{id}]"));
             writeln!(writer, "  {place:<w0$}  {:<w1$}  {:<w2$}  {text}", f.severity.as_str(), f.rule)?;
         }
         if !notes.is_empty() {

@@ -68,7 +68,7 @@ fn counts(found: &[(String, Finding)]) -> Table {
     let mut table = Table::new();
     for (path, finding) in found {
         if finding.severity == Severity::Error {
-            *table.entry(path.clone()).or_default().entry(finding.rule.clone()).or_insert(0) += 1;
+            *table.entry(path.clone()).or_default().entry(finding.rule.to_string()).or_insert(0) += 1;
         }
     }
     table
@@ -181,7 +181,7 @@ fn survives(
     now: Option<&BTreeMap<String, usize>>,
     recorded: Option<&BTreeMap<String, usize>>,
 ) -> bool {
-    let count = |rules: Option<&BTreeMap<String, usize>>| rules.and_then(|rules| rules.get(&finding.rule)).copied();
+    let count = |rules: Option<&BTreeMap<String, usize>>| rules.and_then(|rules| rules.get(finding.rule)).copied();
     finding.severity != Severity::Error || count(now).unwrap_or(0) > count(recorded).unwrap_or(0)
 }
 
@@ -210,10 +210,10 @@ pub(crate) fn apply_file(findings: &mut Vec<Finding>, recorded: Option<&BTreeMap
     };
     let mut now: BTreeMap<String, usize> = BTreeMap::new();
     for finding in findings.iter().filter(|f| f.severity == Severity::Error) {
-        if let Some(count) = now.get_mut(&finding.rule) {
+        if let Some(count) = now.get_mut(finding.rule) {
             *count += 1;
         } else {
-            now.insert(finding.rule.clone(), 1);
+            now.insert(finding.rule.to_string(), 1);
         }
     }
     findings.retain(|finding| survives(finding, Some(&now), Some(recorded)));
@@ -299,7 +299,7 @@ mod tests {
         ];
         let recorded = BTreeMap::from([("Modals".to_string(), 2)]);
         apply_file(&mut findings, Some(&recorded));
-        assert_eq!(findings.iter().map(|f| f.rule.as_str()).collect::<Vec<_>>(), ["Fragment"]);
+        assert_eq!(findings.iter().map(|f| f.rule).collect::<Vec<_>>(), ["Fragment"]);
 
         let mut more = vec![test_finding(1, "Modals", "m1", 1), test_finding(2, "Modals", "m2", 1)];
         apply_file(&mut more, Some(&BTreeMap::from([("Modals".to_string(), 1)])));
