@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::comments::extract::{Comment, DOCSTRING, comments_of, is_c_block};
 use crate::document::Unit;
-use crate::engine::classify_source;
+use crate::engine::{Reuse, classify_source};
 use crate::error::Result;
 use crate::rules::helpers::LINE_MARKER_RE;
 use crate::text::{LIST_ITEM_RE, blank_spans, directive_find_ranges};
@@ -167,12 +167,23 @@ fn comment_reflow_runs(
 }
 
 /// Computes layout edits for comments and Python docstrings using a shared Vale pool.
-pub(super) fn comment_edits(ctx: &ReflowContext<'_>, text: &str, vale: &mut ValePool) -> Result<Vec<Edit>> {
-    let Some(comments) = comments_of(ctx.kind, text) else {
-        return Ok(Vec::new());
+/// It takes the source and the view of the check from `reuse`, or reads them again.
+pub(super) fn comment_edits(
+    ctx: &ReflowContext<'_>,
+    text: &str,
+    reuse: Option<Reuse>,
+    vale: &mut ValePool,
+) -> Result<Vec<Edit>> {
+    let (source, view) = if let Some(Reuse::Code { source, view }) = reuse {
+        (source, view)
+    } else {
+        let Some(comments) = comments_of(ctx.kind, text) else {
+            return Ok(Vec::new());
+        };
+        let source = classify_source(ctx.kind, text, ctx.config, comments);
+        let view = vale.read_view(&source.classified.segments, &BTreeMap::new())?;
+        (source, view)
     };
-    let source = classify_source(ctx.kind, text, ctx.config, comments);
-    let view = vale.read_view(&source.classified.segments, &BTreeMap::new())?;
     let split = ctx.config.rule_filter(ctx.path).enabled("OneSentencePerLine");
     let mut edits = Vec::new();
     for Reflow { first, last, lines: new } in

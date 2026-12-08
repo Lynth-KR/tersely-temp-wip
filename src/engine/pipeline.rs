@@ -16,7 +16,7 @@ use crate::document::{Segment, View};
 use crate::error::Result;
 use crate::markdown;
 use crate::paths::matches;
-use crate::rules::needs_vale;
+use crate::rules::{is_layout_rule, needs_vale};
 use crate::vale::{ValeDoc, ValePool, absorb};
 
 use super::file::{Source, classify_source, markdown_findings, source_findings};
@@ -32,6 +32,19 @@ struct Candidate {
     kind: String,
     is_markdown: bool,
     size: u64,
+}
+
+/// What the check of a file read, which the fix of the same file reuses.
+pub(crate) enum Reuse {
+    Code { source: Source, view: View },
+    Markdown { view: View },
+}
+
+/// The findings of a check and, for each file with a layout finding, what the check read from it.
+#[derive(Default)]
+pub(crate) struct Checked {
+    pub(crate) found: Vec<(String, Finding)>,
+    pub(crate) reuse: HashMap<String, Reuse>,
 }
 
 enum ParsedFile {
@@ -147,7 +160,14 @@ fn file_segments(file: &ParsedFile) -> &[Segment] {
     }
 }
 
-fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, settings: &Config) -> Vec<(String, Finding)> {
+/// Checks `file` with the documents of Vale for its segments.
+/// With `keep`, a file with a layout finding also returns what the check read from it.
+fn check_one_file(
+    file: ParsedFile,
+    docs_for_file: Vec<Option<ValeDoc>>,
+    settings: &Config,
+    keep: bool,
+) -> (Vec<(String, Finding)>, Option<(String, Reuse)>) {
     let mut view = View::default();
     let mut file_alerts = Vec::new();
     for (segment, doc) in file_segments(&file).iter().zip(docs_for_file) {
@@ -156,24 +176,29 @@ fn check_one_file(file: ParsedFile, docs_for_file: Vec<Option<ValeDoc>>, setting
         }
     }
     view.sort_units();
-    let (path, found) = match file {
-        ParsedFile::Code { path, source, .. } => {
+    let (path, found, reuse) = match file {
+        ParsedFile::Code { path, source, needs_vale, .. } => {
             let found = source_findings(&path, &source, &view, settings, file_alerts);
-            (path, found)
+            (path, found, (keep && needs_vale).then_some(Reuse::Code { source, view }))
         }
-        ParsedFile::Markdown { path, lines, .. } => {
+        ParsedFile::Markdown { path, lines, segment, .. } => {
+            // The check changes its view of a Markdown file, so the fix gets a copy of the view as Vale read it.
+            let pristine = (keep && segment.is_some()).then(|| view.clone());
             let found = markdown_findings(&path, &lines, &mut view, file_alerts, settings);
-            (path, found)
+            (path, found, pristine.map(|view| Reuse::Markdown { view }))
         }
     };
-    found.into_iter().map(|f| (path.clone(), with_severity(f, &settings.severity))).collect()
+    let found: Vec<Finding> = found.into_iter().map(|f| with_severity(f, &settings.severity)).collect();
+    let reuse = reuse.filter(|_| found.iter().any(|f| is_layout_rule(&f.rule))).map(|reuse| (path.clone(), reuse));
+    (found.into_iter().map(|f| (path.clone(), f)).collect(), reuse)
 }
 
 fn check_batch(
     vale: &mut ValePool,
     batch: Vec<ParsedFile>,
     settings: &Config,
-    out: &mut Vec<(String, Finding)>,
+    keep: bool,
+    out: &mut Checked,
 ) -> Result<()> {
     // Each segment with prose gets the position of its text in `texts`, and so the position of its document.
     let mut texts = Vec::new();
@@ -193,47 +218,63 @@ fn check_batch(
     }
 
     let text_refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let mut docs: Vec<Option<ValeDoc>> = vale.read_batch(&text_refs, &settings.terms)?.into_iter().map(Some).collect();
+    let mut docs = vale.read_batch(&text_refs, &settings.terms)?.into_iter();
     drop(texts);
 
-    let per_file_docs: Vec<Vec<Option<ValeDoc>>> = slots
-        .iter()
-        .map(|file_slots| file_slots.iter().map(|slot| slot.and_then(|at| docs.get_mut(at)?.take())).collect())
-        .collect();
+    // The slots grow with the files and the segments, so the documents come out in the order of the slots.
+    let per_file_docs: Vec<Vec<Option<ValeDoc>>> =
+        slots.iter().map(|file_slots| file_slots.iter().map(|slot| slot.and_then(|_| docs.next())).collect()).collect();
 
     if batch.len() == 1 {
         if let Some((file, docs_for_file)) = batch.into_iter().zip(per_file_docs).next() {
-            out.extend(check_one_file(file, docs_for_file, settings));
+            let (found, reuse) = check_one_file(file, docs_for_file, settings, keep);
+            out.found.extend(found);
+            out.reuse.extend(reuse);
         }
         return Ok(());
     }
 
-    let batch_found: Vec<(String, Finding)> = batch
+    let checked: Vec<_> = batch
         .into_par_iter()
         .zip(per_file_docs.into_par_iter())
-        .flat_map_iter(|(file, docs_for_file)| check_one_file(file, docs_for_file, settings))
+        .map(|(file, docs_for_file)| check_one_file(file, docs_for_file, settings, keep))
         .collect();
-    out.extend(batch_found);
+    for (found, reuse) in checked {
+        out.found.extend(found);
+        out.reuse.extend(reuse);
+    }
     Ok(())
 }
 
 /// Checks one in-memory buffer at `path` under `settings`, reusing `vale`.
 pub(crate) fn check_text(path: &str, text: &str, settings: &Config, vale: &mut ValePool) -> Result<Vec<Finding>> {
+    Ok(check_text_for_fix(path, text, settings, false, vale)?.0)
+}
+
+/// Checks one in-memory buffer as `check_text` does.
+/// With `keep`, a buffer with a layout finding also returns what the check read from it.
+pub(crate) fn check_text_for_fix(
+    path: &str,
+    text: &str,
+    settings: &Config,
+    keep: bool,
+    vale: &mut ValePool,
+) -> Result<(Vec<Finding>, Option<Reuse>)> {
     if matches(path, &settings.exclude) {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     let kind = settings.kind(path);
     let is_md = markdown::is_markdown(&kind);
     if !is_md && !readable(&kind) {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     let Some(parsed) = parse_in_memory(path, &kind, is_md, text, settings) else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     };
-    let mut out = Vec::new();
-    check_batch(vale, vec![parsed], settings, &mut out)?;
-    out.sort_by(source_order);
-    Ok(out.into_iter().map(|(_, finding)| finding).collect())
+    let mut out = Checked::default();
+    check_batch(vale, vec![parsed], settings, keep, &mut out)?;
+    out.found.sort_by(source_order);
+    Ok((out.found.into_iter().map(|(_, finding)| finding).collect(), out.reuse.into_values().next()))
 }
 
 fn run_group(
@@ -242,7 +283,8 @@ fn run_group(
     settings: &Config,
     texts: &BTreeMap<String, String>,
     vale: &mut ValePool,
-    found: &mut Vec<(String, Finding)>,
+    keep: bool,
+    out: &mut Checked,
 ) -> Result<()> {
     let candidates = prepare_candidates(root, group, settings, texts);
     if candidates.is_empty() {
@@ -252,7 +294,7 @@ fn run_group(
         let batch: Vec<ParsedFile> =
             candidates.iter().filter_map(|cand| parse_candidate(root, cand, settings, texts)).collect();
         if !batch.is_empty() {
-            check_batch(vale, batch, settings, found)?;
+            check_batch(vale, batch, settings, keep, out)?;
         }
         return Ok(());
     }
@@ -290,14 +332,14 @@ fn run_group(
             if batch.len() >= CHUNK_FILES || batch_bytes >= CHUNK_PROSE_BYTES {
                 let chunk = std::mem::take(&mut batch);
                 batch_bytes = 0;
-                if let Err(err) = check_batch(vale, chunk, settings, found) {
+                if let Err(err) = check_batch(vale, chunk, settings, keep, out) {
                     drop(rx);
                     return Err(err);
                 }
             }
         }
         if !batch.is_empty() {
-            check_batch(vale, batch, settings, found)?;
+            check_batch(vale, batch, settings, keep, out)?;
         }
         Ok(())
     })
@@ -311,6 +353,19 @@ pub(crate) fn run_with_pool(
     texts: &BTreeMap<String, String>,
     vale: &mut ValePool,
 ) -> Result<Vec<(String, Finding)>> {
+    Ok(run_for_fix(root, paths, resolver, texts, vale, false)?.found)
+}
+
+/// Runs the checks of `run_with_pool`.
+/// With `keep`, the result also holds what the check read from each file with a layout finding.
+pub(crate) fn run_for_fix(
+    root: &Path,
+    paths: &[String],
+    resolver: &mut Resolver,
+    texts: &BTreeMap<String, String>,
+    vale: &mut ValePool,
+    keep: bool,
+) -> Result<Checked> {
     let mut group_idx: HashMap<Option<PathBuf>, usize> = HashMap::new();
     let mut groups: Vec<(Option<PathBuf>, Vec<String>)> = Vec::new();
     for key in paths {
@@ -323,14 +378,14 @@ pub(crate) fn run_with_pool(
         }
     }
 
-    let mut found: Vec<(String, Finding)> = Vec::new();
+    let mut out = Checked::default();
     for (source, group) in groups {
         let settings = resolver.load(source.as_deref())?;
-        run_group(root, group, &settings, texts, vale, &mut found)?;
+        run_group(root, group, &settings, texts, vale, keep, &mut out)?;
     }
 
-    found.sort_by(source_order);
-    Ok(found)
+    out.found.sort_by(source_order);
+    Ok(out)
 }
 
 /// Runs checks on all `paths` grouped by their configuration source, calling Vale via a bounded streaming pipeline.

@@ -7,7 +7,9 @@ mod pipeline;
 pub(crate) use file::classify_source;
 #[cfg(test)]
 pub(crate) use file::{markdown_findings, source_findings};
-pub(crate) use pipeline::{check_text, run, run_with_pool};
+#[cfg(test)]
+pub(crate) use pipeline::run_with_pool;
+pub(crate) use pipeline::{Reuse, check_text, check_text_for_fix, run, run_for_fix};
 
 #[cfg(test)]
 mod tests {

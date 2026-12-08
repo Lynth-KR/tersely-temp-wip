@@ -15,7 +15,7 @@ use similar::{Algorithm, TextDiff};
 
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, source_order};
-use crate::engine::{check_text, run_with_pool};
+use crate::engine::{Reuse, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
 use crate::rules::{is_layout_rule, sorted_unique};
@@ -61,6 +61,19 @@ pub(crate) fn edits_of(
     unsafe_fixes: bool,
     vale: &mut ValePool,
 ) -> Result<Vec<Edit>> {
+    edits_from(path, text, found, config, unsafe_fixes, vale, None)
+}
+
+/// Computes the edits of `edits_of`, with what the check read from `text` if `reuse` holds it.
+fn edits_from(
+    path: &str,
+    text: &str,
+    found: &[Finding],
+    config: &Config,
+    unsafe_fixes: bool,
+    vale: &mut ValePool,
+    reuse: Option<Reuse>,
+) -> Result<Vec<Edit>> {
     let layout: HashSet<usize> = found.iter().filter(|f| is_layout_rule(&f.rule)).map(|f| f.line).collect();
     if layout.is_empty() && !unsafe_fixes {
         return Ok(Vec::new());
@@ -72,11 +85,12 @@ pub(crate) fn edits_of(
     let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
 
     let mut edits = Vec::new();
-    if !layout.is_empty() && !is_markdown(&kind) {
-        edits.extend(comment_edits(&ctx, text, vale)?);
-    }
-    if !layout.is_empty() && is_markdown(&kind) {
-        edits.extend(markdown_edits(&ctx, found, vale)?);
+    if !layout.is_empty() {
+        if is_markdown(&kind) {
+            edits.extend(markdown_edits(&ctx, found, reuse, vale)?);
+        } else {
+            edits.extend(comment_edits(&ctx, text, reuse, vale)?);
+        }
     }
     if unsafe_fixes {
         edits.extend(unsafe_term_edits(text, &lines, &starts, found, config));
@@ -122,7 +136,8 @@ fn fix_all_with_pool(
 ) -> Result<FixOutcome> {
     let mut current = texts.clone();
     let mut old: BTreeMap<String, String> = BTreeMap::new();
-    let mut found = run_with_pool(root, paths, resolver, &current, vale)?;
+    let mut checked = run_for_fix(root, paths, resolver, &current, vale, true)?;
+    let mut found = std::mem::take(&mut checked.found);
     // The first round fixes every file with findings, and then only the files that the last round changed.
     let mut todo: Option<Vec<String>> = None;
 
@@ -143,7 +158,7 @@ fn fix_all_with_pool(
                 String::from_utf8_lossy(&bytes).into_owned()
             };
             let settings = resolver.for_path(path)?;
-            let edits = edits_of(path, &text, &items, &settings, unsafe_fixes, vale)?;
+            let edits = edits_from(path, &text, &items, &settings, unsafe_fixes, vale, checked.reuse.remove(path))?;
             let new = apply(&text, edits);
             if new != text {
                 old.entry(path.clone()).or_insert(text);
@@ -154,9 +169,10 @@ fn fix_all_with_pool(
         if changed_paths.is_empty() {
             break;
         }
-        let rechecked = run_with_pool(root, &changed_paths, resolver, &current, vale)?;
+        let rechecked = run_for_fix(root, &changed_paths, resolver, &current, vale, true)?;
         found.retain(|(path, _)| changed_paths.binary_search(path).is_err());
-        found.extend(rechecked);
+        found.extend(rechecked.found);
+        checked.reuse.extend(rechecked.reuse);
         found.sort_by(source_order);
         todo = Some(changed_paths);
     }
@@ -180,15 +196,15 @@ pub(crate) fn fix_text(
     vale: &mut ValePool,
 ) -> Result<(Vec<Finding>, String)> {
     let mut current = text.to_string();
-    let mut found = check_text(path, &current, settings, vale)?;
+    let (mut found, mut reuse) = check_text_for_fix(path, &current, settings, true, vale)?;
     for _ in 0..FIX_ROUNDS {
-        let edits = edits_of(path, &current, &found, settings, unsafe_fixes, vale)?;
+        let edits = edits_from(path, &current, &found, settings, unsafe_fixes, vale, reuse)?;
         let next = apply(&current, edits);
         if next == current {
             break;
         }
         current = next;
-        found = check_text(path, &current, settings, vale)?;
+        (found, reuse) = check_text_for_fix(path, &current, settings, true, vale)?;
     }
     Ok((found, current))
 }
@@ -217,7 +233,7 @@ mod tests {
     use super::*;
     use crate::comments::extract::comments_of;
     use crate::diagnostic::Severity;
-    use crate::engine::{classify_source, markdown_findings, source_findings};
+    use crate::engine::{classify_source, markdown_findings, run_with_pool, source_findings};
     use crate::markdown::segment_of_file;
     use crate::vale::{prepare_vale_styles, read_prose};
     use std::error::Error;
@@ -330,7 +346,7 @@ mod tests {
     }
 
     #[test]
-    fn fix_all_does_not_read_an_unchanged_file_again_in_a_later_round() -> std::result::Result<(), Box<dyn Error>> {
+    fn fix_all_reads_a_file_through_vale_only_once_for_each_check() -> std::result::Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
         let cfg = Config { terms, line_length: 80, ..Config::default() };
@@ -350,8 +366,9 @@ mod tests {
         let mut counted = ValePool::new();
         let again = fix_all_with_pool(dir.path(), &paths, &mut resolver, &texts, true, &mut counted)?;
         assert_eq!(again.findings, outcome.findings);
-        // The check, the fix of each file, the check of `a.md` again, and the second fix of `a.md` alone.
-        assert_eq!(counted.calls, 5);
+        // The check, and the check of `a.md` after each of the two rounds that change it.
+        // No fix reads a file again.
+        assert_eq!(counted.calls, 3);
         Ok(())
     }
 
