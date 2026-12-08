@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use pulldown_cmark::{Event, Options, Parser, Tag};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 use crate::comments::doc_formats::cmark::{Tool, read_body};
 use crate::comments::doc_formats::commonmark::indent_of;
@@ -193,9 +193,17 @@ fn options() -> Options {
     Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
 }
 
-/// Returns where the head of each callout of the lines ends, as `(row number, byte in the row)`.
+/// Where the prose of the rows starts, as `(row number, byte in the row)`.
+struct Heads {
+    /// This is the end of the head of a callout or of an aside.
+    ends: HashMap<usize, usize>,
+    /// This is the start of the text of a row of a block quote, after the `>` that leads it.
+    cuts: HashMap<usize, usize>,
+}
+
+/// Returns the heads of the callouts of the lines.
 /// `root` tells that the lines are children of the document: `visitListItem` reads only a list item whose list is.
-fn heads_of(rows: &[Row], root: bool) -> HashMap<usize, usize> {
+fn heads_of(rows: &[Row], root: bool) -> Heads {
     let text = rows.iter().map(|row| row.text.as_str()).collect::<Vec<_>>().join("\n");
     let mut starts = Vec::with_capacity(rows.len());
     let mut offset = 0;
@@ -204,14 +212,21 @@ fn heads_of(rows: &[Row], root: bool) -> HashMap<usize, usize> {
         offset += row.text.len() + 1;
     }
     let events: Events = Parser::new_ext(&text, options()).into_offset_iter().collect();
-    let mut heads = HashMap::new();
+    let (mut ends, mut cuts) = (HashMap::new(), HashMap::new());
+    let row_of = |at: usize| starts.partition_point(|&start| start <= at).saturating_sub(1);
     let mut put = |end: usize| {
-        let index = starts.partition_point(|&start| start <= end).saturating_sub(1);
-        heads.entry(rows[index].number).or_insert(end - starts[index]);
+        let index = row_of(end);
+        ends.entry(rows[index].number).or_insert(end - starts[index]);
     };
+    let mut quotes = 0;
     // Each entry tells whether the container is a list of the document.
     let mut stack: Vec<bool> = Vec::new();
-    for (at, (event, _)) in events.iter().enumerate() {
+    for (at, (event, range)) in events.iter().enumerate() {
+        // The first content of a row in a block quote ends the `>` markers: the markers are no prose.
+        if quotes > 0 && !matches!(event, Event::Start(Tag::BlockQuote(_)) | Event::End(_) | Event::SoftBreak) {
+            let index = row_of(range.start);
+            cuts.entry(rows[index].number).or_insert(range.start - starts[index]);
+        }
         match event {
             Event::Start(tag) => {
                 let top_list = matches!(tag, Tag::List(None)) && stack.is_empty();
@@ -220,17 +235,21 @@ fn heads_of(rows: &[Row], root: bool) -> HashMap<usize, usize> {
                     visit_item(&events, at, &text, &mut put);
                 }
                 if matches!(tag, Tag::BlockQuote(_)) {
+                    quotes += 1;
                     visit_quote(&events, at, &text, &mut put);
                 }
                 stack.push(top_list);
             }
-            Event::End(_) => {
+            Event::End(end) => {
+                if matches!(end, TagEnd::BlockQuote(_)) {
+                    quotes -= 1;
+                }
                 stack.pop();
             }
             _ => {}
         }
     }
-    heads
+    Heads { ends, cuts }
 }
 
 /// Reads a block quote as `Aside.init(_:)` and `parseAsideTag` do: any text before the first colon is its kind.
@@ -659,8 +678,10 @@ fn read_run(rows: &mut [Row], trims: &[usize], root: bool) {
     }
     let heads = heads_of(&work, root);
     read_body(&mut work, Tool::Swift, |row| {
-        if let Some(&end) = heads.get(&row.number) {
+        if let Some(&end) = heads.ends.get(&row.number) {
             row.head_at(end);
+        } else if let Some(&cut) = heads.cuts.get(&row.number) {
+            row.prose_at(cut);
         }
     });
     for ((row, done), &trim) in rows.iter_mut().zip(work).zip(trims) {
@@ -835,7 +856,7 @@ mod tests {
         // `visitListItem` reads an item whose list is a child of the document, and `visitDocument` a bullet list.
         assert_eq!(roles(&["1. Note: x"]), [None]);
         assert_eq!(roles(&["- Items:", "  - Note: x"]), [None, PROSE]);
-        assert_eq!(roles(&["> - Note: x"]), [MARKUP].map(|_| None));
+        assert!(!rows_of(&["> - Note: x"])[0].begin);
         assert_eq!(roles(&["- A.", "", "  - Note: x"]), [None, None, PROSE]);
     }
 
@@ -854,10 +875,15 @@ mod tests {
         // `parseAsideTag` in `Aside.swift` takes the text before the first colon, as any kind, and drops the blanks.
         let found = heads(&["> Note: The text.", "> More.", "", "> Warning:\tx"]);
         assert_eq!(found[0], (PROSE, "The text.".to_string()));
-        assert_eq!(found[1].0, None);
         assert_eq!(found[3], (PROSE, "x".to_string()));
         assert_eq!(heads(&["> Whatever: x"])[0].1, "x");
-        assert_eq!(roles(&["> No colon here."]), [None]);
+        // The `>` that leads a row is no prose, so the text of the rows joins as one paragraph.
+        let rows = rows_of(&["> Note: The text", "> More.", "> > Deeper.", "Lazy."]);
+        let starts: Vec<usize> = rows.iter().map(|row| row.start).collect();
+        assert_eq!(starts, [8, 2, 4, 0]);
+        assert_eq!(rows[1].role, PROSE);
+        assert!(!rows[1].begin);
+        assert_eq!(rows_of(&["> No colon here."])[0].start, 2);
     }
 
     #[test]
