@@ -93,7 +93,7 @@ python3 -m differential.swift.run --fuzz 10000 --seed 1
 
 ## Results
 
-The conditions are x86_64 Linux, podman 5.7.0 and the release build of Tersely at `1a60b23` (`release-0.0.5`).
+The conditions are x86_64 Linux, podman 5.7.0 and the release build of Tersely with `comrak` 1.2.0 (`release-0.0.5`).
 The image holds the Swift snapshot `swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a`, swift-markdown `ea1d88b` and swift-docc `eef84f8`.
 The corpus runs take about 30 seconds, and 10,000 generated files take about 110 seconds.
 
@@ -101,7 +101,7 @@ The corpus runs take about 30 seconds, and 10,000 generated files take about 110
 |---|---|---|---|---|
 | swift-argument-parser 1.8.2: 556 doc comments of symbols, 2,617 rows | 2,612 | 0 | 5 | 0 |
 | swift-collections 1.3.0: 1,319 doc comments of symbols, 9,763 rows | 9,754 | 0 | 9 | 0 |
-| 10,000 generated files, seed 1, 100 batches, 213,595 rows | 202,409 | 1,500 | 9,595 | 91 |
+| 10,000 generated files, seed 1, 100 batches, 213,595 rows | 202,520 | 1,389 | 9,595 | 91 |
 
 The 14 excused rows of the corpora are text that `DocC` drops.
 They come from lines such as `- Parameters includeHidden: ...`.
@@ -121,10 +121,10 @@ The `SwiftDoc` rows are comments that the oracle cannot see.
 
 ## Differences of the generated files
 
-The 1,591 rows differ for the following reasons.
+The 1,389 different rows and the 91 missing rows come from these reasons.
 The reason of each row comes from the shape of its comment.
 
-A first line that has more indent than the rest causes 1,398 rows, which is a reader defect.
+A first line that has more indent than the rest causes nearly all the different rows, which is a reader defect.
 `LineList::str` of the compiler drops the indent of the first non-empty line from every line, at most as much as the line has.
 It does so before `DocC` cuts the common indent.
 The reader cuts only the common indent.
@@ -132,30 +132,23 @@ So it reads an indented first line as code, and the rows after it differ.
 The input `///       call(a)` followed by `/// text` shows it.
 The oracle reads `call(a)` as prose, and Tersely reads it as code.
 The same holds for `/**    text` when the other lines of the block have less indent.
+1,275 of the 1,389 rows lie in comments whose first line has more indent than the rest.
+In a sample of the other 114, each row has that shape or one of the two shapes below.
 
-A line that starts with `///*` causes 91 rows, which is a shared-layer defect in the extraction.
+A line that starts with `///*` causes the 91 missing rows, which is a shared-layer defect in the extraction.
 Tersely gives no row for the line, and it splits the comment into two blocks.
 The input `/// a`, `///* b`, `/// c` shows it.
 The compiler reads `///*` as a doc comment line with the text `* b`.
 
-An indented line after a table causes 49 rows, which is a shared-layer defect in `cmark.rs`.
-cmark-gfm ends the table and reads the line as code, and pulldown-cmark reads the line as a row of the table.
-The input is `| a | b |`, `|---|---|`, `| 1 | 2 |` and `      code`.
-The oracle reads the last line as code, and Tersely reads it as prose.
+In two shapes Tersely follows the tree of cmark-gfm, and the helper of the oracle gives another row.
 
-A link definition at the start of a paragraph that a table ends causes 21 rows, with the same cause.
-cmark-gfm keeps the definition as text of the paragraph, and pulldown-cmark takes it as a definition.
-The input is `[a]: https://x`, `| a | b |` and `|---|---|`.
-The oracle reads the first line as prose, and Tersely reads it as markup.
+- A line `[b]: https://x` that stays text of a paragraph, while another line of the comment defines the label `b`.
+  The helper reads the line as a definition, because the paragraph renders the label as a link and no text holds `[b]:`.
+- A line `\t> text` after a line of a block quote.
+  cmark-gfm reads it as text of the quote with the literal `> text`, because the tab makes four columns of indent.
+  The helper reads the `>` as a marker and gives the column after it.
 
-A link definition whose label an earlier definition holds causes 23 rows, with the same cause.
-cmark drops the second definition, and the pulldown-cmark map of definitions lists only the first.
-The input is `[a]: https://x` twice.
-The oracle reads both lines as markup, and Tersely reads the second as prose.
-
-A definition, then `---`, then a definition causes 1 row, with the same cause.
-cmark-gfm reads the `---` as paragraph text, and the second definition continues the paragraph.
-The input is `[a]: https://x`, `---` and `[b]: https://y`.
-The oracle reads the third line as prose, and Tersely reads it as markup.
-
-The other 8 rows lie in comments that mix these shapes.
+The parse is `comrak`, which follows cmark-gfm.
+Four forms of `pulldown-cmark` cause no difference now.
+They are an indented line after a table and a link definition at the start of a paragraph that a table ends.
+The other two are a second definition of one label and a definition, `---`, and a definition.
