@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Reader for C# XML documentation comments (`///` and `/** */`).
 
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -13,18 +12,16 @@ use crate::text::Tags;
 
 const NAMING: &[&str] = &["cref", "langword", "name", "href"];
 
+const TAG: &str = r#"<(/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>"#;
+
 fn tag_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(r#"<(/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>"#)
-    })
+    RE.get_or_init(|| crate::compile_regex(TAG))
 }
 
 fn tag_start_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        crate::compile_regex(r#"\A<(/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>"#)
-    })
+    RE.get_or_init(|| crate::compile_regex(&format!(r"\A{TAG}")))
 }
 
 fn attribute_re() -> &'static Regex {
@@ -69,13 +66,19 @@ fn is_name_tag(name: &str) -> bool {
 }
 
 fn attribute(attributes: &str, base: usize) -> Option<(usize, usize)> {
-    let mut found: HashMap<&str, (usize, usize)> = HashMap::new();
+    let mut best: Option<(usize, (usize, usize))> = None;
     for caps in attribute_re().captures_iter(attributes) {
-        let name = caps.get(1)?.as_str();
-        let value = caps.get(2).or_else(|| caps.get(3))?;
-        found.insert(name, (base + value.start(), base + value.end()));
+        let (Some(name), Some(value)) = (caps.get(1), caps.get(2).or_else(|| caps.get(3))) else {
+            continue;
+        };
+        let Some(rank) = NAMING.iter().position(|naming| *naming == name.as_str()) else {
+            continue;
+        };
+        if best.is_none_or(|(found, _)| rank <= found) {
+            best = Some((rank, (base + value.start(), base + value.end())));
+        }
     }
-    NAMING.iter().find_map(|name| found.get(name).copied())
+    best.map(|(_, place)| place)
 }
 
 fn inline(row: &Row) -> (String, Vec<Option<usize>>) {
@@ -105,7 +108,7 @@ fn inline(row: &Row) -> (String, Vec<Option<usize>>) {
 }
 
 /// Classifies the lines of a C# XML documentation comment as prose, markup, or code.
-pub(crate) fn read_csharp(rows: &mut [Row], _tags: &Tags) {
+pub(crate) fn read_csharp(rows: &mut [Row]) {
     let mut in_code = false;
     for row in rows.iter_mut() {
         if row.blank() {
@@ -163,8 +166,8 @@ impl DocFormat for CSharpDoc {
         &["///", "/**"]
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_csharp(rows, tags);
+    fn read(&self, rows: &mut [Row], _tags: &Tags, _style: DocStyle) {
+        read_csharp(rows);
     }
 }
 
@@ -182,7 +185,6 @@ mod tests {
 
     #[test]
     fn classifies_xml_tags_inline_code_and_code_blocks() {
-        let tags = Tags::default();
         let mut rows = vec![
             row(1, "<summary>"),
             row(2, "    Fetches \u{03b1}, see <see cref=\"Page\"/> and <c>Get()</c>."),
@@ -194,7 +196,7 @@ mod tests {
             row(8, "</code>"),
             row(9, "<seealso cref=\"Other\"/>"),
         ];
-        read_csharp(&mut rows, &tags);
+        read_csharp(&mut rows);
 
         assert_eq!(rows[0].role, Some(Role::Markup));
         assert_eq!(rows[0].text, "<summary>");
@@ -227,7 +229,7 @@ mod tests {
     fn preserves_source_columns_for_unicode_attribute_names() -> Result<(), Box<dyn std::error::Error>> {
         let line = "See \u{03b1} <see cref=\"\u{03b2}\u{03b3}\"/> now.";
         let mut rows = vec![row(1, line)];
-        read_csharp(&mut rows, &Tags::default());
+        read_csharp(&mut rows);
         assert_eq!(rows[0].text, "See \u{03b1} `\u{03b2}\u{03b3}` now.");
         assert_eq!(rows[0].columns.len(), rows[0].text.chars().count());
         let beta_idx = rows[0].text.chars().position(|c| c == '\u{03b2}').ok_or("missing beta")?;
@@ -239,7 +241,7 @@ mod tests {
     #[test]
     fn marks_code_tag_with_trailing_text_as_code() {
         let mut rows = vec![row(1, "<code> var x = 1;"), row(2, "</code>")];
-        read_csharp(&mut rows, &Tags::default());
+        read_csharp(&mut rows);
         assert_eq!(rows[0].role, Some(Role::Code));
         assert_eq!(rows[1].role, Some(Role::Code));
     }

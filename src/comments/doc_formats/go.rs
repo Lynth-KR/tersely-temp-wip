@@ -166,7 +166,7 @@ fn common_lead(rows: &[Row]) -> usize {
 }
 
 /// Classifies the rows of a Go doc comment according to `go/doc/comment` spans.
-pub(crate) fn read_go(rows: &mut [Row], _tags: &Tags) {
+pub(crate) fn read_go(rows: &mut [Row]) {
     let common = common_lead(rows);
     if common > 0 {
         for row in rows.iter_mut() {
@@ -235,8 +235,8 @@ impl DocFormat for GoDoc {
         declares(lines, block)
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_go(rows, tags);
+    fn read(&self, rows: &mut [Row], _tags: &Tags, _style: DocStyle) {
+        read_go(rows);
     }
 
     fn clean(&self, text: &str, columns: &[Option<usize>]) -> (String, Vec<Option<usize>>) {
@@ -315,7 +315,6 @@ mod tests {
 
     #[test]
     fn classifies_lists_code_and_link_definitions() {
-        let tags = Tags::default();
         let mut rows = vec![
             row(1, "  Package http does things."),
             row(2, ""),
@@ -329,7 +328,7 @@ mod tests {
             row(10, ""),
             row(11, "  [text]: https://example.com/a"),
         ];
-        read_go(&mut rows, &tags);
+        read_go(&mut rows);
         assert_eq!(rows[0].text, "Package http does things.");
         assert_eq!(rows[0].role, None);
         assert_eq!(rows[2].role, Some(Role::Prose));
@@ -346,9 +345,8 @@ mod tests {
 
     #[test]
     fn handles_mixed_leading_whitespace_without_overstripping() {
-        let tags = Tags::default();
         let mut rows = vec![row(1, "  Summary."), row(2, ""), row(3, "\tcode()")];
-        read_go(&mut rows, &tags);
+        read_go(&mut rows);
         assert_eq!(rows[0].text, "  Summary.");
         assert_eq!(rows[2].text, "\tcode()");
         assert_eq!(rows[2].role, Some(Role::Code));
