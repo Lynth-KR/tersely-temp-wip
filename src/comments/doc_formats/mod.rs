@@ -83,6 +83,18 @@ pub(crate) enum JsDocStyle {
     JsDocMarkdown,
 }
 
+/// This enum names the style of the Ruby doc comments.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum RubyDocStyle {
+    /// YARD with the markup `rdoc`, which `RDoc::Markup::Parser` parses.
+    #[default]
+    Yard,
+    /// YARD with `--markup markdown`.
+    #[serde(rename = "yard-markdown")]
+    YardMarkdown,
+}
+
 /// This struct passes the selections of the doc comment dialects to the format readers.
 /// It keeps the readers free of the full `Config`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -91,6 +103,7 @@ pub(crate) struct DocStyle {
     pub(crate) lua_doc: LuaDocStyle,
     pub(crate) scaladoc: ScaladocStyle,
     pub(crate) js_doc: JsDocStyle,
+    pub(crate) ruby_doc: RubyDocStyle,
 }
 
 /// An `Edited` value holds a line and its columns after an edit, with one place for each byte of the line.

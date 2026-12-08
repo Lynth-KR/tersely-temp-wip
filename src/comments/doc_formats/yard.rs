@@ -7,8 +7,9 @@ use std::sync::LazyLock;
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
+use crate::comments::doc_formats::cmark::{Tool, body_roles};
 use crate::comments::doc_formats::inline::{Edit, in_span, skip_spaces, skip_word};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Row, head_place};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, RubyDocStyle, head_place};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
@@ -28,7 +29,7 @@ enum Shape {
     Text,
     Option,
     /// This variant represents a tag whose value is a version, a name or a reference.
-    /// These are `see`, `since`, `version` and `author`.
+    /// These are `see`, `since`, `version`, `author`, `api` and `private`.
     /// YARD renders the text of such a tag, and Tersely reads the whole tag as markup (ADR 22, a rule of Tersely).
     Value,
     /// This variant represents the directive `parse`, whose body is code.
@@ -46,9 +47,9 @@ impl Shape {
         match name {
             "param" | "attr" | "attr_reader" | "attr_writer" | "yieldparam" => Some(Self::TypesAndName),
             "return" | "raise" | "yield" | "yieldreturn" => Some(Self::Types),
-            "abstract" | "api" | "deprecated" | "note" | "private" | "todo" => Some(Self::Text),
+            "abstract" | "deprecated" | "note" | "todo" => Some(Self::Text),
             "option" => Some(Self::Option),
-            "see" | "since" | "version" | "author" => Some(Self::Value),
+            "see" | "since" | "version" | "author" | "api" | "private" => Some(Self::Value),
             "parse" => Some(Self::Parse),
             "example" => Some(Self::Example),
             "attribute" | "macro" | "method" => Some(Self::Nested),
@@ -64,7 +65,7 @@ impl Shape {
     }
 }
 
-// `META_MATCH` in `docstring_parser.rb`: `\w` of Ruby matches the ASCII word characters only.
+// `META_MATCH` in `docstring_parser.rb` has a `\w` that matches the ASCII word characters only.
 static META_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A@(!)?((?:[A-Za-z0-9_]\.?)+)"));
 
 /// Matches `\s` and `\S` of Ruby, which are ASCII only.
@@ -89,7 +90,7 @@ static MAGIC_RE: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-// `resolve_links_in_text` in `html_helper.rb`: `\{Name}` and `!{Name}` stay text.
+// `resolve_links_in_text` in `html_helper.rb` leaves `\{Name}` and `!{Name}` as text.
 // So does `{|` of a block parameter.
 static LINK_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\\!])\{(?![}|])([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
@@ -354,6 +355,15 @@ fn split(rows: &[Row], base: usize, tags: &Tags) -> Vec<Piece> {
     pieces
 }
 
+/// This enum names the markup that YARD reads the text of a docstring in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Syntax {
+    /// The text is `RDoc`, which `RDoc::Markup::Parser` parses.
+    Rdoc,
+    /// The text is Markdown, which `HybridMarkdown` of YARD formats.
+    Markdown,
+}
+
 /// This struct is a line of the text that a tool parses, and where it comes from.
 #[derive(Clone, Copy)]
 struct Line {
@@ -384,11 +394,30 @@ fn strip(rows: &[Row], lines: &mut Vec<Line>) {
     }
 }
 
+/// Gives the marks that the parser of the markup gives the text of the lines.
+fn marks_of(rows: &[Row], lines: &[Line], syntax: Syntax) -> Vec<Option<rdoc::Mark>> {
+    if syntax == Syntax::Rdoc {
+        let texts: Vec<&str> = lines.iter().map(|line| line.text(rows)).collect();
+        return rdoc::marks(&texts);
+    }
+    let text: Vec<Row> = lines
+        .iter()
+        .map(|line| Row::new(rows[line.row].number, line.text(rows).to_string(), Vec::new(), "#"))
+        .collect();
+    body_roles(&text, Tool::Yard)
+        .into_iter()
+        .map(|role| match role {
+            Some(Role::Code) => Some(rdoc::Mark::Verbatim),
+            Some(Role::Markup) => Some(rdoc::Mark::Syntax),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Decides the rows of the lines with the marks that the parser of `RDoc` gives their text.
 /// `tagged` says that the lines are the description of a tag.
-fn apply(rows: &mut [Row], lines: &[Line], tagged: bool) {
-    let texts: Vec<&str> = lines.iter().map(|line| line.text(rows)).collect();
-    let marks = rdoc::marks(&texts);
+fn apply(rows: &mut [Row], lines: &[Line], tagged: bool, syntax: Syntax) {
+    let marks = marks_of(rows, lines, syntax);
     for (line, mark) in lines.iter().zip(marks) {
         let skip = line.skip.min(rows[line.row].text.len());
         let row = &mut rows[line.row];
@@ -424,9 +453,9 @@ fn apply(rows: &mut [Row], lines: &[Line], tagged: bool) {
 }
 
 /// Reads the text of a docstring, which is the lines of a region outside its tags.
-fn read_text(rows: &mut [Row], mut lines: Vec<Line>) {
+fn read_text(rows: &mut [Row], mut lines: Vec<Line>, syntax: Syntax) {
     strip(rows, &mut lines);
-    // `detect_reference` in `docstring_parser.rb`: a docstring that opens with `(see Name)` refers to another one.
+    // `detect_reference` in `docstring_parser.rb` takes a docstring that opens with `(see Name)` for a reference.
     if let Some(first) = lines.first_mut()
         && let Some(found) = REFERENCE_RE.find(first.text(rows))
     {
@@ -437,27 +466,27 @@ fn read_text(rows: &mut [Row], mut lines: Vec<Line>) {
             lines.remove(0);
         } else {
             strip(rows, &mut lines);
-            apply(rows, &lines, false);
+            apply(rows, &lines, false, syntax);
             if let Some(first) = lines.first() {
                 rows[first.row].prose_from(first.skip, false);
             }
             return;
         }
     }
-    apply(rows, &lines, false);
+    apply(rows, &lines, false, syntax);
 }
 
 /// Reads the rows of a region, which is a docstring with tags, as `parse_content` of YARD does.
 /// `base` is the indent that the region has removed from its rows.
-fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
+fn read_region(rows: &mut [Row], base: usize, tags: &Tags, syntax: Syntax) {
     let mut text = Vec::new();
     for piece in split(rows, base, tags) {
         match piece {
             Piece::Text(row) => text.push(Line { row, skip: base.min(lead(&rows[row].text)), head: false }),
-            Piece::Tag(tag) => read_tag(rows, base, &tag, tags),
+            Piece::Tag(tag) => read_tag(rows, base, &tag, tags, syntax),
         }
     }
-    read_text(rows, text);
+    read_text(rows, text, syntax);
 }
 
 /// Decides every row of a tag as markup, because YARD drops the tag.
@@ -468,7 +497,7 @@ fn drop_tag(rows: &mut [Row], tag: &TagPiece) {
 }
 
 /// Reads a tag that holds a description, and gives the rows of the head markup and the rows of the text prose.
-fn read_described(rows: &mut [Row], base: usize, tag: &TagPiece, shape: Shape) {
+fn read_described(rows: &mut [Row], base: usize, tag: &TagPiece, shape: Shape, syntax: Syntax) {
     let (index, end) = (tag.index, tag.end);
     let first = rows[index].text[tag.found.end..].trim_start_matches(is_space);
     let tag_end = rows[index].text.len() - first.len();
@@ -497,11 +526,33 @@ fn read_described(rows: &mut [Row], base: usize, tag: &TagPiece, shape: Shape) {
         // The first line of the description has no indent, because `parse_tag` strips the text of the tag.
         lines.insert(0, Line { row: last, skip: column, head: true });
     }
-    apply(rows, &lines, true);
+    apply(rows, &lines, true, syntax);
+}
+
+/// Reads the title of `@example`, which starts after the name of the tag at byte `from` of `row`.
+/// `example.erb` shows the title as text, so the row becomes a Markdown heading that the classifier reads as one.
+fn read_title(row: &mut Row, from: usize) {
+    let rest = row.text[from..].trim_start_matches(is_space);
+    let start = row.text.len() - rest.len();
+    let title = rest.trim_end_matches(is_space);
+    if title.is_empty() {
+        row.tag_markup();
+        return;
+    }
+    let mut edit = Edit::new(&row.text, &row.columns);
+    edit.put("# ", None);
+    edit.drop(start);
+    edit.keep(start + title.len());
+    edit.drop(row.text.len());
+    if let Some((text, columns)) = edit.done() {
+        row.text = text;
+        row.columns = columns;
+    }
+    row.prose_from(0, false);
 }
 
 /// Reads the rows of the tag `tag` of a region.
-fn read_tag(rows: &mut [Row], base: usize, tag: &TagPiece, tags: &Tags) {
+fn read_tag(rows: &mut [Row], base: usize, tag: &TagPiece, tags: &Tags, syntax: Syntax) {
     let found = &tag.found;
     if found.project {
         return;
@@ -516,9 +567,7 @@ fn read_tag(rows: &mut [Row], base: usize, tag: &TagPiece, tags: &Tags) {
         }
         Some(Shape::Example) if !directive => {
             // `example.erb` shows the title as text and the rest of the tag as code.
-            let first = rows[index].text[found.end..].trim_start_matches(is_space);
-            let title = rows[index].text.len() - first.len();
-            rows[index].head_at(title);
+            read_title(&mut rows[index], found.end);
             for later in &mut rows[index + 1..end] {
                 later.code();
             }
@@ -535,24 +584,25 @@ fn read_tag(rows: &mut [Row], base: usize, tag: &TagPiece, tags: &Tags) {
                 &mut rows[index + 1..end],
                 base + tag.orig_indent + usize::from(blank && index + 1 < end),
                 tags,
+                syntax,
             );
         }
         // ADR 22 of Tersely, not a rule of YARD: the value of such a tag is no prose, though the templates show it.
         Some(Shape::Line | Shape::Value) => drop_tag(rows, tag),
-        Some(shape) if !directive => read_described(rows, base, tag, shape),
+        Some(shape) if !directive => read_described(rows, base, tag, shape, syntax),
         // `create_tag` and `create_directive` drop a tag or a directive that the library does not know.
         _ => drop_tag(rows, tag),
     }
 }
 
-/// Classifies each row of a YARD doc comment as prose, markup, or code.
-fn read_yard(rows: &mut [Row], tags: &Tags) {
-    // `on_comment` in `ruby_parser.rb`: these lines at the start of a file are no comment.
+/// Classifies each row of a YARD doc comment as prose, markup, or code, with the text read in `syntax`.
+fn read_yard_as(rows: &mut [Row], tags: &Tags, syntax: Syntax) {
+    // `on_comment` in `ruby_parser.rb` takes these lines at the start of a file for no comment.
     let magic = rows.iter().take_while(|row| is_magic(&row.text)).count();
     for row in &mut rows[..magic] {
         row.markup();
     }
-    read_region(&mut rows[magic..], 0, tags);
+    read_region(&mut rows[magic..], 0, tags, syntax);
 }
 
 /// This enum holds the edits of `clean_yard`.
@@ -666,7 +716,7 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
         .filter_map(|&number| number.checked_sub(1).and_then(|idx| lines.get(idx)))
         .map(String::as_str)
         .collect();
-    // `add_comment` in `ruby_parser.rb`: a comment that ends with a line `#-` is no docstring.
+    // `add_comment` in `ruby_parser.rb` takes a comment that ends with a line `#-` for no docstring.
     if comment.last().is_some_and(|line| line.trim() == "#-") {
         return false;
     }
@@ -717,8 +767,9 @@ impl DocFormat for Yard {
         true
     }
 
-    fn read(&self, rows: &mut [Row], tags: &Tags, _style: DocStyle) {
-        read_yard(rows, tags);
+    fn read(&self, rows: &mut [Row], tags: &Tags, style: DocStyle) {
+        let syntax = if style.ruby_doc == RubyDocStyle::YardMarkdown { Syntax::Markdown } else { Syntax::Rdoc };
+        read_yard_as(rows, tags, syntax);
     }
 
     fn clean(&self, text: &str, columns: &[Option<u32>]) -> Option<Edited> {
@@ -760,6 +811,10 @@ mod tests {
     // The string of each case shows what the tool renders: a verbatim block for `c`, text for `p`, and `m` for a drop.
     // Each test line had a closing word, and `YARD::Registry` with `RDoc::Markup::Parser.parse` said where it went.
 
+    fn read_yard(rows: &mut [Row], tags: &Tags) {
+        read_yard_as(rows, tags, Syntax::Rdoc);
+    }
+
     #[test]
     fn reads_yard_tags_directives_nested_regions_and_code() {
         let tags = Tags::default();
@@ -785,7 +840,8 @@ mod tests {
 
         // `example.erb` shows the title as text and the rest of the tag as code.
         assert_eq!(rows[3].role, Some(Role::Prose));
-        assert_eq!(&rows[3].text[rows[3].start..], "Using it");
+        // The title becomes a Markdown heading, and the columns keep the place of the title.
+        assert_eq!(&rows[3].text[rows[3].start..], "# Using it");
         assert_eq!(rows[4].role, Some(Role::Code));
 
         assert_eq!(rows[5].role, Some(Role::Markup));
@@ -869,10 +925,33 @@ mod tests {
     }
 
     #[test]
-    fn the_text_of_a_tag_with_no_template_is_text_except_a_value() {
-        // `tag.erb` shows the text of each tag that `parse_tag` makes with `htmlify_line`, so `@api` has prose.
-        // ADR 22 of Tersely, not YARD, makes the value of `@since`, `@version`, `@author` and `@see` markup.
-        assert_eq!(roles(&["@since 1.0", "@author A. Name", "@see Foo#bar x", "@api private", "@private"]), "mmmpm");
+    fn the_markdown_style_reads_the_body_and_each_tag_as_markdown() {
+        // `HybridMarkdown` is the provider of `markdown` in `MARKUP_PROVIDERS`, and `Tool::Yard` follows it.
+        let markdown = |texts: &[&str]| -> String {
+            let mut rows: Vec<Row> = texts.iter().enumerate().map(|(index, text)| row(index + 1, text)).collect();
+            read_yard_as(&mut rows, &Tags::default(), Syntax::Markdown);
+            rows.iter()
+                .map(|row| match row.role {
+                    _ if is_empty(&row.text) => '-',
+                    Some(Role::Code) => 'c',
+                    Some(Role::Markup) => 'm',
+                    Some(Role::Prose) | None => 'p',
+                })
+                .collect()
+        };
+        // A fence is code, and an indented row after a paragraph row continues it.
+        assert_eq!(markdown(&["```ruby", "f(1)", "```", "Text.", "  more."]), "cccpp");
+        assert_eq!(markdown(&["Text:", "", "    f(1)"]), "p-c");
+        // The description of a tag is Markdown too.
+        assert_eq!(markdown(&["@note A note:", "  ```ruby", "  f(1)", "  ```", "  Then it ends."]), "pcccp");
+        assert_eq!(roles(&["@note A note:", "  ```ruby", "  f(1)", "  ```", "  Then it ends."]), "ppppp");
+    }
+
+    #[test]
+    fn the_value_of_a_tag_is_markup_though_yard_shows_it() {
+        // `tag.erb` shows the text of each tag that `parse_tag` makes with `htmlify_line`.
+        // ADR 22 of Tersely, not YARD, makes the value of these tags markup.
+        assert_eq!(roles(&["@since 1.0", "@author A. Name", "@see Foo#bar x", "@api private", "@private"]), "mmmmm");
     }
 
     #[test]
@@ -1039,7 +1118,7 @@ mod tests {
         let tags = Tags::default();
         let text =
             doc("@example Using it\n  client.get(url)\n  puts client.body\n\n  puts 1\n@return [String] The text.");
-        assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "Using it", "The text."]));
+        assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "# Using it", "The text."]));
         let text = doc("@example\n  client.get(url)\n@note A note.");
         assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "A note."]));
         Ok(())

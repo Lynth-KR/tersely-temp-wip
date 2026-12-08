@@ -70,6 +70,16 @@ pub(crate) enum Tool {
     /// The tool is LuaLS, which gives the description to the client as Markdown and has no Markdown parser.
     /// `normalizeComment` in `script/core/hover/description.lua` cuts one dash from each line.
     LuaLs,
+    /// The tool is YARD with `--markup markdown`.
+    /// `MARKUP_PROVIDERS` in `markup_helper.rb` of YARD 0.9.46 lists `HybridMarkdown` first for `markdown`.
+    /// YARD loads it at once, because `lib/yard/templates/helpers/markup/hybrid_markdown.rb` is a part of YARD.
+    /// It is a formatter in Ruby of about 2100 lines, and no crate has its rules.
+    /// `pulldown-cmark` agrees with it where it follows CommonMark: fences, and tables.
+    /// It differs in the indented blocks: `indented_code_block_start?` takes four columns anywhere, and two columns
+    /// after a blank row, as code.
+    /// `html_markup_markdown` in `html_helper.rb` gives the provider `commonmarker` the extension `table`, and so the
+    /// options of this tool are the tables of GFM.
+    Yard,
 }
 
 impl Tool {
@@ -93,7 +103,7 @@ impl Tool {
             }
             // JEP 467 says that simple GFM pipe tables are supported.
             // The manual of LDoc names the table syntax of discount.
-            Self::JavadocMarkdown | Self::Ldoc => Options::ENABLE_TABLES,
+            Self::JavadocMarkdown | Self::Ldoc | Self::Yard => Options::ENABLE_TABLES,
             // The `default` preset of `markdown-it` enables `table` and `strikethrough`.
             Self::MarkdownIt => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
             // `MarkdownDocument` of dartdoc adds `TableSyntax` and `AlertBlockSyntax` to the block syntaxes.

@@ -281,7 +281,7 @@ impl Parser {
         if error { Err(()) } else { Ok(false) }
     }
 
-    /// Follows `parse`: it reads the blocks whose tokens start in the column `indent` or right of it.
+    /// This method follows `parse`, and reads the blocks whose tokens start in the column `indent` or right of it.
     fn parse(&mut self, indent: usize) -> Parse {
         while self.next < self.tokens.len() {
             let Some(token) = self.get() else {
@@ -326,7 +326,7 @@ impl Parser {
         Ok(())
     }
 
-    /// Follows `build_heading`: the `Heading` takes the text that follows its marker.
+    /// This method follows `build_heading`, where the `Heading` takes the text that follows its marker.
     fn build_heading(&mut self, header: Token) -> Parse {
         match self.get() {
             Some(text) if text.kind == Kind::Text => {
@@ -347,7 +347,7 @@ impl Parser {
         Ok(())
     }
 
-    /// Follows `build_paragraph`: the lines of the text that start in the column `margin` join one paragraph.
+    /// This method follows `build_paragraph`, where the lines that start in the column `margin` join one paragraph.
     fn build_paragraph(&mut self, margin: usize) -> Parse {
         while let Some(token) = self.get() {
             if token.kind == Kind::Text && token.column == margin {
@@ -363,7 +363,7 @@ impl Parser {
         Ok(())
     }
 
-    /// Follows `build_verbatim`: the tokens that start right of the column `margin` make one block.
+    /// This method follows `build_verbatim`, where the tokens right of the column `margin` make one block.
     fn build_verbatim(&mut self, margin: usize) {
         while let Some(token) = self.get() {
             if token.kind == Kind::Newline {
@@ -377,7 +377,7 @@ impl Parser {
         }
     }
 
-    /// Follows `build_list`: the list items that start in the column `margin` make one list.
+    /// This method follows `build_list`, where the list items in the column `margin` make one list.
     fn build_list(&mut self, margin: usize) -> Parse {
         let mut list_type: Option<Kind> = None;
         while let Some(token) = self.get() {

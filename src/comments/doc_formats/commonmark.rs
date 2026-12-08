@@ -74,18 +74,6 @@ impl MarkdownCode<'_> {
         Self { tags: None, width: 4, margin: Some(0), fence: None, in_list: false, block: BlockState::Open }
     }
 
-    /// Sets the number of columns that an indent needs to make code.
-    pub(crate) fn indent(mut self, width: usize) -> Self {
-        self.width = width;
-        self
-    }
-
-    /// Takes the margin from the first row that is not blank, instead of zero.
-    pub(crate) fn margin_from_first_row(mut self) -> Self {
-        self.margin = None;
-        self
-    }
-
     /// Updates block state from a row that another rule already decided.
     pub(crate) fn settle(&mut self, row: &Row) {
         self.block = if row.blank() || row.role == Some(Role::Code) { BlockState::Open } else { BlockState::Closed };
@@ -201,26 +189,10 @@ mod tests {
         assert_eq!(roles, [None, None, code, None, None, None, code, code, code, None, None]);
     }
 
-    #[test]
-    fn margin_none_avoids_underflow_on_shallower_lines() {
-        let mut code = MarkdownCode::plain().margin_from_first_row();
-        assert_eq!(code.step(&row(1, "    base"), true), None);
-        assert_eq!(code.step(&row(2, ""), true), None);
-        assert_eq!(code.step(&row(3, "zero"), true), None);
-        assert_eq!(code.step(&row(4, ""), true), None);
-        assert_eq!(code.step(&row(5, "        code"), true), Some(Role::Code));
-    }
-
-    fn roles(texts: &[&str], indent: usize, margin: Option<usize>) -> Vec<Option<Role>> {
-        let code = MarkdownCode::plain().indent(indent);
-        let mut code = if margin.is_none() { code.margin_from_first_row() } else { code };
+    fn plain_roles(texts: &[&str]) -> Vec<Option<Role>> {
+        let mut code = MarkdownCode::plain();
         texts.iter().enumerate().map(|(number, text)| code.step(&row(number + 1, text), true)).collect()
     }
-
-    fn plain_roles(texts: &[&str]) -> Vec<Option<Role>> {
-        roles(texts, 4, Some(0))
-    }
-
     #[test]
     fn a_fence_closes_only_at_a_fence_of_its_mark_that_is_not_shorter_and_has_no_text() {
         let code = Some(Role::Code);
@@ -249,11 +221,5 @@ mod tests {
         );
         assert_eq!(plain_roles(&["text", "", "\tyes"]), [None, None, code]);
         assert_eq!(plain_roles(&["text", "", "   no"]), [None, None, None]);
-    }
-
-    #[test]
-    fn the_indent_that_starts_code_counts_from_the_margin_of_the_text() {
-        assert_eq!(roles(&["   text", "", "     yes"], 1, None), [None, None, Some(Role::Code)]);
-        assert_eq!(roles(&["   text", "", "    no"], 4, None), [None, None, None]);
     }
 }

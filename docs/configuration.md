@@ -53,7 +53,8 @@ An indent marks code where the format says so.
 | KDoc in the `/** */` comments of Kotlin files | None |
 | Scaladoc in the `/** */` comments of Scala files, in the Markdown of Scala 3 | `scaladoc-style = "markdown"`, the default |
 | Scaladoc in the `/** */` comments of Scala files, in the wiki syntax of Scala 2 | `scaladoc-style = "wiki"` |
-| YARD in the `#` comments before a definition in Ruby files | None |
+| YARD in the `#` comments before a definition in Ruby files, in RDoc | `ruby-doc-style = "yard"`, the default |
+| YARD with `--markup markdown` in the `#` comments of Ruby files | `ruby-doc-style = "yard-markdown"` |
 | LuaCATS annotations (LuaLS, EmmyLua) in the `---` comments of Lua files | `lua-doc-style = "luacats"`, the default |
 | LDoc in the `---` comments of Lua files | `lua-doc-style = "ldoc"` |
 | LDoc with a Markdown `format` in its `config.ld` | `lua-doc-style = "ldoc-markdown"` |
@@ -209,27 +210,27 @@ Tersely reads any other block as a comment.
   The head is the types in brackets (`[String, nil]`, which can nest), and the name, in either order: `name [Type]` or `[Type] name`.
   The head of `@option` also holds the key (`:key`) and the default (`(true)`).
 - The description after the head is prose, and so are the indented lines below the tag.
-  The text of `@api` and `@private` is prose, because the templates of YARD show it as text.
-  `@since`, `@version`, `@author` and `@see` hold a version, a name or a reference, so the whole tag is markup, though YARD shows its text.
+  `@since`, `@version`, `@author`, `@see`, `@api` and `@private` hold a version, a name, a reference or a label.
+  So the whole tag is markup, though YARD shows its text.
 - YARD drops a tag that has an unknown name, or a head that it cannot read (`@return Foo[Bar] text`).
   It drops a tag whose text is `(see Name)` too.
   Every row of such a tag is markup, and so is a docstring that opens with `(see Name)`.
   A tag of the project (see `line-tags` and `paragraph-tags`) goes to the rules of comments instead.
-- The body of `@example` and of `@!parse` is code, and the title of `@example` is prose.
+- The body of `@example` and of `@!parse` is code, and the title of `@example` is prose, which Tersely checks as a heading.
 - The first line of `@overload`, `@!attribute`, `@!method` and `@!macro` is markup, and the indented body below it is a docstring of its own.
 - Tersely reads a link `{Name}` as code, and `{Name text}` as its text.
   `\{Name}` and `!{Name}` are text.
   It reads a word between plus signs (`+code+`) as code.
-- YARD reads RDoc unless `.yardopts` sets another markup, and Tersely reads RDoc.
-  A line that starts right of the paragraph or the list item above it is code, even without a blank line before it.
+- The project names the markup with `ruby-doc-style`: `"yard"` (the default) reads the text as RDoc, and `"yard-markdown"` reads it as YARD does with `--markup markdown`.
+  Tersely does not read `.yardopts`.
+- In RDoc, a line that starts right of the paragraph or the list item above it is code, even without a blank line before it.
   YARD strips the first line of a docstring and not the lines below it.
   So a docstring with one space of indent on every line has code from its second line.
   A tag loses the indent of its first line below the tag, so a deeper line of its description is code.
   A list item (`*`, `-`, `1.`, `a.`, `[label]` or `label::`) sets the indent of its text.
-  A tab is text, not an indent.
-  There is no fenced code: a fence is text.
-  Tersely does not read `.yardopts`, so a Markdown project (`--markup markdown`) gets a fenced block as text.
-  It also gets a paragraph with one to three spaces of indent as code.
+  A tab is text, not an indent, and a fence is text.
+- In `"yard-markdown"`, Tersely parses the text of the docstring and of each tag with `pulldown-cmark` and the tables of GFM.
+  A fence and an indented block are code where CommonMark puts them.
 
 In Lua, the project names its style with `lua-doc-style`: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
 Tersely reads a block of comments in `.lua` files that starts with `---` by that style, and reads any other block as a comment.
@@ -575,6 +576,8 @@ A folder below the root can hold its own configuration, as in ruff:
   Tersely reads each `/**` comment by that style.
 - `js-doc-style` is the style of the JSDoc comments of JavaScript code: `"jsdoc"` (the default) or `"jsdoc-markdown"`.
   Tersely reads each `/**` comment by that style, and TypeScript follows TypeDoc whatever the key says.
+- `ruby-doc-style` is the style of the doc comments of Ruby code: `"yard"` (the default) or `"yard-markdown"`.
+  Tersely reads each block that YARD documents by that style.
 - `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
   Tersely reads each doc comment by that style.
   A block that the style does not take is a comment.
