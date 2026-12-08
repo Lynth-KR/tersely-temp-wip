@@ -331,7 +331,7 @@ In Javadoc, Tersely reads the `/**` comments of `.java` files as the parser of j
 Javadoc ignores the indent of a line, so no indent marks code.
 A block tag starts at an `@` that opens a line, wherever that line is, also inside `<pre>`.
 `@@` and `@*` at the start of a line are text.
-An inline tag, an HTML tag and an HTML comment can run over several lines.
+An inline tag, an HTML tag and an HTML comment can span several lines.
 
 - A block tag that starts a line is markup.
   The text after `@return`, `@deprecated`, `@apiNote`, `@implSpec`, `@implNote`, `@serialData` and `@serial` is prose.
@@ -348,13 +348,16 @@ An inline tag, an HTML tag and an HTML comment can run over several lines.
   `{@literal}` shows its text as text, so it is prose.
   The term of `{@index}` and the text of `{@summary}` and `{@return}` are prose.
   `{@inheritDoc}` and `{@docRoot}` are markup.
-  The name of an inline tag is case sensitive and has letters, digits, `.`, `-`, `:` and `_`, so `{@Code x}` and `{@code_y x}` are tags that javac does not know, and their text is prose.
+  The name of an inline tag is case sensitive.
+  It has letters, digits, `.`, `-`, `:` and `_`.
+  So `{@Code x}` and `{@code_y x}` are tags that javac does not know, and their text is prose.
 - `<pre>` ... `</pre>` is code.
   An HTML tag, such as `<p>`, `<b>` or `<a href>`, is markup, and so is an HTML comment.
   Any name is an element, so `<section>` and `<T>` are markup.
   A line of HTML with no text, such as `<ul>`, a heading and a line of a table are markup.
   An element of a block, such as `<p>`, `<li>` and `<section>`, starts a new paragraph.
-  The elements of a block are the ones that `HtmlTag` of javadoc gives a `BlockType` of BLOCK, LIST_ITEM or TABLE_ITEM, and `<br>` is not one of them.
+  `HtmlTag` of javadoc gives each element a `BlockType`.
+  The elements of a block have the type `BLOCK`, `LIST_ITEM` or `TABLE_ITEM`, and `<br>` is not one of them.
 
 In the `///` comments of `.java` files (JEP 467), Tersely reads CommonMark with the tags of Javadoc.
 The comment loses the indent that all its lines share, as javac removes it.

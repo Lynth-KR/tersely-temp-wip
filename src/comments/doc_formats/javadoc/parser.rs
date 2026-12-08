@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
-//! This module is a port of the doc comment parser of javac, `DocCommentParser` in
-//! `jdk.compiler/com/sun/tools/javac/parser/DocCommentParser.java`.
+//! This module ports `DocCommentParser` of javac.
+//! The file is `jdk.compiler/com/sun/tools/javac/parser/DocCommentParser.java` of JDK 21.
 //!
-//! The parser keeps the state of the original (`bp`, `ch`, `textStart`, `lastNonWhite`, `newline`) and the control
-//! flow of each function, so a decision that depends on the structure of the comment (where a block tag begins, where
-//! an inline tag ends, what an HTML element or an HTML comment spans, which text lies inside `<pre>`) is the decision of
-//! javac.
-//! It builds no tree. It marks each character of the comment with what the doclet makes of it: text, markup or code.
-//! A mark follows the node that javac builds for the range, where the tree of javac gives the range of a node.
+//! The port keeps the state of the original: `bp`, `ch`, `textStart`, `lastNonWhite` and `newline`.
+//! It keeps the control flow of each function.
+//! So a decision that depends on the structure of the comment is the decision of javac.
+//! Examples are the start of a block tag, the end of an inline tag, the span of an HTML comment, and `<pre>`.
 //!
-//! What it does not port: `ReferenceParser`, which checks the Java syntax of a reference such as `Foo#bar(int)`
-//! with the Java parser, so a reference with bad Java syntax does not turn its tag into an error here.
-//! `Character.isUnicodeIdentifierStart` and `isJavaIdentifierStart` are `char::is_alphabetic` with `_` and `$` where
-//! Java adds them, and the parts are `char::is_alphanumeric` with the same additions.
+//! The port builds no tree.
+//! It marks each character of the comment with what the doclet makes of it: text, markup or code.
+//! A mark follows the node that javac builds for the range.
+//!
+//! `reference.rs` ports `ReferenceParser`, which checks the Java syntax of a reference.
+//! The tests of Java identifiers use `char::is_alphabetic` and `char::is_alphanumeric`, with `_` and `$` where Java
+//! adds them.
 
 use super::reference::{self, Mode};
 
@@ -54,8 +55,8 @@ pub(super) struct Element {
 /// This struct holds what the parser found, for each character of the comment.
 pub(super) struct Parsed {
     pub(super) kinds: Vec<Kind>,
-    /// This flag is true for a character of code that the doclet shows as a block: the text inside `<pre>`, the body
-    /// of `{@snippet}`, and the body of a `{@code}` that runs over more than one line.
+    /// This flag is true for a character of code that the doclet shows as a block.
+    /// These are the text inside `<pre>`, the body of `{@snippet}`, and the body of a `{@code}` that spans lines.
     pub(super) block: Vec<bool>,
     /// This flag is true for the target of a link that has a label, which the doclet does not show.
     pub(super) hidden: Vec<bool>,
@@ -63,8 +64,9 @@ pub(super) struct Parsed {
     pub(super) elements: Vec<Element>,
 }
 
-/// This is the elements that start a block of text in the HTML of the doclet.
-/// `HtmlTag.java` of `jdk.javadoc/.../doclint` gives each element a `BlockType`; these have `BLOCK`, `LIST_ITEM` or `TABLE_ITEM`.
+/// These are the elements that start a block of text in the HTML of the doclet.
+/// `HtmlTag.java` of `jdk.javadoc/.../doclint` gives each of them a `BlockType`.
+/// The type of each is `BLOCK`, `LIST_ITEM` or `TABLE_ITEM`.
 const BLOCK_ELEMENTS: &[&str] = &[
     "article",
     "aside",
@@ -310,7 +312,7 @@ impl Parser {
         }
     }
 
-    /// `erroneous`: the node covers the text from `pos` to the last character that is not whitespace before `bp`.
+    /// Ports `erroneous`, whose node covers the text from `pos` to the last character before `bp` that is no space.
     fn erroneous(&mut self, pos: isize) {
         let mut index = self.bp - 1;
         while index > pos {
@@ -325,7 +327,7 @@ impl Parser {
         self.fill_text(pos, index + 1);
     }
 
-    /// The escape of `DocCommentParser`: `@@`, `@*` and `*@/` stand for one character, which is text.
+    /// Marks an escape of `DocCommentParser`, where `@@`, `@*` and `*@/` give one character of text.
     fn escape(&mut self, from: isize) {
         self.fill_text(from, from + 2);
     }
@@ -445,18 +447,18 @@ impl Parser {
     /// The `TagParser` of each block tag in `createTagParsers`, and `UnknownBlockTagTree` for the others.
     fn block_tag_parser(&mut self, pos: isize, name: &str) -> Parse {
         match name {
-            // @author name-text, @hidden hidden-text, @since since-text, @version version-text
+            // `@author`, `@hidden`, `@since` and `@version` take a text.
             "author" | "hidden" | "since" | "version" => {
                 self.block_content();
                 self.line_tag(pos);
             }
-            // @deprecated, @serialData, @return
+            // `@deprecated`, `@serialData` and `@return` take a text.
             "deprecated" | "serialData" | "return" => {
                 let head = self.bp;
                 self.block_content();
                 self.head_tag(pos, head);
             }
-            // @serial field-description | include | exclude
+            // `@serial` takes a text, or the word `include` or `exclude`.
             "serial" => {
                 let head = self.bp;
                 self.block_content();
@@ -468,7 +470,7 @@ impl Parser {
                     self.head_tag(pos, head);
                 }
             }
-            // @exception class-name description, @throws, @provides service-name description, @uses
+            // `@exception`, `@throws`, `@provides` and `@uses` take a reference and a text.
             "exception" | "throws" | "provides" | "uses" => {
                 self.skip_whitespace();
                 self.reference(false, Mode::Disallowed)?;
@@ -476,7 +478,7 @@ impl Parser {
                 self.block_content();
                 self.head_tag(pos, head);
             }
-            // @param parameter-name description
+            // `@param` takes a name, or a type parameter in `<>`, and a text.
             "param" => {
                 self.skip_whitespace();
                 let mut type_parameter = false;
@@ -496,11 +498,11 @@ impl Parser {
                 self.block_content();
                 self.head_tag(pos, head);
             }
-            // @see reference | quoted-string | HTML
+            // `@see` takes a reference, a quoted string or HTML.
             "see" => {
                 self.see(pos)?;
             }
-            // @serialField field-name field-type description
+            // `@serialField` takes a name, a type and a text.
             "serialField" => {
                 self.skip_whitespace();
                 self.identifier()?;
@@ -513,7 +515,7 @@ impl Parser {
                 }
                 self.head_tag(pos, head);
             }
-            // @spec url label
+            // `@spec` takes a URL and a title.
             "spec" => {
                 self.skip_whitespace();
                 let url = self.inline_word();
@@ -595,7 +597,7 @@ impl Parser {
         self.fill(pos, end, Kind::Head);
     }
 
-    /// Returns `end` after the whitespace before it is taken away, and not below `start`.
+    /// Returns `end` moved back over the whitespace before it, and not below `start`.
     fn trimmed_end(&self, start: isize, mut end: isize) -> isize {
         while end > start && is_whitespace(self.at(end - 1)) {
             end -= 1;
@@ -649,8 +651,10 @@ impl Parser {
         Err(Fail)
     }
 
-    /// `reference`: the extent of a reference as `DocCommentParser` reads it, and its Java syntax as `ReferenceParser` does.
-    /// It returns `Ok(false)` where javac gives no reference, and marks a reference as code when `mark` is set.
+    /// Ports `reference`, which reads the extent of a reference.
+    /// `reference::is_valid` checks its Java syntax as `ReferenceParser` does.
+    /// It returns `Ok(false)` where javac gives no reference.
+    /// It marks the reference as code when `mark` is true.
     fn reference(&mut self, mark: bool, mode: Mode) -> Parse<bool> {
         let pos = self.bp;
         let mut depth: isize = 0;
@@ -739,7 +743,8 @@ impl Parser {
         None
     }
 
-    /// `inlineText`: the text of an inline tag up to its closing brace, with the braces inside it in pairs.
+    /// Ports `inlineText`, which reads the text of an inline tag up to its closing brace.
+    /// The braces inside the text come in pairs.
     fn inline_text(&mut self, retention: Retention) -> Parse<(isize, isize)> {
         match retention {
             Retention::RemoveAll => self.skip_whitespace(),
@@ -778,7 +783,8 @@ impl Parser {
         Err(Fail)
     }
 
-    /// `inlineContent`: the text, the HTML and the inline tags of an inline tag, up to its closing brace.
+    /// Ports `inlineContent`, which reads the text, the HTML and the inline tags of an inline tag.
+    /// It ends at the closing brace of the tag.
     fn inline_content(&mut self) {
         self.skip_whitespace();
         let pos = self.bp;
@@ -865,7 +871,7 @@ impl Parser {
         }
     }
 
-    /// `entity()`: `&name;`, `&#digits;` or `&#xhex;`.
+    /// Ports `entity()`, which reads `&name;`, `&#digits;` and `&#xhex;`.
     fn entity(&mut self) {
         let pos = self.bp;
         self.next_char();
@@ -905,7 +911,7 @@ impl Parser {
         self.newline = false;
         self.next_char();
         if self.ch == '@' {
-            // `{@@` stands for `@`.
+            // `{@@` gives one `@`.
             if self.peek_char() == '@' {
                 if self.text_start == -1 {
                     self.text_start = self.bp - 1;
@@ -930,7 +936,7 @@ impl Parser {
         }
     }
 
-    /// `inlineTag()`: one inline tag, from after its `{`.
+    /// Ports `inlineTag()`, which reads one inline tag from after its `{`.
     fn inline_tag(&mut self) {
         let pos = self.bp - 1;
         let pre_depth = self.pre_depth;
@@ -950,13 +956,13 @@ impl Parser {
         }
         let name = self.read_tag_name();
         match name.as_str() {
-            // {@code text}, {@literal text}
+            // `{@code}` and `{@literal}` take a text.
             "code" | "literal" => self.inline_code(name == "code"),
-            // {@docRoot}, {@inheritDoc}
+            // `{@docRoot}` and `{@inheritDoc}` take no content.
             "docRoot" | "inheritDoc" => self.inline_empty(),
             "index" => self.inline_index(),
             "link" | "linkplain" => self.inline_link(),
-            // {@return description}, {@summary summary-text}
+            // `{@return}` and `{@summary}` take a description.
             "return" | "summary" => {
                 self.skip_whitespace();
                 self.inline_content();
@@ -976,7 +982,8 @@ impl Parser {
         }
     }
 
-    /// `{@code text}` and `{@literal text}`: the text of `{@code}` is code, and the text of `{@literal}` is text.
+    /// Reads `{@code text}` and `{@literal text}`.
+    /// The text of `{@code}` is code, and the text of `{@literal}` is text.
     fn inline_code(&mut self, code: bool) -> Parse {
         let (start, end) = self.inline_text(Retention::RemoveFirstSpace)?;
         self.next_char();
@@ -1023,7 +1030,7 @@ impl Parser {
         Ok(())
     }
 
-    /// `{@link package.class#member label}` and `{@linkplain package.class#member label}`
+    /// Reads `{@link reference label}` and `{@linkplain reference label}`.
     fn inline_link(&mut self) -> Parse {
         self.skip_whitespace();
         let target = self.bp;
@@ -1147,7 +1154,7 @@ impl Parser {
         }
     }
 
-    /// `html`: an HTML start tag, an end tag, a comment, a doctype or a CDATA section.
+    /// Ports `html`, which reads an HTML start tag, an end tag, a comment, a doctype or a CDATA section.
     fn html(&mut self) {
         let pos = self.bp;
         self.next_char();
@@ -1190,7 +1197,7 @@ impl Parser {
                         }
                         if dash >= 2 && self.ch == '>' {
                             self.next_char();
-                            // A comment is not shown.
+                            // The doclet shows no comment.
                             self.fill(pos, self.bp, Kind::Markup);
                             return;
                         }
@@ -1238,7 +1245,7 @@ impl Parser {
                 return;
             }
         }
-        // The text is not HTML, so the `<` is text, and the text after it is read again.
+        // The text is not HTML, so the `<` is text, and the parser reads the text after it again.
         let end = self.bp;
         self.clear(pos, end);
         self.elements.retain(|element| to_position(element.start) < pos);
@@ -1258,7 +1265,7 @@ impl Parser {
         }
     }
 
-    /// `peek(String)`: whether the identifier at the cursor is `name`.
+    /// Ports `peek(String)`, which tells whether the identifier at the cursor is `name`.
     fn peek_name(&mut self, name: &str) -> bool {
         let (bp, newline) = (self.bp, self.newline);
         let mut found = String::new();
@@ -1293,7 +1300,8 @@ impl Parser {
         self.elements.push(Element { start: to_index(start), end: to_index(self.bp), name: lower, closing, in_pre });
     }
 
-    /// `htmlAttrs`: it returns false where the attributes have an error, so the tag is not HTML.
+    /// Ports `htmlAttrs`.
+    /// It returns false where the attributes have an error, so the tag is not HTML.
     fn html_attrs(&mut self) -> bool {
         self.skip_whitespace();
         while self.bp < self.buflen && is_identifier_start(self.ch) {
@@ -1341,8 +1349,9 @@ impl Parser {
     }
 }
 
-/// Returns one letter for each character of `chars[start..end]`: `P` text, `M` markup, `B` the head of a block, `C` code,
-/// `?` where no node covers the character, and a space for whitespace.
+/// Returns one letter for each character of `chars[start..end]`.
+/// The letters are `P` for text, `M` for markup, `B` for the head of a block and `C` for code.
+/// A `?` is a character that no node covers, and a space is whitespace.
 #[cfg(test)]
 pub(super) fn kinds_string(chars: &[char], parsed: &Parsed, start: usize, end: usize) -> String {
     (start..end)
@@ -1366,8 +1375,8 @@ pub(super) fn kinds_string(chars: &[char], parsed: &Parsed, start: usize, end: u
 mod tests {
     use super::*;
 
-    /// Cases that javac 21.0.13 parsed with the Compiler Tree API (`DocTrees`, `DocSourcePositions`): the rows of a doc
-    /// comment without the stars, and the kind of each character that its tree gives.
+    /// Each case holds the rows of a doc comment without the stars, and the kind of each character.
+    /// The kinds come from the trees that javac 21.0.13 gives through `DocTrees` and `DocSourcePositions`.
     const JAVAC_CASES: &[(&[&str], &[&str])] = &[
         (
             &[

@@ -188,8 +188,9 @@ impl RowMarks<'_> {
         }
     }
 
-    /// Returns what the doclet does with each character: the text stays, the markup and a link target that a label
-    /// replaces go, and the code gets a span.
+    /// Returns what the doclet does with each character.
+    /// The text stays, and the markup goes with a link target that a label replaces.
+    /// The code gets a span.
     fn acts(&self) -> Vec<Act> {
         self.kinds
             .iter()
@@ -228,7 +229,7 @@ fn read_row(row: &mut Row, first: usize, parsed: &parser::Parsed, tags: &Tags) {
         // A tag of the project owns the row, and the classifier reads it.
         return;
     }
-    // The text of a table and the text of a heading are not read as prose (`docs/configuration.md`).
+    // The text of a table and the text of a heading are no prose (`docs/configuration.md`).
     if marks.is_table_or_heading(front) {
         if tag_row {
             row.tag_markup();
@@ -824,7 +825,8 @@ mod tests {
         }
     }
 
-    /// Each test names the javac function that decides the case. The comment is read as `DocCommentParser` reads it.
+    /// Each test names the javac function that decides the case.
+    /// The reader parses the comment as `DocCommentParser` does.
     mod javac_tests {
         use super::*;
         use crate::comments::doc_formats::doxygen::fixtures::{TestResult, block, prose_of};
@@ -868,7 +870,7 @@ mod tests {
         fn an_inline_tag_runs_over_lines() -> TestResult {
             // `DocCommentParser.inlineTag` and `inlineContent` read the label up to the closing brace on a later line.
             check(&["Reads {@link Map#get(Object)", "the getter} twice."], &["Reads \nthe getter twice."])?;
-            // The lines of a `{@code}` that runs over lines are code.
+            // The lines of a `{@code}` that spans lines are code.
             check(&["Reads {@code", "  key", "} twice."], &["Reads", "twice."])
         }
 
@@ -880,20 +882,20 @@ mod tests {
 
         #[test]
         fn a_tag_name_is_case_sensitive_and_has_more_than_letters() -> TestResult {
-            // `DocCommentParser.readTagName` and `createTagParsers`: `Code` and `code_y` are unknown tags, so their text
-            // is text.
+            // `readTagName` and `createTagParsers` of `DocCommentParser` do not know `Code` and `code_y`.
+            // So their text is text.
             check(&["Reads {@Code key} and {@code_y two} twice."], &["Reads key and two twice."])
         }
 
         #[test]
         fn an_escape_at_the_start_of_a_line_is_no_tag() -> TestResult {
-            // `DocCommentParser.blockContent`: `@@` and `@*` after a newline stand for one character.
+            // `blockContent` of `DocCommentParser` reads `@@` and `@*` after a newline as one character of text.
             check(&["Does a thing.", "@@Escaped at sign here."], &["Does a thing.\n@@Escaped at sign here."])
         }
 
         #[test]
         fn an_element_starts_a_block_by_blocktype_of_htmltag() -> TestResult {
-            // `HtmlTag.BlockType`: `section` is a block and `br` is inline.
+            // `BlockType` of `HtmlTag` makes `section` a block and `br` inline.
             check(&["Does a thing.", "<section>More text."], &["Does a thing.", "More text."])?;
             check(&["Does a thing.", "<br>More text."], &["Does a thing.\nMore text."])?;
             let found = roles(&["<section>More text."]);
@@ -912,8 +914,8 @@ mod tests {
             // `@throws` reads a reference with `reference`, which skips the spaces inside `<>` and `()`.
             check(&["Does a thing.", "", "@throws Foo<A, B> If it fails."], &["Does a thing.", "If it fails."])?;
             check(&["Does a thing.", "", "@see #get(int, String) The getter."], &["Does a thing."])?;
-            // `ReferenceParser.parse` rejects the reference `{@code`, so the tag is an `ErroneousTree`, whose text is the
-            // source text as it is.
+            // `ReferenceParser.parse` rejects the reference `{@code`.
+            // So the tag is an `ErroneousTree`, whose text is the source text as it is.
             check(&["Does a thing.", "", "@throws {@code Foo} if bad."], &["Does a thing.", "{@code Foo} if bad."])?;
             // A keyword is no identifier: `ReferenceParser.parseType`.
             check(&["Does a thing.", "", "@exception throws a failure."], &["Does a thing.", "throws a failure."])

@@ -2,10 +2,11 @@
 //! This module checks the Java syntax of a reference as `ReferenceParser.parse` does, in
 //! `jdk.compiler/com/sun/tools/javac/parser/ReferenceParser.java`.
 //!
-//! javac cuts the signature at its `/`, `#` and `(`, and gives each piece to its Java parser: `qualident` for the
-//! module, `parseType` for the type, `ident` for the member and `parseType` for each parameter.
-//! This port has a small grammar for the same pieces, so a reference that javac rejects is rejected here, and the tag
-//! that holds it is an error in the parse (`DocCommentParser.reference` throws the exception of `ReferenceParser`).
+//! javac cuts the signature at its `/`, `#` and `(`, and gives each piece to its Java parser.
+//! The module goes to `qualident`, the type to `parseType`, the member to `ident`, and each parameter to `parseType`.
+//! This port has a small grammar for the same pieces.
+//! So the port rejects a reference that javac rejects.
+//! The tag that holds it is then an error in the parse, as `DocCommentParser.reference` throws the exception.
 
 use super::parser::{is_java_identifier_part, is_java_identifier_start};
 
@@ -17,7 +18,7 @@ pub(super) enum Mode {
     Required,
 }
 
-/// The keywords and the literals of Java, which `ident()` does not read as an identifier (JLS 3.8 and 3.9).
+/// These keywords and literals of Java (JLS 3.8 and 3.9) are no identifier for `ident()`.
 const KEYWORDS: &[&str] = &[
     "abstract",
     "assert",
@@ -136,7 +137,7 @@ impl Cursor {
         }
     }
 
-    /// `ident()`: an identifier that is no keyword.
+    /// Ports `ident()`, which takes an identifier that is no keyword.
     fn identifier(&mut self) -> bool {
         if let Some(Token::Identifier(name)) = self.peek()
             && !KEYWORDS.contains(&name.as_str())
@@ -151,7 +152,7 @@ impl Cursor {
         self.at == self.tokens.len()
     }
 
-    /// `parseType()`: a primitive type or a name with type arguments, and the brackets of an array.
+    /// Ports `parseType()`, which takes a primitive type or a name with type arguments, and the brackets of an array.
     fn parse_type(&mut self) -> bool {
         let primitive = matches!(self.peek(), Some(Token::Identifier(name)) if PRIMITIVES.contains(&name.as_str()));
         if primitive {
@@ -249,7 +250,7 @@ fn parse_params(text: &str) -> bool {
         if !cursor.parse_type() {
             return false;
         }
-        // A parameter may have a name.
+        // A parameter can have a name.
         cursor.identifier();
         if !cursor.eat(',') {
             break;
