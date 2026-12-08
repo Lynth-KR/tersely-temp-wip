@@ -3,7 +3,7 @@
 # The rule matches a be-verb followed by a past participle.
 # It excludes determiners between the be-verb and the participle, and pure participial adjectives.
 extends: sequence
-message: "STE: passive voice. Name the agent and use the active voice."
+message: "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise keep it."
 level: warning
 tokens:
   - pattern: '(?i)\b(?:am|is|are|was|were|be|been|being)\b'

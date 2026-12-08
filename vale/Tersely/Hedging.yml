@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Hedges that let a sentence assert nothing while sounding careful.
 extends: existence
-message: "Hedge: '%s'. Commit to the claim or cut it."
+message: "Hedge: '%s'. If the code shows when the claim holds, state that condition. If the claim always holds, cut the hedge. Otherwise keep it, because it says how often the claim holds."
 level: suggestion
 ignorecase: true
 nonword: true

@@ -30,6 +30,8 @@ type TerselyDoc struct {
 	Lists  []TerselyList  `json:"lists"`
 	// HTML holds the start and the end of each HTML block of the document.
 	HTML [][2]int `json:"html"`
+	// InlineHTML holds the start and the end of each piece of inline HTML, such as a comment after the text of a line.
+	InlineHTML [][2]int `json:"inline_html"`
 }
 
 // A TerselyBlock is a block of prose that Vale gives its rules.
@@ -59,12 +61,21 @@ type TerselyList struct {
 // terselyLang is the language of the sentences: Tersely reads English only.
 const terselyLang = "en"
 
+// TerselyWorker shares the initialized rules and keeps a separate block hook and scope cache.
+func (l *Linter) TerselyWorker() *Linter {
+	return &Linter{
+		Manager:   l.Manager,
+		nonGlobal: l.nonGlobal,
+		inScope:   &sync.Map{},
+	}
+}
+
 // TerselyRead lints a document, and returns its blocks, its sentences, its lists and its alerts.
 // The extension of name tells how Vale reads it.
 //
 // The linter must not be in use elsewhere while this runs, because the blocks come through its `BlockHook`.
 func (l *Linter) TerselyRead(name, content string) (TerselyDoc, error) {
-	doc := TerselyDoc{Name: name, Alerts: []core.Alert{}, Blocks: []TerselyBlock{}, Lists: []TerselyList{}, HTML: [][2]int{}}
+	doc := TerselyDoc{Name: name, Alerts: []core.Alert{}, Blocks: []TerselyBlock{}, Lists: []TerselyList{}, HTML: [][2]int{}, InlineHTML: [][2]int{}}
 
 	var mu sync.Mutex
 	var blocks []nlp.Block
@@ -188,6 +199,11 @@ func (l *Linter) terselyStructure(f *core.File, doc *TerselyDoc) error {
 					end = h.ClosureLine.Stop
 				}
 				doc.HTML = append(doc.HTML, [2]int{place(lines.At(0).Start), place(end)})
+			}
+		case ast.KindRawHTML:
+			if segments := n.(*ast.RawHTML).Segments; segments.Len() > 0 {
+				start, end := segments.At(0).Start, segments.At(segments.Len()-1).Stop
+				doc.InlineHTML = append(doc.InlineHTML, [2]int{place(start), place(end)})
 			}
 		}
 		return ast.WalkContinue, nil

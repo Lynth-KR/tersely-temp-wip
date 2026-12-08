@@ -1,0 +1,400 @@
+// SPDX-License-Identifier: MIT
+//! Defines the `Rule` contract, context structs, built-in rule registry, and rule executor.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use crate::assets::{TERMS, VALE_RULE_FILES, is_vale_rule, vale_alias, vale_cases, vale_default_severity, vale_rules};
+use crate::comments::classify::Classified;
+use crate::comments::extract::Comment;
+use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
+use crate::document::{View, splitlines};
+
+mod aligned;
+mod ascii;
+mod banner;
+mod british;
+mod commented_out_code;
+mod cpp_line_comment;
+mod exception_reason;
+mod fragment;
+pub(crate) mod helpers;
+mod line_break;
+mod line_length;
+mod modals;
+mod one_sentence_per_line;
+mod semicolon;
+mod sentence;
+mod sentence_length;
+mod suppression;
+mod unused_suppression;
+
+/// Per-rule numeric limits decoupled from full `Config`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RuleOptions {
+    pub(crate) line_length: usize,
+    pub(crate) markdown_line_length: Option<usize>,
+    pub(crate) fragment_words: usize,
+}
+
+impl Default for RuleOptions {
+    fn default() -> Self {
+        Self { line_length: 120, markdown_line_length: None, fragment_words: 3 }
+    }
+}
+
+/// Comment-specific state shared across rules for a code file.
+pub(crate) struct CommentContext<'a> {
+    pub(crate) comments: &'a BTreeMap<usize, Comment>,
+    pub(crate) seen: &'a BTreeMap<usize, Comment>,
+    pub(crate) classified: &'a Classified,
+    pub(crate) language: Option<&'a str>,
+}
+
+/// Immutable per-file input passed to each active `Rule`.
+pub(crate) struct CheckContext<'a> {
+    pub(crate) kind: &'a str,
+    pub(crate) lines: &'a [String],
+    pub(crate) view: &'a View,
+    pub(crate) options: RuleOptions,
+    pub(crate) is_markdown: bool,
+    pub(crate) hard_breaks: &'a HashSet<usize>,
+    pub(crate) comments: Option<CommentContext<'a>>,
+}
+
+/// Contract implemented by every built-in rule in `BUILTIN_RULES`.
+pub(crate) trait Rule: Sync {
+    /// Returns the stable rule identifier used in settings, directives, and diagnostics.
+    fn id(&self) -> &'static str;
+
+    /// Returns the short one-line description shown by `tersely rules`.
+    fn description(&self) -> &'static str;
+
+    /// Returns the default severity applied when the configuration sets no override.
+    fn default_severity(&self) -> Severity {
+        Severity::Error
+    }
+
+    /// Returns whether this rule applies to all prose, code comments only, or meta directives.
+    fn scope(&self) -> RuleScope;
+
+    /// Returns whether running this rule requires Vale prose parsing.
+    fn prose_need(&self) -> ProseNeed;
+
+    /// Reports whether suppression directives can silence findings of this rule.
+    fn suppressible(&self) -> bool {
+        true
+    }
+
+    /// Returns what kind of `--fix` edit repairs findings of this rule.
+    fn fix_kind(&self) -> FixKind {
+        FixKind::None
+    }
+
+    /// Reports whether `tersely check-msg` runs this rule on commit messages.
+    fn applies_to_commit_msg(&self) -> bool {
+        false
+    }
+
+    /// Returns the bad/good examples and remedy displayed by `tersely rules <id>`.
+    fn doc(&self) -> RuleDoc;
+
+    /// Collects diagnostics for `ctx` into `out`.
+    fn check(&self, _ctx: &CheckContext<'_>, _out: &mut Vec<Finding>) {}
+}
+
+/// Single authoritative registry of all built-in rules in canonical display order.
+pub(crate) static BUILTIN_RULES: &[&dyn Rule] = &[
+    &modals::Modals,
+    &semicolon::Semicolon,
+    &british::British,
+    &sentence_length::SentenceLength,
+    &ascii::Ascii,
+    &one_sentence_per_line::OneSentencePerLine,
+    &line_break::LineBreak,
+    &sentence::Sentence,
+    &fragment::Fragment,
+    &line_length::LineLength,
+    &banner::Banner,
+    &commented_out_code::CommentedOutCode,
+    &aligned::Aligned,
+    &cpp_line_comment::CppLineComment,
+    &exception_reason::ExceptionReason,
+    &suppression::Suppression,
+    &unused_suppression::UnusedSuppression,
+];
+
+/// Finds the built-in rule matching `id`, if any.
+pub(crate) fn find_rule(id: &str) -> Option<&'static dyn Rule> {
+    BUILTIN_RULES.iter().copied().find(|rule| rule.id() == id)
+}
+
+/// Reports whether `rule` names a built-in rule.
+fn is_builtin_rule(rule: &str) -> bool {
+    find_rule(rule).is_some()
+}
+
+/// Reports whether configuration or directives can suppress `rule`.
+pub(crate) fn is_suppressible(rule: &str) -> bool {
+    find_rule(rule).map_or_else(|| is_vale_rule(rule), Rule::suppressible)
+}
+
+/// Reports whether `--fix` handles `rule` as a safe layout rule.
+pub(crate) fn is_layout_rule(rule: &str) -> bool {
+    find_rule(rule).is_some_and(|entry| entry.fix_kind() == FixKind::Layout)
+}
+
+/// Returns the default severity of any built-in or Vale rule.
+pub(crate) fn default_severity(rule: &str) -> Option<Severity> {
+    find_rule(rule).map(Rule::default_severity).or_else(|| vale_default_severity(rule))
+}
+
+/// Creates a finding using `default_severity(rule)` unless the caller passes `severity`.
+pub(crate) fn make_finding(
+    line: usize,
+    rule: &str,
+    message: impl Into<String>,
+    severity: Option<Severity>,
+    column: usize,
+) -> Finding {
+    let default = default_severity(rule);
+    debug_assert!(default.is_some(), "{rule} is not a rule ID");
+    let resolved = severity.or(default).unwrap_or(Severity::Error);
+    Finding::new(line, rule, message, resolved, column)
+}
+
+/// Returns the short description of any built-in or Vale rule.
+pub(crate) fn rule_description(rule: &str) -> &str {
+    if let Some(entry) = find_rule(rule) {
+        return entry.description();
+    }
+    vale_rules().get(rule).map_or(rule, String::as_str)
+}
+
+/// Returns the documentation payload for a built-in rule.
+fn rule_doc(rule: &str) -> Option<RuleDoc> {
+    find_rule(rule).map(Rule::doc)
+}
+
+/// Returns every built-in and Vale rule identifier mapped to its short description.
+pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
+    let mut known: BTreeMap<String, &'static str> = BTreeMap::new();
+    for rule in BUILTIN_RULES {
+        known.insert(rule.id().to_string(), rule.description());
+    }
+    for (id, desc) in vale_rules() {
+        known.insert(id.clone(), desc.as_str());
+    }
+    known
+}
+
+/// Formats the explanation, examples, and remedy of `rule` at `shown` severity.
+pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> String {
+    let kind = if is_builtin_rule(rule) { "structural" } else { "Vale" };
+    let note = if shown == default { String::new() } else { format!(", default {}", default.as_str()) };
+    let mut lines = vec![format!("{rule} ({kind}, {}{note})", shown.as_str()), rule_description(rule).to_string()];
+    if is_layout_rule(rule) {
+        lines.push("Fix: safe, with `tersely check --fix`.".to_string());
+    } else if rule == TERMS {
+        lines.push("Fix: unsafe, with `tersely check --fix --unsafe-fixes`.".to_string());
+    }
+    if let Some(doc) = rule_doc(rule) {
+        lines.push(String::new());
+        lines.push("Not this:".to_string());
+        for line in splitlines(&doc.bad) {
+            lines.push(format!("    {line}"));
+        }
+        lines.push("This:".to_string());
+        for line in splitlines(&doc.good) {
+            lines.push(format!("    {line}"));
+        }
+        lines.push(String::new());
+        lines.push(doc.remedy.to_string());
+        return format!("{}\n", lines.join("\n"));
+    }
+
+    let mut files = vec![rule];
+    for &(filename, _) in VALE_RULE_FILES {
+        let stem = filename.strip_suffix(".yml").unwrap_or(filename);
+        if vale_alias(stem) == Some(rule) {
+            files.push(stem);
+        }
+    }
+    for &name in &files {
+        let target = format!("{name}.yml");
+        if let Some(&(_, content)) = VALE_RULE_FILES.iter().find(|&&(file, _)| file == target) {
+            for line in splitlines(content) {
+                if let Some(note_line) = line.strip_prefix("# ")
+                    && !note_line.starts_with("SPDX-")
+                {
+                    lines.push(note_line.to_string());
+                }
+            }
+        }
+    }
+    let cases = vale_cases();
+    let bad: Vec<&str> = files
+        .iter()
+        .flat_map(|&name| {
+            cases.get(name).and_then(|entry| entry.get("positive")).into_iter().flatten().map(String::as_str)
+        })
+        .collect();
+    let good: Vec<&str> = files
+        .iter()
+        .flat_map(|&name| {
+            cases.get(name).and_then(|entry| entry.get("negative")).into_iter().flatten().map(String::as_str)
+        })
+        .collect();
+    if !bad.is_empty() {
+        lines.push(String::new());
+        lines.push("Not this:".to_string());
+        for text in bad {
+            lines.push(format!("    {text}"));
+        }
+    }
+    if !good.is_empty() {
+        lines.push("This:".to_string());
+        for text in good {
+            lines.push(format!("    {text}"));
+        }
+    }
+    format!("{}\n", lines.join("\n"))
+}
+
+/// Returns active built-in check rules filtered by scope and `is_enabled`.
+pub(crate) fn active_rules<F>(is_enabled: F, is_markdown: bool) -> Vec<&'static dyn Rule>
+where
+    F: Fn(&str) -> bool,
+{
+    BUILTIN_RULES
+        .iter()
+        .copied()
+        .filter(|rule| {
+            let in_scope = match rule.scope() {
+                RuleScope::Prose => true,
+                RuleScope::CommentsOnly => !is_markdown,
+                RuleScope::Meta => false,
+            };
+            in_scope && is_enabled(rule.id())
+        })
+        .collect()
+}
+
+/// Returns the built-in rules checked on commit messages.
+pub(crate) fn commit_msg_rules() -> Vec<&'static dyn Rule> {
+    BUILTIN_RULES.iter().copied().filter(|rule| rule.applies_to_commit_msg()).collect()
+}
+
+/// Runs `enabled` rules on `ctx` and returns deduplicated findings.
+pub(crate) fn run_rules(ctx: &CheckContext<'_>, enabled: &[&'static dyn Rule]) -> Vec<Finding> {
+    let mut raw = Vec::new();
+    for rule in enabled {
+        rule.check(ctx, &mut raw);
+    }
+    let unique: BTreeSet<Finding> = raw.into_iter().collect();
+    unique.into_iter().collect()
+}
+
+/// Reports whether checking a file needs Vale prose parsing.
+pub(crate) fn needs_vale<F>(is_enabled: F, is_markdown: bool, use_directives: bool) -> bool
+where
+    F: Fn(&str) -> bool,
+{
+    let any_vale = vale_rules().keys().any(|rule| is_enabled(rule));
+    let any_prose = active_rules(&is_enabled, is_markdown).into_iter().any(|rule| match rule.prose_need() {
+        ProseNeed::Never => false,
+        ProseNeed::Always => true,
+        ProseNeed::MarkdownOnly => is_markdown,
+    });
+    use_directives || any_vale || any_prose
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::Unit;
+    use std::sync::Arc;
+
+    #[test]
+    fn registry_has_unique_ids_docs_and_no_vale_collisions() {
+        assert_eq!(BUILTIN_RULES.len(), 17);
+        let mut seen = HashSet::new();
+        for rule in BUILTIN_RULES {
+            assert!(seen.insert(rule.id()), "duplicate rule id {}", rule.id());
+            assert!(!is_vale_rule(rule.id()), "built-in rule collides with Vale: {}", rule.id());
+            assert_ne!(rule.description(), "");
+            let doc = rule.doc();
+            assert_ne!(doc.name, "", "{}", rule.id());
+            assert_ne!(doc.bad, "", "{}", rule.id());
+            assert_ne!(doc.good, "", "{}", rule.id());
+            assert_ne!(doc.remedy, "", "{}", rule.id());
+        }
+        assert!(!is_suppressible("Suppression"));
+        assert!(is_suppressible("UnusedSuppression"));
+        assert!(is_suppressible("Modals"));
+        assert!(is_layout_rule("LineBreak"));
+        assert!(is_layout_rule("OneSentencePerLine"));
+        assert!(is_layout_rule("LineLength"));
+        assert!(!is_layout_rule("Modals"));
+        assert!(rule_doc("UnknownRule").is_none());
+    }
+
+    #[test]
+    fn needs_vale_skips_vale_when_only_line_length_or_banner_selected_on_code() {
+        assert!(!needs_vale(|id| matches!(id, "LineLength" | "Banner"), false, false));
+        assert!(needs_vale(|id| id == "LineLength", true, false));
+        assert!(needs_vale(|id| id == "Modals", false, false));
+        assert!(needs_vale(|_| false, false, true));
+    }
+
+    #[test]
+    fn disabled_rules_do_not_run() {
+        let mut unit = Unit::new(
+            "text".to_string(),
+            "This should fail; yes.".to_string(),
+            (0..22).map(|c| Some((1, c + 2))).collect(),
+            vec![(0, 22)],
+        );
+        Arc::make_mut(&mut unit.raw).insert(1, ("This should fail; yes.".to_string(), 2));
+        let view = View { units: vec![unit], ..View::default() };
+        let lines = vec!["# This should fail; yes.".to_string()];
+        let hard = HashSet::new();
+        let ctx = CheckContext {
+            kind: "a.py",
+            lines: &lines,
+            view: &view,
+            options: RuleOptions::default(),
+            is_markdown: false,
+            hard_breaks: &hard,
+            comments: None,
+        };
+        let enabled = active_rules(|id| id == "Modals", false);
+        assert_eq!(enabled.len(), 1);
+        assert_eq!(enabled[0].id(), "Modals");
+        let found = run_rules(&ctx, &enabled);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].rule, "Modals");
+    }
+
+    #[test]
+    fn rule_text_covers_structural_layout_terms_and_vale_rules() {
+        let modals = rule_text("Modals", Severity::Warning, Severity::Error);
+        assert!(modals.starts_with("Modals (structural, warning, default error)\n"));
+        assert!(modals.contains("Not this:\n    # The index should never be negative here.\n"));
+
+        let line_break = rule_text("LineBreak", Severity::Error, Severity::Error);
+        assert!(line_break.contains("Fix: safe, with `tersely check --fix`."));
+
+        let terms = rule_text("Terms", Severity::Warning, Severity::Warning);
+        assert!(terms.contains("Fix: unsafe, with `tersely check --fix --unsafe-fixes`."));
+
+        let passive = rule_text("PassiveVoice", Severity::Warning, Severity::Warning);
+        assert!(passive.contains("The test gets run twice."));
+        assert!(passive.contains("The glyph is drawn by FreeType."));
+    }
+
+    #[test]
+    #[should_panic(expected = "NoSuchRule is not a rule ID")]
+    fn a_finding_needs_a_known_rule_id() {
+        let _ = make_finding(1, "NoSuchRule", "message", None, 1);
+    }
+}

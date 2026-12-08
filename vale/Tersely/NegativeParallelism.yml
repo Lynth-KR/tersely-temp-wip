@@ -5,7 +5,7 @@
 # The gap classes below allow newlines.
 # This construction almost always straddles a line break in hard-wrapped prose.
 extends: existence
-message: "Negative parallelism ('%s') is a machine cadence. State the claim once."
+message: "Negative parallelism: '%s'. State each distinct claim directly."
 level: error
 ignorecase: true
 nonword: true

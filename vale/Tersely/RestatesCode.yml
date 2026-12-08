@@ -5,7 +5,7 @@
 # For example, it says why the code takes this approach, what breaks otherwise, or which constraint forced the shape.
 # A comment that re-reads the signature in prose costs a line and pays nothing.
 extends: existence
-message: "Restates the code: '%s'. Say why, not what/how."
+message: "'%s' repeats the code. Rewrite the sentence to remove the repetition and keep each claim the reader needs."
 level: error
 ignorecase: true
 nonword: true

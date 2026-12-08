@@ -3,8 +3,10 @@
 #
 # The failure this rule exists for:
 #
-#   `Reads as the provenance for the firm grain-matched against the fund.
-#    Load bearing against the user's request for firm context.`
+# ```
+# Reads as the provenance for the firm grain-matched against the fund.
+# Load bearing against the user's request for firm context.
+# ```
 #
 # Every word is English, but none of them say what the code does.
 # An agent reaches for analogy when it summarizes rather than explains.
@@ -38,7 +40,6 @@ tokens:
   # Each is legitimate in its home domain, so the exclusions matter.
   - '\bload[-\s]bearing\b(?!\s+(?:wall|walls|beam|beams|column|columns|member|members|structure|capacity))'
   - '(?<!SLSA\s)(?<!build\s)(?<!data\s)(?<!artifact\s)(?<!image\s)(?<!package\s)(?<!chain\s)(?<!file\s)(?<!Git\s)\bprovenance\b'
-  - '\bsentinel\b(?!\s+(?:value|values|node|nodes|object|objects|file|files|error|errors|record|records|entry|entries|byte|bytes))'
   - '\bgrain[-\s]matched\b'
   - '\bgrain\s+of\s+(?:truth|salt)\b'
   - '\b(?:against|with|matched\s+against)\s+the\s+grain\b'

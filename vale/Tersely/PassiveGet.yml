@@ -3,7 +3,7 @@
 # Tersely reports this rule as `PassiveVoice`, because one Vale rule file holds one sequence.
 # The participle follows the verb right away, so a determiner and an adjective, as in `gets a fixed date`, do not match.
 extends: sequence
-message: "STE: passive voice. Name the agent and use the active voice."
+message: "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise keep it."
 level: warning
 tokens:
   - pattern: '(?i)\b(?:get|gets|got|getting|gotten)\b'

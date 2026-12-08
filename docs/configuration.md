@@ -22,6 +22,272 @@ In a code file, it reads only the comments, docstrings and doc comments, never t
 
 `extensions` in the configuration reads another extension as one of these (see [Settings](#settings)).
 
+## Doc comment formats
+
+Tersely reads a doc comment by the format of its doc tool, apart from the rules for other comments.
+The markup of the format is not prose, and each description of the format is prose.
+The format decides what is code.
+So the rules of a comment for a fence and for `>>>` and `$ ` do not apply.
+An indent marks code where the format says so.
+
+| Format | Setting |
+|---|---|
+| Python docstrings in the Google style, as Sphinx napoleon reads them | `docstring-style = "google"`, the default |
+| Python docstrings in the NumPy style, as numpydoc and napoleon read them | `docstring-style = "numpy"` |
+| Python docstrings in the Sphinx style, the field lists of the Python domain | `docstring-style = "sphinx"` |
+| JSDoc and TSDoc in the `/** */` comments of JavaScript and TypeScript files | None |
+| rustdoc in the `///`, `//!`, `/** */` and `/*! */` comments of Rust files | None |
+| Go doc in the `//` comment right before a package clause or a top-level declaration of a Go file | None |
+| Go doc in the `/* */` comment right before a package clause or a top-level declaration of a Go file | None |
+| Dart doc in the `///` and `/** */` comments of Dart files | None |
+| Swift markup in the `///` and `/** */` comments of Swift files | None |
+| C# XML documentation in the `///` comments of C# files | None |
+| C# XML documentation in the `/** */` comments of C# files | None |
+| Doxygen in the `///`, `//!`, `/** */` and `/*! */` comments of C and C++ files | None |
+| Javadoc in the `/** */` comments of Java files | None |
+| The Markdown doc comments of Java (JEP 467) in the `///` comments of Java files | None |
+| KDoc in the `/** */` comments of Kotlin files | None |
+| Scaladoc in the `/** */` comments of Scala files | None |
+| YARD in the `#` comments before a definition in Ruby files | None |
+| LuaCATS annotations (LuaLS, EmmyLua) in the `---` comments of Lua files | `lua-doc-style = "luacats"`, the default |
+| LDoc in the `---` comments of Lua files | `lua-doc-style = "ldoc"` |
+
+Tersely does not support the other doc comment formats yet, such as these:
+
+- the doc comments of Zig
+- JSDoc in Svelte files
+
+It reads them as comments (see `line-tags` and `paragraph-tags` for their tags).
+Tersely never guesses the style of a Python docstring.
+
+In JSDoc and TSDoc, Tersely reads the block tags of a `/** */` comment in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` files:
+
+- The head of a tag is not prose.
+  The head is the type in braces, which can nest and take many lines, the name (`url`, `[mode="fast"]`, `options.name`) and the `-` after it.
+- The description after the head is prose, and an inline tag such as `{@link Name}` stays in it.
+- The body of `@example` is code.
+
+In rustdoc and Dart doc, Tersely reads Markdown:
+
+- A fence and a line indented by four spaces after a blank line are code, unless a list item holds the line.
+- A link definition, such as `[Name]: crate::Name`, is markup.
+- An indented line that continues a paragraph or a list item is prose.
+- In Dart doc, a directive in braces, such as `{@template name}`, `{@macro name}` or `{@category name}`, is markup.
+  The body of `{@tool}` and of `{@inject-html}` is code.
+- In Dart doc, the name in a reference such as `[Client.send]` is code.
+
+In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a package clause or a top-level declaration follows it right away:
+
+- Tersely removes the indent that all lines share.
+  An indented span is then a list if it starts with a bullet or a number, and code otherwise, with any indent.
+- A paragraph of link definitions, such as `[Text]: https://example.com`, is markup.
+- The name in a doc link such as `[Client]` or `[http.Client]` is code.
+- A `# Heading` is a heading.
+- Tersely reads a `/* */` comment the same way.
+  It is a doc comment if it starts in the first column, ends its last line, and a declaration follows on the next line.
+  `CommentGroup.Text` keeps the lines of a `/* */` comment as they are, and Tersely drops the stars that border them.
+
+In Swift markup, Tersely reads Markdown and the callouts of a list item:
+
+- The head of a callout, such as `- Parameter url:`, `- Returns:` or `- Note:`, is not prose, and its description is.
+  The callouts are those of the Markup Formatting Reference and of `swift-markdown`.
+- Each `- name:` item under `- Parameters:` is a parameter, and its description is prose.
+
+In C# XML documentation, the tags are markup and the text inside them is prose:
+
+- `<c>` is inline code, and so is the name in `<see cref="X"/>`, `<paramref name="x"/>` and `<typeparamref name="T"/>`.
+- The text of `<see href="URL">text</see>` is prose.
+- The lines inside `<code>` are code.
+- `<seealso>`, `<inheritdoc>`, `<include>` and `<completionlist>` hold no prose.
+- A `/** */` comment holds the same tags, and Tersely drops the stars that border its lines, as the C# specification does.
+
+In YARD, Tersely reads a block of `#` comments in `.rb` files as a doc comment if a definition follows it.
+The definition starts on the next line, or on the line after a blank line.
+A definition is `def`, `class`, `module`, `attr_*`, `alias`, `alias_method` or a constant.
+A block with a directive such as `@!group` or `@!method` is a doc comment too, because YARD runs the directives of every comment.
+Tersely reads any other block as a comment.
+
+- The head of a tag is not prose.
+  The head is the types in brackets (`[String, nil]`, which can nest), and the name, in either order: `name [Type]` or `[Type] name`.
+  The head of `@option` also holds the key (`:key`) and the default (`(true)`).
+- The description after the head is prose, and so are the indented lines below the tag.
+  The name after `@see` is not prose.
+- The other tags, such as `@since`, `@author` and `@api`, hold names or values, so they are markup.
+  A tag of the project (see `line-tags` and `paragraph-tags`) goes to the rules of comments instead.
+- The body of `@example` and of `@!parse` is code, and the title of `@example` is markup.
+- The first line of `@overload`, `@!attribute`, `@!method` and `@!macro` is markup, and the indented body below it is a docstring of its own.
+- Tersely reads a link `{Name}` as code, and `{Name text}` as its text.
+  It reads a word between plus signs (`+code+`) as code.
+- YARD reads RDoc unless `.yardopts` sets another markup.
+  So a block after a blank line that has more indent than the text around it is code.
+  A list item or a tag keeps its own indent.
+  The indent is one space or more, where Markdown asks for four.
+  A Markdown project that indents a paragraph by one to three spaces gets that paragraph as code.
+  A fenced block is code too.
+
+In Lua, the project names its style with `lua-doc-style`: `"luacats"` (the default) or `"ldoc"`.
+Tersely reads a block of comments in `.lua` files that starts with `---` by that style, and reads any other block as a comment.
+It never guesses the style from the block.
+
+In LuaCATS, a block is a doc comment if it holds an annotation: `---@` or `--- @`, then a name that LuaLS reads.
+An annotation after code on its line counts too.
+A line of `---` alone is an empty line, and the `--` lines below the block are descriptions, as LuaLS binds them.
+
+- The head of an annotation is not prose.
+  The head is the name with its optional `?`, and the type.
+  The type can hold `|`, generics, `fun(...): ...`, `{ ... }` and `[]`.
+  The head of `@return` also holds the name after the type, as LuaLS reads it, unless `#` follows the type.
+  The head of `@class` holds its parents, and the head of `@field` holds its visibility.
+- The comment after the head is prose, with the `#` that can open it.
+  A type in brackets can take many lines.
+- A `---|` line after an annotation is a value of its type: it is markup, and the comment after it is prose.
+- The whole line of `@diagnostic`, `@cast`, `@operator`, `@see`, `@source`, `@version` and `@as` is markup.
+  So is an annotation that LuaLS does not read.
+- The text after `@deprecated`, `@async`, `@nodiscard`, `@private`, `@protected`, `@public` and `@package` is prose.
+- LuaLS shows the descriptions as Markdown, so a fenced block, and an indent of four spaces after a blank line, are code.
+
+In LDoc, a block is a doc comment if its first line starts with `---`.
+The `--` lines below that line belong to the block.
+A line of `---` alone is an empty line.
+
+- The head of a tag is not prose: the name of `@param` and `@field`, and the type and the name of `@tparam` and `@tfield`.
+  The short forms of `@tparam`, such as `@string`, `@int` and `@bool`, take the name alone.
+- The description after the head is prose.
+  So is the text of `@return`, `@treturn` after its type, `@raise`, `@summary`, `@description`, `@todo`, `@warning` and `@fixme`.
+- The text of the tags that name things or hold a value, such as `@see`, `@module`, `@function`, `@local` and `@within`, is not prose.
+- The text of `@usage`, up to the next tag, is code.
+  LDoc reads plain text unless the project sets `format = 'markdown'`, so no fence and no indent marks code elsewhere.
+- Tersely reads a reference `@{name}` as code, and `@{name|text}` as its text.
+
+In these formats, Tersely reads the tags of the project (`line-tags` and `paragraph-tags`) on top of the format.
+In a tag of LuaCATS and YARD, a fenced block is code too.
+
+In Doxygen, Tersely reads the comments of `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hh` and `.hxx` files that start with `///`, `//!`, `/**` or `/*!`:
+
+- A command, with `@` or `\`, that starts a line is markup.
+  The text after `@brief`, `@short`, `@details`, `@return`, `@returns`, `@result`, `@pre`, `@post`, `@invariant`, `@note`, `@warning` and `@attention` is prose.
+  So is the text after `@remark`, `@remarks`, `@important`, `@todo`, `@bug`, `@test`, `@deprecated`, `@arg` and `@li`.
+  The first word after `@param` (also `@param[in]`), `@tparam`, `@retval`, `@throw`, `@throws` and `@exception` is markup.
+  It names the parameter, the value or the exception, and the text after it is prose.
+- The line of any other command of Doxygen, such as `@file`, `@defgroup`, `@ingroup`, `@fn`, `@see`, `@sa` and `@author`, is markup.
+  A line that starts with `@` and a word that Doxygen does not know is markup too.
+  A backslash starts a command only if Doxygen knows it, because a backslash also escapes.
+- A command inside a line of prose is markup.
+  The word after `\c`, `\p` and `\a`, and the name after `\ref` and `\link`, is code.
+  The text of a link, as in `\ref name "text"`, stays prose.
+- The text between `@code` and `@endcode` (also `@code{.py}`) is code.
+  So is the text of `\verbatim`, `\dot`, `\msc`, `\startuml`, `\mermaid`, `\htmlonly` and the other blocks that Doxygen shows as they are.
+  A formula, `\f$ ... \f$`, `\f[ ... \f]` or `\f{env}{ ... \f}`, is code.
+  Inside a line of prose, code that ends in the line is a span of code.
+- Fenced code and code indented by four spaces after a blank line are code, as Doxygen reads Markdown.
+  A line that starts with `>>>` or `$ ` is prose.
+- The `<` after `///` or `//!` in the doc comment of the member before it is markup.
+
+In Javadoc, Tersely reads the `/**` comments of `.java` files.
+Javadoc ignores the indent of a line, so no indent marks code.
+
+- A block tag that starts a line is markup.
+  The text after `@return`, `@deprecated`, `@apiNote`, `@implSpec`, `@implNote` and `@serialData` is prose.
+  The first word after `@param`, `@throws`, `@exception`, `@provides` and `@uses` is markup, and so are the first two words after `@serialField`.
+  They name what the text is about, and the text after them is prose.
+  The line of any other block tag, such as `@see`, `@since`, `@author`, `@version`, `@hidden` and `@serial include`, is markup.
+- `{@code}` and `{@literal}` show their text as it is, so they are code, and so is `{@snippet}`.
+  The target of `{@link}` and `{@linkplain}` names code, so it is code.
+  The label of a link is a text that the author wrote, so it is prose.
+  `{@value}` and `{@systemProperty}` show a name, so they are code, and so is `<code>`.
+  The term of `{@index}` and the text of `{@summary}` and `{@return}` are prose.
+  `{@inheritDoc}` and `{@docRoot}` are markup.
+- `<pre>` ... `</pre>` is code.
+  An HTML tag, such as `<p>`, `<b>` or `<a href>`, is markup.
+  A line of HTML with no text, such as `<ul>`, a heading and a line of a table are markup.
+  An element of a block, such as `<p>` and `<li>`, starts a new paragraph.
+
+In the `///` comments of `.java` files (JEP 467), Tersely reads CommonMark with the tags of Javadoc.
+The comment loses the indent that all its lines share, as javac removes it.
+
+- A block tag that starts a line is markup, and its text is prose, as in a `/** */` comment.
+  A tag is no tag in code.
+- Fenced code and code indented by four spaces after a blank line are code.
+  `{@code}`, `{@literal}`, `{@snippet}` and `<pre>` are code too.
+  A line that starts with `>>>` or `$ ` is prose.
+- A link to a program element, such as `[Map]`, `[String#chars()]`, `[#size()]` or `[java.base/]`, is code.
+  The text of `[text][Name]` is prose.
+  A link with an address, `[text](url)`, and a link definition are Markdown.
+- Tersely reads the inline tags and the HTML as in a `/** */` comment.
+
+In KDoc, Tersely reads the `/**` comments of `.kt` and `.kts` files as Markdown:
+
+- A block tag that starts a line is markup.
+  The text after `@return`, `@constructor` and `@receiver` is prose.
+  The first word after `@param`, `@property`, `@throws`, `@exception` and `@see` is markup.
+  It names the parameter, the property, the exception or the link target, and the text after it is prose.
+  The text after `@param[name]` is prose.
+  The line of any other block tag, such as `@sample`, `@author`, `@since` and `@suppress`, is markup.
+- A link to a name, `[Name]`, is code.
+  The text of `[text][Name]` is prose.
+  A link with an address, `[text](url)`, is Markdown.
+- Fenced code and code indented by four spaces after a blank line are code.
+  A line that starts with `>>>` or `$ ` is prose.
+
+In Scaladoc, Tersely reads the `/**` comments of `.scala` files.
+Scala 2 reads wiki syntax, and Scala 3 reads Markdown by default (`-comment-syntax`).
+Tersely reads what both read the same way, and code in either syntax is code.
+
+- A block tag that starts a line is markup.
+  The text after `@see`, `@return`, `@note`, `@example`, `@todo`, `@deprecated`, `@constructor` and `@shortDescription` is prose.
+  In `@see [[Name]] to do it instead.`, the name of the link is code.
+  The first word after `@param`, `@tparam`, `@throws` and `@groupdesc` is markup.
+  It names the parameter, the type, the exception or the group, and the text after it is prose.
+  The line of any other block tag, such as `@since`, `@author`, `@define`, `@usecase` and `@group`, is markup.
+- `{{{ }}}`, `<pre>`, fenced code, code indented by four spaces after a blank line, `{@code}` and `{@literal}` are code.
+  Markdown reads a line indented by four spaces as code, and the wiki syntax reads it as text.
+  Tersely reads it as code in both syntaxes.
+- The name in `[[Name]]` and in `{@link Name}` is code.
+  The text of `[[Name text]]` is prose.
+- A variable of `@define`, such as `$coll` or `${coll}`, is code.
+- A title of the wiki syntax, `= Title =`, is a heading.
+- A line of HTML that holds no text is markup, and `<p>` and `<li>` start a new paragraph.
+
+In every style of a Python docstring, as in the reStructuredText that the doc tools read:
+
+- A doctest (`>>>` and `...` lines, and the output up to the next blank line) is code.
+- The block that follows a paragraph that ends with `::` is code, and the `::` is no text.
+- A title with its underline, and a line of one punctuation mark, is a heading, not a sentence.
+- A directive line, such as `.. versionchanged:: 8.0`, is markup, and so are its options, a target and a comment.
+  The body of a directive is prose, except the body of a directive of code or data.
+  The body of `code`, `code-block`, `sourcecode`, `doctest`, `testcode`, `testoutput`, `testsetup`, `testcleanup`, `math`, `raw`, `parsed-literal`, `csv-table`, `productionlist`, `graphviz` and `digraph` is code.
+  The body of `index` and `meta` is markup.
+  After a directive such as `note` or `warning`, the text on the line is prose.
+  After the version of `versionadded`, `versionchanged` and `deprecated`, the explanation is prose.
+- A line that starts a paragraph, is no list item and has an indented line right below it is the term of a definition list.
+  The term is not prose, and the indented text under it is.
+- A role, such as `:class:` before a span in backticks, is markup.
+- The text that the style does not define is plain prose, indented or not.
+
+In the `google` style, as napoleon reads it:
+
+- A section header, such as `Args:`, `Returns:`, `Raises:` or `Note:`, is not prose if indented content follows it.
+- Some sections hold fields: `Args`, `Arguments`, `Attributes`, `Keyword Args`, `Methods`, `Other Parameters`, `Parameters`, `Raises`, `Receives` and `Warns`.
+  In an entry such as `url (str): The URL.`, the name and the type before the first colon are not prose.
+  The description is prose, with its continuation lines and its paragraphs.
+- In `Returns` and `Yields`, the text before the first colon of the first line is the type and is not prose.
+- The content of the other sections is prose.
+
+In the `numpy` style, as numpydoc reads it:
+
+- A section header and its underline are not prose.
+- In a section of fields or of returns, a line at the indent of the section holds a name and a type, as in `url : str`.
+  That line is not prose.
+  The indented description under it is prose.
+- In `See Also`, the names of functions are not prose, and the text after a colon is.
+- The content of the other sections is prose.
+
+In the `sphinx` style, as Sphinx reads the Python domain:
+
+- A field, such as `:param url:`, `:raises ValueError:` or `:returns:`, starts at the start of a block, and its marker is not prose.
+  The description after the marker, with its indented continuation, is prose.
+- The content of a type field (`:type x:`, `:paramtype x:`, `:vartype x:`, `:rtype:`) and of `:meta ...:` is not prose.
+
 ## Settings
 
 Write the settings in `.tersely.toml` at the root of the repository, with the keys at the top level.
@@ -32,6 +298,7 @@ exclude = ["vendor/*", "*.generated.py"]
 ignore = ["British"]
 min-severity = "warning"
 line-length = 100
+docstring-style = "sphinx"
 required-version = ">=0.0.4"
 line-tags = ["Guide:"]
 paragraph-tags = ["@contract", "Returns:"]
@@ -89,16 +356,24 @@ A folder below the root can hold its own configuration, as in ruff:
   If a rule is in `ignore`, the rule does not apply, whatever its severity.
   `Suppression` cannot be in the table.
 - `min-severity` is the lowest severity that the output shows, `warning` by default.
-- `line-length` is the number of columns of a full line, 120 by default.
+- `line-length` is the number of columns of a full line of a comment, 120 by default.
   `LineLength` and `LineBreak` use it.
+- `markdown-line-length` is the number of columns of a full line of Markdown, for a project that breaks its Markdown at a width.
+  By default, it is not set, and each sentence of Markdown takes one line, so that a diff shows each changed sentence.
+  A project that breaks the lines of its Markdown by hand turns `LineBreak` off for it in `per-file-ignores`.
 - `fragment-words` is the number of words up to which `Fragment` reports a phrase, 3 by default.
+- `docstring-style` is the style of the docstrings of Python code: `"google"` (the default), `"numpy"` or `"sphinx"`.
+  Tersely reads each docstring by that style (see [Doc comment formats](#doc-comment-formats)).
+- `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default) or `"ldoc"`.
+  Tersely reads each doc comment by that style.
+  A block that the style does not take is a comment.
 - `extensions` is a table from an extension to an extension that Tersely reads, such as `inc = "cpp"` or `mdx = "md"`.
   Tersely reads a file of the first extension as a file of the second.
   The globs of `exclude` and `per-file-ignores` still match the real path.
 - `required-version` is a version specifier, such as `">=0.0.4"` or `">=0.0.4,<0.1"`, that the version of Tersely must meet.
   It takes the comparisons `==`, `!=`, `>=`, `<=`, `>` and `<`.
   If the version does not meet it, every command that reads the configuration stops with exit status 2.
-- `line-tags` and `paragraph-tags` name the tags of the project, beside the tags of Doxygen and Javadoc.
+- `line-tags` and `paragraph-tags` name the tags of the project, which every comment reads, beside the commands of the doc comment formats (see [Doc comment formats](#doc-comment-formats)).
   A tag is a name, with or without `@` or `\`, such as `@contract`, or a label that ends with a colon, such as `Returns:`.
   A label starts the comment text without `@` or `\`, and it matches only in its own case.
   In a Markdown file, a label starts a line in the same way, and a tag with `@` or `\` is text.
@@ -106,7 +381,9 @@ A folder below the root can hold its own configuration, as in ruff:
   A tag whose text is prose is a paragraph tag.
   The text after a paragraph tag, such as `cause: The set has no such column.`, is prose that can continue on the next lines.
   So `Sentence` asks for a stop at its end, and `Fragment` does not count the label as a phrase before a colon.
-  Each other tag that starts with `@` is a line tag, and a backslash starts only a tag that Tersely or the project knows.
+  A comment that is no doc comment of a supported format, such as `// @param x ...`, reads only these tags.
+  The default labels, such as `TODO:`, apply to every comment.
+  The tags of the project work in a doc comment of these formats too.
 - `extend` is the path of another configuration file, from the folder of the configuration.
   The configuration takes the settings of that file, and each of its own keys replaces the same key of that file.
 - `per-file-ignores` is a table from a glob to a list of rule IDs.
@@ -117,13 +394,17 @@ A folder below the root can hold its own configuration, as in ruff:
   A comment block is the comment lines that follow each other, joined with newlines, in source order.
   A comment after code on its line is a block of its own.
   In a Markdown file, Tersely matches each expression against the whole file.
-  The expressions use Python `re` with no flags.
+  The expressions use the syntax of the Rust crate `regex` with no flags.
+  The crate `fancy-regex` reads an expression with a lookaround or a backreference.
   Write `(?s)` at the start of an expression to let `.` match a newline.
 - `token-ignores` is a list of regular expressions.
   Tersely matches each expression within each comment line, and within each line of a Markdown file.
 - Tersely replaces each match of `block-ignores` and `token-ignores` with spaces of the same length, and it keeps the newlines.
+  A match of `token-ignores` that text follows on its line becomes a code span of the same length, such as `` `_____` ``, instead.
+  So the words after it keep their place in the sentence, and a match at the head of a line does not indent the line.
   This happens before any check runs.
   So neither the structural checks nor Vale see the text, and the positions of the other findings stay the same.
+  A fix writes the text of the file, so the text of each match stays as it is.
   See [Skip a license notice](#skip-a-license-notice).
 - `terms` is a table from a term of the project to a list of other names of the same thing.
   The rule `Terms` reports each other name, in comments, in Markdown files and in commit messages, and it names the term.
@@ -157,3 +438,18 @@ token-ignores = [
 Single quotes make a TOML literal string, so the backslashes need no escape.
 The expressions match the text of the comment without its delimiters, such as `#` or `//`.
 They match whatever line breaks the notice has.
+
+## Skip the argument of a tag
+
+A tag of the project can take an argument, such as the name in `/// @contract max_digits: The value is from 0 to 9.`.
+Tersely does not know which tags take one, so it reads the argument as prose.
+`Fragment` takes a name before a colon for a label, and reports it.
+Name the argument and its colon in `token-ignores`:
+
+```toml
+paragraph-tags = ["@contract"]
+token-ignores = [
+  # The name after `@contract`, with its colon.
+  '(?<=@contract )\w+:?',
+]
+```

@@ -15,7 +15,7 @@ runs:
   using: composite
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.11"
 
@@ -26,8 +26,8 @@ runs:
         MIN_SEVERITY: ${{ inputs.min-severity }}
         INPUT_PATHS: ${{ inputs.paths }}
       run: |
-        # The wheel of each platform holds tersely-vale, so the action installs the release of its own version.
-        VERSION=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])' "$ACTION_PATH/pyproject.toml")
+        # The wheel of each platform holds the binary of Tersely, so the action installs the release of its own version.
+        VERSION=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["package"]["version"])' "$ACTION_PATH/Cargo.toml")
         python3 -m venv /tmp/tersely-venv
         /tmp/tersely-venv/bin/pip install --quiet --no-cache-dir "tersely==$VERSION"
         ARGS=(check --format github --min-severity "$MIN_SEVERITY")

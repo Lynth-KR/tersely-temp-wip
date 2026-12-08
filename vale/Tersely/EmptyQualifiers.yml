@@ -7,7 +7,7 @@
 # If you delete the adjective, the sentence means exactly the same thing.
 # That is the tell.
 extends: existence
-message: "Empty qualifier: '%s'. It narrows nothing. Name the actual constraint."
+message: "Vague qualifier: '%s'. Name the condition that it limits the claim to if the code shows it, delete it if it limits nothing, or ask what it limits."
 level: error
 ignorecase: true
 nonword: true

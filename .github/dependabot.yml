@@ -1,0 +1,10 @@
+# Dependabot moves the pinned commits of the actions to new releases, in one pull request a week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

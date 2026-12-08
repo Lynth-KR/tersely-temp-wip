@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: MIT
+//! Shared inline code scanning and source-column-preserving line edits.
+
+use fancy_regex::{Captures as FancyCaptures, Regex as FancyRegex};
+use regex::{Captures as PlainCaptures, Regex as PlainRegex};
+
+use crate::comments::doc_formats::{Role, Row, byte_to_char_idx};
+use crate::text::span_ranges;
+
+/// Builds a line from slices of existing text and new text while tracking source columns.
+pub(crate) struct Edit<'a> {
+    text: &'a str,
+    columns: &'a [Option<usize>],
+    out: String,
+    kept: Vec<Option<usize>>,
+    at: usize,
+}
+
+impl<'a> Edit<'a> {
+    /// Starts an edit pass over `text` and its character-indexed `columns`.
+    pub(crate) fn new(text: &'a str, columns: &'a [Option<usize>]) -> Self {
+        Self { text, columns, out: String::with_capacity(text.len()), kept: Vec::with_capacity(columns.len()), at: 0 }
+    }
+
+    /// Copies text and columns from the cursor up to UTF-8 byte index `end`.
+    pub(crate) fn keep(&mut self, end: usize) {
+        if end > self.at {
+            let slice = &self.text[self.at..end];
+            let c_start = byte_to_char_idx(self.text, self.at);
+            let c_len = slice.chars().count();
+            self.out.push_str(slice);
+            self.kept.extend_from_slice(&self.columns[c_start..c_start + c_len]);
+            self.at = end;
+        }
+    }
+
+    /// Discards source text from the cursor up to UTF-8 byte index `end`.
+    pub(crate) fn drop(&mut self, end: usize) {
+        self.at = self.at.max(end);
+    }
+
+    /// Appends replacement `text` and assigns `column` to each appended character.
+    pub(crate) fn put(&mut self, text: &str, column: Option<usize>) {
+        self.out.push_str(text);
+        let count = text.chars().count();
+        self.kept.resize(self.kept.len() + count, column);
+    }
+
+    /// Replaces bytes up to `until` with `[start..end]` wrapped in backticks.
+    pub(crate) fn code(&mut self, start: usize, end: usize, until: usize) {
+        self.drop(start);
+        let raw_inner = &self.text[start..end];
+        let trimmed_start = raw_inner.trim_start();
+        let lead_bytes = raw_inner.len() - trimmed_start.len();
+        let trimmed = trimmed_start.trim_end();
+        if !trimmed.is_empty() {
+            let c_start = byte_to_char_idx(self.text, start);
+            let c_lead_start = byte_to_char_idx(self.text, start + lead_bytes);
+            let c_trimmed_len = trimmed.chars().count();
+            let c_last = byte_to_char_idx(self.text, end) - 1;
+            self.put("`", self.columns[c_start]);
+            self.out.push_str(&trimmed.replace('`', "'"));
+            self.kept.extend_from_slice(&self.columns[c_lead_start..c_lead_start + c_trimmed_len]);
+            self.put("`", self.columns[c_last]);
+        }
+        self.drop(until);
+    }
+
+    /// Copies remaining source text and returns the edited line and columns.
+    pub(crate) fn done(mut self) -> (String, Vec<Option<usize>>) {
+        self.keep(self.text.len());
+        (self.out, self.kept)
+    }
+}
+
+/// Returns `FancyRegex` captures whose match starts outside backtick code spans.
+pub(crate) fn outside_spans<'t>(text: &'t str, pattern: &FancyRegex) -> Vec<FancyCaptures<'t, str>> {
+    let spans = span_ranges(text);
+    pattern
+        .captures_iter(text)
+        .filter_map(Result::ok)
+        .filter(|caps| {
+            let start = caps.get(0).map_or(0, |m| m.start());
+            !spans.iter().any(|&(a, b)| a <= start && start < b)
+        })
+        .collect()
+}
+
+/// Returns plain `Regex` captures whose match starts outside backtick code spans.
+pub(crate) fn outside_spans_plain<'t>(text: &'t str, pattern: &PlainRegex) -> Vec<PlainCaptures<'t>> {
+    let spans = span_ranges(text);
+    pattern
+        .captures_iter(text)
+        .filter(|caps| {
+            let start = caps.get(0).map_or(0, |m| m.start());
+            !spans.iter().any(|&(a, b)| a <= start && start < b)
+        })
+        .collect()
+}
+
+/// Returns the UTF-8 byte index after whitespace starting at `at`.
+pub(crate) fn skip_spaces(text: &str, at: usize) -> usize {
+    let rest = &text[at..];
+    let offset = rest.char_indices().find(|&(_, ch)| !ch.is_whitespace()).map_or(rest.len(), |(idx, _)| idx);
+    at + offset
+}
+
+/// Returns the UTF-8 byte index after whitespace and the next non-whitespace word.
+pub(crate) fn skip_word(text: &str, at: usize) -> usize {
+    let start = skip_spaces(text, at);
+    let rest = &text[start..];
+    let offset = rest.char_indices().find(|&(_, ch)| ch.is_whitespace()).map_or(rest.len(), |(idx, _)| idx);
+    start + offset
+}
+
+/// Returns the byte index where prose starts after `words` header words and following spaces.
+pub(crate) fn head_end(text: &str, mut at: usize, words: usize) -> usize {
+    for _ in 0..words {
+        at = skip_word(text, at);
+    }
+    skip_spaces(text, at)
+}
+
+/// Trims trailing sentence punctuation and closing parentheses after the first character in `[start..end]`.
+pub(crate) fn trim_stop(text: &str, start: usize, mut end: usize) -> usize {
+    while let Some(ch) = text[start..end].chars().next_back() {
+        if end - ch.len_utf8() > start && matches!(ch, '.' | ',' | ';' | ':' | '!' | '?' | ')') {
+            end -= ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+/// Matcher that finds where an inline or multiline doc code construct ends.
+#[derive(Clone, Debug)]
+pub(crate) enum Closer {
+    Pattern(&'static FancyRegex),
+    Plain(&'static PlainRegex),
+    Braces { depth: usize },
+}
+
+impl Closer {
+    /// Finds the closing `(start, end)` byte range at or after `start`, if present on this line.
+    pub(crate) fn find(&mut self, text: &str, start: usize) -> Option<(usize, usize)> {
+        match self {
+            Closer::Pattern(re) => re.find_from_pos(text, start).ok().flatten().map(|m| (m.start(), m.end())),
+            Closer::Plain(re) => re.find_at(text, start).map(|m| (m.start(), m.end())),
+            Closer::Braces { depth } => {
+                for (idx, ch) in text[start..].char_indices() {
+                    if ch == '{' {
+                        *depth += 1;
+                    } else if ch == '}' {
+                        *depth = depth.saturating_sub(1);
+                        if *depth == 0 {
+                            let abs = start + idx;
+                            return Some((abs, abs + 1));
+                        }
+                    }
+                }
+                None
+            }
+        }
+    }
+}
+
+/// One inline or multiline code span found on a single line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Span {
+    pub(crate) start: usize,
+    pub(crate) end: Option<usize>,
+    pub(crate) inner: Option<(usize, usize)>,
+}
+
+/// Stateful scanner for inline and multiline code blocks across consecutive rows.
+pub(crate) struct Scanner {
+    opener: &'static FancyRegex,
+    closer_of: fn(&FancyCaptures<'_, str>) -> Option<Closer>,
+    closer: Option<Closer>,
+}
+
+impl Scanner {
+    /// Creates a scanner that starts code blocks on `opener` and closes them via `closer_of`.
+    pub(crate) fn new(opener: &'static FancyRegex, closer_of: fn(&FancyCaptures<'_, str>) -> Option<Closer>) -> Self {
+        Self { opener, closer_of, closer: None }
+    }
+
+    /// Reports whether an unclosed construct from a prior line remains open.
+    pub(crate) fn is_open(&self) -> bool {
+        self.closer.is_some()
+    }
+
+    /// Extracts code spans on one line, updating open multiline state.
+    pub(crate) fn split(&mut self, text: &str) -> Vec<Span> {
+        let mut spans = Vec::new();
+        let mut pos = 0usize;
+        let mut start = 0usize;
+        let mut inner = 0usize;
+        let mut carried = self.closer.is_some();
+        loop {
+            let active = if let Some(active) = self.closer.as_mut() {
+                active
+            } else {
+                let Some(found) = self.opener.captures_from_pos(text, pos).ok().flatten() else {
+                    return spans;
+                };
+                let Some(m) = found.get(0) else {
+                    return spans;
+                };
+                let Some(closer) = (self.closer_of)(&found) else {
+                    return spans;
+                };
+                start = m.start();
+                inner = m.end();
+                pos = m.end();
+                carried = false;
+                self.closer.insert(closer)
+            };
+            let closing = active.find(text, pos);
+            match closing {
+                None => {
+                    spans.push(Span { start, end: None, inner: None });
+                    return spans;
+                }
+                Some((close_start, close_end)) => {
+                    let span_inner = if carried { None } else { Some((inner, close_start)) };
+                    spans.push(Span { start, end: Some(close_end), inner: span_inner });
+                    self.closer = None;
+                    pos = close_end;
+                }
+            }
+        }
+    }
+}
+
+/// Marks a row as code when no text sits outside `spans`, or rewrites inline code spans.
+pub(crate) fn apply_spans(row: &mut Row, spans: &[Span]) {
+    if spans.is_empty() {
+        return;
+    }
+    let all_code_or_space = row.text.char_indices().all(|(b, ch)| {
+        ch.is_whitespace()
+            || spans.iter().any(|s| {
+                let end = s.end.unwrap_or(row.text.len());
+                b >= s.start && b < end
+            })
+    });
+    if all_code_or_space {
+        row.role = Some(Role::Code);
+        return;
+    }
+    let (new_text, new_columns) = {
+        let mut edit = Edit::new(&row.text, &row.columns);
+        for span in spans {
+            edit.keep(span.start);
+            let until = span.end.unwrap_or(row.text.len());
+            match span.inner {
+                None => edit.drop(until),
+                Some((inner_start, inner_end)) => edit.code(inner_start, inner_end, until),
+            }
+        }
+        edit.done()
+    };
+    row.text = new_text;
+    row.columns = new_columns;
+    if spans[0].start == 0 {
+        let lead = row.indent();
+        row.trim_leading_chars(lead);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edit_code_tracks_unicode_columns() -> Result<(), Box<dyn std::error::Error>> {
+        let text = "See \u{03b1} \\c  \u{03b2}\u{03b3}. end";
+        let cols: Vec<Option<usize>> = (0..text.chars().count()).map(Some).collect();
+        let mut edit = Edit::new(text, &cols);
+        let cmd_start = text.find("\\c").ok_or("missing \\c")?;
+        let word_start = cmd_start + 4;
+        let word_end = trim_stop(text, word_start, skip_word(text, word_start));
+        edit.keep(cmd_start);
+        edit.drop(word_start);
+        edit.code(word_start, word_end, word_end);
+        let (out, out_cols) = edit.done();
+        assert_eq!(out, "See \u{03b1} `\u{03b2}\u{03b3}`. end");
+        assert_eq!(out_cols.len(), out.chars().count());
+        assert_eq!(
+            out_cols,
+            vec![
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(3),
+                Some(4),
+                Some(5),
+                Some(10),
+                Some(10),
+                Some(11),
+                Some(11),
+                Some(12),
+                Some(13),
+                Some(14),
+                Some(15),
+                Some(16),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn head_end_and_trim_stop_handle_multibyte_chars() {
+        let text = "@param \u{03b1}\u{03b2}   The value.";
+        let after_tag = "@param".len();
+        let start = head_end(text, after_tag, 1);
+        assert_eq!(&text[start..], "The value.");
+        assert_eq!(trim_stop("\u{03b1}.", 0, "\u{03b1}.".len()), "\u{03b1}".len());
+        assert_eq!(trim_stop(".", 0, 1), 1);
+    }
+}

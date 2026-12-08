@@ -3,7 +3,7 @@
 # The rule is deliberately narrow (adverb and comparative triples only).
 # Plain three-item lists are normal English, so the rule does not flag them.
 extends: existence
-message: "Rule-of-three cadence: '%s'. Cut to the one that matters."
+message: "Three items in a row: '%s'. Keep each item that makes a claim of its own, and cut the rest."
 level: suggestion
 ignorecase: true
 nonword: true

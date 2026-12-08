@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: MIT
+//! Computes and applies safe layout edits and unsafe term replacements using reusable Vale sessions.
+
+mod comments;
+mod markdown;
+mod reflow;
+mod terms;
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::fs;
+use std::path::Path;
+
+use crate::config::{Config, Resolver};
+use crate::diagnostic::Finding;
+use crate::difflib::{splitlines_keepends, unified_diff};
+use crate::engine::{check_text, run_with_pool};
+use crate::error::{Error, Result};
+use crate::markdown::is_markdown;
+use crate::rules::is_layout_rule;
+use crate::vale::ValePool;
+
+use comments::comment_edits;
+use markdown::markdown_edits;
+use reflow::line_starts;
+use terms::unsafe_term_edits;
+
+const FIX_ROUNDS: usize = 10;
+
+/// Replacement of UTF-8 bytes in `start..end` of source text with `text`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Edit {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) text: String,
+}
+
+/// Result of applying multi-round automated fixes across checked files.
+pub(crate) struct FixOutcome {
+    pub(crate) findings: Vec<(String, Finding)>,
+    pub(crate) changed: BTreeMap<String, (String, String)>,
+}
+
+pub(super) struct ReflowContext<'a> {
+    pub(super) path: &'a str,
+    pub(super) kind: &'a str,
+    pub(super) lines: &'a [String],
+    pub(super) starts: &'a [usize],
+    pub(super) newline: &'a str,
+    pub(super) layout: &'a HashSet<usize>,
+    pub(super) config: &'a Config,
+}
+
+/// Computes edits for `found` in `text` at `path`, returning byte-indexed `Edit` entries.
+pub(crate) fn edits_of(
+    path: &str,
+    text: &str,
+    found: &[Finding],
+    config: &Config,
+    unsafe_fixes: bool,
+    vale: &mut ValePool,
+) -> Result<Vec<Edit>> {
+    let starts = line_starts(text);
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<String> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect();
+    let layout: HashSet<usize> = found.iter().filter(|f| is_layout_rule(&f.rule)).map(|f| f.line).collect();
+    let kind = config.kind(path);
+    let ctx = ReflowContext { path, kind: &kind, lines: &lines, starts: &starts, newline, layout: &layout, config };
+
+    let mut edits = Vec::new();
+    if !layout.is_empty() && !is_markdown(&kind) {
+        edits.extend(comment_edits(&ctx, text, vale)?);
+    }
+    if !layout.is_empty() && is_markdown(&kind) {
+        edits.extend(markdown_edits(&ctx, found, vale)?);
+    }
+    if unsafe_fixes {
+        edits.extend(unsafe_term_edits(text, &lines, &starts, found, config));
+    }
+    Ok(edits)
+}
+
+/// Applies non-overlapping `edits` to `text` in reverse byte order after deduplicating via `BTreeSet`.
+pub(crate) fn apply(text: &str, edits: Vec<Edit>) -> String {
+    let unique: BTreeSet<Edit> = edits.into_iter().collect();
+    let mut kept: Vec<Edit> = Vec::new();
+    for edit in unique {
+        if let Some(prev) = kept.last()
+            && edit.start < prev.end
+        {
+            continue;
+        }
+        kept.push(edit);
+    }
+    let mut out = text.to_string();
+    for edit in kept.into_iter().rev() {
+        out.replace_range(edit.start..edit.end, &edit.text);
+    }
+    out
+}
+
+/// Iteratively computes and applies automated edits across `paths` up to convergence.
+pub(crate) fn fix_all(
+    root: &Path,
+    paths: &[String],
+    resolver: &mut Resolver,
+    texts: &BTreeMap<String, String>,
+    unsafe_fixes: bool,
+) -> Result<FixOutcome> {
+    let mut vale = ValePool::new();
+    let mut current = texts.clone();
+    let mut old: BTreeMap<String, String> = BTreeMap::new();
+    let mut found = run_with_pool(root, paths, resolver, &current, &mut vale)?;
+
+    for _ in 0..FIX_ROUNDS {
+        let mut by_path: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
+        for (path, finding) in &found {
+            by_path.entry(path.clone()).or_default().push(finding.clone());
+        }
+        let mut changed_any = false;
+        for (path, items) in by_path {
+            let text = if let Some(in_mem) = current.get(&path) {
+                in_mem.clone()
+            } else {
+                let bytes = fs::read(root.join(&path)).map_err(|err| Error::io(&path, err))?;
+                String::from_utf8_lossy(&bytes).into_owned()
+            };
+            let settings = resolver.for_path(&path)?;
+            let edits = edits_of(&path, &text, &items, &settings, unsafe_fixes, &mut vale)?;
+            let new = apply(&text, edits);
+            if new != text {
+                old.entry(path.clone()).or_insert(text);
+                current.insert(path, new);
+                changed_any = true;
+            }
+        }
+        if !changed_any {
+            break;
+        }
+        found = run_with_pool(root, paths, resolver, &current, &mut vale)?;
+    }
+
+    let changed = old
+        .into_iter()
+        .map(|(path, orig)| {
+            let updated = current.remove(&path).unwrap_or_default();
+            (path, (orig, updated))
+        })
+        .collect();
+    Ok(FixOutcome { findings: found, changed })
+}
+
+/// Iteratively computes and applies automated edits to one in-memory buffer up to convergence.
+pub(crate) fn fix_text(
+    path: &str,
+    text: &str,
+    settings: &Config,
+    unsafe_fixes: bool,
+    vale: &mut ValePool,
+) -> Result<(Vec<Finding>, String)> {
+    let mut current = text.to_string();
+    let mut found = check_text(path, &current, settings, vale)?;
+    for _ in 0..FIX_ROUNDS {
+        let edits = edits_of(path, &current, &found, settings, unsafe_fixes, vale)?;
+        let next = apply(&current, edits);
+        if next == current {
+            break;
+        }
+        current = next;
+        found = check_text(path, &current, settings, vale)?;
+    }
+    Ok((found, current))
+}
+
+/// Renders unified diffs for all modified files in `changed`.
+pub(crate) fn format_diff(changed: &BTreeMap<String, (String, String)>) -> String {
+    let mut diff = String::new();
+    for (path, (old_text, new_text)) in changed {
+        let old_lines = splitlines_keepends(old_text);
+        let new_lines = splitlines_keepends(new_text);
+        diff.push_str(&unified_diff(&old_lines, &new_lines, &format!("a/{path}"), &format!("b/{path}")));
+    }
+    diff
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::comments::extract::comments_of;
+    use crate::diagnostic::Severity;
+    use crate::engine::{classify_source, markdown_findings, source_findings};
+    use crate::markdown::segment_of_file;
+    use crate::rules::make_finding;
+    use crate::vale::{prepare_vale_styles, read_prose};
+    use std::error::Error;
+
+    #[test]
+    fn apply_deduplicates_drops_overlaps_and_handles_utf8() -> std::result::Result<(), Box<dyn Error>> {
+        let text = "Café audit and café.";
+        let start1 = "Café ".len();
+        let end1 = start1 + "audit".len();
+        let start2 = text.rfind("café").ok_or("missing lowercase café")?;
+        let end2 = start2 + "café".len();
+        let edits = vec![
+            Edit { start: start1, end: end1, text: "check".to_string() },
+            Edit { start: start1, end: end1, text: "check".to_string() },
+            Edit { start: start1 + 1, end: end1, text: "skip".to_string() },
+            Edit { start: start2, end: end2, text: "coffee".to_string() },
+        ];
+        assert_eq!(apply(text, edits), "Café check and coffee.");
+        Ok(())
+    }
+
+    #[test]
+    fn edits_of_reflows_comments_with_crlf_and_unicode() -> std::result::Result<(), Box<dyn Error>> {
+        let styles = prepare_vale_styles()?;
+        let text = "int x;\r\n// Café holds\r\n// one entry. It works.\r\n";
+        let cfg = Config::default();
+        let comments = comments_of("a.cpp", text).ok_or("expected C++ comments")?;
+        let source = classify_source("a.cpp", text, &cfg, comments);
+        let mut segs = BTreeMap::new();
+        segs.insert("a.cpp".to_string(), source.classified.segments.clone());
+        let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
+        let found = source_findings("a.cpp", &source, &views["a.cpp"], &cfg, &alerts["a.cpp"]);
+        let mut vale = ValePool::new();
+        let edits = edits_of("a.cpp", text, &found, &cfg, false, &mut vale)?;
+        let after = apply(text, edits);
+        assert_eq!(after, "int x;\r\n// Café holds one entry.\r\n// It works.\r\n");
+        Ok(())
+    }
+
+    #[test]
+    fn edits_of_splits_markdown_sentences_with_unicode_and_unsafe_terms() -> std::result::Result<(), Box<dyn Error>> {
+        let styles = prepare_vale_styles()?;
+        let text = "> - Café audit. **Parse** it.\r\n";
+        let mut terms = BTreeMap::new();
+        terms.insert("check".to_string(), vec!["audit".to_string()]);
+        let cfg = Config { terms, ..Config::default() };
+        let lines: Vec<String> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect();
+        let mut segs = BTreeMap::new();
+        segs.insert(
+            "a.md".to_string(),
+            vec![segment_of_file(&lines, &cfg.block_ignores, &cfg.token_ignores, &cfg.tags())],
+        );
+        let (views, alerts) = read_prose(&styles, &segs, &cfg.terms)?;
+        let mut view = views["a.md"].clone();
+        let found = markdown_findings("a.md", &lines, &mut view, &alerts["a.md"], &cfg);
+        let mut vale = ValePool::new();
+        let edits = edits_of("a.md", text, &found, &cfg, true, &mut vale)?;
+        let after = apply(text, edits);
+        assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
+
+        let second_lines: Vec<String> =
+            after.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect();
+        let mut second_segs = BTreeMap::new();
+        second_segs.insert(
+            "a.md".to_string(),
+            vec![segment_of_file(&second_lines, &cfg.block_ignores, &cfg.token_ignores, &cfg.tags())],
+        );
+        let (second_views, second_alerts) = read_prose(&styles, &second_segs, &cfg.terms)?;
+        let mut second_view = second_views["a.md"].clone();
+        let second_found = markdown_findings("a.md", &second_lines, &mut second_view, &second_alerts["a.md"], &cfg);
+        let second_edits = edits_of("a.md", &after, &second_found, &cfg, true, &mut vale)?;
+        let second_after = apply(&after, second_edits);
+        assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");
+
+        let mut term_finding = make_finding(1, "Terms", "replace", Some(Severity::Warning), 10);
+        term_finding.length = 5;
+        term_finding.replacement = Some("check".to_string());
+        let safe_only = edits_of("a.md", text, &[term_finding.clone()], &cfg, false, &mut vale)?;
+        assert_eq!(safe_only, Vec::new());
+        let unsafe_ed = edits_of("a.md", text, &[term_finding], &cfg, true, &mut vale)?;
+        assert_eq!(apply(text, unsafe_ed), "> - Café check. **Parse** it.\r\n");
+        Ok(())
+    }
+
+    #[test]
+    fn fix_all_converges_and_formats_unified_diff() -> std::result::Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
+        let cfg = Config { terms, ..Config::default() };
+        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg), Box::new(Ok));
+        let texts = BTreeMap::from([("a.md".to_string(), "- Run audit. Check output.\n".to_string())]);
+        let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut resolver, &texts, true)?;
+        assert_eq!(outcome.changed["a.md"].1, "- Run check.\n  Check output.\n");
+        let diff = format_diff(&outcome.changed);
+        assert!(diff.contains("--- a/a.md\n"));
+        assert!(diff.contains("+++ b/a.md\n"));
+        assert!(diff.contains("+- Run check.\n"));
+        Ok(())
+    }
+}

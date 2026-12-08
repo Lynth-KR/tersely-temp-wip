@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+
+# These are proper names, not code, in doc comments.
+# `doc_markdown` takes a CamelCase word for an identifier.
+# The `".."` keeps the list of Clippy.
+doc-valid-idents = [
+  "CommonMark", "DocC", "EmmyLua", "JSDoc", "KDoc", "LDoc", "LuaCATS", "LuaLS", "NumPy", "PyPI", "TSDoc", "reST", "..",
+]

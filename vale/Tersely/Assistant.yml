@@ -2,7 +2,7 @@
 # Chat-assistant voice in committed prose, such as PR descriptions, commit bodies, and docs pasted from a model.
 # This is almost never intentional, so the level is error.
 extends: existence
-message: "Assistant voice in committed prose: '%s'."
+message: "Assistant voice in committed prose: '%s'. Delete it."
 level: error
 ignorecase: true
 nonword: true

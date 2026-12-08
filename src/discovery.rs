@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MIT
+//! Discovers checked files, respects excludes and `.gitignore`, and formats relative display paths.
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::comments::extract::readable;
+use crate::config::Config;
+use crate::error::{Error, Result};
+use crate::git::git_files;
+use crate::markdown;
+use crate::paths::{kind_path, matches, relative_posix, resolve_path};
+
+/// Explains why target discovery skipped an explicitly named file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SkipReason {
+    Excluded,
+    Unsupported,
+}
+
+/// One explicitly named file path skipped by target discovery.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SkippedTarget {
+    pub(crate) raw: String,
+    pub(crate) reason: SkipReason,
+}
+
+/// Discovered target file keys paired with skipped explicit inputs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TargetDiscovery {
+    pub(crate) paths: Vec<String>,
+    pub(crate) skipped: Vec<SkippedTarget>,
+}
+
+/// Reports whether Tersely reads `path` as code comments or Markdown after applying `extensions`.
+pub(crate) fn supported(path: &str, extensions: &BTreeMap<String, String>) -> bool {
+    let kind = kind_path(path, extensions);
+    readable(&kind) || markdown::is_markdown(&kind)
+}
+
+/// Reports whether `key` exists on disk under `root` and is readable and not excluded under `settings`.
+pub(crate) fn is_checkable_file(root: &Path, key: &str, settings: &Config) -> bool {
+    root.join(key).is_file() && !matches(key, &settings.exclude) && supported(key, &settings.extensions)
+}
+
+/// Returns `file` relative to `root` with forward slashes.
+pub(crate) fn key_of(root: &Path, file: &Path) -> String {
+    relative_posix(file, root)
+}
+
+/// Returns `key` relative to the current working directory for display.
+pub(crate) fn shown_path(root: &Path, key: &str) -> String {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    relative_posix(&root.join(key), &resolve_path(&cwd))
+}
+
+fn walk_non_dot(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    let mut folders = Vec::new();
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        let path = entry.path();
+        if path.is_dir() {
+            if !name_str.starts_with('.') {
+                folders.push((name_str.into_owned(), path));
+            }
+        } else if path.is_file() {
+            files.push((name_str.into_owned(), path));
+        }
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    folders.sort_by(|a, b| a.0.cmp(&b.0));
+    out.extend(files.into_iter().map(|(_, p)| p));
+    for (_, sub) in folders {
+        walk_non_dot(&sub, out)?;
+    }
+    Ok(())
+}
+
+fn files_under(root: &Path, in_git: bool, folder: &Path) -> Result<Vec<PathBuf>> {
+    let root_resolved = resolve_path(root);
+    let folder_resolved = resolve_path(folder);
+    if in_git && folder_resolved.starts_with(&root_resolved) {
+        let sub = key_of(&root_resolved, &folder_resolved);
+        let listed =
+            if sub == "." { git_files(&root_resolved, &[])? } else { git_files(&root_resolved, &[sub.as_str()])? };
+        return Ok(listed.into_iter().map(|name| root_resolved.join(name)).collect());
+    }
+    let mut found = Vec::new();
+    walk_non_dot(&folder_resolved, &mut found).map_err(Error::bare_io)?;
+    Ok(found)
+}
+
+/// Discovers target file keys from `given` paths and records skipped explicit files without printing.
+pub(crate) fn targets<F>(root: &Path, in_git: bool, given: &[String], config_of: &mut F) -> Result<TargetDiscovery>
+where
+    F: FnMut(&str) -> Result<Config>,
+{
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let root_resolved = resolve_path(root);
+    let mut result = TargetDiscovery::default();
+    let mut seen = HashSet::new();
+    let default_paths = vec![".".to_string()];
+    let raw_list = if given.is_empty() { &default_paths } else { given };
+
+    for raw in raw_list {
+        let path = if Path::new(raw).is_absolute() { PathBuf::from(raw) } else { cwd.join(raw) };
+        if path.is_dir() {
+            for file in files_under(&root_resolved, in_git, &path)? {
+                let key = key_of(&root_resolved, &file);
+                let cfg = config_of(&key)?;
+                if supported(&key, &cfg.extensions) && !matches(&key, &cfg.exclude) && seen.insert(key.clone()) {
+                    result.paths.push(key);
+                }
+            }
+        } else if path.is_file() {
+            let key = key_of(&root_resolved, &resolve_path(&path));
+            let cfg = config_of(&key)?;
+            if matches(&key, &cfg.exclude) {
+                result.skipped.push(SkippedTarget { raw: raw.clone(), reason: SkipReason::Excluded });
+            } else if !supported(&key, &cfg.extensions) {
+                result.skipped.push(SkippedTarget { raw: raw.clone(), reason: SkipReason::Unsupported });
+            } else if seen.insert(key.clone()) {
+                result.paths.push(key);
+            }
+        } else {
+            return Err(Error::path_not_found(raw));
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn targets_records_excluded_and_unsupported_files() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = resolve_path(dir.path());
+        fs::write(root.join("keep.py"), "# Good.\n")?;
+        fs::write(root.join("skip.py"), "# Bad.\n")?;
+        fs::write(root.join("data.bin"), "binary\n")?;
+        let given = vec![
+            root.join("keep.py").display().to_string(),
+            root.join("skip.py").display().to_string(),
+            root.join("data.bin").display().to_string(),
+        ];
+        let cfg = Config { exclude: vec!["skip.py".to_string()], ..Config::default() };
+        let discovered = targets(&root, false, &given, &mut |_| Ok(cfg.clone()))?;
+        assert_eq!(discovered.paths, vec!["keep.py".to_string()]);
+        assert_eq!(
+            discovered.skipped,
+            vec![
+                SkippedTarget { raw: given[1].clone(), reason: SkipReason::Excluded },
+                SkippedTarget { raw: given[2].clone(), reason: SkipReason::Unsupported },
+            ]
+        );
+        Ok(())
+    }
+}

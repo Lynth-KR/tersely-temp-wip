@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: MIT
+//! Comment-block diffs across git worktrees for auditing comment deletions.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::fmt::Write as _;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use fancy_regex::Regex as FancyRegex;
+use regex::Regex;
+
+use crate::comments::classify::blocks;
+use crate::comments::extract::{comments_of, language_of};
+use crate::config::{Config, Resolver};
+use crate::difflib::{Tag, opcodes};
+use crate::document::splitlines;
+use crate::error::{Error, Result};
+use crate::git::git;
+
+/// One comment block of an old file that a new version modifies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ChangedBlock {
+    pub(crate) first: usize,
+    pub(crate) lines: Vec<String>,
+    pub(crate) touched: HashSet<usize>,
+    pub(crate) new: Vec<String>,
+    pub(crate) old_text: String,
+    pub(crate) new_text: String,
+}
+
+/// One comment block of the base commit and its replacement in each changing worktree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Change {
+    pub(crate) path: String,
+    pub(crate) first: usize,
+    pub(crate) old: Vec<String>,
+    pub(crate) old_text: String,
+    pub(crate) touched: BTreeMap<String, HashSet<usize>>,
+    pub(crate) new: BTreeMap<String, Vec<String>>,
+    pub(crate) new_text: BTreeMap<String, String>,
+}
+
+fn word_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| crate::compile_regex(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)?"))
+}
+
+fn sentence_end_regex() -> &'static FancyRegex {
+    static RE: OnceLock<FancyRegex> = OnceLock::new();
+    RE.get_or_init(|| crate::compile_fancy_regex(r"(?<=[.!?])\s+"))
+}
+
+/// Returns each comment block of `old` that `new` alters, using `kind` and `config`.
+pub(crate) fn changed_blocks(old: &str, new: &str, kind: &str, config: &Config) -> Vec<ChangedBlock> {
+    let Some(comments) = comments_of(kind, old) else {
+        return Vec::new();
+    };
+    let Some(new_comments) = comments_of(kind, new) else {
+        return Vec::new();
+    };
+    let lines: Vec<String> = splitlines(old).into_iter().map(str::to_string).collect();
+    let new_lines: Vec<String> = splitlines(new).into_iter().map(str::to_string).collect();
+    let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut touched: HashSet<usize> = HashSet::new();
+    for op in opcodes(&lines, &new_lines) {
+        if op.tag == Tag::Equal {
+            for k in 0..(op.i2 - op.i1) {
+                mapping.insert(op.i1 + k, op.j1 + k);
+            }
+        } else if op.i2 > op.i1 {
+            touched.extend(op.i1..op.i2);
+        } else {
+            if let Some(prev) = op.i1.checked_sub(1) {
+                touched.insert(prev);
+            }
+            touched.insert(op.i1);
+        }
+    }
+
+    let mut found = Vec::new();
+    for block in blocks(&lines, &comments, language_of(kind), Some(config.doc_style())) {
+        let start = block[0] - 1;
+        let end = block[block.len() - 1] - 1;
+        let own: HashSet<usize> =
+            touched.iter().copied().filter(|&idx| start <= idx && idx <= end).map(|idx| idx - start).collect();
+        if own.is_empty() {
+            continue;
+        }
+        let before = mapping.range(..start).next_back().map(|(_, &j)| j);
+        let after = mapping.range((end + 1)..).next().map(|(_, &j)| j);
+        let new_start = before.map_or(0, |j| j + 1);
+        let new_end = after.unwrap_or(new_lines.len());
+        let old_text = block.iter().map(|number| comments[number].text.as_str()).collect::<Vec<_>>().join(" ");
+        let new_text = (new_start..new_end)
+            .filter_map(|index| new_comments.get(&(index + 1)).map(|c| c.text.as_str()))
+            .collect::<Vec<_>>()
+            .join(" ");
+        found.push(ChangedBlock {
+            first: block[0],
+            lines: lines[start..=end].to_vec(),
+            touched: own,
+            new: new_lines.get(new_start..new_end).unwrap_or(&[]).to_vec(),
+            old_text,
+            new_text,
+        });
+    }
+    found
+}
+
+/// Collects changed comment blocks and unreadable modified paths across `worktrees` against `base`.
+pub(crate) fn collect(base: &str, worktrees: &[(String, PathBuf)]) -> Result<(Vec<Change>, Vec<String>)> {
+    let mut changes: BTreeMap<(String, usize), Change> = BTreeMap::new();
+    let mut unread: BTreeSet<String> = BTreeSet::new();
+
+    for (label, folder) in worktrees {
+        let mut resolver = Resolver::new(folder.clone(), None, Box::new(Ok));
+        let diff_out = git(folder, &["diff", "--name-only", base])?;
+        for path in splitlines(&diff_out) {
+            let file = folder.join(path);
+            if !file.is_file() {
+                continue;
+            }
+            let config = resolver.for_path(path)?;
+            let old = git(folder, &["show", &format!("{base}:{path}")])?;
+            let new_src = fs::read_to_string(&file).map_err(|err| Error::path_io(&file, err))?;
+            let kind = config.kind(path);
+            let found = changed_blocks(&old, &new_src, &kind, &config);
+            if comments_of(&kind, &old).is_none() {
+                unread.insert(path.to_string());
+            }
+            for block in found {
+                let change = changes.entry((path.to_string(), block.first)).or_insert_with(|| Change {
+                    path: path.to_string(),
+                    first: block.first,
+                    old: block.lines,
+                    old_text: block.old_text,
+                    touched: BTreeMap::new(),
+                    new: BTreeMap::new(),
+                    new_text: BTreeMap::new(),
+                });
+                change.touched.insert(label.clone(), block.touched);
+                change.new.insert(label.clone(), block.new);
+                change.new_text.insert(label.clone(), block.new_text);
+            }
+        }
+    }
+
+    Ok((changes.into_values().collect(), unread.into_iter().collect()))
+}
+
+/// Returns each word in `new` absent from `old`, ignoring case and keeping first spellings.
+pub(crate) fn new_words(old: &[String], new: &[String]) -> Vec<String> {
+    let re = word_regex();
+    let mut known: HashSet<String> = HashSet::new();
+    for line in old {
+        for m in re.find_iter(line) {
+            known.insert(m.as_str().to_ascii_lowercase());
+        }
+    }
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for line in new {
+        for m in re.find_iter(line) {
+            let word = m.as_str();
+            let low = word.to_ascii_lowercase();
+            if !known.contains(&low) && seen.insert(low) {
+                out.push(word.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Splits comment `text` into sentences with collapsed whitespace.
+pub(crate) fn sentences(text: &str) -> Vec<String> {
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return Vec::new();
+    }
+    let re = sentence_end_regex();
+    let mut out = Vec::new();
+    let mut last = 0usize;
+    for m in re.find_iter(&collapsed).flatten() {
+        let part = &collapsed[last..m.start()];
+        if !part.is_empty() {
+            out.push(part.to_string());
+        }
+        last = m.end();
+    }
+    let tail = &collapsed[last..];
+    if !tail.is_empty() {
+        out.push(tail.to_string());
+    }
+    out
+}
+
+/// Returns each sentence in `new` absent verbatim from `old`, preserving first appearance order.
+pub(crate) fn changed_sentences(old: &str, new: &str) -> Vec<String> {
+    let known: HashSet<String> = sentences(old).into_iter().collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for sentence in sentences(new) {
+        if !known.contains(&sentence) && seen.insert(sentence.clone()) {
+            out.push(sentence);
+        }
+    }
+    out
+}
+
+/// Formats `changes` and `unread` files across `worktrees` into a readable report.
+pub(crate) fn render(changes: &[Change], unread: &[String], worktrees: &[(String, PathBuf)]) -> String {
+    let labels: Vec<&str> = worktrees.iter().map(|(label, _)| label.as_str()).collect();
+    let mut rewrites = vec![0usize; labels.len()];
+    let mut out: Vec<String> =
+        worktrees.iter().map(|(label, folder)| format!("{label} = {}", folder.display())).collect();
+
+    for (idx, change) in changes.iter().enumerate() {
+        let number = idx + 1;
+        let last = change.first + change.old.len().saturating_sub(1);
+        out.push(String::new());
+        out.push(format!("D{number} {}:{}-{last}", change.path, change.first));
+        out.push(format!("  old ({}):", labels.join(" ")));
+        for (line_idx, line) in change.old.iter().enumerate() {
+            let marks: String = labels
+                .iter()
+                .map(
+                    |label| {
+                        if change.touched.get(*label).is_some_and(|set| set.contains(&line_idx)) { '-' } else { ' ' }
+                    },
+                )
+                .collect();
+            out.push(format!("  {marks} {:>5} {line}", change.first + line_idx));
+        }
+        for (label_idx, label) in labels.iter().enumerate() {
+            if let Some(new_lines) = change.new.get(*label) {
+                let added = new_words(&change.old, new_lines);
+                let new_prose = change.new_text.get(*label).map_or("", String::as_str);
+                let rewritten_sentences = changed_sentences(&change.old_text, new_prose);
+                if !rewritten_sentences.is_empty() {
+                    rewrites[label_idx] += 1;
+                }
+                let mut header = format!("  new ({label}):");
+                if new_lines.is_empty() {
+                    header.push_str(" (deleted)");
+                }
+                for word in &added {
+                    let _ = write!(header, " +{word}");
+                }
+                out.push(header);
+                for line in new_lines {
+                    out.push(format!("        {line}"));
+                }
+                for sentence in rewritten_sentences {
+                    out.push(format!("      ~ {sentence}"));
+                }
+            } else {
+                out.push(format!("  new ({label}): (unchanged)"));
+            }
+        }
+    }
+
+    if !unread.is_empty() {
+        out.push(String::new());
+        out.push("Tersely reads no comments in these changed files, so `git diff` shows them:".to_string());
+        for path in unread {
+            out.push(format!("  {path}"));
+        }
+    }
+
+    let counts = labels
+        .iter()
+        .zip(rewrites.iter())
+        .map(|(label, count)| format!("{label} {count}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    out.push(String::new());
+    out.push(format!("Blocks with changed sentences: {counts}"));
+    out.push(String::new());
+    out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CPP: &str = concat!(
+        "// The chain so far.\n",
+        "// Have lists its columns.\n",
+        "template <typename Have>\n",
+        "struct Chain {};\n",
+        "\n",
+        "int x;  // A counter.\n",
+        "\n",
+        "// Ends that are not integers.\n",
+        "// The functions that take such ends match exactly.\n",
+        "concept A = true;\n",
+    );
+
+    #[test]
+    fn changed_blocks_handles_deletions_rewrites_and_docstrings() {
+        let cfg = Config::default();
+        let trimmed = CPP.replace("// The chain so far.\n", "");
+        assert_eq!(
+            changed_blocks(CPP, &trimmed, "a.hpp", &cfg),
+            vec![ChangedBlock {
+                first: 1,
+                lines: vec!["// The chain so far.".to_string(), "// Have lists its columns.".to_string(),],
+                touched: HashSet::from([0]),
+                new: vec!["// Have lists its columns.".to_string()],
+                old_text: "The chain so far. Have lists its columns.".to_string(),
+                new_text: "Have lists its columns.".to_string(),
+            }]
+        );
+
+        let rewritten = CPP.replace("such ends", "non-integer ends");
+        let found = changed_blocks(CPP, &rewritten, "a.hpp", &cfg);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].first, 8);
+        assert_eq!(found[0].touched, HashSet::from([1]));
+        assert_eq!(found[0].new[1], "// The functions that take non-integer ends match exactly.");
+
+        let py_old = "def f():\n    \"\"\"Returns one.\n\n    The caller needs it.\n    \"\"\"\n    return 1\n";
+        let py_new = "def f():\n    \"\"\"The caller needs it.\n    \"\"\"\n    return 1\n";
+        let py_found = changed_blocks(py_old, py_new, "a.py", &cfg);
+        assert_eq!(py_found.len(), 1);
+        assert_eq!(py_found[0].new, vec!["    \"\"\"The caller needs it.", "    \"\"\""]);
+        assert_eq!(py_found[0].new_text, "The caller needs it. ");
+
+        assert_eq!(changed_blocks("a\n", "b\n", "a.unknown", &cfg), Vec::new());
+    }
+
+    #[test]
+    fn new_words_and_changed_sentences_detect_edits() {
+        let old = vec!["// Copy the buffer before the call, because the callback can free it.".to_string()];
+        assert_eq!(new_words(&old, &["// The callback can free the buffer.".to_string()]), Vec::<String>::new());
+        assert_eq!(
+            new_words(&old, &["// The callee frees the buffer, so the callee frees it.".to_string()]),
+            vec!["callee", "frees", "so"]
+        );
+
+        let old_prose = "Copy the buffer before the call. The callback can free it.";
+        assert_eq!(changed_sentences(old_prose, "The callback   can free it."), Vec::<String>::new());
+        assert_eq!(
+            changed_sentences(
+                "Returns a bool by value, so that reading a string does not copy it. Ends here.",
+                "Reading a string does not copy it. Ends here."
+            ),
+            vec!["Reading a string does not copy it."]
+        );
+    }
+
+    #[test]
+    fn collect_and_render_match_worktree_deletion_report() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let main = root.join("main");
+        fs::create_dir(&main)?;
+        git(&main, &["init", "-q"])?;
+        git(&main, &["config", "user.name", "t"])?;
+        git(&main, &["config", "user.email", "t@t"])?;
+        fs::write(main.join("a.hpp"), CPP)?;
+        git(&main, &["add", "a.hpp"])?;
+        git(&main, &["commit", "-qm", "base"])?;
+        let base = git(&main, &["rev-parse", "HEAD"])?.trim().to_string();
+
+        let wa = root.join("wa");
+        let wb = root.join("wb");
+        git(&main, &["worktree", "add", "-q", "--detach", wa.to_str().ok_or("non-UTF-8 worktree path")?, &base])?;
+        git(&main, &["worktree", "add", "-q", "--detach", wb.to_str().ok_or("non-UTF-8 worktree path")?, &base])?;
+
+        fs::write(wa.join("a.hpp"), CPP.replace("// The chain so far.\n", ""))?;
+        fs::write(wb.join("a.hpp"), CPP.replace("such ends", "non-integer ends"))?;
+
+        let worktrees = vec![("A".to_string(), wa), ("B".to_string(), wb)];
+        let (changes, unread) = collect(&base, &worktrees)?;
+        let report = render(&changes, &unread, &worktrees);
+        assert!(report.contains("D1 a.hpp:1-2\n  old (A B):\n  -      1 // The chain so far.\n"));
+        assert!(report.contains("  new (A):\n        // Have lists its columns.\n  new (B): (unchanged)\n"));
+        assert!(report.contains("D2 a.hpp:8-9\n"));
+        assert!(report.contains("   -     9 // The functions that take such ends match exactly.\n"));
+        assert!(report.contains("  new (B): +non +integer\n"));
+        assert!(report.contains(
+            "        // The functions that take non-integer ends match exactly.\n\
+             \x20     ~ The functions that take non-integer ends match exactly.\n"
+        ));
+        assert!(report.ends_with("\nBlocks with changed sentences: A 0, B 1\n"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_deleted_block_has_no_new_lines() {
+        let new =
+            CPP.replace("// Ends that are not integers.\n// The functions that take such ends match exactly.\n", "");
+        let found = changed_blocks(CPP, &new, "a.hpp", &Config::default());
+        assert_eq!(found.iter().map(|block| block.new.clone()).collect::<Vec<_>>(), vec![Vec::<String>::new()]);
+    }
+}

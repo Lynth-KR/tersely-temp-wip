@@ -11,12 +11,19 @@ Read each rule document of the prompt, unless its text is already in your contex
 The project's rules take precedence over the tersely defaults below.
 The defaults hold for each point that the project's rules do not cover.
 
+{{include:principles}}
+
 What you can change:
 - Change only comments, doc comments and docstrings in the lines to read.
   Never change code, and never change a file or a line outside these lines.
 - Take each comment as true.
   Do not add a claim that neither the old text nor the code that you read makes.
-- After a deletion, make sure that no remaining sentence points to the deleted text, such as with `It` or `the rest`.
+- A deletion can break a remaining sentence, as the item "After each deletion" below says.
+  Then write that sentence again so that it holds.
+  A claim of the deleted text that you carry into it is no new claim.
+  For example, `such ends` becomes `ends that are not integers` after the deletion of `// Ends that are not integers.`.
+  Read the whole block again after each such change.
+  If no rewrite holds, restore the deleted text, and undo each change that you made only to repair it.
 - If the prompt holds rejections, read each reason, and do not repeat the rejected change.
 
 {{include:need}}
@@ -24,7 +31,11 @@ What you can change:
 {{include:meaning}}
 
 Before you finish, run the check command of the prompt with `--min-severity suggestion` on the files that you read.
+{{include:check-output}}
 Fix each `error` in the lines that you read, until the check reports no error that you can fix.
+An error names what the check reads, such as a missing stop or a semicolon.
+Fix the form that the rules ask for, and not only that mark: a stop after a phrase does not make a sentence.
+Each part of a sentence that you split is a full sentence.
 Some errors need a fact that the code does not show, such as the reason of a `should` that states an expectation.
 If the code that you read shows the fact, state it.
 Otherwise, leave the sentence as it is, because the agent that started you knows the change and fixes it.

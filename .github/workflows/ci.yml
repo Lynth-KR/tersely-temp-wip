@@ -10,68 +10,134 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: vendor/vale/go.mod
           cache-dependency-path: vendor/vale/go.sum
-      - name: Build tersely-vale, and run the Go tests of the patch
-        run: python3 scripts/build-vale.py --test
-      # The wheel comes from the source tree, so it holds build/tersely-vale, and the tests run that binary.
-      - name: Build the sdist and the wheel, and install the wheel, ruff, pyrefly, reuse and unittest-parallel
+      # rustup installs the toolchain of `rust-toolchain.toml` on the first call of cargo.
+      - name: Check the format and run clippy
         run: |
-          python3 -m pip install --break-system-packages build ruff pyrefly reuse unittest-parallel
-          python3 -m build --sdist --outdir dist
-          python3 -m build --wheel --outdir dist
-          python3 -m pip install --break-system-packages dist/*.whl
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+      # The tests also check the whole repository with `tersely check --max-warnings 0`.
+      # They also check that `.claude/` and the plugin manifest match `ai/` (`tests/sync.rs`).
+      - name: Run the tests
+        run: cargo test --locked
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-about@0.9.3
+      - name: Check that THIRD-PARTY-LICENSES.txt is current
+        run: cargo test --locked --test licenses -- --ignored
+      - name: Run the Go tests of the patch of Vale
+        run: |
+          work=$(mktemp -d)
+          cp -R vendor/vale/. "$work"
+          rm -rf "$work/.git"
+          (cd vale-patch && find . -type f ! -name vale.patch -exec cp --parents {} "$work" \;)
+          cd "$work"
+          git apply "$GITHUB_WORKSPACE/vale-patch/vale.patch"
+          go test ./internal/lint ./internal/nlp -run Tersely -count=1
       - name: Run REUSE license check
-        run: reuse lint
-      - name: Run ruff and pyrefly checks
-        run: |
-          ruff check --config ruff.toml src scripts tests
-          ruff format --check --config ruff.toml src scripts tests
-          pyrefly check
-      - name: Check agent adapters
-        run: python3 scripts/sync-agents.py --check
-      - name: Run tersely on repository
-        run: |
-          tersely --version
-          tersely check --max-warnings 0
-      - name: Run unit tests
-        run: python3 -m unittest_parallel -s tests --level test -v
-      - name: Run Vale rule tests
-        run: python3 tests/run_tests.py
+        run: pipx run reuse==6.3.0 lint
 
-  # A wheel for each platform, each with its binary of tersely-vale, and the sdist.
+  # A wheel for each platform, each on a runner of that platform, because the build links Go with cgo.
+  # The wheels do not wait for the tests, because they publish nothing, and pypi waits for both.
   wheels:
     if: github.event_name == 'push'
-    needs: test
-    runs-on: ubuntu-24.04
+    name: wheels (${{ matrix.target }})
+    strategy:
+      # Each platform builds on its own, so one failure does not hide the result of another.
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, goarch: amd64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, goarch: arm64 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: windows-2025, target: x86_64-pc-windows-gnullvm, mingw: x86_64, sha256: 89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-gnullvm, mingw: aarch64, sha256: cd0f47fbc4ce22b9b584fc57e0b9a0107fca4230c462c26302415834fa880d0a }
+    runs-on: ${{ matrix.os }}
+    # The wheel for macOS names the oldest macOS that it runs on, and the README says macOS 13.
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: runner.os != 'Linux'
         with:
           go-version-file: vendor/vale/go.mod
           cache-dependency-path: vendor/vale/go.sum
-      - name: Build the wheels and the sdist
+      # cgo on Windows supports only MinGW, so llvm-mingw compiles the C of Go and of the crates, and links the binary.
+      # crt-static links libunwind into the binary, which Windows does not ship.
+      - name: Install llvm-mingw
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          python3 -m pip install --break-system-packages build
-          python3 scripts/build-wheels.py --out dist
-      - name: Upload Python distributions
-        uses: actions/upload-artifact@v7
+          $version = "20261202"
+          $name = "llvm-mingw-$version-ucrt-${{ matrix.mingw }}"
+          $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne "${{ matrix.sha256 }}") { throw "the SHA-256 of $name.zip differs" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\$name\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "CC=${{ matrix.mingw }}-w64-mingw32-clang" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "RUSTFLAGS=-C target-feature=+crt-static" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      # On Linux, maturin builds in a manylinux container, so Go goes into the container.
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          name: python-dist
+          maturin-version: "1.16.0"
+          target: ${{ matrix.target }}
+          manylinux: "2_28"
+          args: --release --locked --out dist
+          before-script-linux: |
+            version=$(awk '$1 == "go" { print $2 }' vendor/vale/go.mod)
+            curl -sSfL "https://go.dev/dl/go${version}.linux-${{ matrix.goarch }}.tar.gz" | tar -xz -C /usr/local
+            ln -sf /usr/local/go/bin/go /usr/local/bin/go
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # A binary that hangs, such as on a Go runtime that never starts, fails here instead of at the limit of the job.
+      - name: Run the binary of the wheel
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          python -m venv venv
+          if [ -d venv/Scripts ]; then bin=venv/Scripts; else bin=venv/bin; fi
+          "$bin/python" -m pip install --no-index --find-links dist tersely
+          "$bin/tersely" --version
+          "$bin/tersely" check --max-warnings 0 README.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.target }}
+          path: dist/
+
+  sdist:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: "1.16.0"
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
           path: dist/
 
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Check that each commit is signed off by its author
@@ -97,11 +163,11 @@ jobs:
       contents: write
     steps:
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
   pypi:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: wheels
+    # The wheels build next to the tests, and only a tag whose tests pass publishes them.
+    needs: [test, wheels, sdist]
     runs-on: ubuntu-24.04
     environment:
       name: pypi
@@ -109,14 +175,14 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-      - name: Check that the tag names the version in pyproject.toml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that the tag names the version in Cargo.toml
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
           test "v${version}" = "${GITHUB_REF_NAME}"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: python-dist
+          merge-multiple: true
           path: dist/
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

@@ -2,7 +2,7 @@
 # Formal connectives that generated prose uses at every paragraph boundary.
 # One of them is fine, but they cluster.
 extends: existence
-message: "Stock connective: '%s'."
+message: "Stock connective: '%s'. Cut it. If the sentences have a relation, such as a cause, name it with because or so."
 level: suggestion
 nonword: true
 tokens:

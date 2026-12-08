@@ -6,14 +6,16 @@
 </h1>
 
 Tersely checks technical English for terse, unambiguous text in documents, code comments and commit messages.
-It has five parts:
+The [principles](https://github.com/Lynth-KR/tersely/blob/main/docs/principles.md) say what a comment holds and why, and each part of Tersely serves them.
+Tersely has five parts:
 
 - The **Vale rules** in `vale/Tersely/` are 21 rules for phrasal verbs, passive voice, contractions, ambiguity, names of code, and the habits of generated text.
 - **`tersely check`** is the linter.
   It checks the comments of code files and the Markdown files under one configuration.
   Each finding has a rule ID and a severity, and a directive can suppress it.
-- **Skills and agents** (`ai/`): two skills tell an agent how to get its comments into shape.
+- **Skills and agents** (`ai/`): four skills tell an agent how to get its comments and its Markdown documents into shape.
   `tersely-review` reviews the comments of a change right before its commit, and `tersely-audit` audits the comments of existing code with you.
+  `tersely-doc-review` and `tersely-doc-audit` do the same for Markdown documents.
 - The **pre-commit hook** blocks a commit while an error remains in its files.
 - **`tersely check-msg`** checks a commit message with the Vale rules.
 
@@ -21,14 +23,12 @@ To bring Tersely into a project, follow the [guide](https://github.com/Lynth-KR/
 
 ## Requirements
 
-- Python 3.11 or later.
-- `uv`, for `uvx tersely`.
+- `uv`, for `uvx tersely`, or pip.
 - git, for `git interpret-trailers` in `check-msg`, and for the worktrees of `tersely-review`.
   In a git repository, `tersely check` also takes the files of a folder from git, so `.gitignore` applies.
 - A wheel of Tersely for your platform: Linux (glibc), macOS 13 or later, or Windows, on x86-64 or ARM64.
-  The wheel holds `tersely-vale`, the build of Vale 3.29.0 that Tersely reads prose with, so you install nothing else.
-  On another platform, pip builds Tersely from the sdist without `tersely-vale`.
-  Tersely does not run without it: `tersely check` and `check-msg` stop with exit status 2.
+  The wheel holds one binary, which holds Vale 3.29.0, so you install nothing else.
+  On another platform, pip builds Tersely from the sdist, which needs Rust and Go.
 
 ## Which setup to use
 
@@ -60,7 +60,8 @@ Claude Code 2.1.275 and later also install in one step:
 /plugin install tersely --marketplace Lynth-KR/tersely
 ```
 
-The plugin provides the skills `tersely:tersely-review` and `tersely:tersely-audit`, and the agents `tersely:comment-editor`, `tersely:comment-deleter`, `tersely:comment-manager` and `tersely:comment-rewriter`.
+The plugin provides the skills `tersely:tersely-review`, `tersely:tersely-audit`, `tersely:tersely-doc-review` and `tersely:tersely-doc-audit`.
+It also provides the agents `tersely:comment-editor`, `tersely:comment-deleter`, `tersely:comment-manager`, `tersely:comment-rewriter`, `tersely:doc-checker`, `tersely:doc-manager` and `tersely:doc-rewriter`.
 After `tersely init`, the agents have no prefix.
 
 ### tersely init
@@ -77,14 +78,15 @@ It does not overwrite a file that exists, unless you pass `--force`.
 
 ```yaml
 repos:
-  - repo: https://github.com/Lynth-KR/tersely
-    rev: v0.0.4
+  - repo: https://github.com/Lynth-KR/tersely-pre-commit
+    rev: v0.0.5
     hooks:
       - id: check
       - id: check-msg
         stages: [commit-msg]
 ```
 
+The hooks live in their own repository, which installs the wheel of Tersely from PyPI, so a hook needs no Rust and no Go.
 Install both hook types:
 
 ```sh
@@ -100,7 +102,7 @@ An error that the suppressions file records does not count (see [Suppressions fi
 ### GitHub Action
 
 ```yaml
-- uses: Lynth-KR/tersely@v0.0.4
+- uses: Lynth-KR/tersely@v0.0.5
   with:
     min-severity: warning
 ```
@@ -135,9 +137,11 @@ At its first run in a session, a skill asks you which model and which effort eac
 
 - With `tersely-review`, editor agents edit the comments of a change right before its commit, and the main agent judges each hunk.
 - With `tersely-audit`, the main agent audits about 1,000 lines of comments of existing code with you, in four stages, and it never commits.
+- With `tersely-doc-review` and `tersely-doc-audit`, rewriter agents polish the prose of Markdown documents, and they keep each claim and the structure.
 
 ## Documentation
 
+- [The principles](https://github.com/Lynth-KR/tersely/blob/main/docs/principles.md) say what a comment holds and why.
 - The [guide](https://github.com/Lynth-KR/tersely/blob/main/docs/guide.md) brings Tersely into a project, step by step.
 - [The command line](https://github.com/Lynth-KR/tersely/blob/main/docs/cli.md) describes the commands and their options, the output, the fixes, the directives and the suppressions file.
 - [Configuration](https://github.com/Lynth-KR/tersely/blob/main/docs/configuration.md) lists the files that Tersely reads and the settings.

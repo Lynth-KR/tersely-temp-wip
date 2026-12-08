@@ -2,25 +2,42 @@
 
 - `ai/` holds the source of the skills and the agents.
   The skills and the agents share text through `ai/shared/`: a line `{{include:NAME}}` takes the text of `ai/shared/NAME.md`, and an included text can include another.
-- `python3 scripts/sync-agents.py` generates `.claude/` and the `version` and the `agents` of `.claude-plugin/plugin.json` from `ai/`.
-  Do not edit them by hand.
+- `.claude/` and the `version` and the `agents` of `.claude-plugin/plugin.json` come from `ai/` and `Cargo.toml`.
+  Do not edit them by hand: `UPDATE_GENERATED=1 cargo test --test sync` writes them, and `cargo test` checks them.
 - `.claude-plugin/marketplace.json` lists the plugin of this repository.
   It holds no version, so the `version` of `plugin.json` is the only one.
-- `vale/Tersely/` holds the Vale style rules.
-  A rule of Tersely in Python has no Vale rule file, so each rule has one implementation.
-- `src/tersely/` holds the Python CLI (`cli.py`), the settings (`config.py`), the `check` command (`check.py`) and the output formats (`output.py`).
+- `vale/Tersely/` holds the Vale style rules, and `vale/cases.json` holds the examples of each rule.
+  A rule of Tersely in Rust has no Vale rule file, so each rule has one implementation.
+- Tersely is one binary in Rust (`src/`).
+  `src/lib.rs` lists the modules by layer, and `tests/architecture.rs` keeps each module to the modules of lower layers.
+  `src/cli/` holds the commands and the output formats, `config.rs` the settings, and `lsp/` the language server.
 - Tersely decides once which text is prose, and every rule reads that decision:
-  - `comments/extract.py` reads the comments of a file, and `comments/classify.py` decides which comment lines are prose.
-  - `comments/prose.py` gives the prose of each comment block and each Markdown file to `tersely-vale` as a Markdown document, in one run.
-    `tersely-vale` returns the blocks that Vale reads, the sentences of each block, the lists and the Vale alerts.
-  - `document.py` turns each block into a unit, whose characters keep their source places.
-  - `comments/checks.py` holds the rules of Tersely, which read the units, and `markdown.py` applies the rules of prose to Markdown files.
+  - `comments/extract/` reads the comments of a file, and `comments/classify.rs` decides which comment lines are prose.
+    `comments/doc_formats/` holds a reader for each format of doc comments that Tersely supports.
+    A reader gives the role of each line of a doc comment (prose, markup or code) and where its prose starts.
+    `DOC_FORMATS` in `doc_formats/mod.rs` lists the readers, and each reader names the languages and the markers that it takes.
+    A new format adds a module and one entry to `DOC_FORMATS`.
+    `jsdoc.rs` reads JSDoc and TSDoc, and `docstring.rs` reads the styles of Python docstrings.
+    `rust.rs`, `go.rs`, `dart.rs`, `swift.rs` and `csharp.rs` read rustdoc, Go doc, Dart doc, Swift markup and C# XML comments.
+    `doxygen.rs` reads C and C++, `javadoc.rs` reads Java (`/** */` and the Markdown comments `///`), `kdoc.rs` reads Kotlin, and `scaladoc.rs` reads Scala.
+    `go.rs` reads the `/* */` comments of Go too, and `csharp.rs` reads the `/** */` comments of C# too.
+    `inline.rs` holds what the readers of Doxygen, Javadoc, KDoc and Scaladoc share.
+    `commonmark.rs` holds the code and link definitions of Markdown, which the readers of Rust, Dart and Swift share.
+    `yard.rs` reads YARD, `ldoc.rs` reads LDoc, and `luacats.rs` reads LuaCATS.
+  - `engine/` gives the prose of each comment block and each Markdown file to Vale as Markdown documents, in one call.
+    `vale/` calls the patched Vale, which the build links into the binary.
+    Vale returns the blocks that it reads, the sentences of each block, the lists and the Vale alerts.
+  - `document.rs` turns each block into a unit, whose characters keep their source places.
+  - `rules/` holds the rules of Tersely, one file for each, which read the units, and `markdown.rs` applies the rules of prose to Markdown files.
+  - `fix/` holds the edits of `--fix`.
 - `vendor/vale` is the submodule of Vale, and stays as it is.
-  `vale-patch/` holds the files that Tersely adds to Vale, and `python3 scripts/build-vale.py --test` builds `build/tersely-vale` and runs their Go tests.
-  The wheel of each platform holds its `tersely-vale` (`hatch_build.py`), and `python3 scripts/build-wheels.py` builds the wheels and the sdist of a release.
+  `vale-patch/` holds the files that Tersely adds to Vale, and `vale-patch/vale.patch` the lines that it changes.
+  `build.rs` patches a copy of Vale, builds it with Go as a static library, and puts the Vale rules, `vale/cases.json` and `ai/` into the binary.
+  The wheel of each platform holds the binary, and maturin builds it (`pyproject.toml`).
 - The rules of prose apply to comments and to Markdown alike, and a test shows both.
-  `LineLength`, `LineBreak`, `Banner`, `CommentedOutCode`, `CppLineComment` and `ExceptionReason` are about comments in code, so they apply to comments only.
-  `tests/test_check.py` holds two invariants of prose:
+  `Aligned`, `Banner`, `CommentedOutCode`, `CppLineComment` and `ExceptionReason` are about comments in code, so they apply to comments only.
+  `tests/cli/invariants.rs` holds two invariants of prose:
   - No rule reads text that is not prose.
   - The same prose gets the same findings in each kind of comment and in Markdown.
-- Run `python3 tests/run_tests.py`, `python3 -m unittest_parallel -s tests --level test`, and `python3 scripts/sync-agents.py --check` before committing.
+- Run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test` before committing.
+  A change to `vale-patch/` also runs the Go tests of the patch, as `CONTRIBUTING.md` shows.

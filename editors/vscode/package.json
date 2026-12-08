@@ -1,0 +1,46 @@
+{
+  "name": "tersely",
+  "displayName": "Tersely",
+  "description": "Prose and comment linter language server for VS Code.",
+  "version": "0.0.5",
+  "publisher": "tersely-local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "tersely.restart",
+        "title": "Tersely: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "Tersely",
+      "properties": {
+        "tersely.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the tersely executable. Leave empty to auto-detect."
+        },
+        "tersely.config": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path passed to tersely lsp --config."
+        },
+        "tersely.isolated": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pass --isolated to tersely lsp to ignore configuration files."
+        }
+      }
+    }
+  }
+}

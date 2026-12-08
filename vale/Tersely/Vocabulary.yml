@@ -2,7 +2,7 @@
 # Note on whitespace: every multi-word pattern uses `\s+` rather than a literal space.
 # Markdown prose is usually hard-wrapped, so a literal space fails silently on a phrase that straddles a line break.
 extends: existence
-message: "LLM tell: '%s'."
+message: "Stock word: '%s'. Use the plain word that says what it means, or cut it."
 level: error
 ignorecase: true
 nonword: true

@@ -5,7 +5,7 @@
 # The reader cannot check this virtue, and the compiler does not enforce it.
 # Instead, say what breaks without the line.
 extends: existence
-message: "Self-praise: '%s'. State what breaks without it."
+message: "Self-praise: '%s'. Delete the praise, or state what breaks without it if the code shows it."
 level: error
 ignorecase: true
 nonword: true

@@ -3,7 +3,7 @@
 # The level is `suggestion` on purpose, because one of these words can be exactly right in a given sentence.
 # The signal is density, not any single hit.
 extends: existence
-message: "Overused in generated prose: '%s'. Is it earning its place?"
+message: "Overused word: '%s'. Use a plain word that says what it means, or cut it."
 level: suggestion
 ignorecase: true
 nonword: true

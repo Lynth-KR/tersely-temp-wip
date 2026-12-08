@@ -58,6 +58,34 @@ Use ` + "`code.`" + ` here and *emphasis.* Next.
 <!-- tersely: ignore Modals -->
 `
 
+func TestTerselyWorkersShareRulesAndKeepTheirOwnBlocks(t *testing.T) {
+	base := terselyLinter(t)
+	reference := terselyLinter(t)
+	for name, content := range map[string]string{
+		"sample.md": terselySample,
+		"other.md":  "Another paragraph here.\n\n<!-- keep this comment -->\n",
+	} {
+		want, err := reference.TerselyRead(name, content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		worker := base.TerselyWorker()
+		if worker.Manager != base.Manager {
+			t.Fatal("the worker does not share the batch's rules")
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := worker.TerselyRead(name, content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("worker read a different document: got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 // sourceOf returns the text of the document that a part of a block text comes from, through the map of the block.
 func sourceOf(t *testing.T, content string, b TerselyBlock, start, end int) string {
 	t.Helper()
@@ -147,6 +175,22 @@ func TestTerselyReadsBlocksSentencesAndLists(t *testing.T) {
 	}
 }
 
+// A comment after the text of a line is inline HTML, and the comment in inline code is not.
+func TestTerselyFindsTheInlineHTML(t *testing.T) {
+	content := "- First line. <!-- tersely: ignore[Modals] the line quotes a guide -->\n  Second line with `<!-- code -->` in it.\n"
+	doc, err := terselyLinter(t).TerselyRead("inline.md", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.InlineHTML) != 1 || len(doc.HTML) != 0 {
+		t.Fatalf("inline: %v, blocks: %v", doc.InlineHTML, doc.HTML)
+	}
+	got := content[doc.InlineHTML[0][0]:doc.InlineHTML[0][1]]
+	if got != "<!-- tersely: ignore[Modals] the line quotes a guide -->" {
+		t.Errorf("inline: %q", got)
+	}
+}
+
 func TestTerselyPlacesTheListsAfterFrontMatter(t *testing.T) {
 	content := "---\ntitle: A\n---\n\nLead:\n\n- one\n- two\n"
 	doc, err := terselyLinter(t).TerselyRead("front.md", content)
@@ -164,5 +208,25 @@ func TestTerselyPlacesTheListsAfterFrontMatter(t *testing.T) {
 		if item < 0 || doc.Blocks[item].Text != []string{"one", "two"}[i] {
 			t.Errorf("item %d: %d", i, item)
 		}
+	}
+}
+
+func TestTerselyKeepsAnOpeningQuoteWithTheCodeAfterIt(t *testing.T) {
+	content := "First paragraph ends here.\n\"`at` returns a value\" belongs to the first section.\n"
+	doc, err := terselyLinter(t).TerselyRead("quote.md", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Blocks) != 1 {
+		t.Fatalf("blocks: %+v", doc.Blocks)
+	}
+	block := doc.Blocks[0]
+	var sentences []string
+	for _, s := range block.Sentences {
+		sentences = append(sentences, block.Text[s[0]:s[1]])
+	}
+	want := []string{"First paragraph ends here.", "\"** returns a value\" belongs to the first section."}
+	if !reflect.DeepEqual(sentences, want) {
+		t.Errorf("sentences: %q, want %q", sentences, want)
 	}
 }

@@ -9,3 +9,99 @@
  
  		// Tokenize reported offsets within the sentence; shift them so they
  		// address the text the caller passed in.
+--- a/internal/lint/ast.go
++++ b/internal/lint/ast.go
+@@ -694,7 +694,9 @@
+ func endsWithTightBoundary(buf *bytes.Buffer) bool {
+ 	r, _ := utf8.DecodeLastRune(buf.Bytes())
+ 	switch r {
+-	case '(', '[', '{', '—', '–':
++	// An opening quote is a tight boundary too: with a space after it, `"<code>x</code> is"` reads as a closing quote
++	// of the sentence before it, and the segmenter ends that sentence after the quote.
++	case '(', '[', '{', '—', '–', '"', '\'', '“', '‘':
+ 		return true
+ 	default:
+ 		return false
+--- a/internal/core/format.go
++++ b/internal/core/format.go
+@@ -189,17 +189,31 @@
+ 	`\.(?:toml)$`:           {".toml", "data"},
+ }
+ 
++type extensionFormat struct {
++	pattern *regexp.Regexp
++	normed  string
++	kind    string
++}
++
++var extensionFormats = func() []extensionFormat {
++	formats := make([]extensionFormat, 0, len(FormatByExtension))
++	for pattern, format := range FormatByExtension {
++		formats = append(formats, extensionFormat{regexp.MustCompile(pattern), format[0], format[1]})
++	}
++	return formats
++}()
++
+ // FormatFromExt takes a file extension and returns its [normExt, format]
+ // list, if supported.
+ func FormatFromExt(path string, mapping map[string]string) (string, string) {
+ 	base := strings.Trim(filepath.Ext(path), ".")
+-	kind := getFormat("." + base)
+-
+ 	if format, found := formatFor(path, mapping); found {
+-		if kind == "code" && getFormat("."+format) == "markup" {
++		_, kind := matchFormat("." + base)
++		_, mappedKind := matchFormat("." + format)
++		if kind == "code" && mappedKind == "markup" {
+ 			// NOTE: This is a special case of embedded markup within code.
+ 			return "." + format, "fragment"
+-		} else if kind == "data" && getFormat("."+format) == "markup" {
++		} else if kind == "data" && mappedKind == "markup" {
+ 			// NOTE: This is a special case of embedded markup within data.
+ 			//
+ 			// Unlike code, data formats are *always* linted as a fragment with
+@@ -209,12 +223,8 @@
+ 		base = format
+ 	}
+ 
+-	base = "." + base
+-	for r, f := range FormatByExtension {
+-		m, _ := regexp.MatchString(r, base)
+-		if m {
+-			return f[0], f[1]
+-		}
++	if normed, kind := matchFormat("." + base); normed != "" {
++		return normed, kind
+ 	}
+ 
+ 	return "unknown", "unknown"
+@@ -263,22 +273,16 @@
+ 	return strings.TrimSuffix(path, filepath.Ext(path)) + "." + format
+ }
+ 
+-func getFormat(ext string) string {
+-	for r, f := range FormatByExtension {
+-		m, _ := regexp.MatchString(r, ext)
+-		if m {
+-			return f[1]
++func matchFormat(ext string) (string, string) {
++	for _, format := range extensionFormats {
++		if format.pattern.MatchString(ext) {
++			return format.normed, format.kind
+ 		}
+ 	}
+-	return ""
++	return "", ""
+ }
+ 
+ func GetNormedExt(ext string) string {
+-	for r, f := range FormatByExtension {
+-		m, _ := regexp.MatchString(r, ext)
+-		if m {
+-			return f[0]
+-		}
+-	}
+-	return ""
++	normed, _ := matchFormat(ext)
++	return normed
+ }

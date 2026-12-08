@@ -3,7 +3,8 @@
 # A word with an underscore, a capital after a small letter, a `::` path or a call is a name of code.
 # A name takes the `::` parts and the pairs of `<>`, `()` and `{}` after it.
 # Then a pair of backticks around the match holds the whole name.
-# The exceptions are product names that have a capital after a small letter.
+# The exceptions are the default `doc-valid-idents` of clippy (`clippy_config/src/conf.rs`), each one of them, and other
+# product names that have a capital after a small letter.
 # A project adds its own names to `token-ignores`.
 extends: existence
 message: "'%s' looks like a name of code: put it in backticks."
@@ -76,3 +77,50 @@ exceptions:
   - visionOS
   - eBay
   - McDonald
+  - KiB
+  - MiB
+  - GiB
+  - TiB
+  - PiB
+  - EiB
+  - MHz
+  - GHz
+  - THz
+  - AccessKit
+  - CoAP
+  - CoreFoundation
+  - CoreGraphics
+  - CoreText
+  - Direct2D
+  - Direct3D
+  - DirectWrite
+  - ECMAScript
+  - GPLv2
+  - GPLv3
+  - InfiniBand
+  - RoCE
+  - ClojureScript
+  - PostScript
+  - PureScript
+  - PowerPC
+  - NaN
+  - NaNs
+  - OCaml
+  - OpenAL
+  - OpenDNS
+  - OpenStreetMap
+  - OpenTelemetry
+  - WebAuthn
+  - WebGL2
+  - WebRTC
+  - WebTransport
+  - WebP
+  - OpenExr
+  - YCbCr
+  - sRGB
+  - NixOS
+  - BibLaTeX
+  - MinGW
+  - CamelCase
+  - x86_64
+  - CommonMark

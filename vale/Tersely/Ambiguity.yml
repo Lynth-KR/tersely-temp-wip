@@ -2,7 +2,7 @@
 # Avoid ambiguous shorthand, open-ended lists, and Latin abbreviations.
 # Unlike vale-llm-slop, this rule does not flag slash-separated file paths.
 extends: existence
-message: "'%s' is ambiguous. Write the alternatives out in full."
+message: "'%s' is ambiguous. Write out what it stands for, as the code shows it: the alternatives, the items or the condition. Ask for them if the code does not show them."
 level: error
 ignorecase: true
 nonword: true

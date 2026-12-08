@@ -6,5 +6,5 @@
    If no instruction file points to such a document, use the defaults of Tersely, and say so in the report.
    The project's rules take precedence over the defaults.
    The defaults hold for each point that the project's rules do not cover.
-   Find the command that runs Tersely in this project: `tersely` on the PATH, or the command of the project's hook or CI, such as `uvx tersely@0.0.4`.
+   Find the command that runs Tersely in this project: `tersely` on the PATH, or the command of the project's hook or CI, such as `uvx tersely@0.0.5`.
    Below, `tersely check` means that command, and each editor gets it in its prompt.

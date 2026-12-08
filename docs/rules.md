@@ -5,7 +5,9 @@
 
 ## Rules of Tersely
 
-`LineLength`, `LineBreak`, `Banner`, `CommentedOutCode`, `CppLineComment` and `ExceptionReason` are about comments in code, so they check comments only.
+`Banner`, `CommentedOutCode`, `Aligned`, `CppLineComment` and `ExceptionReason` are about comments in code, so they check comments only.
+`LineBreak` and `LineLength` follow the width of a line: `line-length` in comments, and `markdown-line-length` in Markdown.
+Markdown has no width unless `markdown-line-length` gives one, so there `LineBreak` reports each line break inside a sentence, and `LineLength` reports nothing.
 The other rules check the prose of comments and of Markdown files alike.
 Each one is an `error` unless `severity` changes it, except `Fragment`, a `suggestion`, and `UnusedSuppression`, a `warning`.
 
@@ -22,12 +24,13 @@ If a project does not want that form, Tersely does not suit the project.
 | `SentenceLength` | A sentence of more than 25 words |
 | `Ascii` | A character outside ASCII, unless it is in backticks |
 | `OneSentencePerLine` | Two sentences on one line |
-| `LineBreak` | A line that breaks inside a sentence before it is full (`line-length`, 120 columns by default) |
-| `LineLength` | A comment line longer than `line-length`. The rule does not flag a line if a line break does not make it shorter, such as a line with a long URL. The rule also does not flag a line if the code before the comment reaches the limit |
-| `Sentence` | A paragraph or a list item without a stop (`.`, `?`, `!` or `:`) at its end, also a comment after code. A list after a sentence that ends with a colon continues that sentence, even across a blank line. Its items need no stop, but they must all end in the same way. Text that ends with a URL needs no stop. An annotation such as `TODO:`, `TODO(name):` or `FIXME:` starts a paragraph, and the text after it needs a stop. A heading and a table cell are not sentences |
-| `Fragment` | A phrase of at most `fragment-words` words, 3 by default, before a colon, or a short sentence that opens with a parenthesis or with `And`, `Or`, `But`, `Nor` or `Yet`. The opening phrase of a doc comment or a file header can be a fragment |
+| `LineBreak` | A line that breaks inside a sentence before it is full (`line-length`, 120 columns by default). In Markdown without `markdown-line-length`, a line that breaks inside a sentence. A hard line break of Markdown, with two spaces or a backslash at the end of the line, is no finding |
+| `LineLength` | A comment line longer than `line-length`, or a line of Markdown longer than `markdown-line-length`. The rule does not flag a line if a line break does not make it shorter, such as a line with a long URL. The rule also does not flag a line if the code before the comment reaches the limit |
+| `Sentence` | A paragraph or a list item without a stop (`.`, `?`, `!` or `:`) at its end, also a comment after code. A list after a sentence that ends with a colon continues that sentence, even across a blank line. Its items need no stop, but they must all end in the same way. A comma or a semicolon at the end of an item is a way to end it, so `- a,` and `- b.` end in two ways. Text that ends with a URL needs no stop. An annotation such as `TODO:`, `TODO(name):` or `FIXME:` starts a paragraph, and the text after it needs a stop. A heading and a table cell are not sentences |
+| `Fragment` | A phrase of at most `fragment-words` words, 3 by default, before a colon, or a short sentence that opens with a parenthesis or with `And`, `Or`, `But`, `Nor` or `Yet`. The first sentence of a doc comment or of a file header is no exception |
 | `Banner` | A banner comment |
 | `CommentedOutCode` | A comment that looks like commented-out code |
+| `Aligned` | Indented comment text that continues no list item and no tag, such as a table or an indented list. No other rule reads such text, so prose in it escapes every rule. An indent marks no code: code goes in a fence or after a `$ ` or `>>>` prompt, and in a doc comment, in the code of its format. Text that `block-ignores` or `token-ignores` blanks does not count. A real table stays between `tersely: off[Aligned] <why it must be a table>` and `tersely: on` |
 | `CppLineComment` | A `/* */` comment on lines of its own in C++. A `.h` file counts as C |
 | `ExceptionReason` | A linter exception with no reason next to it, such as `noqa`, `NOLINT`, `pylint: disable`, `nolint`, `#nosec`, `rubocop:disable`, `istanbul ignore` or a Rust `allow` attribute |
 | `Suppression` | An invalid Tersely directive. Nothing can suppress this rule |
@@ -44,13 +47,14 @@ The level of a rule file is the default severity of the rule.
 | `Anthropomorphism` | suggestion | Code with intentions, such as `wants to` and `knows about` |
 | `Assistant` | error | Chat-assistant voice, such as `I hope this helps` |
 | `Ceremony` | suggestion | Frames before the point, such as `Note that` and `Under the hood` |
-| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. Product names such as `GitHub` and `macOS` are exceptions, and a project adds its own to `token-ignores`. The name that opens a Go doc comment, as Go asks, is no finding |
+| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. A project adds its own to `token-ignores`. The name that opens a Go doc comment, as Go asks, is no finding |
 | `Contractions` | error | Contractions, such as `don't`, `it's` and `we're`. A possessive `'s` is not a contraction |
 | `EmDash` | error | The em dash |
 | `EmptyQualifiers` | error | Adjectives that narrow nothing, such as `the appropriate handler` and `as needed` |
 | `Headers` | suggestion | Headings of a template, such as `Understanding ...` and `Key Takeaways` |
 | `Hedging` | suggestion | Hedges, such as `arguably` and `in most cases` |
 | `Metaphor` | error | Analogy in place of mechanism, such as `acts as a`, `think of this as` and `akin to` |
+| `NeedsRationale` | warning | The fixed line `THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.`, which `tersely-audit` puts above code whose reason no comment gives. The line stays until a comment gives the reason or the user tells an agent to delete it, so `tersely check --select NeedsRationale --min-severity warning` lists each line that remains. A line break between its words does not hide it, but a configuration that ignores the text or lowers the severity of the rule does |
 | `NegativeParallelism` | error | The pattern `It is not just X, it is Y` |
 | `Overused` | suggestion | Words that generated text overuses, such as `robust`, `seamless` and `comprehensive` |
 | `PassiveVoice` | warning | A be-verb followed by a past participle, and a get-passive such as `gets run` |
@@ -71,11 +75,15 @@ Tersely decides once which text is prose, and every rule of Tersely and of Vale 
   A comment line is not prose if it holds code, a Tersely directive, a linter exception alone, or a license line.
   A line tag, a banner and commented-out code are not prose either.
   Nor is a line that a tool writes or reads, such as `//go:generate`, `// +build`, `// falls through` or the expected output of a Go example.
+  The comment right before `import "C"` in Go is C code that cgo compiles, so Tersely does not read it.
   A label after code, such as `}  // namespace x`, `#endif  // X` or the version after a pinned commit, is not prose.
   A `/* */` comment inside code is not prose.
-  A fence of three backticks, a line indented by four spaces, and a line that starts with `>>>` or `$ ` hold code.
+  A fence of three backticks and a line that starts with `>>>` or `$ ` hold code.
+  An indent marks no code, because no tool renders a comment as Markdown, and prose in an indent escapes every rule.
+  A doc comment of a supported format is the exception: its format decides what is code.
+- Tersely reads a doc comment by its format: see [Doc comment formats](configuration.md#doc-comment-formats).
 - Tersely gives the prose of each comment block, and each Markdown file, to Vale as a Markdown document.
-  `tersely-vale`, the build of Vale that Tersely uses, reads each document and returns its blocks, the sentences of each block and its lists.
+  The binary of Tersely holds a build of Vale, which reads each document and returns its blocks, the sentences of each block and its lists.
   Every rule of Tersely and of Vale reads these blocks, so all of them read the same text with the same structure.
 - Code, math such as `$x_1$` and URLs are not prose, and Vale fills them with `*` in a block.
   Vale drops the address of a link, the delimiters of emphasis and HTML from a block.
@@ -86,8 +94,10 @@ Tersely decides once which text is prose, and every rule of Tersely and of Vale 
   An example is the first line of an admonition of mkdocs, such as `!!! note "Read this first"`.
   Name such lines in `token-ignores`, such as `'^[!?]{3}\+? .*'` for the admonitions of mkdocs.
 - The rules of sentences read paragraphs, list items and quotes, with the sentences as Vale splits them.
-  Vale does not end a sentence after a name such as `problem.rs.`.
+  Vale does not end a sentence after a name such as `problem.rs.`, nor after a number such as `1.00.`.
+  It does not end a sentence after `et al.`, `ch.`, `cf.` and `vs.` either.
   So `LineBreak` and its fix also end a sentence at a line that ends with `.`, `?` or `!`.
+  They skip a paragraph that does not end with a stop, which `Sentence` reports.
   A list continues the paragraph right before it.
 - Each character of a block keeps its place in the source, so a finding has the path, the line and the column of the source.
   The rule ID of a Vale rule is its name without the prefix `Tersely.`, such as `PhrasalVerbs`.
