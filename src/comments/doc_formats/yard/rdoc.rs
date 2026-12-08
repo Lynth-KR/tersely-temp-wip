@@ -20,6 +20,9 @@ pub(super) enum Mark {
     Syntax,
     /// The line is a heading, and the byte of its text starts at the byte of the line.
     Heading(usize),
+    /// The line opens a list item with a label (`[term]` or `term::`), and the byte of the text after the label.
+    /// RDoc renders the label as the term of a definition list, with the description as its text.
+    Label(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +55,8 @@ struct Token {
     column: usize,
     /// The offset is the byte where the token starts in the text.
     offset: usize,
+    /// The end is the byte where the token ends in the text.
+    end: usize,
 }
 
 /// Matches `/\s/` of Ruby, which is ASCII only.
@@ -107,7 +112,7 @@ impl<'a> Scanner<'a> {
     }
 
     fn push(&mut self, kind: Kind, column: usize, offset: usize) {
-        self.tokens.push(Token { kind, column, offset });
+        self.tokens.push(Token { kind, column, offset, end: self.pos });
     }
 
     /// Reads the token that opens with `=`, which is a heading marker and then its text.
@@ -380,6 +385,10 @@ impl Parser {
                 break;
             }
             list_type = Some(token.kind);
+            if matches!(token.kind, Kind::Note | Kind::Label) {
+                let line = self.line_of(token.offset);
+                self.mark(token, Mark::Label(token.end - self.starts[line]));
+            }
             let mut column = self.peek().map(|next| next.column);
             if matches!(token.kind, Kind::Note | Kind::Label) {
                 if self.peek().is_some_and(|next| next.kind == Kind::Newline) {
@@ -468,9 +477,11 @@ mod tests {
     #[test]
     fn a_label_has_its_description_on_the_next_line() {
         // `[list: LABEL [item: ["x"]; [para: "desc"]], [item: ["y"]; ]]`
-        assert_eq!(marks(&["[x]", "  desc", "[y]"]), [None, None, None]);
+        assert_eq!(marks(&["[x]", "  desc", "[y]"]), [Some(Mark::Label(3)), None, Some(Mark::Label(3))]);
         // `[list: NOTE [item: ["x"]; [para: "desc"]]]`
-        assert_eq!(marks(&["x::", "  desc"]), [None, None]);
+        assert_eq!(marks(&["x::", "  desc"]), [Some(Mark::Label(3)), None]);
+        // The description can follow the label on its line.
+        assert_eq!(marks(&["[x] desc"]), [Some(Mark::Label(4))]);
     }
 
     #[test]

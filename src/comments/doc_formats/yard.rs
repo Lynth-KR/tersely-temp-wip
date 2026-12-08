@@ -81,10 +81,10 @@ static REF_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-// `SHEBANG_LINE`, `ENCODING_LINE` and `FROZEN_STRING_LINE` in `source_parser.rb`, on the text of a comment line.
+// `ENCODING_LINE` and `FROZEN_STRING_LINE` in `source_parser.rb`, on the text of a comment line.
 static MAGIC_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(&format!(
-        r"(?i)\A![^ \t\r\n\x0B\x0C]|coding{SPACE}*[:=]{{1,2}}{SPACE}*[a-z0-9_\-]|frozen[-_]string[-_]literal:{SPACE}+(?:true|false)"
+        r"(?i)coding{SPACE}*[:=]{{1,2}}{SPACE}*[a-z0-9_\-]|frozen[-_]string[-_]literal:{SPACE}+(?:true|false)"
     ))
 });
 
@@ -400,6 +400,14 @@ fn apply(rows: &mut [Row], lines: &[Line], tagged: bool) {
                 }
                 row.start = skip + start;
             }
+            Some(rdoc::Mark::Label(start)) => {
+                // The label is the term of a definition list, as the head of a tag is the name of its tag.
+                if is_empty(&row.text[(skip + start).min(row.text.len())..]) {
+                    if tagged { row.tag_markup() } else { row.markup() }
+                } else {
+                    row.prose_from(skip + start, tagged);
+                }
+            }
             None if line.head => row.head_at(skip),
             None if blank => {}
             None if tagged => row.tag_continuation(),
@@ -613,16 +621,21 @@ fn comment_text(line: &str) -> Option<&str> {
     Some(rest.strip_prefix(is_space).unwrap_or(rest))
 }
 
-/// Reports whether the comment text is a line of the start of a file that YARD takes for no comment.
+/// Reports whether the comment text is an encoding line or a frozen string line.
 fn is_magic(text: &str) -> bool {
     MAGIC_RE.is_match(text)
 }
 
+/// Reports whether the source line is a line that YARD takes for no comment at the start of a file.
+/// `SHEBANG_LINE` in `source_parser.rb` needs the `!` right after the `#`, which the text of a row does not show.
+fn is_magic_line(line: &str) -> bool {
+    line.trim_start().strip_prefix("#!").is_some_and(|rest| !rest.starts_with(is_space) && !rest.is_empty())
+        || comment_text(line).is_some_and(is_magic)
+}
+
 /// Reports whether only lines of magic comments and blank lines come before the line `number` (counted from 1).
 fn opens_file(lines: &[String], number: usize) -> bool {
-    lines[..number.saturating_sub(1).min(lines.len())]
-        .iter()
-        .all(|line| line.trim().is_empty() || comment_text(line).is_some_and(is_magic))
+    lines[..number.saturating_sub(1).min(lines.len())].iter().all(|line| line.trim().is_empty() || is_magic_line(line))
 }
 
 /// Reports whether the code that follows the comment is a statement that a handler of YARD documents.
@@ -657,7 +670,7 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
     if comment.last().is_some_and(|line| line.trim() == "#-") {
         return false;
     }
-    if comment.first().and_then(|line| comment_text(line)).is_some_and(is_magic)
+    if comment.first().is_some_and(|line| is_magic_line(line))
         && block.first().is_some_and(|&number| opens_file(lines, number))
     {
         return true;
@@ -891,6 +904,11 @@ mod tests {
         assert_eq!(roles(&["Does it.", "frozen_string_literal: true"]), "pp");
         let lines: Vec<String> = ["# frozen_string_literal: true", "class A; end"].map(ToString::to_string).to_vec();
         assert!(matches_block(&lines, &[1]));
+        // A shebang has the `!` right after the `#`, and the text of a row does not tell that from `# !`.
+        let lines: Vec<String> = ["#!/usr/bin/env ruby", "class A; end"].map(ToString::to_string).to_vec();
+        assert!(matches_block(&lines, &[1]));
+        let lines: Vec<String> = ["# !important", "x = 1"].map(ToString::to_string).to_vec();
+        assert!(!matches_block(&lines, &[1]));
     }
 
     #[test]
@@ -999,11 +1017,10 @@ mod tests {
         );
         let text = doc("@param url [String]\n  The URL of the request.");
         assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "The URL of the request."]));
+        // The head has no types here, because `extract_types_and_name_from_text` ends at the newline of the name.
+        // RDoc reads the text `[String] The URL of the request.` as an item with the label `[String]`.
         let text = doc("@param url\n  [String] The URL of the request.");
-        assert_eq!(
-            prose_of(&text, &tags, DocStyle::default())?,
-            owned(&["Does a thing.", "[String] The URL of the request."])
-        );
+        assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "The URL of the request."]));
         Ok(())
     }
 
@@ -1184,6 +1201,17 @@ mod tests {
         assert_eq!(prose_of(text, &tags, DocStyle::default())?, Vec::<String>::new());
         let text = "# frozen_string_literal: true\n\n# encoding: utf-8\n# Does it.\nclass A; end\n";
         assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it."]));
+        Ok(())
+    }
+
+    #[test]
+    fn the_label_of_a_definition_list_is_no_sentence() -> TestResult {
+        // RDoc makes a term of `term::` and `[term]`, and a description of the text that follows.
+        let text = "# Does it:\n#\n# term::\n#   A description of it.\n# [other] Another description.\ndef f; end\n";
+        assert_eq!(
+            prose_of(text, &Tags::default(), DocStyle::default())?,
+            owned(&["Does it:", "A description of it.", "Another description."])
+        );
         Ok(())
     }
 
