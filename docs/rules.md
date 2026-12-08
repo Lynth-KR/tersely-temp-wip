@@ -98,8 +98,8 @@ Tersely decides once which text is prose, and every rule reads that decision.
   An example is the first line of an admonition of mkdocs, such as `!!! note "Read this first"`.
   Name such lines in `token-ignores`, such as `'^[!?]{3}\+? .*'` for the admonitions of mkdocs.
 - The rules of sentences read paragraphs, list items and quotes, with the sentences as Tersely splits them.
-  Tersely does not end a sentence after a name such as `problem.rs.`, nor after a number such as `1.00.`.
-  It does not end a sentence after `et al.`, `ch.`, `cf.` and `vs.` either.
+  A stop with no space after it, such as in `os.Exit`, does not end a sentence.
+  A stop after `et al.`, `ch.`, `cf.` or `vs.` does not end one either.
   So `LineBreak` and its fix also end a sentence at a line that ends with `.`, `?` or `!`.
   They skip a paragraph that does not end with a stop, which `Sentence` reports.
   A list continues the paragraph right before it.
