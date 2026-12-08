@@ -1,0 +1,15 @@
+# The wiki syntax is the Cats corpus of the port, whose doc comments Scala 2 Scaladoc reads.
+[[corpus]]
+name = "cats"
+url = "https://github.com/typelevel/cats/archive/refs/tags/v2.13.0.tar.gz"
+version = "v2.13.0"
+sha256 = "b520ebb4f2b12f17d93a5bd9a12f0253d89438b02798a21b70752f0527f569f3"
+root = "cats-2.13.0"
+
+# The Markdown syntax is the library of Scala 3 at the commit of the Scaladoc nightly in the image.
+[[corpus]]
+name = "scala3-library"
+url = "https://codeload.github.com/scala/scala3/tar.gz/7cb8343"
+version = "7cb8343631e0671d486bd770c4fdd8ae34a290c2"
+sha256 = "5951e01aac252758cdc0109253a3fee768ad19f1b4f98cadbf8946f54b4533f9"
+root = "scala3-7cb8343/library/src"
