@@ -80,13 +80,16 @@ It parses the text with `pulldown-cmark`, the parser of rustdoc, and the extensi
 - An indented line that is no code is prose.
 - A tag of the project has no rule here, because rustdoc has no tags: such a line at an indent of four columns is code.
 
-In Dart doc, Tersely reads Markdown:
+In Dart doc, Tersely reads the comment as dartdoc does.
+It parses the text with `pulldown-cmark`, with the tables, strikethrough and quote tags that dartdoc adds to `package:markdown`.
+The first line loses its indent, because dartdoc trims the text.
 
-- A fence and a line indented by four spaces after a blank line are code, unless a list item holds the line.
+- A fenced block and an indented block are code where the block structure of CommonMark puts them.
+  A line that continues a paragraph or a list item, a line in an HTML block and a line of a table are no code.
 - A link definition, such as `[Name]: crate::Name`, is markup.
-- An indented line that continues a paragraph or a list item is prose.
+- An indented line that is no code is prose.
 - A directive in braces, such as `{@template name}`, `{@macro name}` or `{@category name}`, is markup.
-  The body of `{@tool}` and of `{@inject-html}` is code.
+  The body of `{@tool}` and of `{@inject-html}` is code, and the parser does not read it.
 - The name in a reference such as `[Client.send]` is code.
 
 In Go doc, as `go/doc/comment` reads it, a comment is a doc comment if a package clause or a top-level declaration follows it right away:
@@ -233,7 +236,8 @@ A line that opens with `@` outside code starts a block tag.
   A link with an address, `[text](url)`, and a link definition are Markdown.
 - Tersely reads the inline tags and the HTML as in a `/** */` comment.
 
-In KDoc, Tersely reads the `/**` comments of `.kt` and `.kts` files as Markdown:
+In KDoc, Tersely reads the `/**` comments of `.kt` and `.kts` files as Dokka does.
+It parses the text of the description and of each block tag with `pulldown-cmark`, with the tables, strikethrough and task lists of the GFM flavour of Dokka.
 
 - A block tag that starts a line is markup.
   The text after `@return`, `@constructor` and `@receiver` is prose.
@@ -244,7 +248,10 @@ In KDoc, Tersely reads the `/**` comments of `.kt` and `.kts` files as Markdown:
 - A link to a name, `[Name]`, is code.
   The text of `[text][Name]` is prose.
   A link with an address, `[text](url)`, is Markdown.
-- Fenced code and code indented by four spaces after a blank line are code.
+- A fenced block and an indented block are code where the block structure of CommonMark puts them.
+  A line that continues a paragraph or a list item, a line in an HTML block and a line of a table are no code.
+  An `@` inside a fenced block starts no tag.
+- A link definition is markup, and an indented line that is no code is prose.
   A line that starts with `>>>` or `$ ` is prose.
 
 In Scaladoc, Tersely reads the `/**` comments of `.scala` files.
