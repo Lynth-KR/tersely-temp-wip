@@ -475,8 +475,20 @@ fn classify_rows(ctx: &RowContext<'_>, block: &[usize], result: &mut Classified)
         }
 
         if analysis.kind == Some(TagKind::Paragraph) {
-            text = Cow::Owned(text[analysis.rest_byte..].to_string());
-            columns = Cow::Owned(columns[analysis.rest_byte..].to_vec());
+            text = match text {
+                Cow::Borrowed(whole) => Cow::Borrowed(&whole[analysis.rest_byte..]),
+                Cow::Owned(mut whole) => {
+                    whole.drain(..analysis.rest_byte);
+                    Cow::Owned(whole)
+                }
+            };
+            columns = match columns {
+                Cow::Borrowed(whole) => Cow::Borrowed(&whole[analysis.rest_byte..]),
+                Cow::Owned(mut whole) => {
+                    whole.drain(..analysis.rest_byte);
+                    Cow::Owned(whole)
+                }
+            };
             begin = true;
             tagged = true;
             inside = true;
