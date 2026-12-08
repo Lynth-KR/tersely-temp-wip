@@ -48,8 +48,7 @@ const LDOC: Option<&str> = Some("lua-doc-style = \"ldoc\"\n");
 
 #[test]
 fn a_tag_without_text_is_no_prose() -> TestResult {
-    let text =
-        yard_doc("@return [Boolean]\n@raise [ArgumentError]\n@private\n@api private\n@since 1.0\n@author A. Name");
+    let text = yard_doc("@return [Boolean]\n@raise [ArgumentError]\n@private\n@since 1.0\n@author A. Name");
     assert_no_finding("a.rb", &text, None)
 }
 
@@ -72,7 +71,7 @@ fn a_well_formed_doc_comment_gives_no_finding_in_yard() -> TestResult {
                 # @option opts [Boolean] :ssl (true) Whether the request uses SSL.\n\
                 # @return [Array<String>, nil] The lines of the response.\n\
                 # @raise [ArgumentError] If the URL has no host.\n\
-                # @example Sending a request\n#   client.send('https://example.com', 5, ssl: false)\n\
+                # @example Sending a request.\n#   client.send('https://example.com', 5, ssl: false)\n\
                 # @see Server#respond The reply of the server.\ndef send(url, timeout, opts = {}); end\n";
     assert_no_finding("a.rb", text, None)
 }

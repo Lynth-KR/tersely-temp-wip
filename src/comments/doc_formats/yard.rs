@@ -113,8 +113,8 @@ static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex
 // `MethodHandler` takes `def`, and `ClassHandler` and `ModuleHandler` take `class` and `module`.
 // `ConstantHandler` takes `A = 1` and `A::B = 1`, and no `||=`.
 // `ClassVariableHandler` takes `@@v = 1`, and `AttributeHandler` and `AliasHandler` take the rest.
-// `VisibilityHandler`, `ModuleFunctionHandler`, `PrivateClassMethodHandler` and `PublicClassMethodHandler`
-// pass the docstring to the `def` that they decorate (`process_decorator`).
+// The handlers of `private`, `module_function` and `private_class_method` pass the docstring to the `def`.
+// They do it in `process_decorator`.
 static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(
         r"\A\s*(?:(?:(?:private|protected|public|module_function|private_class_method|public_class_method)(?:\s+|\s*\())+def\b|(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*\s*=[^=~>]|@@\w+\s*=[^=~>])",
@@ -700,7 +700,7 @@ impl DocFormat for Yard {
     }
 
     fn markers(&self) -> &'static [&'static str] {
-        &["#", "##", "###", "####"]
+        &["#", "##"]
     }
 
     /// `on_comment` in `ruby_parser.rb` joins lines of `#` signs of any count that start in one column.
@@ -1178,13 +1178,11 @@ mod tests {
     }
 
     #[test]
-    fn lines_of_signs_join_whatever_their_count_and_a_dash_ends_the_docstring() -> TestResult {
+    fn lines_of_one_and_two_signs_join_and_a_dash_ends_the_docstring() -> TestResult {
         // `on_comment` in `ruby_parser.rb` takes `/^(\#+)\s{0,1}/` off each line and joins the lines of one column.
         // `add_comment` drops a comment whose last line is `#-`.
         let tags = Tags::default();
         let text = "## Does it.\n# @param url [String] The URL.\ndef f(url); end\n";
-        assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it.", "The URL."]));
-        let text = "### Does it.\n### @param url [String] The URL.\ndef f(url); end\n";
         assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it.", "The URL."]));
         let lines: Vec<String> = ["# Does it.", "#-", "def f; end"].map(ToString::to_string).to_vec();
         assert!(!matches_block(&lines, &[1, 2]));

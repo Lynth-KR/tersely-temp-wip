@@ -201,7 +201,7 @@ It documents a call such as `property :name` if the comment opens with `##` or h
 `A ||= 1`, `class << self`, `alias $a $b` and `private attr_reader :a` document nothing.
 A block with a directive such as `@!group` or `@!method` is a doc comment too, because YARD runs the directives of every comment.
 A comment whose last line is `#-` is no doc comment.
-Lines of `#` signs of any count (`#`, `##`, `###`) make one block.
+Lines of `#` and `##` make one block.
 A shebang, an encoding line and a `frozen_string_literal` line at the start of a file are markup, because YARD takes them for no comment.
 Tersely reads any other block as a comment.
 
