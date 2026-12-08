@@ -118,6 +118,11 @@ impl Unit {
         self.place(index)
     }
 
+    /// Returns the smallest source line number in `self.places`, or 0 when no character has a place.
+    fn first_line(&self) -> usize {
+        self.places.iter().flatten().map(|&(line, _)| line).min().unwrap_or(0)
+    }
+
     /// Returns sorted unique 1-based source line numbers appearing in `self.places`.
     pub(crate) fn line_numbers(&self) -> Vec<usize> {
         let lines: BTreeSet<usize> = self.places.iter().flatten().map(|&(line, _)| line).collect();
@@ -147,15 +152,17 @@ pub(crate) struct View {
 impl View {
     /// Sorts units by first source line while remapping list indices.
     pub(crate) fn sort_units(&mut self) {
-        let count = self.units.len();
-        let mut order: Vec<usize> = (0..count).collect();
-        order.sort_by_key(|&idx| self.units[idx].line_numbers().into_iter().next().unwrap_or(0));
-        let mut new_pos = vec![0usize; count];
-        for (dst, &src) in order.iter().enumerate() {
-            new_pos[src] = dst;
+        let mut keyed: Vec<(usize, usize, Unit)> = std::mem::take(&mut self.units)
+            .into_iter()
+            .enumerate()
+            .map(|(old, unit)| (unit.first_line(), old, unit))
+            .collect();
+        keyed.sort_by_key(|&(first, _, _)| first);
+        let mut new_pos = vec![0usize; keyed.len()];
+        for (dst, &(_, old, _)) in keyed.iter().enumerate() {
+            new_pos[old] = dst;
         }
-        let mut slots: Vec<Option<Unit>> = std::mem::take(&mut self.units).into_iter().map(Some).collect();
-        self.units = order.into_iter().filter_map(|src| slots[src].take()).collect();
+        self.units = keyed.into_iter().map(|(_, _, unit)| unit).collect();
         for (lead, items) in &mut self.lists {
             if let Some(idx) = lead {
                 *idx = new_pos[*idx];
@@ -529,5 +536,23 @@ mod tests {
             text.char_indices().map(|(byte, _)| (byte, unit.char_of_byte(byte))).collect();
         assert_eq!(starts, [(0, 0), (1, 1), (3, 2), (6, 3)]);
         assert_eq!(unit.char_of_byte(text.len()), 4);
+    }
+
+    fn unit_on(line: usize, text: &str) -> Unit {
+        let places = text.chars().enumerate().map(|(column, _)| Some((line, column))).collect();
+        Unit::new(true, text.to_string(), places, Vec::new())
+    }
+
+    #[test]
+    fn sort_units_orders_by_first_line_and_remaps_the_lists() {
+        let mut view = View {
+            units: vec![unit_on(3, "c"), unit_on(1, "a"), unit_on(2, "b"), unit_on(1, "d")],
+            lists: vec![(Some(0), vec![2, 3]), (None, vec![1])],
+            ..View::default()
+        };
+        view.sort_units();
+        let texts: Vec<&str> = view.units.iter().map(|unit| unit.text.as_str()).collect();
+        assert_eq!(texts, ["a", "d", "b", "c"]);
+        assert_eq!(view.lists, vec![(Some(3), vec![2, 1]), (None, vec![0])]);
     }
 }
