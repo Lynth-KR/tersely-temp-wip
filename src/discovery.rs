@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -58,25 +57,24 @@ pub(crate) fn shown_path(root: &Path, key: &str) -> String {
 }
 
 /// Walks `dir` without entering a symbolic link to a folder, so the files match those of `git ls-files`.
-fn walk_non_dot(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+fn walk_non_dot(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     let mut folders = Vec::new();
     let mut files = Vec::new();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    for entry in fs::read_dir(dir).map_err(|err| Error::path_io(dir, err))? {
+        let entry = entry.map_err(|err| Error::path_io(dir, err))?;
         let name = entry.file_name();
-        let name_str = name.to_string_lossy();
         let path = entry.path();
-        let kind = entry.file_type()?;
+        let kind = entry.file_type().map_err(|err| Error::path_io(&path, err))?;
         if kind.is_dir() {
-            if !name_str.starts_with('.') {
-                folders.push((name_str.into_owned(), path));
+            if !name.to_string_lossy().starts_with('.') {
+                folders.push((name, path));
             }
         } else if kind.is_file() || (kind.is_symlink() && path.is_file()) {
-            files.push((name_str.into_owned(), path));
+            files.push((name, path));
         }
     }
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-    folders.sort_by(|a, b| a.0.cmp(&b.0));
+    files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    folders.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     out.extend(files.into_iter().map(|(_, p)| p));
     for (_, sub) in folders {
         walk_non_dot(&sub, out)?;
@@ -94,7 +92,7 @@ fn files_under(root: &Path, in_git: bool, folder: &Path) -> Result<Vec<PathBuf>>
         return Ok(listed.into_iter().map(|name| root_resolved.join(name)).collect());
     }
     let mut found = Vec::new();
-    walk_non_dot(&folder_resolved, &mut found).map_err(Error::bare_io)?;
+    walk_non_dot(&folder_resolved, &mut found)?;
     Ok(found)
 }
 
@@ -163,6 +161,25 @@ mod tests {
                 SkippedTarget { raw: given[2].clone(), reason: SkipReason::Unsupported },
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_directory_read_names_the_directory() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir()?;
+        let root = resolve_path(dir.path());
+        let locked = root.join("locked");
+        fs::create_dir(&locked)?;
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000))?;
+        let result = files_under(&root, false, &root);
+        let denied = fs::read_dir(&locked).is_err();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755))?;
+        if denied {
+            let err = result.err().ok_or("expected a read error")?;
+            assert!(err.to_string().contains("locked"), "{err}");
+        }
         Ok(())
     }
 }
