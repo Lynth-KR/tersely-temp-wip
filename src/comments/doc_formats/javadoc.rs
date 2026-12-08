@@ -167,14 +167,14 @@ impl RowMarks<'_> {
         }
     }
 
-    /// Returns the length and the text that the doclet shows for the entity or the escape that starts at the character
-    /// `at` of the row, when the character is text.
+    /// Returns the length and the text of the entity or the escape that starts at the character `at` of the row.
+    /// It gives the text that the doclet shows, and only for a character of text.
     fn shown_at(&self, at: usize) -> Option<(usize, &str)> {
         let (length, text) = self.parsed.shown[self.first + at].as_ref()?;
         (self.kinds[at] == parser::Kind::Prose).then_some((*length, text.as_str()))
     }
 
-    /// Reports whether the character `at` of the row is a later character of an entity or an escape that is shown.
+    /// Reports whether the character `at` of the row is a later character of an entity or an escape.
     fn inside_shown(&self, at: usize) -> bool {
         (1..=at.min(8)).any(|back| self.shown_at(at - back).is_some_and(|(length, _)| back < length))
     }
@@ -519,9 +519,10 @@ fn walk_inline_tags(text: &str, spans: &[(usize, usize)], edit: &mut Edit<'_>, s
     edit.keep(end);
 }
 
-/// Returns the byte range of the text of a comment line after `trimEndOfComment` and `trimJavadocComment` of
-/// `JavaTokenizer`, where `from` is the byte at which the reader of the line starts.
-/// The end of the comment, the stars before the closing slash, goes, then the indent and all the leading stars.
+/// Returns the byte range of the text of a comment line, as `JavaTokenizer` cuts it.
+/// `from` is the byte at which the reader of the line starts.
+/// `trimEndOfComment` removes the stars before the closing slash.
+/// Then `trimJavadocComment` removes the indent and all the leading stars.
 fn trim_line(line: &str, from: usize) -> (usize, usize) {
     let bytes = line.as_bytes();
     // `trimEndOfComment` skips a run of stars, and the line ends before the run when a slash follows it.
@@ -555,8 +556,9 @@ fn trim_line(line: &str, from: usize) -> (usize, usize) {
     if indent == text.len() {
         return (end, end);
     }
-    let stars = text[indent..].len() - text[indent..].trim_start_matches('*').len();
-    if stars == 0 { (start.min(end), end) } else { (start.min(end) + indent + stars, end) }
+    let rest = &text[indent..];
+    let skipped = rest.len() - rest.trim_start_matches('*').len();
+    if skipped == 0 { (start.min(end), end) } else { (start.min(end) + indent + skipped, end) }
 }
 
 /// Returns the text and the columns of each row of the block, or `None` where the comment is not a plain `/** */`.

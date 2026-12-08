@@ -60,7 +60,7 @@ pub(super) struct Parsed {
     pub(super) block: Vec<bool>,
     /// This flag is true for the target of a link that has a label, which the doclet does not show.
     pub(super) hidden: Vec<bool>,
-    /// This holds, at the first character of an entity or an escape, the number of its characters and the text that the doclet shows.
+    /// At the first character of an entity or an escape, this holds its length and the text that the doclet shows.
     pub(super) shown: Vec<Option<(usize, String)>>,
     pub(super) tags: Vec<BlockTag>,
     pub(super) elements: Vec<Element>,
