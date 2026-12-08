@@ -35,6 +35,8 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   - `--fix` fixes the findings that a safe fix covers, and writes the files (see [Fixes](#fixes)).
     `--unsafe-fixes` adds the fixes that change words.
     `--fix-dry-run` prints the changes of the fixes as a unified diff, changes no file, and exits 1 if there is a change.
+  - `--diff-algorithm NAME` diffs with `myers`, `minimal`, `patience` or `histogram`, in place of the `diff-algorithm` of the configuration (see [Configuration](configuration.md#settings)).
+    `--fix-dry-run`, `--comments-only` and `--same-structure` use it.
   - `--min-severity`, `--format`, `--statistics`, `--output-file`, `--max-warnings` and `--exit-zero` set the output and the exit status (see [Severity and exit status](#severity-and-exit-status) and [What a finding looks like](#what-a-finding-looks-like)).
   - `--config PATH` reads the settings from the file at `PATH`, in place of the configuration of the repository.
     A file named `pyproject.toml` holds them in `[tool.tersely]`, and any other file holds them at its top level.
@@ -72,6 +74,7 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   Tersely 0.0.3 and earlier had one skill, `tersely`, and the reviewer `comment-reviewer`.
   If the project still holds them, `init` tells you to delete them.
 - `deletions BASE WORKTREE...` prints each comment block that the worktrees changed against the commit `BASE`, for the deleters of `tersely-audit`.
+  It takes `--diff-algorithm NAME` as `check` does.
   It names the worktrees with the letters from A, in the order that you give them.
   Each block gets an ID, such as `D1`, with its file and its lines in `BASE`.
   It shows the old block with a column for each worktree, where `-` marks a line that the worktree removed or rewrote.

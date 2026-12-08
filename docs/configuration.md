@@ -364,6 +364,11 @@ A folder below the root can hold its own configuration, as in ruff:
   By default, it is not set, and each sentence of Markdown takes one line, so that a diff shows each changed sentence.
   A project that breaks the lines of its Markdown by hand turns `LineBreak` off for it in `per-file-ignores`.
 - `fragment-words` is the number of words up to which `Fragment` reports a phrase, 3 by default.
+- `diff-algorithm` is the algorithm of the diffs of Tersely, with the names of git: `"myers"` (the default), `"minimal"`, `"patience"` or `"histogram"`.
+  `myers` bounds the cost of its search as git does, so a diff of many changed lines stays fast.
+  `minimal` searches for the smallest set of changes without a bound, and takes long when many lines change.
+  `patience` and `histogram` anchor the diff on the lines that occur rarely.
+  `check --fix-dry-run`, `check --comments-only`, `check --same-structure` and `deletions` use it, and `--diff-algorithm` takes the same names and wins over the key.
 - `docstring-style` is the style of the docstrings of Python code: `"google"` (the default), `"numpy"` or `"sphinx"`.
   Tersely reads each docstring by that style (see [Doc comment formats](#doc-comment-formats)).
 - `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default) or `"ldoc"`.
