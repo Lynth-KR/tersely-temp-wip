@@ -16,7 +16,7 @@ use similar::TextDiff;
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, PathFinding};
 use crate::diff::DiffAlgorithm;
-use crate::engine::{Reuse, check_text_for_fix, run_for_fix};
+use crate::engine::{Reuse, Stdin, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
 use crate::markdown::is_markdown;
 use crate::text::{lines_with_starts, sorted_unique};
@@ -134,10 +134,10 @@ pub(crate) fn fix_all(
     root: &Path,
     paths: &[String],
     resolver: &mut Resolver,
-    texts: &BTreeMap<String, String>,
+    stdin: Option<&Stdin>,
     unsafe_fixes: bool,
 ) -> Result<FixOutcome> {
-    fix_all_with_pool(root, paths, resolver, texts, unsafe_fixes, &mut ValePool::new())
+    fix_all_with_pool(root, paths, resolver, Stdin::buffers(stdin), unsafe_fixes, &mut ValePool::new())
 }
 
 /// Does the work of `fix_all` with `vale`.
@@ -145,11 +145,10 @@ fn fix_all_with_pool(
     root: &Path,
     paths: &[String],
     resolver: &mut Resolver,
-    texts: &BTreeMap<String, String>,
+    mut current: BTreeMap<String, String>,
     unsafe_fixes: bool,
     vale: &mut ValePool,
 ) -> Result<FixOutcome> {
-    let mut current = texts.clone();
     let mut old: BTreeMap<String, String> = BTreeMap::new();
     let mut checked = run_for_fix(root, paths, resolver, &current, vale, true)?;
     let mut found = std::mem::take(&mut checked.found);
@@ -338,7 +337,7 @@ mod tests {
             ("c.md".to_string(), "Run the check.\n".to_string()),
         ]);
         let paths: Vec<String> = texts.keys().cloned().collect();
-        let outcome = fix_all(dir.path(), &paths, &mut resolver, &texts, true)?;
+        let outcome = fix_all_with_pool(dir.path(), &paths, &mut resolver, texts.clone(), true, &mut ValePool::new())?;
         assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
 
         let mut after = texts.clone();
@@ -390,11 +389,11 @@ mod tests {
         let paths: Vec<String> = texts.keys().cloned().collect();
         let before = run_with_pool(dir.path(), &paths, &mut resolver, &texts, &mut ValePool::new())?;
         assert!(before.iter().any(|f| &*f.path == "u.py" && f.finding.rule == "LineLength"));
-        let outcome = fix_all(dir.path(), &paths, &mut resolver, &texts, true)?;
+        let outcome = fix_all_with_pool(dir.path(), &paths, &mut resolver, texts.clone(), true, &mut ValePool::new())?;
         assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
 
         let mut counted = ValePool::new();
-        let again = fix_all_with_pool(dir.path(), &paths, &mut resolver, &texts, true, &mut counted)?;
+        let again = fix_all_with_pool(dir.path(), &paths, &mut resolver, texts.clone(), true, &mut counted)?;
         assert_eq!(again.findings, outcome.findings);
         // The check, and the check of `a.md` after each of the two rounds that change it.
         // No fix reads a file again.
@@ -408,8 +407,8 @@ mod tests {
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
         let cfg = Config { terms, ..Config::default() };
         let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
-        let texts = BTreeMap::from([("a.md".to_string(), "- Run audit. Check output.\n".to_string())]);
-        let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut resolver, &texts, true)?;
+        let stdin = Stdin { path: "a.md".to_string(), text: "- Run audit. Check output.\n".to_string() };
+        let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut resolver, Some(&stdin), true)?;
         assert_eq!(outcome.changed["a.md"].after, "- Run check.\n  Check output.\n");
         let diff = format_diff(&outcome.changed, |_| DiffAlgorithm::Myers);
         assert!(diff.contains("--- a/a.md\n"));

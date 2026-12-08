@@ -397,13 +397,27 @@ pub(crate) fn run_for_fix(
     Ok(out)
 }
 
+/// The text that standard input gave for one path, which Tersely checks in place of the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Stdin {
+    pub(crate) path: String,
+    pub(crate) text: String,
+}
+
+impl Stdin {
+    /// Returns the in-memory texts that the checks read: this one, or none.
+    pub(crate) fn buffers(stdin: Option<&Self>) -> BTreeMap<String, String> {
+        stdin.map(|input| (input.path.clone(), input.text.clone())).into_iter().collect()
+    }
+}
+
 /// Runs checks on all `paths` grouped by their configuration source, calling Vale via a bounded streaming pipeline.
 pub(crate) fn run(
     root: &Path,
     paths: &[String],
     resolver: &mut Resolver,
-    texts: &BTreeMap<String, String>,
+    stdin: Option<&Stdin>,
 ) -> Result<Vec<PathFinding>> {
     let mut vale = ValePool::new();
-    run_with_pool(root, paths, resolver, texts, &mut vale)
+    run_with_pool(root, paths, resolver, &Stdin::buffers(stdin), &mut vale)
 }

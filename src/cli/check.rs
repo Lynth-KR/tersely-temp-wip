@@ -16,7 +16,7 @@ use crate::cli::{CommandResult, ConfigArgs, DiffArgs, ExitStatus, OutputOptions,
 use crate::config::{CliOverrides, Config, Resolver, project_root};
 use crate::diagnostic::{PathFinding, Severity};
 use crate::discovery::{SkipReason, is_checkable_file, key_of, shown_path, targets};
-use crate::engine::run;
+use crate::engine::{Stdin, run};
 use crate::error::{Error, Result};
 use crate::fix::{self, Changed};
 use crate::git::{HeadChange, git_root, has_head};
@@ -148,7 +148,16 @@ fn map_shown_paths(root: &Path, cwd: &Path, found: &mut [PathFinding]) {
 
 /// Renders and writes findings according to `output` and returns whether any finding fails the check.
 pub(crate) fn report_findings(found: &[PathFinding], output: &OutputOptions, config: &Config) -> Result<ExitStatus> {
-    report_findings_to(found, output, config, false)
+    report_findings_to(found, output, config, Stream::Stdout)
+}
+
+/// The standard stream that the findings go to when there is no output file.
+/// Standard output carries the fixed text of a file from standard input.
+/// The findings go to standard error then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stream {
+    Stdout,
+    Stderr,
 }
 
 /// Where the rendered findings go, and what an error of writing there says.
@@ -172,7 +181,7 @@ fn report_findings_to(
     found: &[PathFinding],
     output: &OutputOptions,
     config: &Config,
-    use_stderr: bool,
+    stream: Stream,
 ) -> Result<ExitStatus> {
     let floor = output.min_severity.unwrap_or(config.min_severity);
     let mut shown: Vec<&PathFinding> = found.iter().filter(|f| f.finding.severity >= floor).collect();
@@ -181,10 +190,11 @@ fn report_findings_to(
     let (sink, target): (Sink<'_>, Box<dyn Write>) = if let Some(out_path) = &output.output_file {
         let file = fs::File::create(out_path).map_err(|err| Error::path_io(out_path, err))?;
         (Sink::File(out_path), Box::new(file))
-    } else if use_stderr {
-        (Sink::Stderr, Box::new(io::stderr().lock()))
     } else {
-        (Sink::Stdout, Box::new(io::stdout().lock()))
+        match stream {
+            Stream::Stderr => (Sink::Stderr, Box::new(io::stderr().lock())),
+            Stream::Stdout => (Sink::Stdout, Box::new(io::stdout().lock())),
+        }
     };
     let mut writer = io::BufWriter::new(target);
     write_rendered(&mut writer, &shown, output.format, output.statistics).map_err(|err| sink.failure(err))?;
@@ -299,10 +309,10 @@ fn print_settings(
     Ok(ExitStatus::Clean)
 }
 
-/// The files to check and the texts that standard input gave for some of them.
+/// The files to check and the text that standard input gave for one of them.
 struct Inputs {
     paths: Vec<String>,
-    texts: BTreeMap<String, String>,
+    stdin: Option<Stdin>,
 }
 
 fn collect_inputs(root: &Path, cwd: &Path, in_git: bool, args: &CheckArgs, resolver: &mut Resolver) -> Result<Inputs> {
@@ -311,7 +321,7 @@ fn collect_inputs(root: &Path, cwd: &Path, in_git: bool, args: &CheckArgs, resol
     if args.stdin_filename.is_some() && !has_stdin {
         return Err(Error::usage("--stdin-filename needs the path -"));
     }
-    let mut texts = BTreeMap::new();
+    let mut stdin = None;
     if has_stdin {
         let Some(ref stdin_name) = args.stdin_filename else {
             return Err(Error::usage("reading standard input needs --stdin-filename"));
@@ -319,10 +329,10 @@ fn collect_inputs(root: &Path, cwd: &Path, in_git: bool, args: &CheckArgs, resol
         let mut buf = Vec::new();
         io::stdin().read_to_end(&mut buf).map_err(|err| Error::io("failed to read standard input", err))?;
         let key = key_of(root, &resolve_path(&cwd.join(stdin_name)));
-        texts.insert(key, String::from_utf8_lossy(&buf).into_owned());
+        stdin = Some(Stdin { path: key, text: String::from_utf8_lossy(&buf).into_owned() });
     }
 
-    let mut paths = if !texts.is_empty() && given.is_empty() {
+    let mut paths = if stdin.is_some() && given.is_empty() {
         Vec::new()
     } else {
         let discovery = targets(root, in_git, &given, &mut |k| resolver.for_path(k))?;
@@ -343,12 +353,12 @@ fn collect_inputs(root: &Path, cwd: &Path, in_git: bool, args: &CheckArgs, resol
         }
         discovery.paths
     };
-    for key in texts.keys() {
-        if !paths.contains(key) {
-            paths.push(key.clone());
-        }
+    if let Some(input) = &stdin
+        && !paths.contains(&input.path)
+    {
+        paths.push(input.path.clone());
     }
-    Ok(Inputs { paths, texts })
+    Ok(Inputs { paths, stdin })
 }
 
 fn print_files(root: &Path, cwd: &Path, mut paths: Vec<String>) -> Result<ExitStatus> {
@@ -377,16 +387,16 @@ fn emit_dry_run_diff(fixed_map: &BTreeMap<String, Changed>, resolver: &mut Resol
 fn write_fixed_outputs(
     root: &Path,
     fixed_map: &BTreeMap<String, Changed>,
-    texts: &BTreeMap<String, String>,
+    stdin: Option<&Stdin>,
     fix_flag: bool,
-) -> Result<bool> {
-    let mut use_stderr = false;
+) -> Result<Stream> {
+    let mut stream = Stream::Stdout;
     for (path, Changed { after: new_text, .. }) in fixed_map {
-        if texts.contains_key(path) {
+        if stdin.is_some_and(|input| input.path == *path) {
             io::stdout()
                 .write_all(new_text.as_bytes())
                 .map_err(|err| Error::io("failed to write standard output", err))?;
-            use_stderr = true;
+            stream = Stream::Stderr;
         } else {
             fs::write(root.join(path), new_text.as_bytes()).map_err(|err| Error::io(path, err))?;
         }
@@ -396,13 +406,15 @@ fn write_fixed_outputs(
         let plural = if count == 1 { "" } else { "s" };
         eprintln!("note: --fix changed {count} file{plural}");
         if fixed_map.is_empty()
-            && let Some(orig) = texts.values().next()
+            && let Some(input) = stdin
         {
-            io::stdout().write_all(orig.as_bytes()).map_err(|err| Error::io("failed to write standard output", err))?;
-            use_stderr = true;
+            io::stdout()
+                .write_all(input.text.as_bytes())
+                .map_err(|err| Error::io("failed to write standard output", err))?;
+            stream = Stream::Stderr;
         }
     }
-    Ok(use_stderr)
+    Ok(stream)
 }
 
 fn report_final_findings(
@@ -412,7 +424,7 @@ fn report_final_findings(
     out_opts: &OutputOptions,
     config: &Config,
     pass_unpruned: bool,
-    use_stderr: bool,
+    stream: Stream,
 ) -> Result<ExitStatus> {
     if !unpruned.is_empty() && !pass_unpruned {
         for stale in unpruned {
@@ -425,10 +437,10 @@ fn report_final_findings(
             );
         }
         eprintln!("error: run `tersely check --prune-suppressions` to update the suppressions file");
-        let _ = report_findings_to(found, out_opts, config, use_stderr);
+        let _ = report_findings_to(found, out_opts, config, stream);
         return Ok(ExitStatus::Failed);
     }
-    report_findings_to(found, out_opts, config, use_stderr)
+    report_findings_to(found, out_opts, config, stream)
 }
 
 /// Executes `tersely check` and returns its exit status, or the error that stopped it.
@@ -448,7 +460,7 @@ pub fn run_cli(args: &CheckArgs) -> CommandResult {
         return print_settings(&root, &cwd, args, &mut resolver, &config);
     }
 
-    let Inputs { paths, texts } = collect_inputs(&root, &cwd, git.is_some(), args, &mut resolver)?;
+    let Inputs { paths, stdin } = collect_inputs(&root, &cwd, git.is_some(), args, &mut resolver)?;
 
     if args.show_files {
         return print_files(&root, &cwd, paths);
@@ -463,10 +475,10 @@ pub fn run_cli(args: &CheckArgs) -> CommandResult {
     }
 
     let (raw_found, fixed_map) = if fixing {
-        let outcome = fix::fix_all(&root, &paths, &mut resolver, &texts, args.unsafe_fixes)?;
+        let outcome = fix::fix_all(&root, &paths, &mut resolver, stdin.as_ref(), args.unsafe_fixes)?;
         (outcome.findings, outcome.changed)
     } else {
-        (run(&root, &paths, &mut resolver, &texts)?, BTreeMap::new())
+        (run(&root, &paths, &mut resolver, stdin.as_ref())?, BTreeMap::new())
     };
 
     let suppressed = suppress_findings(&root, args, raw_found, &paths, &mut resolver)?;
@@ -477,9 +489,9 @@ pub fn run_cli(args: &CheckArgs) -> CommandResult {
         return emit_dry_run_diff(&fixed_map, &mut resolver);
     }
 
-    let use_stderr = write_fixed_outputs(&root, &fixed_map, &texts, args.fix)?;
+    let stream = write_fixed_outputs(&root, &fixed_map, stdin.as_ref(), args.fix)?;
 
     map_shown_paths(&root, &cwd, &mut raw_found);
     let pass_unpruned = args.pass_on_unpruned_suppressions;
-    report_final_findings(&root, unpruned, &raw_found, &args.output, &config, pass_unpruned, use_stderr)
+    report_final_findings(&root, unpruned, &raw_found, &args.output, &config, pass_unpruned, stream)
 }
