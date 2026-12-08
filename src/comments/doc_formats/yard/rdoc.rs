@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Ruby
 //! This module ports the block structure of `RDoc::Markup::Parser`, the parser of the default markup of YARD.
 //!
 //! The port follows `lib/rdoc/markup/parser.rb` of rdoc 6.6.3.1: `tokenize`, `parse`, `build_paragraph`,

@@ -1,9 +1,11 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 //! This module reads the doc comments (`/** */`) of TypeScript as `TypeDoc` reads them.
 //!
 //! `TypeDoc` lexes the comment into tokens (`lexBlockComment` in `src/lib/converter/comments/blockLexer.ts`).
 //! `parseComment` in `parser.ts` turns the tokens into a summary and block tags.
 //! The tag tables are in `src/lib/utils/options/tsdoc-defaults.ts`, and `MarkedPlugin.tsx` renders the Markdown.
+//!
+//! This file ports code of `TypeDoc` (Apache License 2.0), and Tersely changed it.
 
 use crate::comments::doc_formats::inline::skip_spaces;
 use crate::comments::doc_formats::jsdoc::{VALUE_TAGS, read_markdown};

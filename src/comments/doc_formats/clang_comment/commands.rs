@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// SPDX-License-Identifier: MIT AND Apache-2.0 WITH LLVM-exception
 //! The table of the commands of the comment parser of Clang, and the names of its HTML tags.
 //!
 //! This file ports `CommentCommands.td`, `CommentCommandTraits.h`, `CommentCommandTraits.cpp` and `CommentHTMLTags.td`

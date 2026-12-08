@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 //! This module reads Scaladoc comments (`/** */`).
+//!
+//! This file ports code of Scala 3 and Scala 2 (Apache License 2.0), and Tersely changed it.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// SPDX-License-Identifier: MIT AND Apache-2.0 WITH LLVM-exception
 //! The parser of the comment parser of Clang, which cuts the tokens of a doc comment into blocks.
 //!
 //! This file ports `CommentParser.cpp` and `CommentParser.h` of `clang/lib/AST` and `clang/include/clang/AST` of LLVM

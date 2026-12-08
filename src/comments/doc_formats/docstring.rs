@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 //! This module reads Python docstrings in `google`, `numpy`, and `sphinx` styles, as the doc tools read them.
 //! `prepare_docstring` of Sphinx removes the indent.
 //! Napoleon turns the `google` and the `numpy` styles into `reStructuredText`, and docutils reads the result.

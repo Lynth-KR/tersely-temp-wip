@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 //! This module reads Go doc comments (`//` and `/* */` blocks before declarations) as `go/doc/comment` reads them.
 //!
 //! The steps follow the Go toolchain.

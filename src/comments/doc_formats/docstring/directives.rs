@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 //! The signatures of the directives that docutils and Sphinx register are here.
 //! `parse_directive_block` of `docutils/parsers/rst/states.py` reads a directive by these values.
 //! Each entry comes from the directive class that the registry names.

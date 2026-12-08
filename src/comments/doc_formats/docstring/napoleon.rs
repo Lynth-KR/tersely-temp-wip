@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 //! This module ports `GoogleDocstring` and `NumpyDocstring` of `sphinx/ext/napoleon/docstring.py` (Sphinx 9.2.0).
 //! Napoleon turns a docstring into `reStructuredText` before docutils reads it.
 //! The port builds `Line` values, so each line of the result keeps the place of its text in the rows.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0 WITH Swift-exception
 //! This module reads Swift markup doc comments (`///` and `/** */`) as `DocC` reads them.
 //!
 //! `source_text` gives the lines as `DocC` receives them.
@@ -7,6 +7,8 @@
 //! It extracts the callouts and the parameters with `TaggedListItemExtractor` of swift-docc.
 //! The parser splits the lines into runs of Markdown, block directives (`@Name { }`) and Doxygen commands.
 //! The rows of a run take their roles from `cmark.rs`, and the heads of the callouts come from the event tree.
+//!
+//! This file ports code of Swift, swift-markdown and swift-docc (Apache License 2.0), and Tersely changed it.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;

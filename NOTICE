@@ -31,8 +31,15 @@ The artwork in assets/ and .claude-plugin/icon.png uses glyph outlines of:
   License: SIL Open Font License, Version 1.1
   The artwork holds no font file.
 
+The readers of doc comments in src/comments/doc_formats/ port code of the doc
+tools of other projects, such as Clang, rustdoc, Go, Roslyn, JSDoc, TypeDoc,
+Swift DocC, LDoc, LuaLS, Scaladoc, Sphinx, YARD and RDoc. REUSE.toml names the
+copyright holders and the license of each ported file. The section "Ported
+code" of THIRD-PARTY-LICENSES.txt names the version and the files of each tool
+and holds its license text and notices.
+
 The wheel of each platform also includes tersely-vale, a build of Vale
 (https://github.com/vale-cli/vale, MIT License) with the files in vale-patch/.
 The binary links Vale and other Go modules under the MIT, BSD and Apache 2.0
-licenses. Their license texts are in tersely/bin/tersely-vale-licenses.txt of
-the wheel.
+licenses, and Rust crates. Their license texts are in THIRD-PARTY-LICENSES.txt
+of the wheel.

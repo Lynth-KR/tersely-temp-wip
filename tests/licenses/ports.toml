@@ -1,0 +1,314 @@
+# The code that Tersely ports from the doc tools of other projects.
+#
+# This file is the only place that names a port.
+# `tests/licenses.rs` writes the "Ported code" section of `THIRD-PARTY-LICENSES.txt` from it.
+# The same test checks that `REUSE.toml`, the SPDX line of each ported file and `LICENSES/` agree with it.
+#
+# - `name`, `version` and `url` name the upstream project and the version that the port follows.
+# - `spdx` is the license of the upstream as an SPDX expression.
+#   A port with no `spdx` is in the public domain.
+#   Its `reuse_license` names the `LicenseRef-` text in `LICENSES/`.
+#   `REUSE.toml` gives the texts in `tests/licenses/ports/` the license and the copyright of the upstream.
+# - `copyright` lists the holders that the upstream names.
+# - `upstream` lists the files of the upstream that the code names.
+# - `files` lists the files of Tersely that hold the port.
+# - `text` is the license text of the upstream in `tests/licenses/ports/`, copied as the upstream ships it at `version`.
+#   `notice` is its NOTICE text, where it has one.
+#   `extra_texts` lists texts of `LICENSES/` that the upstream refers to.
+
+[[port]]
+name = "LLVM Project (the comment parser of Clang)"
+version = "llvmorg-23.1.7"
+url = "https://github.com/llvm/llvm-project"
+spdx = "Apache-2.0 WITH LLVM-exception"
+copyright = ["LLVM Project contributors"]
+upstream = [
+  "clang/include/clang/AST/CommentCommandTraits.h",
+  "clang/include/clang/AST/CommentCommands.td",
+  "clang/include/clang/AST/CommentHTMLTags.td",
+  "clang/include/clang/AST/CommentLexer.h",
+  "clang/include/clang/AST/CommentParser.h",
+  "clang/lib/AST/CommentCommandTraits.cpp",
+  "clang/lib/AST/CommentLexer.cpp",
+  "clang/lib/AST/CommentParser.cpp",
+  "clang/lib/AST/CommentSema.cpp",
+]
+files = [
+  "src/comments/doc_formats/clang_comment/commands.rs",
+  "src/comments/doc_formats/clang_comment/lexer.rs",
+  "src/comments/doc_formats/clang_comment/parser.rs",
+]
+text = "llvm.txt"
+
+[[port]]
+name = "Rust (rustdoc and the compiler)"
+version = "1.99.1"
+url = "https://github.com/rust-lang/rust"
+spdx = "MIT OR Apache-2.0"
+copyright = ["The Rust Project Contributors"]
+upstream = [
+  "compiler/rustc_ast/src/util/comments.rs",
+  "compiler/rustc_resolve/src/rustdoc.rs",
+  "compiler/rustc_parse/src/lexer/mod.rs",
+]
+files = ["src/comments/doc_formats/rust.rs"]
+text = "rust.txt"
+extra_texts = ["LICENSES/Apache-2.0.txt"]
+
+[[port]]
+name = "Go"
+version = "go1.27.4"
+url = "https://github.com/golang/go"
+spdx = "BSD-3-Clause"
+copyright = ["2009 The Go Authors"]
+upstream = [
+  "src/cmd/cgo/ast.go",
+  "src/go/ast/ast.go",
+  "src/go/ast/ast_test.go",
+  "src/go/doc/comment/old_test.go",
+  "src/go/doc/comment/parse.go",
+  "src/go/doc/example.go",
+  "src/go/parser/parser.go",
+]
+files = ["src/comments/doc_formats/go.rs"]
+text = "go.txt"
+
+[[port]]
+name = "Roslyn"
+version = "4.8.0 (tag Visual-Studio-2022-Version-17.8)"
+url = "https://github.com/dotnet/roslyn"
+spdx = "MIT"
+copyright = [".NET Foundation and Contributors"]
+upstream = [
+  "src/Compilers/CSharp/Portable/Parser/DocumentationCommentParser.cs",
+  "src/Compilers/CSharp/Portable/Parser/Lexer.cs",
+]
+files = ["src/comments/doc_formats/csharp.rs"]
+text = "roslyn.txt"
+
+[[port]]
+name = "JSDoc"
+version = "4.0.5"
+url = "https://github.com/jsdoc/jsdoc"
+spdx = "Apache-2.0"
+copyright = ["2011-present Michael Mathews and the contributors to JSDoc"]
+upstream = [
+  "lib/jsdoc/doclet.js",
+  "lib/jsdoc/name.js",
+  "lib/jsdoc/tag.js",
+  "lib/jsdoc/tag/dictionary.js",
+  "lib/jsdoc/tag/dictionary/definitions.js",
+  "lib/jsdoc/tag/type.js",
+  "plugins/markdown.js",
+]
+files = ["src/comments/doc_formats/jsdoc.rs"]
+text = "jsdoc.txt"
+extra_texts = ["LICENSES/Apache-2.0.txt"]
+
+[[port]]
+name = "TSDoc"
+version = "main branch (the code names no version)"
+url = "https://github.com/microsoft/tsdoc"
+spdx = "MIT"
+copyright = ["Microsoft Corporation"]
+upstream = ["tsdoc/src/__tests__/ParsingBasics.test.ts"]
+files = ["src/comments/doc_formats/jsdoc.rs"]
+text = "tsdoc.txt"
+
+[[port]]
+name = "TypeDoc"
+version = "0.28.20"
+url = "https://github.com/TypeStrong/typedoc"
+spdx = "Apache-2.0"
+copyright = ["TypeDoc contributors"]
+upstream = [
+  "src/lib/converter/comments/blockLexer.ts",
+  "src/lib/converter/comments/parser.ts",
+  "src/lib/converter/comments/tagName.ts",
+  "src/lib/output/themes/MarkedPlugin.tsx",
+  "src/lib/utils/options/tsdoc-defaults.ts",
+  "src/test/comments.test.ts",
+]
+files = ["src/comments/doc_formats/typedoc.rs"]
+text = "typedoc.txt"
+
+[[port]]
+name = "Swift (the compiler)"
+version = "swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a"
+url = "https://github.com/swiftlang/swift"
+spdx = "Apache-2.0 WITH Swift-exception"
+copyright = ["2014-2017 Apple Inc. and the Swift project authors"]
+upstream = ["lib/Markup/LineList.cpp"]
+files = ["src/comments/doc_formats/swift.rs"]
+text = "swift.txt"
+
+[[port]]
+name = "swift-markdown"
+version = "swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a"
+url = "https://github.com/swiftlang/swift-markdown"
+spdx = "Apache-2.0 WITH Swift-exception"
+copyright = ["2021-2025 Apple Inc. and the Swift project authors"]
+upstream = ["Sources/Markdown/Parser/BlockDirectiveParser.swift", "Sources/Markdown/Interpretive Nodes/Aside.swift"]
+files = ["src/comments/doc_formats/swift.rs"]
+text = "swift-markdown.txt"
+notice = "swift-markdown.notice.txt"
+
+[[port]]
+name = "swift-docc"
+version = "eef84f8bd298285565738151b30b1b45b9b0ae1c"
+url = "https://github.com/swiftlang/swift-docc"
+spdx = "Apache-2.0 WITH Swift-exception"
+copyright = ["2021-2026 Apple Inc. and the Swift project authors"]
+upstream = [
+  "Sources/SwiftDocC/Model/DocumentationNode.swift",
+  "Sources/SwiftDocC/Utility/MarkupExtensions/ListItemExtractor.swift",
+]
+files = ["src/comments/doc_formats/swift.rs"]
+text = "swift-docc.txt"
+notice = "swift-docc.notice.txt"
+
+[[port]]
+name = "LDoc"
+version = "e1dff24"
+url = "https://github.com/lunarmodules/ldoc"
+spdx = "MIT"
+copyright = ["2011 Steve Donovan"]
+upstream = [
+  "ldoc.lua",
+  "ldoc/doc.lua",
+  "ldoc/html/ldoc_ltp.lua",
+  "ldoc/lang.lua",
+  "ldoc/markup.lua",
+  "ldoc/parse.lua",
+]
+files = ["src/comments/doc_formats/ldoc.rs"]
+text = "ldoc.txt"
+
+[[port]]
+name = "lua-language-server (LuaLS)"
+version = "a58fc7b"
+url = "https://github.com/LuaLS/lua-language-server"
+spdx = "MIT"
+copyright = ["2018 最萌小汐"]
+upstream = [
+  "script/core/hover/description.lua",
+  "script/parser/compile.lua",
+  "script/parser/luadoc.lua",
+  "script/provider/markdown.lua",
+]
+files = [
+  "src/comments/doc_formats/luacats.rs",
+  "src/comments/doc_formats/luacats/parse.rs",
+]
+text = "luals.txt"
+
+[[port]]
+name = "Scala 3 (Scaladoc and the compiler)"
+version = "7cb8343631e0671d486bd770c4fdd8ae34a290c2"
+url = "https://github.com/scala/scala3"
+spdx = "Apache-2.0"
+copyright = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka"]
+upstream = [
+  "compiler/src/dotty/tools/dotc/core/Comments.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Comments.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Cleaner.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Preparser.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/CommentRegex.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/SafeHtml.scala",
+]
+files = ["src/comments/doc_formats/scaladoc.rs"]
+text = "scala3.txt"
+notice = "scala3.notice.txt"
+
+[[port]]
+name = "Scala 2 (Scaladoc)"
+version = "v2.13.18"
+url = "https://github.com/scala/scala"
+spdx = "Apache-2.0"
+copyright = ["2002-2025 EPFL", "2011-2025 Lightbend, Inc. dba Akka"]
+upstream = ["src/scaladoc/scala/tools/nsc/doc/base/CommentFactoryBase.scala"]
+files = ["src/comments/doc_formats/scaladoc.rs"]
+text = "scala2.txt"
+notice = "scala2.notice.txt"
+
+[[port]]
+name = "Sphinx (napoleon and the directives)"
+version = "9.2.0"
+url = "https://github.com/sphinx-doc/sphinx"
+spdx = "BSD-2-Clause"
+copyright = ["2007-2026 by the Sphinx team"]
+upstream = [
+  "sphinx/directives/patches.py",
+  "sphinx/domains/changeset.py",
+  "sphinx/domains/python/__init__.py",
+  "sphinx/ext/napoleon/docstring.py",
+  "sphinx/util/docfields.py",
+  "sphinx/util/docstrings.py",
+]
+files = [
+  "src/comments/doc_formats/docstring.rs",
+  "src/comments/doc_formats/docstring/directives.rs",
+  "src/comments/doc_formats/docstring/napoleon.rs",
+  "src/comments/doc_formats/docstring/rst.rs",
+]
+text = "sphinx.txt"
+
+[[port]]
+name = "Docutils"
+version = "0.23.1"
+url = "https://docutils.sourceforge.io/"
+reuse_license = "LicenseRef-docutils-public-domain"
+copyright = []
+upstream = [
+  "docutils/parsers/rst/directives/__init__.py",
+  "docutils/parsers/rst/states.py",
+  "docutils/statemachine.py",
+  "docutils/utils/__init__.py",
+]
+files = [
+  "src/comments/doc_formats/docstring.rs",
+  "src/comments/doc_formats/docstring/directives.rs",
+  "src/comments/doc_formats/docstring/rst.rs",
+]
+text = "docutils.txt"
+
+[[port]]
+name = "YARD"
+version = "0.9.46"
+url = "https://github.com/lsegal/yard"
+spdx = "MIT"
+copyright = ["2007-2026 Loren Segal"]
+upstream = [
+  "lib/yard/docstring_parser.rb",
+  "lib/yard/handlers/ruby/dsl_handler_methods.rb",
+  "lib/yard/parser/ruby/ruby_parser.rb",
+  "lib/yard/parser/source_parser.rb",
+  "lib/yard/templates/helpers/html_helper.rb",
+  "lib/yard/templates/helpers/markup/hybrid_markdown.rb",
+  "lib/yard/templates/helpers/markup_helper.rb",
+]
+files = [
+  "src/comments/doc_formats/yard.rs",
+  "src/comments/doc_formats/yard/hybrid.rs",
+]
+text = "yard.txt"
+
+[[port]]
+name = "RDoc"
+version = "6.6.3.1"
+url = "https://github.com/ruby/rdoc"
+spdx = "Ruby"
+copyright = ["RDoc contributors"]
+upstream = ["lib/rdoc/markup/parser.rb"]
+files = ["src/comments/doc_formats/yard/rdoc.rs"]
+text = "rdoc.txt"
+
+[[port]]
+name = "dartdoc"
+version = "main branch, 9.1.0-wip (the code names no version)"
+url = "https://github.com/dart-lang/dartdoc"
+spdx = "BSD-3-Clause"
+copyright = ["2014 the Dart project authors"]
+upstream = ["lib/src/model/documentation_comment.dart"]
+files = ["src/comments/doc_formats/dart.rs"]
+text = "dartdoc.txt"

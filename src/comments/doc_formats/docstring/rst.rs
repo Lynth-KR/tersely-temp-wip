@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 //! This module ports the body parser of docutils 0.23.1 for the decisions that Tersely needs.
 //! The port follows the states `Body`, `Text` and `Line` of `parsers/rst/states.py`.
 //! It follows the blocks of lines of `statemachine.py` too.

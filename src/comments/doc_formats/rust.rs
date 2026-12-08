@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND (MIT OR Apache-2.0)
 //! This module reads rustdoc comments (`///`, `//!`, `/** */`, and `/*! */`).
 //!
 //! It gives pulldown-cmark the text that rustdoc gives it.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 //! This module reads Dart doc comments (`///` and `/** */`).
 
 use std::sync::LazyLock;

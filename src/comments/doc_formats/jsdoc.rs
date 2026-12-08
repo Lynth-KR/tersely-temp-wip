@@ -1,10 +1,12 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 //! This module reads the JSDoc comments (`/** */`) of JavaScript as JSDoc 4 reads them.
 //!
 //! JSDoc 4 cuts the comment into tags (`toTags` in `lib/jsdoc/doclet.js`).
 //! Its dictionary says what the text of each tag is (`lib/jsdoc/tag/dictionary/definitions.js`).
 //! The description is HTML, and it is Markdown when the `markdown` plugin is on (`js-doc-style`).
 //! The comments of TypeScript belong to `typedoc.rs`.
+//!
+//! This file ports code of JSDoc (Apache License 2.0), and Tersely changed it.
 
 use std::ops::Range;
 use std::sync::LazyLock;
