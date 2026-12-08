@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! This module reads Swift markup doc comments (`///` and `/** */`) as `DocC` reads them.
 //!
-//! `DocC` takes the lines of the comment, parses them with `BlockDirectiveParser` of swift-markdown, and extracts
-//! the callouts and the parameters with `TaggedListItemExtractor` of swift-docc.
+//! `DocC` parses the lines of the comment with `BlockDirectiveParser` of swift-markdown.
+//! It extracts the callouts and the parameters with `TaggedListItemExtractor` of swift-docc.
 //! The parser splits the lines into runs of Markdown, block directives (`@Name { }`) and Doxygen commands.
 //! The rows of a run take their roles from `cmark.rs`, and the heads of the callouts come from the event tree.
 
@@ -89,7 +89,8 @@ enum Callout {
 }
 
 /// Returns what `TaggedListItemExtractor` makes of a list item whose tag text is `raw`.
-/// `visitDocument` takes the aside kinds first. `visitListItem` then reads `ExtractedTag.KnownTag.init`.
+/// `visitDocument` takes the aside kinds first.
+/// `visitListItem` then reads `ExtractedTag.KnownTag.init`.
 fn callout_of(raw: &str) -> Option<Callout> {
     let lower = raw.to_lowercase();
     if ASIDE_KINDS.contains(&lower.as_str()) {
@@ -277,10 +278,11 @@ fn visit_item(events: &Events, item: usize, source: &str, put: &mut impl FnMut(u
 enum Unit {
     /// The line is the syntax of a block directive: its opening, its arguments or its closing brace.
     Syntax(usize),
-    /// The lines are a run that cmark parses. `root` tells that the document is its parent, and `adjust` is the
-    /// indent that the parser takes off each line before cmark sees it.
+    /// The lines are a run that cmark parses.
+    /// `root` tells that the document is its parent, and `adjust` is the indent that the parser takes off each line.
     Run { first: usize, last: usize, root: bool, adjust: usize },
-    /// The lines are a Doxygen command. The head ends at byte `rest` of the first line.
+    /// The lines are a Doxygen command.
+    /// The head ends at byte `rest` of the first line.
     Command { first: usize, last: usize, rest: usize, adjust: usize },
 }
 
@@ -337,7 +339,8 @@ impl Directive {
         }
     }
 
-    /// Follows `parseArgumentsText`: the text runs to the first `)` that no backslash or quote hides.
+    /// Follows `parseArgumentsText`.
+    /// The text runs to the first `)` that no backslash or quote hides.
     fn arguments_text(&mut self, line: &str) -> bool {
         let (mut end, mut escaped, mut quoted) = (0, false, false);
         for (at, ch) in line.char_indices() {
@@ -376,7 +379,8 @@ impl Directive {
         true
     }
 
-    /// Follows `parseContentsEnd`. A line that ends in `}` closes the directive but the line is no syntax.
+    /// Follows `parseContentsEnd`.
+    /// A line that ends in `}` closes the directive, but the line is no syntax.
     fn contents_end(&mut self, line: &str) -> bool {
         let text = without_blanks(line);
         if text.starts_with('}') {
@@ -407,7 +411,8 @@ enum Frame {
     Command(Command),
 }
 
-/// Counts the columns of the blanks that lead `text`. A tab ends on the next multiple of four, as in `TrimmedLine`.
+/// Counts the columns of the blanks that lead `text`.
+/// A tab ends on the next multiple of four, as in `TrimmedLine`.
 fn indent_columns(text: &str) -> usize {
     let mut columns = 0;
     for ch in text.chars() {
@@ -445,7 +450,8 @@ impl Splitter<'_> {
         }
     }
 
-    /// Follows `isCodeFenceOrIndentedCodeBlock`: a line four columns past the indent of its container is code.
+    /// Follows `isCodeFenceOrIndentedCodeBlock`.
+    /// A line four columns past the indent of its container is code.
     fn is_code(&self, text: &str) -> bool {
         let (adjust, fenced) = match self.stack.last() {
             None => (0, false),
@@ -480,7 +486,8 @@ impl Splitter<'_> {
         self.stack.iter().any(|frame| matches!(frame, Frame::Directive(directive) if directive.awaiting()))
     }
 
-    /// Follows `parseDoxygenCommandOpening`: returns the byte where the text of the command starts.
+    /// Follows `parseDoxygenCommandOpening`.
+    /// It returns the byte where the text of the command starts.
     fn command_opening(&self, text: &str) -> Option<usize> {
         let fenced = matches!(self.stack.last(), Some(Frame::Run { fence: true, .. }));
         if self.in_contents() || fenced || self.is_code(text) {
@@ -510,7 +517,8 @@ impl Splitter<'_> {
         Some(end)
     }
 
-    /// Follows `parseBlockDirectiveOpening`: a line opens a directive with `@` and a name.
+    /// Follows `parseBlockDirectiveOpening`.
+    /// A line opens a directive with `@` and a name.
     fn directive_opening(&self, text: &str) -> Option<Directive> {
         if self.is_code(text) {
             return None;
@@ -525,7 +533,8 @@ impl Splitter<'_> {
         Some(directive)
     }
 
-    /// Follows `updateIndentation`: the first line inside a container sets the indent of its content.
+    /// Follows `updateIndentation`.
+    /// The first line inside a container sets the indent of its content.
     fn update_indentation(&mut self, text: &str) {
         if is_blank(text) {
             return;
@@ -899,12 +908,13 @@ mod tests {
 
     #[test]
     fn a_block_directive_is_syntax() {
-        // `parseBlockDirectiveOpening`: a line that opens with `@` and a name, its arguments, and its closing brace.
+        // `parseBlockDirectiveOpening` reads a line that opens with `@` and a name.
+        // The arguments and the closing brace are syntax too.
         let found = roles(&["@Metadata {", "  @DisplayName(\"x\")", "}", "Text."]);
         assert_eq!(found, [MARKUP, MARKUP, MARKUP, None]);
         // A name with no brace is a directive that has no content: the whole line is syntax.
         assert_eq!(roles(&["@MainActor types", "Text."]), [MARKUP, None]);
-        // The arguments run over lines until the `)`.
+        // The arguments continue on the next lines until the `)`.
         assert_eq!(roles(&["@Foo(a,", "  b)", "Text."]), [MARKUP, MARKUP, None]);
     }
 

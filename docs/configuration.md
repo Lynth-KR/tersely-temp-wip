@@ -110,7 +110,8 @@ A fence and an indented block are code where cmark-gfm puts them.
 
 - The head of a callout, such as `- Parameter url:`, `- Returns:` or `- Note:`, is not prose, and its description is.
   The callouts are the tags of `TaggedListItemExtractor` in swift-docc, and they hold only in an item of a top-level bullet list.
-  The first word of `- Returns the page:` makes it a `Returns` callout. `- See:` and `- Return:` are no callouts.
+  The first word of `- Returns the page:` makes it a `Returns` callout.
+  `- See:` and `- Return:` are no callouts.
 - Each `- name:` item under `- Parameters:` is a parameter, and its description is prose.
 - The text before the first colon of a block quote, such as `> Note:`, is the kind of an aside, and it is not prose.
 - A line that starts with `@` and a name, such as `@Metadata {`, is a block directive, and its whole line is markup.
