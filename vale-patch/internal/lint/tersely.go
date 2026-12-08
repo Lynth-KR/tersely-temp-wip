@@ -4,6 +4,7 @@ package lint
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"unicode"
@@ -113,22 +114,36 @@ func (l *Linter) TerselyRead(name, content string) (TerselyDoc, error) {
 	return doc, nil
 }
 
+// terselyMap returns the runs of the text of b that have a place, as `SourceOffset` gives them.
+func terselyMap(b *nlp.Block) [][3]int {
+	out := [][3]int{}
+	add := func(at, src, n int) {
+		if k := len(out); k > 0 && out[k-1][0]+out[k-1][2] == at && out[k-1][1]+out[k-1][2] == src {
+			out[k-1][2] += n
+			return
+		}
+		out = append(out, [3]int{at, src, n})
+	}
+	size := len(b.Text)
+	if b.Offset >= 0 {
+		if size > 0 {
+			add(0, b.Offset, size)
+		}
+		return out
+	}
+	// The walker of Vale records runs in order and apart, so no run takes a byte from an earlier one.
+	for _, r := range b.Runs {
+		lo, hi := max(r.At, 0), min(r.At+r.N, size)
+		if lo < hi {
+			add(lo, r.Src+(lo-r.At), hi-lo)
+		}
+	}
+	return out
+}
+
 func terselyBlock(b *nlp.Block) TerselyBlock {
 	out := TerselyBlock{Scope: b.Scope, Text: b.Text, Map: [][3]int{}, Sentences: [][2]int{}}
-	for i := 0; i < len(b.Text); i++ {
-		src := b.SourceOffset(i)
-		if src < 0 {
-			continue
-		}
-		if n := len(out.Map); n > 0 {
-			last := &out.Map[n-1]
-			if last[0]+last[2] == i && last[1]+last[2] == src {
-				last[2]++
-				continue
-			}
-		}
-		out.Map = append(out.Map, [3]int{i, src, 1})
-	}
+	out.Map = terselyMap(b)
 	// The same steps as the sentences of `nlp.Info.doNLP`: each piece of the segmenter without its spaces, found in order
 	// in the text.
 	cursor := 0
@@ -209,17 +224,18 @@ func (l *Linter) terselyStructure(f *core.File, doc *TerselyDoc) error {
 		return ast.WalkContinue, nil
 	})
 
+	index, err := newParagraphIndex(order, func(n ast.Node) (int, int) { p := paragraphs[n]; return p.start, p.end })
+	if err != nil {
+		return fmt.Errorf("%s: %w", f.Path, err)
+	}
 	owned := map[ast.Node][]int{}
 	for i, b := range doc.Blocks {
 		at := firstPlace(b)
 		if at < 0 {
 			continue
 		}
-		for _, n := range order {
-			if p := paragraphs[n]; p.start <= at && at < p.end {
-				owned[n] = append(owned[n], i)
-				break
-			}
+		if n := index.find(at); n != nil {
+			owned[n] = append(owned[n], i)
 		}
 	}
 	paragraph := func(n ast.Node) bool {
@@ -255,6 +271,40 @@ func (l *Linter) terselyStructure(f *core.File, doc *TerselyDoc) error {
 		doc.Lists = append(doc.Lists, out)
 		return ast.WalkContinue, nil
 	})
+	return nil
+}
+
+// A paragraphIndex finds the paragraph of a document that holds a place.
+type paragraphIndex struct {
+	nodes      []ast.Node
+	start, end []int
+}
+
+// newParagraphIndex indexes the paragraphs of `order`.
+// The parse of a document gives them in order and apart, and the index fails when two of them are not.
+func newParagraphIndex(order []ast.Node, span func(ast.Node) (int, int)) (*paragraphIndex, error) {
+	x := &paragraphIndex{}
+	for _, n := range order {
+		start, end := span(n)
+		if start >= end {
+			continue
+		}
+		if k := len(x.end); k > 0 && start < x.end[k-1] {
+			return nil, fmt.Errorf("paragraphs out of order at place %d", start)
+		}
+		x.nodes = append(x.nodes, n)
+		x.start = append(x.start, start)
+		x.end = append(x.end, end)
+	}
+	return x, nil
+}
+
+// find returns the paragraph with start <= at < end, or nil.
+func (x *paragraphIndex) find(at int) ast.Node {
+	k := sort.Search(len(x.start), func(k int) bool { return x.start[k] > at }) - 1
+	if k >= 0 && at < x.end[k] {
+		return x.nodes[k]
+	}
 	return nil
 }
 
