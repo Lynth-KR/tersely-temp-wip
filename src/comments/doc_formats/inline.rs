@@ -90,7 +90,7 @@ impl<'a> Edit<'a> {
         if !trimmed.is_empty() {
             let from = start + lead_bytes;
             self.put("`", self.columns[start]);
-            self.out.push_str(&trimmed.replace('`', "'"));
+            self.out.extend(trimmed.chars().map(|ch| if ch == '`' { '\'' } else { ch }));
             self.kept.extend_from_slice(&self.columns[from..from + trimmed.len()]);
             self.put("`", self.columns[end - 1]);
         }
@@ -128,17 +128,18 @@ pub(crate) fn in_span(spans: &[(usize, usize)], at: usize) -> bool {
     spans.get(next).is_some_and(|&(start, _)| start <= at)
 }
 
+/// Keeps the items of `found` whose match, at the byte index that `start` returns, lies outside the backtick `spans`.
+fn outside<C>(found: impl Iterator<Item = C>, spans: &[(usize, usize)], start: impl Fn(&C) -> usize) -> Vec<C> {
+    found.filter(|item| !in_span(spans, start(item))).collect()
+}
+
 /// Returns `FancyRegex` captures whose match starts outside the backtick `spans`.
 pub(crate) fn outside_spans<'t>(
     text: &'t str,
     spans: &[(usize, usize)],
     pattern: &FancyRegex,
 ) -> Vec<FancyCaptures<'t, str>> {
-    pattern
-        .captures_iter(text)
-        .filter_map(Result::ok)
-        .filter(|caps| !in_span(spans, caps.get(0).map_or(0, |m| m.start())))
-        .collect()
+    outside(pattern.captures_iter(text).filter_map(Result::ok), spans, |caps| caps.get(0).map_or(0, |m| m.start()))
 }
 
 /// Returns plain `Regex` captures whose match starts outside the backtick `spans`.
@@ -147,7 +148,7 @@ pub(crate) fn outside_spans_plain<'t>(
     spans: &[(usize, usize)],
     pattern: &PlainRegex,
 ) -> Vec<PlainCaptures<'t>> {
-    pattern.captures_iter(text).filter(|caps| !in_span(spans, caps.get(0).map_or(0, |m| m.start()))).collect()
+    outside(pattern.captures_iter(text), spans, |caps| caps.get(0).map_or(0, |m| m.start()))
 }
 
 /// A line that passes of cleaning edit one after another.
@@ -190,16 +191,14 @@ impl<'a> Line<'a> {
 /// Returns the UTF-8 byte index after whitespace starting at `at`.
 pub(crate) fn skip_spaces(text: &str, at: usize) -> usize {
     let rest = &text[at..];
-    let offset = rest.char_indices().find(|&(_, ch)| !ch.is_whitespace()).map_or(rest.len(), |(idx, _)| idx);
-    at + offset
+    at + rest.len() - rest.trim_start().len()
 }
 
 /// Returns the UTF-8 byte index after whitespace and the next non-whitespace word.
 pub(crate) fn skip_word(text: &str, at: usize) -> usize {
     let start = skip_spaces(text, at);
     let rest = &text[start..];
-    let offset = rest.char_indices().find(|&(_, ch)| ch.is_whitespace()).map_or(rest.len(), |(idx, _)| idx);
-    start + offset
+    start + rest.find(char::is_whitespace).unwrap_or(rest.len())
 }
 
 /// Returns the byte index where prose starts after `words` header words and following spaces.
@@ -211,15 +210,10 @@ pub(crate) fn head_end(text: &str, mut at: usize, words: usize) -> usize {
 }
 
 /// Trims trailing sentence punctuation and closing parentheses after the first character in `[start..end]`.
-pub(crate) fn trim_stop(text: &str, start: usize, mut end: usize) -> usize {
-    while let Some(ch) = text[start..end].chars().next_back() {
-        if end - ch.len_utf8() > start && matches!(ch, '.' | ',' | ';' | ':' | '!' | '?' | ')') {
-            end -= ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-    end
+pub(crate) fn trim_stop(text: &str, start: usize, end: usize) -> usize {
+    let first = text[start..end].chars().next().map_or(0, char::len_utf8);
+    let rest = text[start + first..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')']);
+    start + first + rest.len()
 }
 
 /// Returns the byte index of the `}` that brings `depth` to zero, scanning `text` from `start`.
@@ -249,7 +243,7 @@ pub(crate) fn decide_tag(row: &mut Row, end: usize, words: Option<usize>) {
 }
 
 /// Matcher that finds where an inline or multiline doc code construct ends.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) enum Closer {
     Plain(&'static PlainRegex),
     /// A command that starts with `@` or a backslash and names `word`.
@@ -447,6 +441,9 @@ mod tests {
         assert_eq!(&text[start..], "The value.");
         assert_eq!(trim_stop("\u{03b1}.", 0, "\u{03b1}.".len()), "\u{03b1}".len());
         assert_eq!(trim_stop(".", 0, 1), 1);
+        assert_eq!(trim_stop("..", 0, 2), 1);
+        assert_eq!(trim_stop("a.).x", 0, 4), 1);
+        assert_eq!(trim_stop("a.).x", 0, 5), 5);
     }
 
     #[test]
