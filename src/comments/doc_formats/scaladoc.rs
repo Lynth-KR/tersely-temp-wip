@@ -135,6 +135,8 @@ fn has_fence(text: &str) -> bool {
 struct Part {
     /// The index of each row of the part, and the line of that row that the Markdown parser reads.
     lines: Vec<(usize, String)>,
+    /// Whether the part is the text of a tag.
+    tag: bool,
 }
 
 /// Classifies each row of a Scaladoc comment as prose, markup, or code.
@@ -181,7 +183,7 @@ fn read_scaladoc(rows: &mut [Row], tags: &Tags) {
             heads[index] = true;
             in_tag = true;
             let head = if row.role == Some(Role::Prose) { row.start } else { row.text.len() };
-            parts.push(Part { lines: vec![(index, row.text[head..].to_string())] });
+            parts.push(Part { lines: vec![(index, row.text[head..].to_string())], tag: true });
             fenced ^= has_fence(&row.text[head..]);
             continue;
         }
@@ -226,6 +228,8 @@ fn read_part(rows: &mut [Row], part: &Part, heads: &[bool]) {
             Some(Role::Code) if heads[*index] => row.tag_code(),
             Some(Role::Code) => row.role = Some(Role::Code),
             Some(Role::Markup) if !heads[*index] => row.role = Some(Role::Markup),
+            // `Preparser.preparse` appends the line to the text of the tag, so the tag continues after an empty line.
+            _ if row.role.is_none() && part.tag && !heads[*index] && !row.blank() => row.tag_continuation(),
             _ if row.role.is_none() && !row.blank() && indent_of(&row.text) > 0 => row.prose(),
             _ => {}
         }
