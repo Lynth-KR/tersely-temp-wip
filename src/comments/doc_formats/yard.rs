@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reader for YARD doc comments in Ruby.
 
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use fancy_regex::Regex as FancyRegex;
@@ -85,15 +86,20 @@ static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static DIRECTIVE_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*#+ ?@!(?:\w\.?)+(?:\s|\z)"));
 
-fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)> {
-    let mut end = 0usize;
+/// Where a list of types ends, and whether text comes before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TypesHead {
+    has_before: bool,
+    end: usize,
+}
+
+fn scan_types(text: &str, opening: &str, closing: &str) -> Option<TypesHead> {
     let mut has_before = false;
     let mut has_item = false;
     let mut level: isize = 0;
     let mut seen_space = false;
     let mut last: Option<char> = None;
     let mut index = 0usize;
-    let mut closed = false;
 
     while let Some(ch) = text[index..].chars().next() {
         if ch == '"' || ch == '\'' {
@@ -123,18 +129,14 @@ fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)>
                 level -= 1;
             }
             if level == 0 {
-                end = index + ch.len_utf8();
-                closed = true;
-                break;
+                return has_item.then_some(TypesHead { has_before, end: index + ch.len_utf8() });
             }
             has_item = true;
         } else if ch == ',' && level == 1 {
             has_item = true;
         } else if !ch.is_whitespace() && level == 0 {
             if seen_space && !has_item {
-                end = index + ch.len_utf8();
-                closed = true;
-                break;
+                return None;
             }
             has_before = true;
         } else if (ch == ' ' || ch == '\t') && level == 0 && has_before {
@@ -142,26 +144,18 @@ fn scan_types(text: &str, opening: &str, closing: &str) -> Option<(bool, usize)>
         } else if level >= 1 {
             has_item = true;
         } else if level == 0 && ch == '\n' {
-            end = index + ch.len_utf8();
-            closed = true;
-            break;
+            return has_item.then_some(TypesHead { has_before, end: index + ch.len_utf8() });
         }
         last = Some(ch);
         index += ch.len_utf8();
     }
-
-    if !closed || !has_item {
-        return None;
-    }
-    Some((has_before, end))
+    None
 }
 
 fn types_head(text: &str, named: bool) -> Option<usize> {
     let found = scan_types(text, TYPES_OPEN, TYPES_CLOSE);
-    let mut offset = found.map_or(0, |(_, end)| end);
-    if let Some((has_before, _)) = found
-        && has_before
-    {
+    let mut offset = found.map_or(0, |head| head.end);
+    if found.is_some_and(|head| head.has_before) {
         return if named { Some(skip_spaces(text, offset)) } else { None };
     }
     if named {
@@ -174,15 +168,15 @@ fn option_head(text: &str) -> usize {
     let offset = skip_word(text, 0);
     let rest = &text[offset..];
     let found = scan_types(rest, "[{<", "]}>");
-    let mut start = found.map_or(0, |(_, end)| end);
-    if found.is_none_or(|(has_before, _)| !has_before) {
+    let mut start = found.map_or(0, |head| head.end);
+    if !found.is_some_and(|head| head.has_before) {
         start = skip_word(rest, start);
     }
     start = skip_spaces(rest, start);
     if rest[start..].starts_with('(')
-        && let Some((_, end)) = scan_types(&rest[start..], "(", ")")
+        && let Some(head) = scan_types(&rest[start..], "(", ")")
     {
-        start = skip_spaces(rest, start + end);
+        start = skip_spaces(rest, start + head.end);
     }
     offset + start
 }
@@ -318,11 +312,28 @@ fn read_yard(rows: &mut [Row], tags: &Tags) {
     read_region(rows, 0, tags);
 }
 
+/// An edit of `clean_yard`.
+enum YardEdit {
+    /// Drops the bytes of the range.
+    Drop(Range<usize>),
+    /// Turns the byte at the index into a backtick.
+    Tick(usize),
+}
+
+impl YardEdit {
+    /// Orders the edits by place, and a drop before a tick at the same place.
+    fn key(&self) -> (usize, bool) {
+        match self {
+            Self::Drop(range) => (range.start, false),
+            Self::Tick(at) => (*at, true),
+        }
+    }
+}
+
 /// Rewrites YARD `{Name}`, `{Name text}`, and `+code+` inline spans into Markdown spans.
 fn clean_yard(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
     let spans: Vec<(usize, usize)> = SPAN_RE.find_iter(text).map(|m| (m.start(), m.end())).collect();
-    // Each edit is a byte range and whether it drops the range or turns its first byte into a backtick.
-    let mut edits: Vec<(usize, usize, bool)> = Vec::new();
+    let mut edits: Vec<YardEdit> = Vec::new();
     for caps in LINK_RE.captures_iter(text).flatten() {
         let Some(m) = caps.get(0) else {
             continue;
@@ -331,28 +342,30 @@ fn clean_yard(text: &str, columns: &[Option<usize>]) -> Option<Edited> {
             continue;
         }
         if let Some(label) = caps.get(2) {
-            edits.push((m.start(), label.start(), true));
-            edits.push((m.end() - 1, m.end(), true));
+            edits.push(YardEdit::Drop(m.start()..label.start()));
+            edits.push(YardEdit::Drop(m.end() - 1..m.end()));
         } else {
-            edits.push((m.start(), m.start() + 1, false));
-            edits.push((m.end() - 1, m.end(), false));
+            edits.push(YardEdit::Tick(m.start()));
+            edits.push(YardEdit::Tick(m.end() - 1));
         }
     }
     for m in CODE_PLUS_RE.find_iter(text).flatten() {
         if !in_span(&spans, m.start()) {
-            edits.push((m.start(), m.start() + 1, false));
-            edits.push((m.end() - 1, m.end(), false));
+            edits.push(YardEdit::Tick(m.start()));
+            edits.push(YardEdit::Tick(m.end() - 1));
         }
     }
     // A link and a `+code+` span can overlap, and a dropped character stays dropped.
-    edits.sort_by_key(|&(start, _, dropped)| (start, !dropped));
+    edits.sort_by_key(YardEdit::key);
     let mut edit = Edit::new(text, columns);
-    for (start, end, dropped) in edits {
-        if dropped {
-            edit.keep(start);
-            edit.drop(end);
-        } else if start >= edit.cursor() {
-            edit.swap(start, "`");
+    for item in edits {
+        match item {
+            YardEdit::Drop(range) => {
+                edit.keep(range.start);
+                edit.drop(range.end);
+            }
+            YardEdit::Tick(at) if at >= edit.cursor() => edit.swap(at, "`"),
+            YardEdit::Tick(_) => {}
         }
     }
     edit.done()
@@ -761,7 +774,10 @@ mod tests {
     fn a_stray_quote_at_the_end_of_a_row_skips_nothing_of_the_next_row() {
         // The quote on the first row closes nothing, and `'a]'` on the next row holds a bracket that is no closer.
         let text = "[Foo, '\n 'a]' x] n";
-        assert_eq!(scan_types(text, TYPES_OPEN, TYPES_CLOSE), Some((false, text.find("] n").map_or(0, |at| at + 1))));
+        assert_eq!(
+            scan_types(text, TYPES_OPEN, TYPES_CLOSE),
+            Some(TypesHead { has_before: false, end: text.find("] n").map_or(0, |at| at + 1) })
+        );
     }
 
     #[test]
