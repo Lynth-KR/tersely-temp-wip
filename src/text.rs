@@ -5,7 +5,6 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 /// Comment markers that introduce doc comments.
@@ -123,20 +122,8 @@ pub(crate) fn unit_re() -> &'static Regex {
     RE.get_or_init(|| crate::compile_regex(r"(?:[^\s`]|`[^`]*`?)+"))
 }
 
-const DIRECTIVE_PLAIN_PAT: &str = concat!(
-    r"\bnoqa(?::\s*[A-Z]+[0-9]+(?:[\s,]+[A-Z]+[0-9]+)*)?",
-    r"|\btype:\s*ignore(?:\[[^\]]*\])?|\bpyright:\s*ignore(?:\[[^\]]*\])?",
-    r"|\bNOLINT(?:NEXTLINE|BEGIN)?(?:\([^)]*\))?",
-    r"|\beslint-disable(?:-next-line|-line)?(?:\s+[\w@/-]+(?:\s*,\s*[\w@/-]+)*)?",
-    r"|@ts-(?:ignore|expect-error|nocheck)|\bprettier-ignore|\bclang-format off|\bfmt:\s*(?:off|skip)",
-    r"|\bshellcheck disable=[\w,]+|\bhadolint ignore=[\w,]+|\bsvelte-ignore(?:\s+[\w-]+)?",
-    r"|\bpylint:\s*disable(?:-next)?=[\w,-]+|\bnolint(?::[\w,-]+)?|\blint:(?:ignore|file-ignore)\s+\S+",
-    r"|#nosec\b(?:\s+G\d+(?:,G\d+)*)?",
-    r"|\b(?:istanbul|c8)\s+ignore(?:\s+(?:next|else|if|file|start|stop))?",
-    r"|\bswiftlint:disable(?::\w+)?(?:\s+[\w ]+)?",
-    r"|\bnoinspection\s+\w+|\bdeno-lint-ignore(?:-file)?(?:\s+[\w-]+)*|\bbiome-ignore\s+\S+",
-);
-
+/// A third-party linter directive.
+/// The group `tail` of the `rubocop` directive is the text that ends it, and the directive does not own it.
 const DIRECTIVE_PAT: &str = concat!(
     r"\bnoqa(?::\s*[A-Z]+[0-9]+(?:[\s,]+[A-Z]+[0-9]+)*)?",
     r"|\btype:\s*ignore(?:\[[^\]]*\])?|\bpyright:\s*ignore(?:\[[^\]]*\])?",
@@ -145,30 +132,20 @@ const DIRECTIVE_PAT: &str = concat!(
     r"|@ts-(?:ignore|expect-error|nocheck)|\bprettier-ignore|\bclang-format off|\bfmt:\s*(?:off|skip)",
     r"|\bshellcheck disable=[\w,]+|\bhadolint ignore=[\w,]+|\bsvelte-ignore(?:\s+[\w-]+)?",
     r"|\bpylint:\s*disable(?:-next)?=[\w,-]+|\bnolint(?::[\w,-]+)?|\blint:(?:ignore|file-ignore)\s+\S+",
-    r"|#nosec\b(?:\s+G\d+(?:,G\d+)*)?|\brubocop:(?:disable|todo)\s+[\w/,\s]+?(?=\s--|$)",
+    r"|#nosec\b(?:\s+G\d+(?:,G\d+)*)?|\brubocop:(?:disable|todo)\s+[\w/,\s]+?(?P<tail>\s--|\z)",
     r"|\b(?:istanbul|c8)\s+ignore(?:\s+(?:next|else|if|file|start|stop))?",
     r"|\bswiftlint:disable(?::\w+)?(?:\s+[\w ]+)?",
     r"|\bnoinspection\s+\w+|\bdeno-lint-ignore(?:-file)?(?:\s+[\w-]+)*|\bbiome-ignore\s+\S+",
 );
 
-fn directive_plain_re() -> &'static Regex {
+fn directive_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(DIRECTIVE_PLAIN_PAT))
+    RE.get_or_init(|| crate::compile_regex(DIRECTIVE_PAT))
 }
 
-fn directive_plain_start_re() -> &'static Regex {
+fn directive_start_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_regex(&format!(r"\A(?:{DIRECTIVE_PLAIN_PAT})")))
-}
-
-fn directive_fancy_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(DIRECTIVE_PAT))
-}
-
-fn directive_fancy_start_re() -> &'static FancyRegex {
-    static RE: OnceLock<FancyRegex> = OnceLock::new();
-    RE.get_or_init(|| crate::compile_fancy_regex(&format!(r"\A(?:{DIRECTIVE_PAT})")))
+    RE.get_or_init(|| crate::compile_regex(&format!(r"\A(?:{DIRECTIVE_PAT})")))
 }
 
 fn tag_re() -> &'static Regex {
@@ -243,46 +220,46 @@ pub(crate) fn is_tool_marker(text: &str) -> bool {
 
 /// Reports whether `text` starts with a third-party linter directive.
 pub(crate) fn directive_match_start(text: &str) -> bool {
-    if text.starts_with("rubocop:") {
-        directive_fancy_start_re().is_match(text).unwrap_or(false)
-    } else {
-        directive_plain_start_re().is_match(text)
-    }
-}
-
-/// Strips all third-party linter directives from `text`.
-pub(crate) fn directive_strip_all(text: &str) -> String {
-    if text.contains("rubocop:") {
-        directive_fancy_re().replace_all(text, "").into_owned()
-    } else {
-        directive_plain_re().replace_all(text, "").into_owned()
-    }
-}
-
-/// Strips the first third-party linter directive from `text`.
-pub(crate) fn directive_strip_first(text: &str) -> String {
-    if text.contains("rubocop:") {
-        directive_fancy_re().replace(text, "").into_owned()
-    } else {
-        directive_plain_re().replace(text, "").into_owned()
-    }
+    directive_start_re().is_match(text)
 }
 
 /// Returns UTF-8 byte ranges of all third-party linter directives in `text`.
 pub(crate) fn directive_find_ranges(text: &str) -> Vec<(usize, usize)> {
-    if text.contains("rubocop:") {
-        directive_fancy_re().find_iter(text).flatten().map(|m| (m.start(), m.end())).collect()
-    } else {
-        directive_plain_re().find_iter(text).map(|m| (m.start(), m.end())).collect()
-    }
+    directive_re()
+        .captures_iter(text)
+        .filter_map(|caps| {
+            let whole = caps.get(0)?;
+            let tail = caps.name("tail").map_or(0, |tail| tail.len());
+            Some((whole.start(), whole.end() - tail))
+        })
+        .collect()
 }
 
 /// Returns the UTF-8 byte range of the first third-party linter directive in `text`.
 pub(crate) fn directive_find_first(text: &str) -> Option<(usize, usize)> {
-    if text.contains("rubocop:") {
-        directive_fancy_re().find(text).ok().flatten().map(|m| (m.start(), m.end()))
-    } else {
-        directive_plain_re().find(text).map(|m| (m.start(), m.end()))
+    let caps = directive_re().captures(text)?;
+    let whole = caps.get(0)?;
+    let tail = caps.name("tail").map_or(0, |tail| tail.len());
+    Some((whole.start(), whole.end() - tail))
+}
+
+/// Strips all third-party linter directives from `text`.
+pub(crate) fn directive_strip_all(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0usize;
+    for (start, end) in directive_find_ranges(text) {
+        out.push_str(&text[from..start]);
+        from = end;
+    }
+    out.push_str(&text[from..]);
+    out
+}
+
+/// Strips the first third-party linter directive from `text`.
+pub(crate) fn directive_strip_first(text: &str) -> String {
+    match directive_find_first(text) {
+        Some((start, end)) => format!("{}{}", &text[..start], &text[end..]),
+        None => text.to_string(),
     }
 }
 
@@ -369,6 +346,9 @@ mod tests {
         assert_eq!(directive_strip_first("noqa eslint-disable"), " eslint-disable");
         assert_eq!(directive_find_first("prefix eslint-disable-next-line foo"), Some((7, 35)));
         assert_eq!(directive_find_first("rubocop:disable Style/Foo -- reason"), Some((0, 25)));
+        assert_eq!(directive_find_first("rubocop:disable A   -- reason"), Some((0, 19)));
+        assert_eq!(directive_find_ranges("rubocop:todo A -- r noqa: E501"), vec![(0, 14), (20, 30)]);
+        assert_eq!(directive_strip_first("x rubocop:disable A"), "x ");
         assert_ne!(directive_find_ranges("pylint: disable=C0114"), Vec::new());
         assert!(is_code_like("fn foo() {"));
         assert!(!is_code_like("Mention `fn foo() {` in prose."));
