@@ -3,7 +3,6 @@
 
 use std::sync::LazyLock;
 
-use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
 use crate::comments::doc_formats::commonmark::MarkdownCode;
@@ -11,44 +10,47 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, LuaDocStyle, Rol
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
-fn is_known_annotation(name: &str) -> bool {
-    matches!(
-        name,
-        "alias"
-            | "as"
-            | "async"
-            | "cast"
-            | "class"
-            | "deprecated"
-            | "diagnostic"
-            | "enum"
-            | "field"
-            | "generic"
-            | "meta"
-            | "module"
-            | "nodiscard"
-            | "operator"
-            | "overload"
-            | "package"
-            | "param"
-            | "private"
-            | "protected"
-            | "public"
-            | "return"
-            | "see"
-            | "source"
-            | "type"
-            | "vararg"
-            | "version"
-    )
+/// The kind of a LuaCATS annotation, which sets where its head ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    /// An annotation with no head, such as `private`.
+    NoHead,
+    /// An annotation whose whole line is markup, such as `see`.
+    Line,
+    Alias,
+    Class,
+    Enum,
+    Param,
+    Field,
+    Return,
+    /// A list of types: `type` and `vararg`.
+    Types,
+    Generic,
+    Overload,
+    Meta,
+    Module,
 }
 
-fn is_markup_line(name: &str) -> bool {
-    matches!(name, "as" | "cast" | "diagnostic" | "operator" | "see" | "source" | "version")
-}
-
-fn is_no_head(name: &str) -> bool {
-    matches!(name, "async" | "deprecated" | "nodiscard" | "package" | "private" | "protected" | "public")
+impl Shape {
+    /// Classifies the annotation `name`, and returns `None` when LuaCATS has no such annotation.
+    fn of(name: &str) -> Option<Self> {
+        match name {
+            "async" | "deprecated" | "nodiscard" | "package" | "private" | "protected" | "public" => Some(Self::NoHead),
+            "as" | "cast" | "diagnostic" | "operator" | "see" | "source" | "version" => Some(Self::Line),
+            "alias" => Some(Self::Alias),
+            "class" => Some(Self::Class),
+            "enum" => Some(Self::Enum),
+            "param" => Some(Self::Param),
+            "field" => Some(Self::Field),
+            "return" => Some(Self::Return),
+            "type" | "vararg" => Some(Self::Types),
+            "generic" => Some(Self::Generic),
+            "overload" => Some(Self::Overload),
+            "meta" => Some(Self::Meta),
+            "module" => Some(Self::Module),
+            _ => None,
+        }
+    }
 }
 
 static NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -75,8 +77,7 @@ static ANNOTATION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"
 
 static VALUE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\|"));
 
-static ANNOTATION_LINE_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"---(?!-)\s*@([A-Za-z_]\w*)"));
+static ANNOTATION_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"---\s*@([A-Za-z_]\w*)"));
 
 fn space(text: &str, mut offset: usize) -> usize {
     while let Some(&b) = text.as_bytes().get(offset) {
@@ -288,7 +289,7 @@ fn optional(text: &str, offset: usize) -> usize {
     offset + usize::from(text[offset..].starts_with('?'))
 }
 
-fn class_or_alias_head_end(tag: &str, text: &str, mut start: usize) -> usize {
+fn class_or_alias_head_end(shape: Shape, text: &str, mut start: usize) -> usize {
     if let Some(found) = ATTRIBUTE_RE.find(&text[start..]) {
         start = space(text, start + found.end());
     }
@@ -298,11 +299,11 @@ fn class_or_alias_head_end(tag: &str, text: &str, mut start: usize) -> usize {
     if text[end..].starts_with('<') {
         end = balanced(text, end);
     }
-    if tag == "enum" {
+    if shape == Shape::Enum {
         return end;
     }
     let mut after = space(text, end);
-    if tag == "alias" {
+    if shape == Shape::Alias {
         return type_end(text, after).unwrap_or(end);
     }
     if !text[after..].starts_with(':') {
@@ -362,37 +363,32 @@ fn return_head_end(text: &str, start: usize) -> usize {
     end
 }
 
-fn head_end(tag: &str, text: &str) -> Option<usize> {
+fn head_end(shape: Shape, text: &str) -> usize {
     let start = space(text, 0);
-    if is_no_head(tag) {
-        return Some(start);
-    }
-    if is_markup_line(tag) {
-        return Some(line_end(text, start));
-    }
-    match tag {
-        "alias" | "class" | "enum" => Some(class_or_alias_head_end(tag, text, start)),
-        "param" => {
+    match shape {
+        Shape::NoHead => start,
+        Shape::Line => line_end(text, start),
+        Shape::Alias | Shape::Class | Shape::Enum => class_or_alias_head_end(shape, text, start),
+        Shape::Param => {
             let Some(mut end) = name_end(text, start) else {
-                return Some(start);
+                return start;
             };
             end = optional(text, end);
-            Some(type_end(text, space(text, end)).unwrap_or(end))
+            type_end(text, space(text, end)).unwrap_or(end)
         }
-        "field" => Some(field_head_end(text, start)),
-        "return" => Some(return_head_end(text, start)),
-        "type" | "vararg" => Some(types_list(text, start)),
-        "generic" => Some(after_names(text, start)),
-        "overload" => Some(function(text, start).unwrap_or(start)),
-        "meta" => Some(name_end(text, start).unwrap_or(start)),
-        "module" => {
+        Shape::Field => field_head_end(text, start),
+        Shape::Return => return_head_end(text, start),
+        Shape::Types => types_list(text, start),
+        Shape::Generic => after_names(text, start),
+        Shape::Overload => function(text, start).unwrap_or(start),
+        Shape::Meta => name_end(text, start).unwrap_or(start),
+        Shape::Module => {
             if text[start..].starts_with('"') || text[start..].starts_with('\'') {
-                Some(quoted(text, start))
+                quoted(text, start)
             } else {
-                Some(start)
+                start
             }
         }
-        _ => None,
     }
 }
 
@@ -406,12 +402,12 @@ fn description_start(text: &str, offset: usize) -> usize {
     start
 }
 
-fn match_annotation(row: &Row) -> Option<(String, usize)> {
+fn match_annotation(row: &Row) -> Option<(&str, usize)> {
     if !row.triple_dash {
         return None;
     }
     let caps = ANNOTATION_RE.captures(&row.text)?;
-    let name = caps.get(1)?.as_str().to_string();
+    let name = caps.get(1)?.as_str();
     let end = caps.get(0)?.end();
     Some((name, end))
 }
@@ -429,25 +425,27 @@ fn read_luacats(rows: &mut [Row], tags: &Tags) {
             continue;
         }
         if let Some((name, ann_end)) = match_annotation(&rows[index]) {
-            let project_tag = tags.contains(&name);
-            if !is_known_annotation(&name) {
-                if !project_tag {
+            let project_tag = tags.contains(name);
+            match Shape::of(name) {
+                None if !project_tag => {
                     rows[index].tag_markup();
                     continue;
                 }
-            } else if !project_tag {
-                let follow = rows[index + 1..]
-                    .iter()
-                    .take_while(|later| {
-                        later.triple_dash && !later.blank() && !later.text.trim_start().starts_with(['@', '|'])
-                    })
-                    .count();
-                mark_head(rows, index, index + 1 + follow, ann_end, |text| {
-                    head_end(&name, text).map(|offset| description_start(text, offset))
-                });
-                code.settle(&rows[index]);
-                after_type = true;
-                continue;
+                Some(shape) if !project_tag => {
+                    let follow = rows[index + 1..]
+                        .iter()
+                        .take_while(|later| {
+                            later.triple_dash && !later.blank() && !later.text.trim_start().starts_with(['@', '|'])
+                        })
+                        .count();
+                    mark_head(rows, index, index + 1 + follow, ann_end, |text| {
+                        Some(description_start(text, head_end(shape, text)))
+                    });
+                    code.settle(&rows[index]);
+                    after_type = true;
+                    continue;
+                }
+                _ => {}
             }
         }
         if after_type
@@ -477,9 +475,9 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
         number
             .checked_sub(1)
             .and_then(|idx| lines.get(idx))
-            .and_then(|line| ANNOTATION_LINE_RE.captures(line).ok().flatten())
+            .and_then(|line| ANNOTATION_LINE_RE.captures(line))
             .and_then(|caps| caps.get(1))
-            .is_some_and(|m| is_known_annotation(m.as_str()))
+            .is_some_and(|m| Shape::of(m.as_str()).is_some())
     })
 }
 
