@@ -338,7 +338,8 @@ An inline tag, an HTML tag and an HTML comment can span several lines.
   The reference or the name after `@param`, `@throws`, `@exception`, `@provides` and `@uses` is markup, and so are the name and the type after `@serialField`.
   A reference ends at the first whitespace outside `()` and `<>`.
   They name what the text is about, and the text after them is prose.
-  The whole of `@see`, `@since`, `@author`, `@version`, `@hidden`, `@spec` and `@serial include` is markup, because the value is a version, a name or a reference (ADR 22).
+  The whole of `@see`, `@since`, `@author`, `@version`, `@hidden`, `@spec` and `@serial include` is markup.
+  Their value is a version, a name or a reference (ADR 22).
   The first line of any other block tag is markup, and its other lines are prose.
   A block tag with a reference that javac rejects, such as `@throws {@code Foo}`, is an error in javac, and its text is prose as it is.
 - `{@code}` shows its text as it is, so it is code, and so is the body of `{@snippet}`.
