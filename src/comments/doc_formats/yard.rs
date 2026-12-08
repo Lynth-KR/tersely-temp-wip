@@ -7,11 +7,12 @@ use std::sync::LazyLock;
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 
-use crate::comments::doc_formats::commonmark::MarkdownCode;
 use crate::comments::doc_formats::inline::{Edit, in_span, skip_spaces, skip_word};
-use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row, mark_continuation, mark_head};
+use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Row, head_place};
 use crate::comments::extract::Language;
 use crate::text::Tags;
+
+mod rdoc;
 
 const TYPES_OPEN: &str = "[({<";
 const TYPES_CLOSE: &str = ">})]";
@@ -42,7 +43,9 @@ impl Shape {
         match name {
             "param" | "attr" | "attr_reader" | "attr_writer" | "yieldparam" => Some(Self::TypesAndName),
             "return" | "raise" | "yield" | "yieldreturn" => Some(Self::Types),
-            "abstract" | "deprecated" | "note" | "todo" => Some(Self::Text),
+            "abstract" | "api" | "author" | "deprecated" | "note" | "private" | "since" | "todo" | "version" => {
+                Some(Self::Text)
+            }
             "option" => Some(Self::Option),
             "see" => Some(Self::See),
             "parse" => Some(Self::Parse),
@@ -60,7 +63,30 @@ impl Shape {
     }
 }
 
-static META_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A@(!)?((?:\w\.?)+)"));
+// `META_MATCH` in `docstring_parser.rb`: `\w` of Ruby matches the ASCII word characters only.
+static META_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A@(!)?((?:[A-Za-z0-9_]\.?)+)"));
+
+/// Matches `\s` and `\S` of Ruby, which are ASCII only.
+const SPACE: &str = r"[ \t\r\n\x0B\x0C]";
+const NON_SPACE: &str = r"[^ \t\r\n\x0B\x0C]";
+
+// `detect_reference` in `docstring_parser.rb`.
+static REFERENCE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(&format!(r"\A\(see {NON_SPACE}+{SPACE}*\)(?:{SPACE}|\z)")));
+
+// `create_tag` in `docstring_parser.rb`.
+static REF_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(&format!(
+        r"\A{SPACE}*(?:{NON_SPACE}+{SPACE}+)?\({SPACE}*see{SPACE}+{NON_SPACE}+{SPACE}*\){SPACE}*\z"
+    ))
+});
+
+// `SHEBANG_LINE`, `ENCODING_LINE` and `FROZEN_STRING_LINE` in `source_parser.rb`, on the text of a comment line.
+static MAGIC_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(&format!(
+        r"(?i)\A![^ \t\r\n\x0B\x0C]|coding{SPACE}*[:=]{{1,2}}{SPACE}*[a-z0-9_\-]|frozen[-_]string[-_]literal:{SPACE}+(?:true|false)"
+    ))
+});
 
 static LINK_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"\{(?!\})([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
@@ -80,11 +106,36 @@ static SINGLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex
 
 static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A".+?""#));
 
+// The handlers in `lib/yard/handlers/ruby` document these statements: `MethodHandler` (`def`), `ClassHandler`,
+// `ModuleHandler`, `ConstantHandler` (`A = 1` and `A::B = 1`, no `||=`), `ClassVariableHandler` (`@@v = 1`),
+// `AttributeHandler`, and `AliasHandler`. `VisibilityHandler`, `ModuleFunctionHandler`, `PrivateClassMethodHandler`
+// and `PublicClassMethodHandler` pass the docstring to the `def` that they decorate (`process_decorator`).
 static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(
-        r"\A\s*(?:(?:private|protected|public|module_function)\s+)?(?:(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|[A-Z]\w*\s*(?:\|\|)?=[^=~])",
+        r"\A\s*(?:(?:(?:private|protected|public|module_function|private_class_method|public_class_method)\s+)+def\b|(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*\s*=[^=~>]|@@\w+\s*=[^=~>])",
     )
 });
+
+// `ClassHandler` handles `class << self` and registers no docstring, and `AliasHandler` makes no object of a global.
+static SINGLETON_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:class\s*<<|alias\s+\$)"));
+
+// `DSLHandler` takes a call whose first argument names a method: `property :name`.
+// `IGNORE_METHODS` in `dsl_handler_methods.rb` lists the calls that other handlers take.
+static DSL_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r#"\A\s*(?:(?:[a-z_]\w*[?!]?)|[A-Z]\w*(?:::[A-Z]\w*)*\.[a-z_]\w*)(?:\s+|\s*\(\s*)(?::[A-Za-z_]|["'])"#,
+    )
+});
+
+static DSL_IGNORED_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::compile_regex(
+        r"\A\s*(?:alias|alias_method|autoload|attr|attr_accessor|attr_reader|attr_writer|extend|include|module_function|public|private|protected|private_constant|private_class_method|public_class_method|when|if|unless|elsif|while|until|case|return|raise|yield|require|require_relative|load|puts|print|p)\b",
+    )
+});
+
+// `implicit_docstring?` in `dsl_handler_methods.rb`.
+static IMPLICIT_TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A@!?(?:method|attribute|overload|visibility|scope|return)\b"));
 
 static DIRECTIVE_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*#+ ?@!(?:\w\.?)+(?:\s|\z)"));
 
@@ -185,8 +236,8 @@ fn option_head(text: &str) -> usize {
     offset + start
 }
 
-fn head_offset(shape: Option<Shape>, text: &str) -> Option<usize> {
-    match shape? {
+fn head_offset(shape: Shape, text: &str) -> Option<usize> {
+    match shape {
         Shape::TypesAndName => types_head(text, true),
         Shape::Types => types_head(text, false),
         Shape::Option => Some(option_head(text)),
@@ -196,27 +247,24 @@ fn head_offset(shape: Option<Shape>, text: &str) -> Option<usize> {
     }
 }
 
-fn tag_extent(rows: &[Row], index: usize, base: usize) -> usize {
-    let mut inside = 0usize;
-    let mut end = index + 1;
-    for (rel, row) in rows[index + 1..].iter().enumerate() {
-        if row.blank() {
-            continue;
-        }
-        let row_indent = row.indent();
-        if row_indent <= base {
-            break;
-        }
-        let indent = row_indent - base;
-        if inside > 0 && indent < inside {
-            break;
-        }
-        if inside == 0 {
-            inside = indent;
-        }
-        end = index + 1 + rel + 1;
-    }
-    end
+/// Matches `\s` of Ruby, which is ASCII only.
+fn is_space(ch: char) -> bool {
+    matches!(ch, ' ' | '\t' | '\r' | '\n' | '\x0B' | '\x0C')
+}
+
+/// Returns the byte length of the whitespace that leads `text`, as `/^\s*/` of Ruby counts it.
+fn lead(text: &str) -> usize {
+    text.len() - text.trim_start_matches(is_space).len()
+}
+
+/// Reports whether `text` holds only whitespace, as `/^\s*$/` of Ruby does.
+fn is_empty(text: &str) -> bool {
+    text.chars().all(is_space)
+}
+
+/// Returns the text of `row` after the `base` bytes of indent that the region of the row has removed.
+fn logical(row: &Row, base: usize) -> &str {
+    &row.text[base.min(lead(&row.text))..]
 }
 
 struct MetaMatch {
@@ -227,14 +275,14 @@ struct MetaMatch {
     end: usize,
 }
 
+/// Matches the line of a tag as `META_MATCH` in `docstring_parser.rb` does, and returns where its name ends.
 fn match_meta(row: &Row, base: usize, tags: &Tags) -> Option<MetaMatch> {
-    if row.blank() || row.indent() != base || row.role.is_some() {
-        return None;
-    }
-    let rest = &row.text[base..];
+    // `META_MATCH` starts with `^@`, so the tag has no indent in the text of its region.
+    let start = base.min(lead(&row.text));
+    let rest = &row.text[start..];
     let caps = META_RE.captures(rest)?;
     let m = caps.get(0)?;
-    if !rest[m.end()..].is_empty() && !rest[m.end()..].starts_with(char::is_whitespace) {
+    if !rest[m.end()..].is_empty() && !rest[m.end()..].starts_with(is_space) {
         return None;
     }
     let name = caps.get(2)?.as_str();
@@ -242,35 +290,219 @@ fn match_meta(row: &Row, base: usize, tags: &Tags) -> Option<MetaMatch> {
         has_bang: caps.get(1).is_some(),
         project: tags.contains(name),
         shape: Shape::of(name),
-        end: base + m.end(),
+        end: start + m.end(),
     })
 }
 
-fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
-    // RDoc reads a block indented by one space or more as verbatim, where Markdown asks for four.
-    let mut code = MarkdownCode::plain().indent(1).margin_from_first_row();
-    let mut index = 0usize;
-    while index < rows.len() {
-        let Some(found) = match_meta(&rows[index], base, tags) else {
-            if rows[index].role.is_some() {
-                code.settle(&rows[index]);
-            } else if code.reads(&rows[index], true) {
-                rows[index].role = Some(Role::Code);
+/// This struct holds a tag that `split` found: its rows run from `index` to `end`, and the rows after `index` have
+/// `orig_indent` more bytes of indent than the region.
+struct TagPiece {
+    index: usize,
+    end: usize,
+    orig_indent: usize,
+    found: MetaMatch,
+}
+
+enum Piece {
+    /// The row is a line of the text of the docstring.
+    Text(usize),
+    Tag(TagPiece),
+}
+
+/// Splits the rows of a region into the text of the docstring and its tags, as `parse_content` does.
+/// A tag ends at a line that is no blank and has less indent than the first line after the tag line, at a line with
+/// no indent, or at the line of the next tag. Blank lines belong to the tag until then.
+fn split(rows: &[Row], base: usize, tags: &Tags) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut open: Option<(MetaMatch, usize, usize)> = None;
+    let mut orig_indent = 0usize;
+    let mut last_indent = 0usize;
+    for index in 0..=rows.len() {
+        let (indent, empty) = rows.get(index).map_or((0, true), |row| {
+            let text = logical(row, base);
+            (lead(text), is_empty(text))
+        });
+        let meta = rows.get(index).and_then(|row| match_meta(row, base, tags));
+        if open.is_some()
+            && ((indent < orig_indent && !empty)
+                || index == rows.len()
+                || (indent == 0 && !empty)
+                || (indent <= last_indent && meta.is_some()))
+            && let Some((found, first, last)) = open.take()
+        {
+            pieces.push(Piece::Tag(TagPiece { index: first, end: last + 1, orig_indent, found }));
+            orig_indent = 0;
+        }
+        if let Some(found) = meta {
+            open = Some((found, index, index));
+        } else if let Some((_, _, last)) = open.as_mut() {
+            if indent >= orig_indent && !empty {
+                if orig_indent == 0 {
+                    orig_indent = indent;
+                }
+                *last = index;
             }
-            index += 1;
-            continue;
-        };
-        let end = tag_extent(rows, index, base);
-        read_tag(rows, index, end, &found, tags, &mut code);
-        code.settle(&rows[end - 1]);
-        index = end;
+        } else if index < rows.len() {
+            pieces.push(Piece::Text(index));
+        }
+        last_indent = indent;
+    }
+    pieces
+}
+
+/// This struct is a line of the text that a tool parses, and where it comes from.
+#[derive(Clone, Copy)]
+struct Line {
+    row: usize,
+    /// The line is the text of the row from this byte, because the parse of YARD has removed the bytes before.
+    skip: usize,
+    /// This field says whether the line is the first one of the description of a tag, which follows the head.
+    head: bool,
+}
+
+impl Line {
+    fn text(self, rows: &[Row]) -> &str {
+        let text = &rows[self.row].text;
+        &text[text.floor_char_boundary(self.skip)..]
     }
 }
 
-fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags: &Tags, code: &mut MarkdownCode<'_>) {
+/// Removes the whitespace that `String#strip` removes from the start of the text of the lines.
+fn strip(rows: &[Row], lines: &mut Vec<Line>) {
+    while let Some(first) = lines.first_mut() {
+        let text = first.text(rows);
+        if is_empty(text) {
+            lines.remove(0);
+            continue;
+        }
+        first.skip += lead(text);
+        return;
+    }
+}
+
+/// Decides the rows of the lines with the marks that the parser of RDoc gives their text.
+/// `tagged` says that the lines are the description of a tag.
+fn apply(rows: &mut [Row], lines: &[Line], tagged: bool) {
+    let texts: Vec<&str> = lines.iter().map(|line| line.text(rows)).collect();
+    let marks = rdoc::marks(&texts);
+    for (line, mark) in lines.iter().zip(marks) {
+        let skip = line.skip.min(rows[line.row].text.len());
+        let row = &mut rows[line.row];
+        let blank = is_empty(&row.text[skip..]);
+        match mark {
+            Some(rdoc::Mark::Verbatim) => row.code(),
+            Some(rdoc::Mark::Syntax) if tagged => row.tag_markup(),
+            Some(rdoc::Mark::Syntax) => row.markup(),
+            Some(rdoc::Mark::Heading(start)) if line.head => row.prose_from(skip + start, true),
+            Some(rdoc::Mark::Heading(start)) => {
+                if tagged {
+                    row.tag_continuation();
+                } else {
+                    row.prose();
+                }
+                row.start = skip + start;
+            }
+            None if line.head => row.head_at(skip),
+            None if blank => {}
+            None if tagged => row.tag_continuation(),
+            None if lead(&row.text) > 0 => row.prose(),
+            None => {}
+        }
+    }
+}
+
+/// Reads the text of a docstring, which is the lines of a region outside its tags.
+fn read_text(rows: &mut [Row], mut lines: Vec<Line>) {
+    strip(rows, &mut lines);
+    // `detect_reference` in `docstring_parser.rb`: a docstring that opens with `(see Name)` refers to another one.
+    if let Some(first) = lines.first_mut()
+        && let Some(found) = REFERENCE_RE.find(first.text(rows))
+    {
+        let row = first.row;
+        first.skip += found.end();
+        if is_empty(first.text(rows)) {
+            rows[row].markup();
+            lines.remove(0);
+        } else {
+            strip(rows, &mut lines);
+            apply(rows, &lines, false);
+            if let Some(first) = lines.first() {
+                rows[first.row].prose_from(first.skip, false);
+            }
+            return;
+        }
+    }
+    apply(rows, &lines, false);
+}
+
+/// Reads the rows of a region, which is a docstring with tags, as `parse_content` of YARD does.
+/// `base` is the indent that the region has removed from its rows.
+fn read_region(rows: &mut [Row], base: usize, tags: &Tags) {
+    let mut text = Vec::new();
+    for piece in split(rows, base, tags) {
+        match piece {
+            Piece::Text(row) => text.push(Line { row, skip: base.min(lead(&rows[row].text)), head: false }),
+            Piece::Tag(tag) => read_tag(rows, base, &tag, tags),
+        }
+    }
+    read_text(rows, text);
+}
+
+/// Decides every row of a tag as markup, because YARD drops the tag.
+fn drop_tag(rows: &mut [Row], tag: &TagPiece) {
+    for row in &mut rows[tag.index..tag.end] {
+        row.tag_markup();
+    }
+}
+
+/// Reads a tag that holds a description, and gives the rows of the head markup and the rows of the text prose.
+fn read_described(rows: &mut [Row], base: usize, tag: &TagPiece, shape: Shape) {
+    let (index, end) = (tag.index, tag.end);
+    let first = rows[index].text[tag.found.end..].trim_start_matches(is_space);
+    let tag_end = rows[index].text.len() - first.len();
+    let Some((last, column)) = head_place(rows, index, end, tag_end, |text| head_offset(shape, text)) else {
+        // `parse_tag_with_types` raises `TagFormatError`, and `create_tag` drops the tag.
+        drop_tag(rows, tag);
+        return;
+    };
+    let mut buf = vec![&rows[index].text[tag.found.end..]];
+    buf.extend(rows[index + 1..end].iter().map(|row| logical(row, base + tag.orig_indent)));
+    if REF_TAG_RE.is_match(&buf.join("\n")) {
+        // `create_tag` turns a text like `(see Name)` into a reference to another tag.
+        drop_tag(rows, tag);
+        return;
+    }
+    for row in &mut rows[index..last] {
+        row.tag_markup();
+    }
+    if shape == Shape::See {
+        // `linkify` of the template `see.erb` shows the text of the tag as the title of a link, and no markup reads it.
+        rows[last].head_at(column);
+        for row in rows[last + 1..end].iter_mut().filter(|row| !row.blank()) {
+            row.tag_continuation();
+        }
+        return;
+    }
+    let skip = base + tag.orig_indent;
+    let mut lines: Vec<Line> =
+        (last + 1..end).map(|row| Line { row, skip: skip.min(lead(&rows[row].text)), head: false }).collect();
+    if is_empty(&rows[last].text[column..]) {
+        rows[last].tag_markup();
+        strip(rows, &mut lines);
+    } else {
+        // The first line of the description has no indent, because `parse_tag` strips the text of the tag.
+        lines.insert(0, Line { row: last, skip: column, head: true });
+    }
+    apply(rows, &lines, true);
+}
+
+/// Reads the rows of the tag `tag` of a region.
+fn read_tag(rows: &mut [Row], base: usize, tag: &TagPiece, tags: &Tags) {
+    let found = &tag.found;
     if found.project {
         return;
     }
+    let (index, end) = (tag.index, tag.end);
     let directive = found.has_bang || found.shape.is_some_and(Shape::is_old_directive);
     match found.shape {
         Some(Shape::Parse) if found.has_bang => {
@@ -279,43 +511,42 @@ fn read_tag(rows: &mut [Row], index: usize, end: usize, found: &MetaMatch, tags:
             }
         }
         Some(Shape::Example) if !directive => {
-            rows[index].tag_markup();
+            // `example.erb` shows the title as text and the rest of the tag as code.
+            let first = rows[index].text[found.end..].trim_start_matches(is_space);
+            let title = rows[index].text.len() - first.len();
+            rows[index].head_at(title);
             for later in &mut rows[index + 1..end] {
                 later.code();
             }
         }
-        Some(shape @ (Shape::Nested | Shape::Overload | Shape::Line)) => {
+        Some(shape @ (Shape::Nested | Shape::Overload)) => {
+            // The text of the tag is a docstring of its own, after the signature on the line of the tag.
+            // `use_indented_text` of `MethodDirective` and `OverloadTag#parse_tag` parse it again.
             rows[index].tag_markup();
-            if shape != Shape::Line
-                && (directive || shape == Shape::Overload)
-                && let Some(sub_base) =
-                    rows[index + 1..end].iter().filter(|later| !later.blank()).map(Row::indent).min()
-            {
-                read_region(&mut rows[index + 1..end], sub_base, tags);
-            }
+            // `OverloadTag#parse_tag` also takes the width of the leading whitespace of its text, which counts the
+            // newline of a blank line after the signature, as the indent that each line loses.
+            let blank = shape == Shape::Overload && rows.get(index + 1).is_some_and(|row| is_empty(&row.text));
+            read_region(
+                &mut rows[index + 1..end],
+                base + tag.orig_indent + usize::from(blank && index + 1 < end),
+                tags,
+            );
         }
-        shape if !directive => {
-            let first = rows[index].text[found.end..].trim_start_matches([' ', '\t']);
-            let tag_end = rows[index].text.len() - first.len();
-            let typed = matches!(shape, Some(Shape::Types | Shape::TypesAndName));
-            let found_head = mark_head(rows, index, end, tag_end, |text| match head_offset(shape, text) {
-                // The reader finds no head for such a tag, so its whole text stays prose and keeps its description.
-                None if typed => Some(0),
-                offset => offset,
-            });
-            if found_head {
-                mark_continuation(&mut rows[index + 1..end], Some(code));
-            } else {
-                rows[index].tag_markup();
-            }
-        }
-        _ => rows[index].tag_markup(),
+        Some(Shape::Line) => drop_tag(rows, tag),
+        Some(shape) if !directive => read_described(rows, base, tag, shape),
+        // `create_tag` and `create_directive` drop a tag or a directive that the library does not know.
+        _ => drop_tag(rows, tag),
     }
 }
 
 /// Classifies each row of a YARD doc comment as prose, markup, or code.
 fn read_yard(rows: &mut [Row], tags: &Tags) {
-    read_region(rows, 0, tags);
+    // `on_comment` in `ruby_parser.rb`: these lines at the start of a file are no comment.
+    let magic = rows.iter().take_while(|row| is_magic(&row.text)).count();
+    for row in &mut rows[..magic] {
+        row.markup();
+    }
+    read_region(&mut rows[magic..], 0, tags);
 }
 
 /// This enum holds the edits of `clean_yard`.
@@ -377,6 +608,39 @@ fn clean_yard(text: &str, columns: &[Option<u32>]) -> Option<Edited> {
     edit.done()
 }
 
+/// Returns the text of the comment on `line`, as `on_comment` in `ruby_parser.rb` strips the `#` signs and a space.
+fn comment_text(line: &str) -> Option<&str> {
+    let rest = line.trim_start().strip_prefix('#')?;
+    let rest = rest.trim_start_matches('#');
+    Some(rest.strip_prefix(is_space).unwrap_or(rest))
+}
+
+/// Reports whether the comment text is a line of the start of a file that YARD takes for no comment.
+fn is_magic(text: &str) -> bool {
+    MAGIC_RE.is_match(text)
+}
+
+/// Reports whether only lines of magic comments and blank lines come before the line `number` (counted from 1).
+fn opens_file(lines: &[String], number: usize) -> bool {
+    lines[..number.saturating_sub(1).min(lines.len())]
+        .iter()
+        .all(|line| line.trim().is_empty() || comment_text(line).is_some_and(is_magic))
+}
+
+/// Reports whether the code that follows the comment is a statement that a handler of YARD documents.
+fn documents_code(code: &str, comment: &[&str]) -> bool {
+    if SINGLETON_RE.is_match(code) {
+        return false;
+    }
+    if DEFINITION_RE.is_match(code) {
+        return true;
+    }
+    // `DSLHandlerMethods#handle_comments` registers a method for the other calls, when the comment asks for it.
+    let asks = comment.first().is_some_and(|line| line.trim_start().starts_with("##"))
+        || comment.iter().any(|line| comment_text(line).is_some_and(|text| IMPLICIT_TAG_RE.is_match(text)));
+    asks && DSL_RE.is_match(code) && !DSL_IGNORED_RE.is_match(code)
+}
+
 /// Reports whether a Ruby comment block belongs to YARD before a definition or holds a directive.
 fn matches_block(lines: &[String], block: &[usize]) -> bool {
     let Some(first_line) = block.first().and_then(|&number| number.checked_sub(1)).and_then(|idx| lines.get(idx))
@@ -386,23 +650,35 @@ fn matches_block(lines: &[String], block: &[usize]) -> bool {
     if !first_line.trim_start().starts_with('#') {
         return false;
     }
-    if block.iter().any(|&number| {
-        number.checked_sub(1).and_then(|idx| lines.get(idx)).is_some_and(|line| DIRECTIVE_LINE_RE.is_match(line))
-    }) {
+    let comment: Vec<&str> = block
+        .iter()
+        .filter_map(|&number| number.checked_sub(1).and_then(|idx| lines.get(idx)))
+        .map(String::as_str)
+        .collect();
+    // `add_comment` in `ruby_parser.rb`: a comment that ends with a line `#-` is no docstring.
+    if comment.last().is_some_and(|line| line.trim() == "#-") {
+        return false;
+    }
+    if comment.first().and_then(|line| comment_text(line)).is_some_and(is_magic)
+        && block.first().is_some_and(|&number| opens_file(lines, number))
+    {
+        return true;
+    }
+    if comment.iter().any(|line| DIRECTIVE_LINE_RE.is_match(line)) {
         return true;
     }
     let Some(&last) = block.last() else {
         return false;
     };
     let mut below = last;
-    // YARD looks for the comment of a definition on the two lines above it, so one blank line can stand between them.
-    // The rule is in `ruby_parser.rb` of YARD 0.9.46.
+    // `insert_comments` in `ruby_parser.rb` looks for the comment of a statement on the two lines above it.
+    // So one blank line can stand between them.
     if let Some(line) = lines.get(below)
         && line.trim().is_empty()
     {
         below += 1;
     }
-    lines.get(below).is_some_and(|line| DEFINITION_RE.is_match(line))
+    lines.get(below).is_some_and(|code| documents_code(code, &comment))
 }
 
 pub(crate) struct Yard;
@@ -413,7 +689,12 @@ impl DocFormat for Yard {
     }
 
     fn markers(&self) -> &'static [&'static str] {
-        &["#", "##"]
+        &["#", "##", "###", "####"]
+    }
+
+    /// `on_comment` in `ruby_parser.rb` joins lines of `#` signs of any count that start in one column.
+    fn joins(&self, first: &str, marker: &str, _style: DocStyle) -> bool {
+        first.starts_with('#') && marker.starts_with('#')
     }
 
     fn matches(&self, _style: DocStyle, lines: &[String], block: &[usize]) -> bool {
@@ -439,6 +720,7 @@ mod tests {
 
     use super::*;
     use crate::comments::classify::{Classified, NotProseReason, classify, mark_code, own_code_lines};
+    use crate::comments::doc_formats::Role;
     use crate::comments::doc_formats::testing::applied;
     use crate::comments::extract::{comments_of, language_of};
     use crate::document::places_of;
@@ -447,6 +729,24 @@ mod tests {
         let cols = places_of(text, 0);
         Row::new(number, text.to_string(), cols, "#")
     }
+
+    /// Reads `texts` as a YARD docstring, and returns `p` for a prose row, `c` for code, `m` for markup, `-` for blank.
+    fn roles(texts: &[&str]) -> String {
+        let mut rows: Vec<Row> = texts.iter().enumerate().map(|(index, text)| row(index + 1, text)).collect();
+        read_yard(&mut rows, &Tags::default());
+        rows.iter()
+            .map(|row| match row.role {
+                _ if is_empty(&row.text) => '-',
+                Some(Role::Code) => 'c',
+                Some(Role::Markup) => 'm',
+                Some(Role::Prose) | None => 'p',
+            })
+            .collect()
+    }
+
+    // The cases of `roles` below were run on YARD 0.9.46 with rdoc 6.6.3.1: the string of each case is what the tool
+    // renders, with a verbatim block for `c`, text for `p`, and the lines that it drops for `m`.
+    // The tests give each line a closing word, and `YARD::Registry` and `RDoc::Markup::Parser.parse` say where it went.
 
     #[test]
     fn reads_yard_tags_directives_nested_regions_and_code() {
@@ -462,7 +762,7 @@ mod tests {
             row(8, "  @return [String] The text."),
             row(9, "@!parse [ruby]"),
             row(10, "  attr_reader :name"),
-            row(11, "@since 1.0"),
+            row(11, "@!group Reading"),
         ];
         read_yard(&mut rows, &tags);
 
@@ -471,17 +771,128 @@ mod tests {
         assert_eq!(rows[2].role, Some(Role::Prose));
         assert_eq!(&rows[2].text[rows[2].start..], "Whether to use SSL.");
 
-        assert_eq!(rows[3].role, Some(Role::Markup));
+        // `example.erb` shows the title as text and the rest of the tag as code.
+        assert_eq!(rows[3].role, Some(Role::Prose));
+        assert_eq!(&rows[3].text[rows[3].start..], "Using it");
         assert_eq!(rows[4].role, Some(Role::Code));
 
         assert_eq!(rows[5].role, Some(Role::Markup));
-        assert_eq!(rows[6].role, None);
+        assert_eq!(rows[6].role, Some(Role::Prose));
         assert_eq!(rows[7].role, Some(Role::Prose));
         assert_eq!(&rows[7].text[rows[7].start..], "The text.");
 
         assert_eq!(rows[8].role, Some(Role::Code));
         assert_eq!(rows[9].role, Some(Role::Code));
         assert_eq!(rows[10].role, Some(Role::Markup));
+    }
+
+    #[test]
+    fn an_indented_first_row_has_no_indent_and_the_next_row_is_verbatim() {
+        // `parse` of `docstring_parser.rb` strips the text, so the first row loses its indent, and the second keeps it.
+        // `parse` of `rdoc/markup/parser.rb` reads a token in a column right of the indent as `build_verbatim`.
+        assert_eq!(roles(&["  Indented first.", "  second."]), "pc");
+        assert_eq!(roles(&["  Indented first.", "second."]), "pp");
+    }
+
+    #[test]
+    fn a_row_right_of_a_paragraph_row_is_verbatim_even_without_a_blank_row() {
+        // `build_paragraph` ends at a token in another column, and `parse` makes `build_verbatim` of it.
+        assert_eq!(roles(&["Para.", "  more.", "Para again."]), "pcp");
+        assert_eq!(roles(&["Does it:", "  f(1)", "", "Then it ends."]), "pc-p");
+    }
+
+    #[test]
+    fn rdoc_has_no_fences_and_no_tab_stops() {
+        // The `tokenize` method of the parser has no fence token, and a tab opens a `:TEXT` token in column 0.
+        assert_eq!(roles(&["```ruby", "f(1)", "```"]), "ppp");
+        assert_eq!(roles(&["\tcode", "\tmore"]), "pp");
+    }
+
+    #[test]
+    fn a_list_item_sets_the_column_of_the_verbatim_text_after_it() {
+        // `build_list` reads the item with `parse(list_item, column)`, where `column` is the one of its text.
+        assert_eq!(roles(&["* one", "  two", "    three", "* four"]), "ppcp");
+        assert_eq!(roles(&["- one thing", "", "    and its second paragraph."]), "p-c");
+        // The label `[term]` has its text in column 7, so a row in column 2 is right of the list.
+        assert_eq!(roles(&["[term] text", "  more"]), "pc");
+    }
+
+    #[test]
+    fn a_heading_a_rule_and_a_block_quote_are_syntax() {
+        // `build_heading` takes the text after `=`, `parse` makes a `Rule` of `---`, and `>>>` opens a `BlockQuote`.
+        let mut rows = vec![row(1, "== Title"), row(2, "text"), row(3, "---"), row(4, ">>>"), row(5, "quoted")];
+        read_yard(&mut rows, &Tags::default());
+        assert_eq!(rows[0].role, Some(Role::Prose));
+        assert_eq!(&rows[0].text[rows[0].start..], "Title");
+        assert_eq!(rows[1].role, None);
+        assert_eq!(rows[2].role, Some(Role::Markup));
+        assert_eq!(rows[3].role, Some(Role::Markup));
+        assert_eq!(rows[4].role, None);
+    }
+
+    #[test]
+    fn a_row_deeper_than_the_first_row_of_a_tag_is_verbatim() {
+        // `parse_content` removes the indent of the first line after the tag line from each line, and the
+        // description is RDoc text, so a deeper line is verbatim.
+        assert_eq!(roles(&["@param x [Integer] A number.", "  line two", "    line three"]), "ppc");
+        assert_eq!(roles(&["@note A note:", "  ```ruby", "  f(1)", "  ```", "  Then it ends."]), "ppppp");
+    }
+
+    #[test]
+    fn the_title_of_an_example_is_text_and_the_body_is_code() {
+        // `example.erb` shows `tag.name` with `htmlify_line` and `tag.text` in a `pre`.
+        assert_eq!(roles(&["@example A title", "  code", "", "  more"]), "pc-c");
+        assert_eq!(roles(&["@example", "  code"]), "mc");
+    }
+
+    #[test]
+    fn a_tag_that_yard_drops_is_markup_in_each_of_its_rows() {
+        // `create_tag` warns about an unknown tag and drops it, and about a `TagFormatError`.
+        // A text of the form `(see Name)` makes a `RefTagList` with no text.
+        assert_eq!(roles(&["@foo bar", "  more", "Text."]), "mmp");
+        assert_eq!(roles(&["@return Foo[Bar] text", "  more"]), "mm");
+        assert_eq!(roles(&["@param x (see #y)", "@!param x y"]), "mm");
+        // `\w` of Ruby matches the ASCII word characters only, so `@\u{e9}` is no tag.
+        assert_eq!(roles(&["@\u{e9} Text."]), "p");
+    }
+
+    #[test]
+    fn the_text_of_a_tag_with_no_template_is_text() {
+        // `tag.erb` shows the text of each tag that `parse_tag` makes, such as `@since` and `@author`, with `htmlify_line`.
+        assert_eq!(roles(&["@since 1.0", "@author A. Name", "@api private", "@private"]), "pppm");
+    }
+
+    #[test]
+    fn a_docstring_that_opens_with_a_reference_has_no_text_of_its_own() {
+        // `detect_reference` in `docstring_parser.rb`.
+        assert_eq!(roles(&["(see Foo#bar)"]), "m");
+        assert_eq!(roles(&["(see Foo#bar) Text.", "more"]), "pp");
+        assert_eq!(roles(&["(see Foo#bar", "Text."]), "pp");
+    }
+
+    #[test]
+    fn an_overload_counts_the_newline_of_a_blank_row_in_the_indent_that_it_removes() {
+        // `OverloadTag#parse_tag` takes `numspaces` from `\A(\s*)`, which holds the newline of the blank row, and
+        // removes that many spaces from each line, so the row with one space more is flush with the margin.
+        assert_eq!(roles(&["@overload run(x)", "", " Gets the page.", "  second."]), "m-pp");
+        assert_eq!(roles(&["@overload run(x)", " Gets the page.", "   second."]), "mpc");
+    }
+
+    #[test]
+    fn the_lines_of_a_tag_end_at_a_line_with_less_indent() {
+        // `parse_content` ends the tag at a line that is no blank and has less indent than the first line of the tag.
+        assert_eq!(roles(&["Text.", "@note A note.", "  more note.", " Text after."]), "pppc");
+        assert_eq!(roles(&["@note A note.", "", "Text after."]), "p-p");
+    }
+
+    #[test]
+    fn the_magic_comments_at_the_start_of_a_file_are_no_docstring() {
+        // `on_comment` in `ruby_parser.rb` does not take these lines for a comment.
+        assert_eq!(roles(&["frozen_string_literal: true", "Does it."]), "mp");
+        assert_eq!(roles(&["-*- coding: utf-8 -*-", "frozen-string-literal: false", "Does it."]), "mmp");
+        assert_eq!(roles(&["Does it.", "frozen_string_literal: true"]), "pp");
+        let lines: Vec<String> = ["# frozen_string_literal: true", "class A; end"].map(ToString::to_string).to_vec();
+        assert!(matches_block(&lines, &[1]));
     }
 
     #[test]
@@ -575,8 +986,7 @@ mod tests {
 
     #[test]
     fn a_tag_without_text_is_no_prose() -> TestResult {
-        let text =
-            doc("@return [Boolean]\n@raise [ArgumentError]\n@private\n@api private\n@since 1.0\n@author A. Name");
+        let text = doc("@return [Boolean]\n@raise [ArgumentError]\n@private");
         assert_eq!(prose_of(&text, &Tags::default(), DocStyle::default())?, owned(&["Does a thing."]));
         Ok(())
     }
@@ -614,7 +1024,7 @@ mod tests {
         let tags = Tags::default();
         let text =
             doc("@example Using it\n  client.get(url)\n  puts client.body\n\n  puts 1\n@return [String] The text.");
-        assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "The text."]));
+        assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "Using it", "The text."]));
         let text = doc("@example\n  client.get(url)\n@note A note.");
         assert_eq!(prose_of(&text, &tags, DocStyle::default())?, owned(&["Does a thing.", "A note."]));
         Ok(())
@@ -709,20 +1119,24 @@ mod tests {
     }
 
     #[test]
-    fn the_code_of_markdown_in_a_description_is_code() -> TestResult {
+    fn an_indented_block_in_a_description_is_code_and_a_fence_is_text() -> TestResult {
+        // The default markup of YARD is RDoc, which has no fences and reads an indented block after a blank row as code.
         let text = "# Does it.\n#\n# ```ruby\n# client.get(url)\n# ```\n#\n#     puts client.body\n#\n# Then it ends.\n\
                     def f; end\n";
-        assert_eq!(prose_of(text, &Tags::default(), DocStyle::default())?, owned(&["Does it.", "Then it ends."]));
+        assert_eq!(
+            prose_of(text, &Tags::default(), DocStyle::default())?,
+            owned(&["Does it.\n\n```ruby\nclient.get(url)\n```", "Then it ends."])
+        );
         Ok(())
     }
 
     #[test]
-    fn an_indent_in_a_list_is_no_code() -> TestResult {
+    fn an_indent_right_of_the_text_of_a_list_item_is_code() -> TestResult {
         let text = "# Does it:\n#\n# - one thing\n#\n#     and its second paragraph.\ndef f; end\n";
         let classified = read(text, &Tags::default(), DocStyle::default())?;
         let prose: Vec<String> = classified.segments.iter().map(|segment| segment.text().trim().to_string()).collect();
         assert_eq!(prose, owned(&["Does it:\n\n- one thing"]));
-        assert_eq!(classified.not_prose, BTreeMap::from([(5, NotProseReason::Aligned)]));
+        assert_eq!(classified.not_prose, BTreeMap::from([(5, NotProseReason::Code)]));
         Ok(())
     }
 
@@ -737,16 +1151,6 @@ mod tests {
         let project = tags(&[], &["Returns:"]);
         let text = doc("Returns: The value.\n@param url [String] The URL.");
         assert_eq!(prose_of(&text, &project, style)?, owned(&["Does a thing.", "The value.", "The URL."]));
-        Ok(())
-    }
-
-    #[test]
-    fn a_fence_in_the_lines_of_a_tag_is_code() -> TestResult {
-        let text = "# Does it.\n#\n# @note A note:\n#   ```ruby\n#   f(1)\n#   ```\n#   Then it ends.\ndef f; end\n";
-        assert_eq!(
-            prose_of(text, &Tags::default(), DocStyle::default())?,
-            owned(&["Does it.", "A note:", "Then it ends."])
-        );
         Ok(())
     }
 
@@ -773,7 +1177,7 @@ mod tests {
         }
         let text = "# Does it:\n#   f(1)\n#\n# Then it ends.\ndef f; end\n";
         assert_eq!(prose_of(text, &tags, DocStyle::default())?, owned(&["Does it:", "Then it ends."]));
-        assert_eq!(read(text, &tags, DocStyle::default())?.not_prose, BTreeMap::from([(2, NotProseReason::Aligned)]));
+        assert_eq!(read(text, &tags, DocStyle::default())?.not_prose, BTreeMap::from([(2, NotProseReason::Code)]));
         Ok(())
     }
 

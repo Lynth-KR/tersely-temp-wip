@@ -1,0 +1,438 @@
+// SPDX-License-Identifier: MIT
+//! This module ports the block structure of `RDoc::Markup::Parser`, the parser of the default markup of YARD.
+//!
+//! The port follows `lib/rdoc/markup/parser.rb` of rdoc 6.6.3.1: `tokenize`, `parse`, `build_paragraph`,
+//! `build_verbatim`, `build_heading`, and `build_list`.
+//! It builds no document: it records which lines of the text hold verbatim text, a heading, or markup of its own.
+//! The text has no fences and no indented code of Markdown.
+//! A line that starts in a column right of the one of its block is verbatim, whatever lies above it.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+/// This enum gives what the parser makes of a line of the text, when the line is no plain paragraph text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mark {
+    /// The line belongs to a verbatim block, which RDoc renders as code.
+    Verbatim,
+    /// The line holds syntax and no text: a rule, a block quote opener, or a heading marker without its text.
+    Syntax,
+    /// The line is a heading, and the byte of its text starts at the byte of the line.
+    Heading(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Newline,
+    Header,
+    Rule,
+    Bullet,
+    Lalpha,
+    Number,
+    Ualpha,
+    Label,
+    Note,
+    Blockquote,
+    Text,
+    Break,
+}
+
+impl Kind {
+    /// Reports whether the token starts a list item, as `LIST_TOKENS` does.
+    fn is_list(self) -> bool {
+        matches!(self, Self::Bullet | Self::Lalpha | Self::Number | Self::Ualpha | Self::Label | Self::Note)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Token {
+    kind: Kind,
+    /// The column counts characters from the start of the line, as `MyStringScanner` counts them.
+    column: usize,
+    /// The offset is the byte where the token starts in the text.
+    offset: usize,
+}
+
+/// Matches `/\s/` of Ruby, which is ASCII only.
+const SPACE: &str = r"[ \t\r\n\x0B\x0C]";
+
+/// Matches `/\S/` of Ruby.
+const NON_SPACE: &str = r"[^ \t\r\n\x0B\x0C]";
+
+fn anchored(pattern: &str) -> Regex {
+    crate::compile_regex(&format!(r"(?m)\A(?:{pattern})"))
+}
+
+static SPACES_RE: LazyLock<Regex> = LazyLock::new(|| anchored(" +"));
+static NEWLINE_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r"\r?\n"));
+static HEADER_RE: LazyLock<Regex> = LazyLock::new(|| anchored(&format!("(=+)({SPACE}*)")));
+static HEADER_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?m)^\r?\n"));
+static ANY_RE: LazyLock<Regex> = LazyLock::new(|| anchored(".*"));
+static RULE_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r"(-{3,}) *\r?$"));
+static BULLET_RE: LazyLock<Regex> = LazyLock::new(|| anchored(&format!(r"([*-]) +({NON_SPACE})")));
+static ALPHA_RE: LazyLock<Regex> = LazyLock::new(|| anchored(&format!(r"([a-zA-Z]|[0-9]+)\. +({NON_SPACE})")));
+static LABEL_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r"\[(.*?)\]( +|\r?$)"));
+static NOTE_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r"(.*?)::( +|\r?$)"));
+static QUOTE_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r">>> *([A-Za-z0-9_]+)?$"));
+static TEXT_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r"(.*?)(  )?\r?$"));
+
+/// This struct is `MyStringScanner` with the tokens that `tokenize` collects.
+struct Scanner<'a> {
+    input: &'a str,
+    pos: usize,
+    column: usize,
+    tokens: Vec<Token>,
+}
+
+impl<'a> Scanner<'a> {
+    fn new(input: &'a str) -> Self {
+        Self { input, pos: 0, column: 0, tokens: Vec::new() }
+    }
+
+    /// Scans `re` at the position, as `MyStringScanner#scan` does, and returns the captures of the match.
+    fn scan(&mut self, re: &Regex) -> Option<regex::Captures<'a>> {
+        let input: &'a str = self.input;
+        let caps = re.captures(&input[self.pos..])?;
+        let whole = caps.get(0).map_or("", |m| m.as_str());
+        self.pos += whole.len();
+        self.column += whole.chars().count();
+        Some(caps)
+    }
+
+    /// Moves back over `text`, as `MyStringScanner#unscan` does.
+    fn unscan(&mut self, text: &str) {
+        self.pos -= text.len();
+        self.column -= text.chars().count();
+    }
+
+    fn push(&mut self, kind: Kind, column: usize, offset: usize) {
+        self.tokens.push(Token { kind, column, offset });
+    }
+
+    /// Reads the token that opens with `=`, which is a heading marker and then its text.
+    fn header(&mut self, column: usize, offset: usize) -> bool {
+        let Some(caps) = self.scan(&HEADER_RE) else {
+            return false;
+        };
+        let space = caps.get(2).map_or("", |m| m.as_str());
+        self.push(Kind::Header, column, offset);
+        if HEADER_BREAK_RE.is_match(space) {
+            self.unscan(space);
+        } else {
+            let (text_column, text_offset) = (self.column, self.pos);
+            self.scan(&ANY_RE);
+            self.push(Kind::Text, text_column, text_offset);
+        }
+        true
+    }
+
+    /// Reads the token of a list item that opens with a marker and then text, which the text keeps.
+    fn marker(&mut self, re: &Regex, kind: impl FnOnce(&str) -> Kind, column: usize, offset: usize) -> bool {
+        let Some(caps) = self.scan(re) else {
+            return false;
+        };
+        let label = caps.get(1).map_or("", |m| m.as_str());
+        let first = caps.get(2).map_or("", |m| m.as_str());
+        self.unscan(first);
+        self.push(kind(label), column, offset);
+        true
+    }
+
+    /// Reads the tokens of a line that no other rule takes, and of a line that ends with two spaces.
+    fn text(&mut self, column: usize, offset: usize) {
+        let caps = self.scan(&TEXT_RE);
+        self.push(Kind::Text, column, offset);
+        if let Some(caps) = caps
+            && caps.get(2).is_some()
+        {
+            let width = caps.get(1).map_or(0, |m| m.as_str().chars().count());
+            let width_bytes = caps.get(1).map_or(0, |m| m.as_str().len());
+            self.push(Kind::Break, column + width, offset + width_bytes);
+        }
+    }
+
+    /// Reads one token, as one step of the loop of `tokenize` does.
+    fn step(&mut self) {
+        let (column, offset) = (self.column, self.pos);
+        if self.scan(&SPACES_RE).is_some() {
+            return;
+        }
+        if self.scan(&NEWLINE_RE).is_some() {
+            self.push(Kind::Newline, column, offset);
+            self.column = 0;
+            return;
+        }
+        if self.header(column, offset) {
+            return;
+        }
+        if self.scan(&RULE_RE).is_some() {
+            self.push(Kind::Rule, column, offset);
+            return;
+        }
+        if self.marker(&BULLET_RE, |_| Kind::Bullet, column, offset)
+            || self.marker(&ALPHA_RE, alpha_kind, column, offset)
+        {
+            return;
+        }
+        if self.scan(&LABEL_RE).is_some() {
+            self.push(Kind::Label, column, offset);
+        } else if self.scan(&NOTE_RE).is_some() {
+            self.push(Kind::Note, column, offset);
+        } else if let Some(caps) = self.scan(&QUOTE_RE) {
+            if let Some(word) = caps.get(1) {
+                self.unscan(word.as_str());
+            }
+            self.push(Kind::Blockquote, column, offset);
+        } else {
+            self.text(column, offset);
+        }
+    }
+}
+
+/// Gives the kind of the item `1.`, `a.` or `A.`, as `tokenize` does.
+fn alpha_kind(label: &str) -> Kind {
+    match label.chars().next() {
+        Some('a'..='z') => Kind::Lalpha,
+        Some('A'..='Z') => Kind::Ualpha,
+        _ => Kind::Number,
+    }
+}
+
+/// Turns `input` into tokens, as `tokenize` does.
+fn tokenize(input: &str) -> Vec<Token> {
+    let mut scanner = Scanner::new(input);
+    while scanner.pos < input.len() {
+        let before = scanner.pos;
+        scanner.step();
+        if scanner.pos == before {
+            break;
+        }
+    }
+    scanner.tokens
+}
+
+/// This enum is the answer of `build_list` to a label that has no text on its line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Empty {
+    No,
+    Yes,
+    Continue,
+}
+
+/// This struct holds the state of the parse and the marks of the lines.
+struct Parser {
+    tokens: Vec<Token>,
+    next: usize,
+    current: Option<Token>,
+    /// The offset of the start of each line of the text.
+    starts: Vec<usize>,
+    marks: Vec<Option<Mark>>,
+}
+
+/// This type stands for the error `ParseError` of the parser, after which the parse stops.
+type Parse = Result<(), ()>;
+
+impl Parser {
+    fn line_of(&self, offset: usize) -> usize {
+        self.starts.partition_point(|&start| start <= offset).saturating_sub(1)
+    }
+
+    fn mark(&mut self, token: Token, mark: Mark) {
+        let line = self.line_of(token.offset);
+        if let Some(slot) = self.marks.get_mut(line) {
+            *slot = Some(mark);
+        }
+    }
+
+    fn peek(&self) -> Option<Token> {
+        self.tokens.get(self.next).copied()
+    }
+
+    fn get(&mut self) -> Option<Token> {
+        self.current = self.peek();
+        if self.current.is_some() {
+            self.next += 1;
+        }
+        self.current
+    }
+
+    fn unget(&mut self) {
+        if self.current.take().is_some() {
+            self.next -= 1;
+        }
+    }
+
+    /// Skips the next token when it is `kind`, and raises the error of `skip` when it is another one and `error`.
+    fn skip(&mut self, kind: Kind, error: bool) -> Result<bool, ()> {
+        let Some(token) = self.get() else {
+            return Ok(false);
+        };
+        if token.kind == kind {
+            return Ok(true);
+        }
+        self.unget();
+        if error { Err(()) } else { Ok(false) }
+    }
+
+    /// Follows `parse`: it reads the blocks whose tokens start in the column `indent` or right of it.
+    fn parse(&mut self, indent: usize) -> Parse {
+        while self.next < self.tokens.len() {
+            let Some(token) = self.get() else {
+                break;
+            };
+            if matches!(token.kind, Kind::Break | Kind::Newline) {
+                self.skip(Kind::Newline, false)?;
+                continue;
+            }
+            if token.column < indent {
+                self.unget();
+                break;
+            }
+            if token.column > indent {
+                self.unget();
+                self.build_verbatim(indent);
+                continue;
+            }
+            match token.kind {
+                Kind::Header => self.build_heading(token)?,
+                Kind::Rule => {
+                    self.mark(token, Mark::Syntax);
+                    self.skip(Kind::Newline, true)?;
+                }
+                Kind::Text => {
+                    self.unget();
+                    self.build_paragraph(indent)?;
+                }
+                Kind::Blockquote => {
+                    self.mark(token, Mark::Syntax);
+                    while self.get().is_some_and(|skipped| skipped.kind != Kind::Newline) {}
+                    let column = self.peek().map_or(0, |next| next.column);
+                    self.parse(column)?;
+                }
+                kind if kind.is_list() => {
+                    self.unget();
+                    self.build_list(indent)?;
+                }
+                _ => return Err(()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Follows `build_heading`: the `Heading` takes the text that follows its marker.
+    fn build_heading(&mut self, header: Token) -> Parse {
+        match self.get() {
+            Some(text) if text.kind == Kind::Text => {
+                self.skip(Kind::Newline, true)?;
+                let (header_line, text_line) = (self.line_of(header.offset), self.line_of(text.offset));
+                if header_line == text_line {
+                    let start = text.offset - self.starts[text_line];
+                    self.mark(text, Mark::Heading(start));
+                } else {
+                    self.mark(header, Mark::Syntax);
+                }
+            }
+            _ => {
+                self.unget();
+                self.mark(header, Mark::Syntax);
+            }
+        }
+        Ok(())
+    }
+
+    /// Follows `build_paragraph`: the lines of the text that start in the column `margin` join one paragraph.
+    fn build_paragraph(&mut self, margin: usize) -> Parse {
+        while let Some(token) = self.get() {
+            if token.kind == Kind::Text && token.column == margin {
+                if self.peek().is_some_and(|next| next.kind == Kind::Break) {
+                    break;
+                }
+                self.skip(Kind::Newline, true)?;
+            } else {
+                self.unget();
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Follows `build_verbatim`: the tokens that start right of the column `margin` make one block.
+    fn build_verbatim(&mut self, margin: usize) {
+        while let Some(token) = self.get() {
+            if token.kind == Kind::Newline {
+                continue;
+            }
+            if token.column <= margin {
+                self.unget();
+                break;
+            }
+            self.mark(token, Mark::Verbatim);
+        }
+    }
+
+    /// Follows `build_list`: the list items that start in the column `margin` make one list.
+    fn build_list(&mut self, margin: usize) -> Parse {
+        let mut list_type: Option<Kind> = None;
+        while let Some(token) = self.get() {
+            if !token.kind.is_list() || token.column < margin || list_type.is_some_and(|kind| kind != token.kind) {
+                self.unget();
+                break;
+            }
+            list_type = Some(token.kind);
+            let mut column = self.peek().map(|next| next.column);
+            if matches!(token.kind, Kind::Note | Kind::Label) {
+                if self.peek().is_some_and(|next| next.kind == Kind::Newline) {
+                    // The description is not on the line of the label, so the blank lines below it are skipped.
+                    while self.peek().is_some_and(|next| next.kind == Kind::Newline) {
+                        self.get();
+                    }
+                    column = self.peek().map(|next| next.column);
+                    match self.empty_label(token.kind, margin) {
+                        Empty::Continue => continue,
+                        Empty::Yes => break,
+                        Empty::No => {}
+                    }
+                }
+            }
+            self.parse(column.unwrap_or(0))?;
+        }
+        Ok(())
+    }
+
+    /// Tells whether the label that `build_list` has read has no description, from the token after its blank lines.
+    fn empty_label(&self, kind: Kind, margin: usize) -> Empty {
+        let Some(next) = self.peek() else {
+            return Empty::Yes;
+        };
+        if next.column < margin {
+            Empty::Yes
+        } else if next.column == margin {
+            if next.kind == kind {
+                Empty::Continue
+            } else if next.kind.is_list() {
+                Empty::Yes
+            } else {
+                Empty::No
+            }
+        } else {
+            Empty::No
+        }
+    }
+}
+
+/// Parses the lines of `text` as RDoc markup, and returns the mark of each line that the parser marks.
+/// A line with no mark is text, a paragraph or the text of a list item.
+pub(super) fn marks(lines: &[&str]) -> Vec<Option<Mark>> {
+    let text = lines.join("\n");
+    let mut starts = Vec::with_capacity(lines.len());
+    let mut offset = 0;
+    for line in lines {
+        starts.push(offset);
+        offset += line.len() + 1;
+    }
+    let mut parser = Parser { tokens: tokenize(&text), next: 0, current: None, starts, marks: vec![None; lines.len()] };
+    // An error of the parse stops it, and the lines after the error keep no mark.
+    let _ = parser.parse(0);
+    parser.marks
+}
