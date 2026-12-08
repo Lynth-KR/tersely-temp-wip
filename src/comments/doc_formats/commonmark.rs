@@ -56,11 +56,11 @@ enum BlockState {
 }
 
 /// This classifier keeps state across the rows and marks fenced code, indented code and link definitions.
-/// It copies a few patterns of CommonMark into a line-by-line state machine, and it approximates the block structure.
+/// It copies a few patterns of CommonMark into a line-by-line state machine, so its block structure is approximate.
 /// The readers whose doc tool parses the body as CommonMark use `cmark::body_roles` instead.
-/// The readers of the other tools keep this classifier until each gets a port of its own tool: dartdoc (`package:markdown`),
-/// KDoc (the Markdown parser of JetBrains), Scaladoc (wiki syntax of Scala 2, flexmark of Scala 3), Doxygen (`markdown.cpp`),
-/// LuaCATS, and YARD (RDoc).
+/// The other readers keep this classifier until each gets a port of its own tool.
+/// Those tools are dartdoc (`package:markdown`), KDoc (the Markdown parser of `JetBrains`), Scaladoc, Doxygen,
+/// `LuaCATS`, and YARD (`RDoc`).
 pub(crate) struct MarkdownCode<'a> {
     tags: Option<&'a Tags>,
     definitions: bool,

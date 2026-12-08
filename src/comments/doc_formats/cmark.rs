@@ -15,20 +15,23 @@ use crate::text::match_tag;
 /// This enum names the doc tool whose Markdown parser the roles follow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tool {
-    /// rustdoc: `main_body_opts` in `compiler/rustc_resolve/src/rustdoc.rs` sets the options of the parse.
+    /// The tool is rustdoc.
+    /// `main_body_opts` in `compiler/rustc_resolve/src/rustdoc.rs` sets the options of its parse.
     Rustdoc,
-    /// Swift DocC: `parseString` in `Sources/Markdown/Parser/CommonMarkConverter.swift` of swift-markdown (cmark-gfm).
+    /// The tool is Swift `DocC`, which parses with cmark-gfm.
+    /// `parseString` in `Sources/Markdown/Parser/CommonMarkConverter.swift` of swift-markdown sets the options.
     Swift,
-    /// Javadoc with Markdown comments (JEP 467): `DocCommentParser` of javac splits the block tags off, and the rest is CommonMark.
+    /// The tool is Javadoc with Markdown comments (JEP 467).
+    /// `DocCommentParser` of javac separates the block tags, and a Markdown parser reads the rest.
     JavadocMarkdown,
 }
 
 impl Tool {
-    /// Returns the extensions that the tool turns on.
+    /// Returns the extensions that the tool enables.
     /// Smart punctuation changes no line, so no tool sets it here.
     fn options(self) -> Options {
         match self {
-            // `main_body_opts`: tables, footnotes, strikethrough, task lists and smart punctuation.
+            // `main_body_opts` enables tables, footnotes, strikethrough, task lists and smart punctuation.
             Self::Rustdoc => {
                 Options::ENABLE_TABLES
                     | Options::ENABLE_FOOTNOTES
@@ -37,13 +40,13 @@ impl Tool {
             }
             // `parseString` attaches the cmark-gfm extensions `table`, `strikethrough` and `tasklist`.
             Self::Swift => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
-            // JEP 467: "Simple GFM pipe tables are supported".
+            // JEP 467 says that simple GFM pipe tables are supported.
             Self::JavadocMarkdown => Options::ENABLE_TABLES,
         }
     }
 
-    /// Reports whether the tool cuts off a block tag, a line that opens with `@`, before the parse.
-    /// `DocCommentParser.blockTags` of javac cuts the tags off, and the Markdown parser reads each part.
+    /// Reports whether the tool separates a block tag, a line that opens with `@`, before the parse.
+    /// `DocCommentParser.blockTags` of javac separates the tags, and the Markdown parser reads each part.
     fn splits_block_tags(self) -> bool {
         self == Self::JavadocMarkdown
     }
@@ -66,8 +69,8 @@ fn leading_blanks(text: &str) -> usize {
     text.chars().take_while(|ch| matches!(ch, ' ' | '\t')).count()
 }
 
-/// Returns the role of each row of `rows`: `Code` for each row of a code block, `Markup` for each row of a link
-/// reference definition, and `None` for the rest.
+/// Returns the role of each row of `rows`.
+/// A row of a code block is `Code`, a row of a link reference definition is `Markup`, and the rest is `None`.
 /// An HTML block, a table, and a footnote definition keep `None`, as in the readers that read them before.
 pub(crate) fn body_roles(rows: &[Row], tool: Tool) -> Vec<Option<Role>> {
     let texts: Vec<&str> = rows.iter().map(|row| row.text.as_str()).collect();
@@ -123,7 +126,7 @@ fn roles_of(lines: &[&str], options: Options) -> Vec<Option<Role>> {
         if let Event::Start(Tag::CodeBlock(kind)) = event {
             let fenced = matches!(kind, CodeBlockKind::Fenced(_));
             let span = span_of(&range);
-            // The range of a fence that its container ends can run over the blank rows after its last line.
+            // The range of a fence that its container ends can include the blank rows after its last line.
             let last = span.clone().rev().find(|&index| !lines[index].trim().is_empty()).unwrap_or(*span.start());
             for index in span.filter(|&index| index <= last) {
                 // A blank row inside indented code is no code, as it was before: it ends no block and starts none.
@@ -271,7 +274,7 @@ mod tests {
     fn the_extensions_of_each_tool_decide_the_roles() {
         // The sources are `main_body_opts` in `compiler/rustc_resolve/src/rustdoc.rs`, `parseString` in
         // `Sources/Markdown/Parser/CommonMarkConverter.swift` of swift-markdown, and JEP 467.
-        // `main_body_opts` of rustdoc turns on footnotes, so `[^a]: x` is a footnote and no definition.
+        // `main_body_opts` of rustdoc enables footnotes, so `[^a]: x` is a footnote and no definition.
         // `parseString` of swift-markdown attaches no footnote extension, so the line is a definition there.
         assert_eq!(roles(Tool::Rustdoc, &["[^a]: colour"]), [None]);
         assert_eq!(roles(Tool::Swift, &["[^a]: colour"]), [MARKUP]);
@@ -289,8 +292,8 @@ mod tests {
     }
 
     #[test]
-    fn javadoc_cuts_a_block_tag_off_before_the_parse() {
-        // `DocCommentParser.blockTags` of javac (`com/sun/tools/javac/parser/DocCommentParser.java`) cuts the tags off.
+    fn javadoc_separates_a_block_tag_before_the_parse() {
+        // `DocCommentParser.blockTags` of javac in `com/sun/tools/javac/parser` separates the tags.
         let tool = Tool::JavadocMarkdown;
         // The tag line is no paragraph continuation, so the four columns after it are code only after a blank line.
         assert_eq!(roles(tool, &["Does.", "@param x the x", "        wrapped"]), [None, None, None]);
@@ -306,7 +309,8 @@ mod tests {
 
     #[test]
     fn rustdoc_counts_spaces_and_tabs_when_it_removes_the_shared_indent() {
-        // `unindent_doc_fragments` in `compiler/rustc_resolve/src/rustdoc.rs` counts `' '` and `'\t'` and takes the minimum.
+        // `unindent_doc_fragments` in `compiler/rustc_resolve/src/rustdoc.rs` counts `' '` and `'\t'`.
+        // It removes the minimum.
         let mut rows = rows_of(&["    a", "", "    b"]);
         unindent_rustdoc(&mut rows);
         assert_eq!((rows[0].text.as_str(), rows[2].text.as_str()), ("a", "b"));
