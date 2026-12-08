@@ -269,6 +269,8 @@ mod tests {
 
     #[test]
     fn the_extensions_of_each_tool_decide_the_roles() {
+        // The sources are `main_body_opts` in `compiler/rustc_resolve/src/rustdoc.rs`, `parseString` in
+        // `Sources/Markdown/Parser/CommonMarkConverter.swift` of swift-markdown, and JEP 467.
         // `main_body_opts` of rustdoc turns on footnotes, so `[^a]: x` is a footnote and no definition.
         // `parseString` of swift-markdown attaches no footnote extension, so the line is a definition there.
         assert_eq!(roles(Tool::Rustdoc, &["[^a]: colour"]), [None]);
@@ -288,6 +290,7 @@ mod tests {
 
     #[test]
     fn javadoc_cuts_a_block_tag_off_before_the_parse() {
+        // `DocCommentParser.blockTags` of javac (`com/sun/tools/javac/parser/DocCommentParser.java`) cuts the tags off.
         let tool = Tool::JavadocMarkdown;
         // The tag line is no paragraph continuation, so the four columns after it are code only after a blank line.
         assert_eq!(roles(tool, &["Does.", "@param x the x", "        wrapped"]), [None, None, None]);
@@ -303,6 +306,7 @@ mod tests {
 
     #[test]
     fn rustdoc_counts_spaces_and_tabs_when_it_removes_the_shared_indent() {
+        // `unindent_doc_fragments` in `compiler/rustc_resolve/src/rustdoc.rs` counts `' '` and `'\t'` and takes the minimum.
         let mut rows = rows_of(&["    a", "", "    b"]);
         unindent_rustdoc(&mut rows);
         assert_eq!((rows[0].text.as_str(), rows[2].text.as_str()), ("a", "b"));
