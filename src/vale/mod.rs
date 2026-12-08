@@ -201,7 +201,8 @@ fn name_in_source(text: &str, index: usize, matched: &str) -> (usize, String) {
         start -= 1;
         end += 1;
     }
-    let slice = if end <= bytes.len() { text[start..end].to_string() } else { matched.to_string() };
+    // The match of Vale can differ from the source line, so its length can end inside a character of the line.
+    let slice = text.get(start..end).map_or_else(|| matched.to_string(), str::to_string);
     (start, slice)
 }
 
@@ -324,6 +325,11 @@ mod tests {
         assert_eq!(replacement_of("audit", &aliases).as_deref(), Some("check"));
         assert_eq!(replacement_of("Review", &aliases).as_deref(), Some("Check"));
         assert_eq!(replacement_of("other", &aliases), None);
+    }
+
+    #[test]
+    fn a_match_that_ends_inside_a_character_of_the_line_keeps_the_match() {
+        assert_eq!(name_in_source("자", 0, "x"), (0, "x".to_string()));
     }
 
     #[test]
