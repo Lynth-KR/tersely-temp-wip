@@ -104,6 +104,24 @@ fn rules_lists_all_rules_severities_and_supports_details_and_errors() -> TestRes
 }
 
 #[test]
+fn rules_does_not_panic_when_the_reader_closes_the_pipe() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    let mut child = std::process::Command::new(crate::common::rust_bin())
+        .arg("rules")
+        .current_dir(tmp.path())
+        .env("GIT_CEILING_DIRECTORIES", ceiling_dir(tmp.path())?)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    drop(child.stdout.take());
+    let mut stderr = String::new();
+    std::io::Read::read_to_string(&mut child.stderr.take().ok_or("no stderr")?, &mut stderr)?;
+    child.wait()?;
+    assert!(!stderr.contains("panicked"), "{stderr}");
+    Ok(())
+}
+
+#[test]
 fn outside_git_rules_and_check_msg_follow_nearest_pyproject() -> TestResult {
     let tmp = tempfile::tempdir()?;
     let ceiling = ceiling_dir(tmp.path())?;
