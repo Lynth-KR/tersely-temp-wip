@@ -24,6 +24,8 @@
     `go.rs` reads the `/* */` comments of Go too, and `csharp.rs` reads the `/** */` comments of C# too.
     `inline.rs` holds what the readers of Doxygen, Javadoc, KDoc and Scaladoc share.
     `commonmark.rs` holds the code and link definitions of Markdown, which the readers of Rust, Dart and Swift share.
+    `cmark.rs` turns the blocks of a Markdown parser into roles.
+    `comrak`, a port of cmark-gfm, parses Swift, and `pulldown-cmark` parses the other formats that read Markdown.
     `yard.rs` reads YARD, `ldoc.rs` reads LDoc, and `luacats.rs` reads LuaCATS.
     The hidden command `tersely debug roles <path>...` prints each comment row as a JSON line.
     A line holds the role and the prose start that the reader gives, and the text that goes to Vale.

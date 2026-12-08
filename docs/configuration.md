@@ -167,8 +167,9 @@ It is the comment of the declaration instead when the import is the only one and
 In Swift markup, Tersely reads the comment as `DocC` reads it.
 It cuts the markers as the Swift compiler does and takes the least indent off the lines.
 It reads block directives and Doxygen commands first, then Markdown.
-It parses the Markdown with `pulldown-cmark` and the extensions of swift-markdown: tables, strikethrough and task lists.
+It parses the Markdown with `comrak`, a port of cmark-gfm, and the extensions of swift-markdown: tables, strikethrough and task lists.
 A fence and an indented block are code where cmark-gfm puts them.
+A link definition is markup, and cmark-gfm takes it out of the tree.
 
 - The head of a callout, such as `- Parameter url:`, `- Returns:` or `- Note:`, is not prose, and its description is.
   The callouts are the tags of `TaggedListItemExtractor` in swift-docc, and they hold only in an item of a top-level bullet list.

@@ -6,16 +6,15 @@
 //! `DocC` parses the lines of the comment with `BlockDirectiveParser` of swift-markdown.
 //! It extracts the callouts and the parameters with `TaggedListItemExtractor` of swift-docc.
 //! The parser splits the lines into runs of Markdown, block directives (`@Name { }`) and Doxygen commands.
-//! The rows of a run take their roles from `cmark.rs`, and the heads of the callouts come from the event tree.
+//! The rows of a run take their roles from `cmark.rs`.
+//! The heads of the callouts come from the tree of `comrak`, a port of cmark-gfm.
 //!
 //! This file ports code of Swift, swift-markdown and swift-docc (Apache License 2.0), and Tersely changed it.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
-
-use crate::comments::doc_formats::cmark::{Tool, read_body};
+use crate::comments::doc_formats::cmark::{Kind, Mark, Tool, read_body, swift_marks};
 use crate::comments::doc_formats::commonmark::indent_of;
 use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::{Comment, Language};
@@ -127,8 +126,8 @@ struct Lead {
     end: usize,
 }
 
-/// The events of one parse, with their source ranges.
-type Events<'a> = Vec<(Event<'a>, Range<usize>)>;
+/// The steps of one parse, with their source ranges.
+type Events = Vec<(Mark, Range<usize>)>;
 
 /// Returns the indexes of the events that are direct children of the container that starts at `start`.
 fn children_of(events: &Events, start: usize) -> Vec<usize> {
@@ -136,14 +135,14 @@ fn children_of(events: &Events, start: usize) -> Vec<usize> {
     let mut depth = 0;
     for (index, (event, _)) in events.iter().enumerate().skip(start + 1) {
         match event {
-            Event::Start(_) => {
+            Mark::Start(_) => {
                 if depth == 0 {
                     found.push(index);
                 }
                 depth += 1;
             }
-            Event::End(_) if depth == 0 => break,
-            Event::End(_) => depth -= 1,
+            Mark::End(_) if depth == 0 => break,
+            Mark::End(_) => depth -= 1,
             _ if depth == 0 => found.push(index),
             _ => {}
         }
@@ -156,7 +155,7 @@ fn children_of(events: &Events, start: usize) -> Vec<usize> {
 fn lead_at(events: &Events, first: usize) -> Option<Lead> {
     let mut lead: Option<Lead> = None;
     for (event, range) in &events[first..] {
-        let Event::Text(text) = event else { break };
+        let Mark::Text(text) = event else { break };
         let lead = lead.get_or_insert(Lead { literal: String::new(), start: range.start, end: range.end });
         lead.literal.push_str(text);
         lead.end = range.end;
@@ -166,14 +165,10 @@ fn lead_at(events: &Events, first: usize) -> Option<Lead> {
 
 /// Returns the lead of the first paragraph of the container that starts at `start`.
 /// `extractTag` and `parseAsideTag` take the first `Text` of the first `Paragraph`.
-/// A tight list item has no `Paragraph` event, and a task list item opens with its marker.
 fn first_lead(events: &Events, start: usize) -> Option<Lead> {
-    let mut children =
-        children_of(events, start).into_iter().skip_while(|&at| matches!(events[at].0, Event::TaskListMarker(_)));
-    let first = children.next()?;
+    let first = *children_of(events, start).first()?;
     match events[first].0 {
-        Event::Start(Tag::Paragraph) => lead_at(events, first + 1),
-        Event::Text(_) => lead_at(events, first),
+        Mark::Start(Kind::Paragraph) => lead_at(events, first + 1),
         _ => None,
     }
 }
@@ -211,7 +206,8 @@ fn heads_of(rows: &[Row], root: bool) -> Heads {
         starts.push(offset);
         offset += row.text.len() + 1;
     }
-    let events: Events = Parser::new_ext(&text, Tool::Swift.options()).into_offset_iter().collect();
+    let lines: Vec<&str> = rows.iter().map(|row| row.text.as_str()).collect();
+    let events = swift_marks(&lines, &text);
     let (mut ends, mut cuts) = (HashMap::new(), HashMap::new());
     let row_of = |at: usize| starts.partition_point(|&start| start <= at).saturating_sub(1);
     let mut put = |end: usize| {
@@ -223,7 +219,7 @@ fn heads_of(rows: &[Row], root: bool) -> Heads {
     let mut stack: Vec<bool> = Vec::new();
     for (at, (event, range)) in events.iter().enumerate() {
         // The first content of a row in a block quote ends the `>` markers: the markers are no prose.
-        if quotes > 0 && !matches!(event, Event::Start(Tag::BlockQuote(_)) | Event::End(_) | Event::SoftBreak) {
+        if quotes > 0 && !matches!(event, Mark::Start(Kind::BlockQuote) | Mark::End(_) | Mark::SoftBreak) {
             let index = row_of(range.start);
             // A lazy continuation line has no marker, and the indent of its text stays.
             if rows[index].text.trim_start().starts_with('>') {
@@ -231,20 +227,20 @@ fn heads_of(rows: &[Row], root: bool) -> Heads {
             }
         }
         match event {
-            Event::Start(tag) => {
-                let top_list = matches!(tag, Tag::List(None)) && stack.is_empty();
-                let item_of_top = matches!(tag, Tag::Item) && stack.last() == Some(&true);
+            Mark::Start(kind) => {
+                let top_list = *kind == Kind::Bullets && stack.is_empty();
+                let item_of_top = *kind == Kind::Item && stack.last() == Some(&true);
                 if item_of_top && root {
                     visit_item(&events, at, &text, &mut put);
                 }
-                if matches!(tag, Tag::BlockQuote(_)) {
+                if *kind == Kind::BlockQuote {
                     quotes += 1;
                     visit_quote(&events, at, &text, &mut put);
                 }
                 stack.push(top_list);
             }
-            Event::End(end) => {
-                if matches!(end, TagEnd::BlockQuote(_)) {
+            Mark::End(kind) => {
+                if *kind == Kind::BlockQuote {
                     quotes -= 1;
                 }
                 stack.pop();
@@ -258,7 +254,7 @@ fn heads_of(rows: &[Row], root: bool) -> Heads {
 /// Reads a block quote as `Aside.init(_:)` and `parseAsideTag` do: any text before the first colon is its kind.
 fn visit_quote(events: &Events, quote: usize, source: &str, put: &mut impl FnMut(usize)) {
     let Some(&paragraph) = children_of(events, quote).first() else { return };
-    if !matches!(events[paragraph].0, Event::Start(Tag::Paragraph)) {
+    if !matches!(events[paragraph].0, Mark::Start(Kind::Paragraph)) {
         return;
     }
     let Some(lead) = lead_at(events, paragraph + 1) else { return };
@@ -283,7 +279,7 @@ fn visit_item(events: &Events, item: usize, source: &str, put: &mut impl FnMut(u
     }
     // `extractInnerTagOutline` reads the items of each bullet list that is a child of the item.
     for list in children_of(events, item) {
-        if !matches!(events[list].0, Event::Start(Tag::List(None))) {
+        if !matches!(events[list].0, Mark::Start(Kind::Bullets)) {
             continue;
         }
         for inner in children_of(events, list) {

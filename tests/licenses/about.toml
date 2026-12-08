@@ -1,5 +1,5 @@
 # The licenses that a crate of Tersely can have, in the order of preference for a crate with a choice.
-accepted = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib"]
+accepted = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib", "BSD-2-Clause", "Unicode-DFS-2016"]
 # The crates that the binary of a wheel links: no build or dev dependency, on the targets of the wheels.
 ignore-build-dependencies = true
 ignore-dev-dependencies = true

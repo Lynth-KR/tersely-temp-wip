@@ -3,11 +3,14 @@
 //!
 //! The tool parses the text of the comment as CommonMark, and `pulldown-cmark` is the parser of rustdoc.
 //! The parsers of the other tools aim at CommonMark too, and the `Tool` comments name where they differ.
-//! Its offsets tell which rows hold code and which hold a link reference definition.
+//! `comrak`, a port of cmark-gfm, reads the text for Swift `DocC`, which parses with cmark-gfm.
+//! Each parser tells which rows hold code and which hold a link reference definition.
+//! One mapping turns that into roles.
 //! The rows of tags, callouts, and commands belong to the readers of the formats, which call this module for the body.
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
+use comrak::nodes::{ListType, Node, NodeValue};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
 
 use crate::comments::doc_formats::dart::{BODY_END_RE, BODY_START_RE, TEMPLATE_RE};
@@ -22,6 +25,10 @@ pub(crate) enum Tool {
     Rustdoc,
     /// The tool is Swift `DocC`, which parses with cmark-gfm.
     /// `parseString` in `Sources/Markdown/Parser/CommonMarkConverter.swift` of swift-markdown sets the options.
+    /// `comrak` reads this tool, because it follows cmark-gfm where `pulldown-cmark` follows the spec.
+    /// The two differ in four forms.
+    /// A line of four columns of indent follows a table, and a table ends a paragraph that opens with a definition.
+    /// A label has a second definition, and a `---` line comes between two definitions.
     Swift,
     /// The tool is Javadoc with Markdown comments (JEP 467).
     /// JEP 467 reads the block tags apart from the body, and a Markdown parser reads the rest.
@@ -97,15 +104,14 @@ impl Tool {
                     | Options::ENABLE_STRIKETHROUGH
                     | Options::ENABLE_TASKLISTS
             }
-            // `parseString` attaches the cmark-gfm extensions `table`, `strikethrough` and `tasklist`.
             // `GFMFlavourDescriptor` of `markdown-jvm` adds tables, strikethrough, autolinks and task list items.
-            Self::Swift | Self::Kdoc => {
+            // The Doxygen manual lists tables, strikethrough and task lists.
+            Self::Kdoc | Self::Doxygen => {
                 Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
             }
             // JEP 467 says that simple GFM pipe tables are supported.
             // The manual of LDoc names the table syntax of discount.
             Self::JavadocMarkdown | Self::Ldoc | Self::Yard => Options::ENABLE_TABLES,
-            Self::Doxygen => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
             // The `default` preset of `markdown-it` enables `table` and `strikethrough`.
             Self::MarkdownIt => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
             // `MarkdownDocument` of dartdoc adds `TableSyntax` and `AlertBlockSyntax` to the block syntaxes.
@@ -114,7 +120,21 @@ impl Tool {
             Self::Dartdoc => Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_GFM,
             // LuaLS names no extension, so the parse is plain CommonMark.
             Self::LuaLs => Options::empty(),
+            Self::Swift => unreachable!("`comrak` reads Swift: see `comrak_options`"),
         }
+    }
+
+    /// Returns the options of `comrak` for the tool that it reads.
+    /// `parseString` attaches the cmark-gfm extensions `table`, `strikethrough` and `tasklist`, and sets `smart`.
+    /// It sets `CMARK_OPT_TABLE_SPANS`, which changes the attributes of a cell and no row.
+    /// It attaches no `autolink` and no `tagfilter`, and `comrak` leaves the other extensions off.
+    fn comrak_options() -> comrak::Options<'static> {
+        let mut options = comrak::Options::default();
+        options.extension.table = true;
+        options.extension.strikethrough = true;
+        options.extension.tasklist = true;
+        options.parse.smart = true;
+        options
     }
 
     /// Reports whether the tool separates a block tag, a line that opens with `@`, before the parse.
@@ -192,8 +212,7 @@ pub(crate) fn body_roles(rows: &[Row], tool: Tool) -> Vec<Option<Role>> {
         // `stripCommentDelimiters` trims the whole text before the tools run, so the first row loses its indent.
         texts[at] = texts[at].trim_start();
     }
-    let kept_roles =
-        if tool.splits_block_tags() { roles_by_tags(&texts, tool) } else { roles_of(&texts, tool.options()) };
+    let kept_roles = if tool.splits_block_tags() { roles_by_tags(&texts, tool) } else { roles_of(&texts, tool) };
     let mut roles = vec![None; rows.len()];
     for (&index, role) in kept.iter().zip(kept_roles) {
         roles[index] = role;
@@ -203,7 +222,7 @@ pub(crate) fn body_roles(rows: &[Row], tool: Tool) -> Vec<Option<Role>> {
 
 /// Returns the roles of `texts` when the tool parses each block tag as a part of its own.
 fn roles_by_tags(texts: &[&str], tool: Tool) -> Vec<Option<Role>> {
-    let whole = roles_of(texts, tool.options());
+    let whole = roles_of(texts, tool);
     // A line that opens with `@` outside code starts a block tag, and the text of the tag is a part of its own.
     let starts: Vec<usize> = texts
         .iter()
@@ -227,7 +246,7 @@ fn roles_by_tags(texts: &[&str], tool: Tool) -> Vec<Option<Role>> {
         if let Some(head) = &head {
             part[0] = head;
         }
-        roles[begin..end].copy_from_slice(&roles_of(&part, tool.options()));
+        roles[begin..end].copy_from_slice(&roles_of(&part, tool));
         if tagged {
             roles[begin] = None;
         }
@@ -237,49 +256,202 @@ fn roles_by_tags(texts: &[&str], tool: Tool) -> Vec<Option<Role>> {
 
 /// Returns the role of each line of `lines`, which one Markdown text of `tool` holds.
 pub(crate) fn text_roles(lines: &[&str], tool: Tool) -> Vec<Option<Role>> {
-    roles_of(lines, tool.options())
+    roles_of(lines, tool)
 }
 
 /// Returns the role of each line of one text that LDoc hands to its Markdown formatter.
 pub(crate) fn ldoc_roles(lines: &[&str]) -> Vec<Option<Role>> {
-    roles_of(lines, Tool::Ldoc.options())
+    roles_of(lines, Tool::Ldoc)
 }
 
-/// Parses `lines` as one CommonMark text and returns the role of each line.
-fn roles_of(lines: &[&str], options: Options) -> Vec<Option<Role>> {
+/// Where the blocks of one Markdown text lie, as the lines (from 0) that a parser reports.
+struct Blocks {
+    /// The line span of each code block, and whether a fence opens it.
+    code: Vec<(RangeInclusive<usize>, bool)>,
+    /// The line span of each link reference definition.
+    definitions: Vec<RangeInclusive<usize>>,
+}
+
+/// Parses `lines` as one Markdown text of `tool` and returns the role of each line.
+/// `Blocks` is the one mapping from the blocks of a parser to roles, and `pulldown-cmark` and `comrak` both feed it.
+fn roles_of(lines: &[&str], tool: Tool) -> Vec<Option<Role>> {
     let text = lines.join("\n");
-    let mut starts = Vec::with_capacity(lines.len());
-    let mut offset = 0;
-    for line in lines {
-        starts.push(offset);
-        offset += line.len() + 1;
-    }
-    let line_of = |at: usize| starts.partition_point(|&start| start <= at).saturating_sub(1);
-    let span_of = |range: &Range<usize>| line_of(range.start)..=line_of(range.end.saturating_sub(1).max(range.start));
+    let blocks = if tool == Tool::Swift { comrak_blocks(lines, &text) } else { pulldown_blocks(lines, &text, tool) };
     let mut roles = vec![None; lines.len()];
-    let mut parser = Parser::new_ext(&text, options).into_offset_iter();
-    for (event, range) in parser.by_ref() {
-        if let Event::Start(Tag::CodeBlock(kind)) = event {
-            let fenced = matches!(kind, CodeBlockKind::Fenced(_));
-            let span = span_of(&range);
-            // The range of a fence that its container ends can include the blank rows after its last line.
-            let last = span.clone().rev().find(|&index| !lines[index].trim().is_empty()).unwrap_or(*span.start());
-            for index in span.filter(|&index| index <= last) {
-                // A blank row inside indented code is no code, as it was before: it ends no block and starts none.
-                if fenced || !lines[index].trim().is_empty() {
-                    roles[index] = Some(Role::Code);
-                }
+    for (span, fenced) in blocks.code {
+        // The range of a fence that its container ends can include the blank rows after its last line.
+        let last = span.clone().rev().find(|&index| !lines[index].trim().is_empty()).unwrap_or(*span.start());
+        for index in span.filter(|&index| index <= last) {
+            // A blank row inside indented code is no code, as it was before: it ends no block and starts none.
+            if fenced || !lines[index].trim().is_empty() {
+                roles[index] = Some(Role::Code);
             }
         }
     }
-    for (_, definition) in parser.reference_definitions().iter() {
-        for index in span_of(&definition.span) {
+    for span in blocks.definitions {
+        for index in span {
             if roles[index].is_none() {
                 roles[index] = Some(Role::Markup);
             }
         }
     }
     roles
+}
+
+/// Returns the byte where each of `lines` starts in the text that joins them with a newline.
+fn line_starts(lines: &[&str]) -> Vec<usize> {
+    let mut offset = 0;
+    lines
+        .iter()
+        .map(|line| {
+            let start = offset;
+            offset += line.len() + 1;
+            start
+        })
+        .collect()
+}
+
+/// Returns the blocks that `pulldown-cmark` finds in `text`, the lines of which are `lines`.
+fn pulldown_blocks(lines: &[&str], text: &str, tool: Tool) -> Blocks {
+    let starts = line_starts(lines);
+    let line_of = |at: usize| starts.partition_point(|&start| start <= at).saturating_sub(1);
+    let span_of = |range: &Range<usize>| line_of(range.start)..=line_of(range.end.saturating_sub(1).max(range.start));
+    let mut blocks = Blocks { code: Vec::new(), definitions: Vec::new() };
+    let mut parser = Parser::new_ext(text, tool.options()).into_offset_iter();
+    for (event, range) in parser.by_ref() {
+        if let Event::Start(Tag::CodeBlock(kind)) = event {
+            blocks.code.push((span_of(&range), matches!(kind, CodeBlockKind::Fenced(_))));
+        }
+    }
+    // `pulldown-cmark` lists a link reference definition by its label, and only the first of a label.
+    blocks.definitions =
+        parser.reference_definitions().iter().map(|(_, definition)| span_of(&definition.span)).collect();
+    blocks
+}
+
+/// Returns the blocks that `comrak` finds in `text`, the lines of which are `lines`.
+/// cmark-gfm takes a link reference definition out of the tree and keeps no source range for it.
+/// The tree still holds each block that remains, with its lines.
+/// So a definition is a line that no block holds, and that holds more than the markers of its containers.
+fn comrak_blocks(lines: &[&str], text: &str) -> Blocks {
+    let arena = comrak::Arena::new();
+    let root = comrak::parse_document(&arena, text, &Tool::comrak_options());
+    let mut blocks = Blocks { code: Vec::new(), definitions: Vec::new() };
+    let mut held = vec![false; lines.len()];
+    for node in root.descendants() {
+        let data = node.data.borrow();
+        let span = data.sourcepos.start.line.saturating_sub(1)..=data.sourcepos.end.line.saturating_sub(1);
+        match &data.value {
+            NodeValue::CodeBlock(code) => blocks.code.push((span.clone(), code.fenced)),
+            NodeValue::Paragraph
+            | NodeValue::Heading(_)
+            | NodeValue::HtmlBlock(_)
+            | NodeValue::ThematicBreak(_)
+            | NodeValue::Table(_) => {}
+            _ => continue,
+        }
+        for index in span {
+            if let Some(slot) = held.get_mut(index) {
+                *slot = true;
+            }
+        }
+    }
+    for (index, line) in lines.iter().enumerate() {
+        if !held[index] && !after_markers(line).is_empty() {
+            blocks.definitions.push(index..=index);
+        }
+    }
+    blocks
+}
+
+/// Returns `line` without the markers of block quotes and list items that lead it, and without the blanks around them.
+fn after_markers(line: &str) -> &str {
+    let mut rest = line.trim_start();
+    loop {
+        let marker = if let Some(after) = rest.strip_prefix('>') {
+            Some(after)
+        } else if let Some(after) = rest.strip_prefix(['-', '+', '*']) {
+            (after.is_empty() || after.starts_with([' ', '\t'])).then_some(after)
+        } else {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            rest[digits..]
+                .strip_prefix(['.', ')'])
+                .filter(|after| digits > 0 && (after.is_empty() || after.starts_with([' ', '\t'])))
+        };
+        match marker {
+            Some(after) => rest = after.trim_start(),
+            None => return rest.trim_end(),
+        }
+    }
+}
+
+/// The kind of a block that `swift_marks` reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Paragraph,
+    BlockQuote,
+    /// A bullet list.
+    Bullets,
+    /// A list item, with or without a task marker.
+    Item,
+    /// Any other block, and each span of an inline.
+    Other,
+}
+
+/// One step through the tree that `comrak` makes of the text of Swift.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Start(Kind),
+    End(Kind),
+    Text(String),
+    SoftBreak,
+    /// An inline that holds no text, such as code, a hard break and inline HTML.
+    Other,
+}
+
+/// Returns the steps through the tree of `lines`, as Swift `DocC` parses them, each with its byte range in `text`.
+/// A task list item opens with no marker, and the item holds the text after it.
+pub(crate) fn swift_marks(lines: &[&str], text: &str) -> Vec<(Mark, Range<usize>)> {
+    let starts = line_starts(lines);
+    let arena = comrak::Arena::new();
+    let root = comrak::parse_document(&arena, text, &Tool::comrak_options());
+    let mut marks = Vec::new();
+    push_children(root, &starts, text.len(), &mut marks);
+    marks
+}
+
+/// Appends the steps of the children of `parent` to `marks`, in order.
+fn push_children(parent: Node<'_>, starts: &[usize], limit: usize, marks: &mut Vec<(Mark, Range<usize>)>) {
+    for node in parent.children() {
+        let (value, pos) = {
+            let data = node.data.borrow();
+            (data.value.clone(), data.sourcepos)
+        };
+        let offset = |line: usize, column: usize| (starts[line.clamp(1, starts.len()) - 1] + column).min(limit);
+        let range = offset(pos.start.line, pos.start.column.saturating_sub(1))..offset(pos.end.line, pos.end.column);
+        let kind = match value {
+            NodeValue::Text(literal) => {
+                marks.push((Mark::Text(literal.into_owned()), range));
+                continue;
+            }
+            NodeValue::SoftBreak => {
+                marks.push((Mark::SoftBreak, range));
+                continue;
+            }
+            NodeValue::LineBreak | NodeValue::Code(_) | NodeValue::HtmlInline(_) => {
+                marks.push((Mark::Other, range));
+                continue;
+            }
+            NodeValue::Paragraph => Kind::Paragraph,
+            NodeValue::BlockQuote => Kind::BlockQuote,
+            NodeValue::List(list) if list.list_type == ListType::Bullet => Kind::Bullets,
+            NodeValue::Item(_) | NodeValue::TaskItem(_) => Kind::Item,
+            _ => Kind::Other,
+        };
+        marks.push((Mark::Start(kind), range.clone()));
+        push_children(node, starts, limit, marks);
+        marks.push((Mark::End(kind), range));
+    }
 }
 
 /// Marks the rows of a Markdown doc comment that no other rule decided, with the roles of the parser of `tool`.
@@ -407,6 +579,30 @@ mod tests {
     }
 
     #[test]
+    fn swift_follows_cmark_gfm_where_pulldown_cmark_differs() {
+        let table = ["| a | b |", "|---|---|", "| 1 | 2 |", "      code"];
+        assert_eq!(roles(Tool::Swift, &table), [None, None, None, CODE]);
+        assert_eq!(roles(Tool::Rustdoc, &table), [None; 4]);
+        // A table ends a paragraph that opens with a definition, and the definition stays text.
+        let after_table = ["[a]: https://x", "| a | b |", "|---|---|"];
+        assert_eq!(roles(Tool::Swift, &after_table), [None; 3]);
+        assert_eq!(roles(Tool::Rustdoc, &after_table), [MARKUP, None, None]);
+        // A second definition of a label is a definition too.
+        let twice = ["[a]: https://x", "[a]: https://y"];
+        assert_eq!(roles(Tool::Swift, &twice), [MARKUP; 2]);
+        assert_eq!(roles(Tool::Rustdoc, &twice), [MARKUP, None]);
+        // A `---` line is paragraph text after a definition, and the next definition continues the paragraph.
+        let rule = ["[a]: https://x", "---", "[b]: https://y"];
+        assert_eq!(roles(Tool::Swift, &rule), [MARKUP, None, None]);
+        assert_eq!(roles(Tool::Rustdoc, &rule), [MARKUP, None, MARKUP]);
+        // The definitions of a quote and of a list item are rows too, and the markers alone are not.
+        assert_eq!(
+            roles(Tool::Swift, &["> [a]: /u", ">", "- [b]: /v", "-", "  text"]),
+            [MARKUP, None, MARKUP, None, None]
+        );
+    }
+
+    #[test]
     fn the_extensions_of_each_tool_decide_the_roles() {
         // The sources are `main_body_opts` in `compiler/rustc_resolve/src/rustdoc.rs`, `parseString` in
         // `Sources/Markdown/Parser/CommonMarkConverter.swift` of swift-markdown, and JEP 467.
@@ -419,11 +615,9 @@ mod tests {
                 .options()
                 .contains(Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS)
         );
-        assert!(
-            Tool::Swift
-                .options()
-                .contains(Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS)
-        );
+        // `comrak` reads the tables of Swift: cmark-gfm ends a table at a line with four columns of indent.
+        assert_eq!(roles(Tool::Swift, &["| a |", "|---|", "    c"]), [None, None, CODE]);
+        assert_eq!(roles(Tool::Rustdoc, &["| a |", "|---|", "    c"]), [None, None, None]);
         assert_eq!(Tool::JavadocMarkdown.options(), Options::ENABLE_TABLES);
         // `MarkdownDocument` of dartdoc adds the table, strikethrough and alert syntaxes.
         assert_eq!(
