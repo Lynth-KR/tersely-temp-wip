@@ -531,6 +531,8 @@ A folder below the root can hold its own configuration, as in ruff:
   Tersely reads each docstring by that style (see [Doc comment formats](#doc-comment-formats)).
 - `scaladoc-style` is the style of the Scaladoc comments of Scala code: `"markdown"` (the default) or `"wiki"`.
   Tersely reads each `/**` comment by that style.
+- `js-doc-style` is the style of the JSDoc comments of JavaScript code: `"jsdoc"` (the default) or `"jsdoc-markdown"`.
+  Tersely reads each `/**` comment by that style, and TypeScript follows TypeDoc whatever the key says.
 - `lua-doc-style` is the style of the doc comments of Lua code: `"luacats"` (the default), `"ldoc"` or `"ldoc-markdown"`.
   Tersely reads each doc comment by that style.
   A block that the style does not take is a comment.
