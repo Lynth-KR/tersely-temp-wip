@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Bulk suppression table that records existing error counts per file and rule.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -21,43 +21,42 @@ struct Entry {
     count: usize,
 }
 
+/// Keeps the rules of one file that record a positive count.
+fn positive(rules: impl IntoIterator<Item = (String, usize)>) -> BTreeMap<String, usize> {
+    rules.into_iter().filter(|&(_, count)| count > 0).collect()
+}
+
 /// Reads the suppressions table from `path`, or returns an empty table when absent.
 pub(crate) fn load(path: &Path) -> Result<Table> {
     if !path.is_file() {
         return Ok(Table::new());
     }
     let raw = fs::read_to_string(path).map_err(|err| Error::path_io(path, err))?;
-    let data: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|err| Error::baseline(format!("{} is not valid JSON: {err}", path.display())))?;
-    let saved: BTreeMap<String, BTreeMap<String, Entry>> = serde_json::from_value(data).map_err(|_| {
-        Error::baseline(format!(
-            "{} must map each path to rules, such as {{\"a.py\": {{\"Modals\": {{\"count\": 2}}}}}}",
-            path.display()
-        ))
-    })?;
-    let mut table = Table::new();
-    for (key, rules) in saved {
-        if !rules.is_empty() {
-            table.insert(key, rules.into_iter().map(|(rule, entry)| (rule, entry.count)).collect());
+    let saved: BTreeMap<String, BTreeMap<String, Entry>> = serde_json::from_str(&raw).map_err(|err| {
+        if err.classify() == serde_json::error::Category::Data {
+            Error::baseline(format!(
+                "{} must map each path to rules, such as {{\"a.py\": {{\"Modals\": {{\"count\": 2}}}}}}",
+                path.display()
+            ))
+        } else {
+            Error::baseline(format!("{} is not valid JSON: {err}", path.display()))
         }
-    }
-    Ok(table)
+    })?;
+    Ok(saved
+        .into_iter()
+        .map(|(key, rules)| (key, positive(rules.into_iter().map(|(rule, entry)| (rule, entry.count)))))
+        .filter(|(_, rules)| !rules.is_empty())
+        .collect())
 }
 
 /// Writes `table` to `path` in deterministic key order while dropping zero entries.
 pub(crate) fn save(path: &Path, table: &Table) -> Result<()> {
-    let mut data: BTreeMap<String, BTreeMap<String, Entry>> = BTreeMap::new();
-    for (key, rules) in table {
-        let mut kept: BTreeMap<String, Entry> = BTreeMap::new();
-        for (rule, &count) in rules {
-            if count > 0 {
-                kept.insert(rule.clone(), Entry { count });
-            }
-        }
-        if !kept.is_empty() {
-            data.insert(key.clone(), kept);
-        }
-    }
+    let data: BTreeMap<&String, BTreeMap<String, Entry>> = table
+        .iter()
+        .map(|(key, rules)| (key, positive(rules.iter().map(|(rule, &count)| (rule.clone(), count)))))
+        .filter(|(_, rules)| !rules.is_empty())
+        .map(|(key, rules)| (key, rules.into_iter().map(|(rule, count)| (rule, Entry { count })).collect()))
+        .collect();
     let mut json = serde_json::to_string_pretty(&data)
         .map_err(|err| Error::baseline(format!("failed to encode {}: {err}", path.display())))?;
     json.push('\n');
@@ -65,7 +64,7 @@ pub(crate) fn save(path: &Path, table: &Table) -> Result<()> {
 }
 
 /// Tallies current `Error` findings by file path and rule identifier.
-pub(crate) fn counts(found: &[(String, Finding)]) -> Table {
+fn counts(found: &[(String, Finding)]) -> Table {
     let mut table = Table::new();
     for (path, finding) in found {
         if finding.severity == Severity::Error {
@@ -76,7 +75,7 @@ pub(crate) fn counts(found: &[(String, Finding)]) -> Table {
 }
 
 /// Updates `table` with the error counts `now` for `checked` files, optionally scoped to `rules`.
-pub(crate) fn record(table: &Table, now: &Table, checked: &HashSet<String>, rules: Option<&HashSet<String>>) -> Table {
+fn record(table: &Table, now: &Table, checked: &HashSet<String>, rules: Option<&HashSet<String>>) -> Table {
     let mut new = table.clone();
     for key in checked {
         let entry = new.entry(key.clone()).or_default();
@@ -102,12 +101,7 @@ pub(crate) fn record(table: &Table, now: &Table, checked: &HashSet<String>, rule
 }
 
 /// Lowers recorded counts for `checked` files to the error counts `now` and drops `unread` files.
-pub(crate) fn prune<F: FnMut(&str) -> bool>(
-    table: &Table,
-    now: &Table,
-    checked: &HashSet<String>,
-    mut unread: F,
-) -> Table {
+fn prune<F: FnMut(&str) -> bool>(table: &Table, now: &Table, checked: &HashSet<String>, mut unread: F) -> Table {
     let mut new = Table::new();
     for (key, entry) in table {
         if checked.contains(key) || !unread(key) {
@@ -134,9 +128,6 @@ pub(crate) struct Stale {
     pub(crate) now: usize,
 }
 
-/// Pair of kept findings and the stale records.
-pub(crate) type AppliedBaseline = (Vec<(String, Finding)>, Vec<Stale>);
-
 /// Options controlling baseline synchronization against the current lint run.
 pub(crate) struct SyncOptions<'a> {
     pub(crate) location: &'a Path,
@@ -154,50 +145,49 @@ pub(crate) struct SyncOutcome {
 
 /// Synchronizes the baseline suppressions file and filters out recorded findings.
 pub(crate) fn sync<F: FnMut(&str) -> bool>(
-    found: Vec<(String, Finding)>,
-    checked: &HashSet<String>,
+    mut found: Vec<(String, Finding)>,
+    checked: &[String],
     options: &SyncOptions<'_>,
     unread: F,
 ) -> Result<SyncOutcome> {
     let mut table = load(options.location)?;
+    let recording = options.suppress_all || !options.suppress_rules.is_empty();
+    if table.is_empty() && !recording && !options.prune {
+        return Ok(SyncOutcome { findings: found, unpruned: Vec::new(), recorded_files: None });
+    }
+    let checked_set: HashSet<String> = checked.iter().cloned().collect();
     let now = counts(&found);
     let mut recorded_files = None;
-    if options.suppress_all || !options.suppress_rules.is_empty() {
+    if recording {
         let filter = if options.suppress_all { None } else { Some(options.suppress_rules) };
-        table = record(&table, &now, checked, filter);
+        table = record(&table, &now, &checked_set, filter);
         save(options.location, &table)?;
-        recorded_files = Some(checked.len());
+        recorded_files = Some(checked_set.len());
     }
     if options.prune {
-        table = prune(&table, &now, checked, unread);
+        table = prune(&table, &now, &checked_set, unread);
         save(options.location, &table)?;
     }
     if table.is_empty() {
         return Ok(SyncOutcome { findings: found, unpruned: Vec::new(), recorded_files });
     }
-    let (findings, unpruned) = apply(&found, &table, &now, checked);
-    Ok(SyncOutcome { findings, unpruned, recorded_files })
+    let unpruned = apply(&mut found, &table, &now, &checked_set);
+    Ok(SyncOutcome { findings: found, unpruned, recorded_files })
+}
+
+/// Reports whether `finding` stays: only an error of a rule with more errors than recorded stays.
+fn survives(
+    finding: &Finding,
+    now: Option<&BTreeMap<String, usize>>,
+    recorded: Option<&BTreeMap<String, usize>>,
+) -> bool {
+    let count = |rules: Option<&BTreeMap<String, usize>>| rules.and_then(|rules| rules.get(&finding.rule)).copied();
+    finding.severity != Severity::Error || count(now).unwrap_or(0) > count(recorded).unwrap_or(0)
 }
 
 /// Filters out suppressed error counts and returns stale entries for `checked` files, given the counts `now`.
-pub(crate) fn apply(
-    found: &[(String, Finding)],
-    table: &Table,
-    now: &Table,
-    checked: &HashSet<String>,
-) -> AppliedBaseline {
-    let kept = found
-        .iter()
-        .filter(|(path, finding)| {
-            if finding.severity != Severity::Error {
-                return true;
-            }
-            let current = now.get(path).and_then(|m| m.get(&finding.rule)).copied().unwrap_or(0);
-            let recorded = table.get(path).and_then(|m| m.get(&finding.rule)).copied().unwrap_or(0);
-            current > recorded
-        })
-        .cloned()
-        .collect();
+fn apply(found: &mut Vec<(String, Finding)>, table: &Table, now: &Table, checked: &HashSet<String>) -> Vec<Stale> {
+    found.retain(|(path, finding)| survives(finding, now.get(path), table.get(path)));
     let mut stale = Vec::new();
     for (key, rules) in table {
         if !checked.contains(key) {
@@ -210,7 +200,7 @@ pub(crate) fn apply(
             }
         }
     }
-    (kept, stale)
+    stale
 }
 
 /// Filters out the errors of one file that its `recorded` counts cover.
@@ -218,11 +208,15 @@ pub(crate) fn apply_file(findings: &mut Vec<Finding>, recorded: Option<&BTreeMap
     let Some(recorded) = recorded else {
         return;
     };
-    let mut now: HashMap<String, usize> = HashMap::new();
+    let mut now: BTreeMap<String, usize> = BTreeMap::new();
     for finding in findings.iter().filter(|f| f.severity == Severity::Error) {
-        *now.entry(finding.rule.clone()).or_insert(0) += 1;
+        if let Some(count) = now.get_mut(&finding.rule) {
+            *count += 1;
+        } else {
+            now.insert(finding.rule.clone(), 1);
+        }
     }
-    findings.retain(|f| f.severity != Severity::Error || now[&f.rule] > recorded.get(&f.rule).copied().unwrap_or(0));
+    findings.retain(|finding| survives(finding, Some(&now), Some(recorded)));
 }
 
 #[cfg(test)]
@@ -247,7 +241,13 @@ mod tests {
         assert_eq!(reloaded, BTreeMap::from([("b.py".to_string(), BTreeMap::from([("Modals".to_string(), 2)]))]));
 
         fs::write(&path, "{\"a.py\": {\"Modals\": {\"count\": true}}}")?;
-        assert!(matches!(load(&path), Err(Error::Baseline(_))));
+        assert!(matches!(load(&path), Err(Error::Baseline(ref msg)) if msg.contains("must map each path")));
+
+        fs::write(&path, "{\"a.py\": ")?;
+        assert!(matches!(load(&path), Err(Error::Baseline(ref msg)) if msg.contains("is not valid JSON")));
+
+        fs::write(&path, "{\"a.py\": {\"Modals\": {\"count\": 0}}}")?;
+        assert_eq!(load(&path)?, Table::new());
 
         fs::write(&path, "{\"a.py\": {\"Modals\": {\"count\": -1}}}")?;
         assert!(matches!(load(&path), Err(Error::Baseline(_))));
@@ -269,7 +269,8 @@ mod tests {
         assert!(!recorded["a.py"].contains_key("Fragment"));
         assert!(!recorded.contains_key("b.py"));
 
-        let (kept, stale) = apply(&found, &recorded, &counts(&found), &checked);
+        let mut kept = found.clone();
+        let stale = apply(&mut kept, &recorded, &counts(&found), &checked);
         assert_eq!(kept.len(), 2);
         assert_eq!(stale, Vec::new());
 
@@ -277,7 +278,8 @@ mod tests {
             ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),
             ("a.py".to_string(), test_finding(3, "Fragment", "f1", 1)),
         ];
-        let (kept2, stale2) = apply(&one_less, &recorded, &counts(&one_less), &checked);
+        let mut kept2 = one_less.clone();
+        let stale2 = apply(&mut kept2, &recorded, &counts(&one_less), &checked);
         assert_eq!(kept2.len(), 1);
         assert_eq!(stale2, vec![Stale { path: "a.py".to_string(), rule: "Modals".to_string(), recorded: 2, now: 1 }]);
 
@@ -311,7 +313,7 @@ mod tests {
     -> std::result::Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
         let location = dir.path().join(DEFAULT_FILE);
-        let checked = HashSet::from(["a.py".to_string()]);
+        let checked = vec!["a.py".to_string()];
         let empty_rules = HashSet::new();
         let initial = vec![
             ("a.py".to_string(), test_finding(1, "Modals", "m1", 1)),

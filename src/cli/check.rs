@@ -201,7 +201,7 @@ fn suppress_findings(
     root: &Path,
     args: &CheckArgs,
     found: Vec<(String, Finding)>,
-    checked: &HashSet<String>,
+    checked: &[String],
     resolver: &mut Resolver,
 ) -> Result<baseline::SyncOutcome> {
     let location = match &args.suppressions_location {
@@ -484,8 +484,7 @@ fn check(args: &CheckArgs) -> Result<ExitStatus> {
         (run(&root, &paths, &mut resolver, &texts)?, BTreeMap::new())
     };
 
-    let checked_set: HashSet<String> = paths.iter().cloned().collect();
-    let suppressed = suppress_findings(&root, args, raw_found, &checked_set, &mut resolver)?;
+    let suppressed = suppress_findings(&root, args, raw_found, &paths, &mut resolver)?;
     let mut raw_found = suppressed.findings;
     let unpruned = suppressed.unpruned;
 
