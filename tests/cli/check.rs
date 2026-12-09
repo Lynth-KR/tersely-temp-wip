@@ -608,17 +608,8 @@ fn source_text_checks_entities_code_name_token_ignores_and_vale_comments() -> Te
             .into_iter()
             .map(|f| (f.line, f.rule))
             .collect();
-    assert_eq!(
-        vale_items,
-        [
-            (3, "Suppression".to_string()),
-            (4, "Modals".to_string()),
-            (5, "Suppression".to_string()),
-            (7, "Suppression".to_string()),
-            (8, "PassiveVoice".to_string()),
-            (9, "Suppression".to_string()),
-        ]
-    );
+    // A comment of Vale is an HTML comment like any other: it disables no rule, and it is no finding.
+    assert_eq!(vale_items, [(4, "Modals".to_string()), (8, "PassiveVoice".to_string())]);
     Ok(())
 }
 

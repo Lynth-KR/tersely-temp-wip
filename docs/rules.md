@@ -105,4 +105,3 @@ Tersely decides once which text is prose, and every rule reads that decision.
   A list continues the paragraph right before it.
 - Each character of a block keeps its place in the source, so a finding has the path, the line and the column of the source.
   The rule ID of a rule of prose is the name of its file, such as `PhrasalVerbs`.
-- `tersely check` does not read a `.vale.ini` of the repository.

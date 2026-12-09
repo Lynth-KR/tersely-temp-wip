@@ -246,8 +246,6 @@ On a line that ends with a hard line break, the two spaces or the backslash come
 - A rule of a directive that suppresses no finding is an `UnusedSuppression` finding, a `warning` by default.
   The message says whether the rule has no finding there, or whether the configuration disables the rule.
 - The prose rules skip a directive, and a directive is not a linter exception.
-- Tersely does not read the comments of Vale, such as `<!-- vale off -->` or `<!-- vale Tersely.Modals = NO -->`.
-  A comment of Vale disables no rule, and on a line of its own it is a `Suppression` finding.
 - Directives work in every mode.
   `check --ignore-directives` makes every directive suppress nothing, and Tersely does not judge the directives.
 

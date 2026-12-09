@@ -106,8 +106,7 @@ pub(crate) fn markdown_findings(
 ) -> Vec<Finding> {
     let directives = markdown::directive_comments(view);
     let directive_keys = directives.keys().copied();
-    let (directive_list, mut problems) = suppressions(&directives, directive_keys);
-    problems.extend(markdown::vale_comments(view, lines));
+    let (directive_list, problems) = suppressions(&directives, directive_keys);
 
     let measured = markdown::strip_inline_directives(view, lines);
     markdown::lead_free(&mut view.units, &measured);

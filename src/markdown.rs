@@ -8,15 +8,12 @@ use std::sync::{Arc, LazyLock};
 use regex::Regex;
 
 use crate::comments::extract::Comment;
-use crate::diagnostic::{Finding, Severity};
 use crate::document::{Piece, RawLine, Segment, Unit, View, markdown_segment};
 use crate::ignores::{IgnorePattern, blank, mask};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
 static DIRECTIVE_RE: LazyLock<Regex> =
     LazyLock::new(|| crate::compile_regex(r"\A\s*(?:<!--\s*(tersely:.*?)\s*-->|\.\.\s+(tersely:.*?))\s*\z"));
-
-static VALE_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(<!--\s*)(vale)\b"));
 
 pub(crate) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
 
@@ -72,39 +69,21 @@ pub(crate) fn inline_directive_lines(view: &View) -> HashSet<usize> {
         .collect()
 }
 
-/// Reports standalone Vale comments such as `<!-- vale off -->` as `Suppression` errors.
-pub(crate) fn vale_comments(view: &View, lines: &[String]) -> Vec<Finding> {
-    let message = "Tersely does not read a comment of Vale: write a tersely: directive with a reason";
-    let re = &*VALE_COMMENT_RE;
-    view.html
-        .keys()
-        .filter_map(|&number| {
-            lines
-                .get(number.saturating_sub(1))
-                .filter(|line| re.is_match(line))
-                .map(|_| Finding::new(number, "Suppression", message, Severity::Error, 1))
-        })
-        .collect()
-}
-
-/// Blanks the word `vale` of each `<!-- vale ... -->` marker and each match of `block-ignores`.
+/// Blanks each match of `block-ignores`.
 /// It masks `token-ignores` too, and it keeps the line numbers intact.
 pub(crate) fn blanked<'a>(
     text: &'a str,
     block_patterns: &[IgnorePattern],
     token_patterns: &[IgnorePattern],
 ) -> Cow<'a, str> {
-    let text = VALE_COMMENT_RE
-        .replace_all(text, |caps: &regex::Captures<'_>| format!("{}{}", &caps[1], " ".repeat(caps[2].len())));
-
     let text = if block_patterns.is_empty() {
-        text
+        Cow::Borrowed(text)
     } else {
         let mut byte_spans = Vec::new();
         for re in block_patterns {
-            re.find_ranges(&text, &mut byte_spans);
+            re.find_ranges(text, &mut byte_spans);
         }
-        if byte_spans.is_empty() { text } else { Cow::Owned(blank(&text, &byte_spans)) }
+        if byte_spans.is_empty() { Cow::Borrowed(text) } else { Cow::Owned(blank(text, &byte_spans)) }
     };
 
     if token_patterns.is_empty() {
@@ -230,11 +209,11 @@ mod tests {
     }
 
     #[test]
-    fn blanked_replaces_vale_comments_and_ignores() {
+    fn blanked_replaces_block_ignores() {
         let block_ignores = compile_ignore_patterns(&[r"Skip block\.".to_string()]);
         let text = "<!-- vale off -->\nSkip block.\nKeep.";
         let out = blanked(text, &block_ignores, &[]);
-        assert_eq!(out, "<!--      off -->\n           \nKeep.");
+        assert_eq!(out, "<!-- vale off -->\n           \nKeep.");
     }
 
     #[test]
