@@ -23,6 +23,9 @@
   - The tokens of the code of a file without its comments, which the check of changes reads.
   A new item that Tersely needs goes into that list, and an item that only Tersely uses lives in Tersely.
   `Place::on` builds a place for a test, and it exists only with the feature `testing`, which `tersely` enables in its `[dev-dependencies]`.
+  `crates/proseloot/src/dump.rs` writes a `ProseMap` as one line of JSON, and its places as runs that give each byte its place back.
+  The command `proseloot dump FILE...` (`src/main.rs`, behind the default feature `cli`) prints that line for each file.
+  `tersely` takes the library without `cli`.
 - Tersely decides once which text is prose, and every rule reads that decision:
   - `crates/proseloot/src/comments/extract/` reads the comments of a file, and `crates/proseloot/src/comments/classify.rs` decides which comment lines are prose.
     `crates/proseloot/src/comments/doc_formats/` holds a reader for each format of doc comments that Tersely supports.

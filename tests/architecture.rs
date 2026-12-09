@@ -582,7 +582,8 @@ fn non_cli_modules_do_not_print_to_stdout_or_stderr() -> Result<(), Box<dyn Erro
     let mut offenders = Vec::new();
     for (rel, path) in source_files()? {
         let rel = rel.as_path();
-        if rel == Path::new("main.rs") || rel.starts_with("cli") {
+        let command = [Path::new("main.rs"), Path::new("crates/proseloot/src/main.rs")].contains(&rel);
+        if command || rel.starts_with("cli") {
             continue;
         }
         let source = fs::read_to_string(&path)?;

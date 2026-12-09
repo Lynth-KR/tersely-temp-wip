@@ -5,6 +5,7 @@
 
 mod comments;
 mod document;
+mod dump;
 mod error;
 mod glob;
 mod ignores;
@@ -20,6 +21,7 @@ pub use comments::classify::blocks;
 pub use comments::doc_formats::{DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, RubyDocStyle, ScaladocStyle};
 pub use comments::extract::{comments_of, language_of, readable};
 pub use document::ensure_placeable;
+pub use dump::{place_runs, places_from_runs, prosemap_json};
 pub use error::Error;
 pub use ignores::{IgnorePattern, compile_ignore_patterns};
 pub use markdown::{hard_break_lines, is_document, is_markdown, is_rst, lead_free};

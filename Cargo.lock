@@ -629,10 +629,12 @@ dependencies = [
 name = "proseloot"
 version = "0.0.0"
 dependencies = [
+ "clap",
  "comrak",
  "fancy-regex",
  "html5gum",
  "pulldown-cmark",
+ "rayon",
  "regex",
  "sentencex",
  "serde",

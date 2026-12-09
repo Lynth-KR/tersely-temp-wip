@@ -10,10 +10,20 @@ license = "MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND Apache-2.0 
 publish = false
 
 [features]
+default = ["cli"]
+# The command `proseloot`, which a caller of the library does not need.
+cli = ["dep:clap", "dep:rayon"]
 # The helpers that tests use to build units: `Place::on`.
 testing = []
 
+[[bin]]
+name = "proseloot"
+path = "src/main.rs"
+required-features = ["cli"]
+
 [dependencies]
+clap = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
 comrak = { version = "=1.2.0", default-features = false }
 fancy-regex = { workspace = true }
 html5gum = "=0.9.2"
