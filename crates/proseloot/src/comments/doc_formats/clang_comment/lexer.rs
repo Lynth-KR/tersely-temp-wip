@@ -4,7 +4,7 @@
 //! This file ports `CommentLexer.cpp` and `CommentLexer.h` of `clang/lib/AST` and `clang/include/clang/AST` of LLVM at
 //! the tag `llvmorg-23.1.7`.
 //! The original files are under the Apache License v2.0 with LLVM Exceptions.
-//! Tersely changed this port:
+//! proseloot changed this port:
 //! - The input is the text of the rows of a comment.
 //!   `comments/extract` freed it from the markers (`///`, `/**`, `*/`) and from the stars of a C comment.
 //!   So `LCS_BeforeComment`, `LCS_BetweenComments`, `findBCPLCommentEnd`, `findCCommentEnd` and

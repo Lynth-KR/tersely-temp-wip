@@ -5,11 +5,10 @@ use crate::assets::CODE_NAME;
 use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules};
+use crate::suppress::{directive_comments, strip_inline_directives};
 use crate::suppress::{settle, suppressions};
 use crate::util::sorted_unique;
-use proseloot::{
-    CodeRead, Language, ProseMap, directive_comments, hard_break_lines, lead_free, strip_inline_directives,
-};
+use proseloot::{CodeRead, Language, ProseMap, hard_break_lines, lead_free};
 
 /// Runs built-in comment rules on `source`, merges `alerts`, and settles directives.
 pub(crate) fn source_findings(

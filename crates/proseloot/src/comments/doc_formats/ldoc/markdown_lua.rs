@@ -12,7 +12,7 @@
 //! It uses the same license as Lua, the MIT license.
 //! The version 0.32 that LDoc bundles as `ldoc/markdown.lua` has the same code, apart from the command line.
 //!
-//! Tersely changed the code: it keeps only what decides the role of a source row.
+//! proseloot changed the code: it keeps only what decides the role of a source row.
 //! The port reports, for each row, whether the formatter shows it as code, drops it, or shows it as text.
 //! It builds no HTML, and it omits these parts of the file:
 //!

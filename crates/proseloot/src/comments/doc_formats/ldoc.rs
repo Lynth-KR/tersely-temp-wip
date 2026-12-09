@@ -5,7 +5,7 @@
 //! The files `ldoc/lang.lua` and `ldoc/parse.lua` decide which comments are doc comments and how they split into tags.
 //! The file `ldoc/doc.lua` gives the kind of each tag, and `ldoc/markup.lua` renders the text.
 //! LDoc renders its text as plain text unless the project sets a Markdown `format` in its `config.ld`.
-//! Tersely knows that from the style `ldoc-markdown`, which follows `markdown.lua`, or `ldoc-commonmark`.
+//! proseloot knows that from the style `ldoc-markdown`, which follows `markdown.lua`, or `ldoc-commonmark`.
 
 mod markdown_lua;
 
@@ -58,7 +58,7 @@ enum Shape {
     /// LDoc does not render the value: it keeps a name, a flag or a setting, or drops the tag.
     Hidden,
     /// LDoc renders the value, but the value is a version, a date, a name or a reference.
-    /// Tersely reads such a value as markup in every format, because a value is no sentence.
+    /// proseloot reads such a value as markup in every format, because a value is no sentence.
     Value,
 }
 
@@ -656,7 +656,7 @@ mod tests {
     #[test]
     fn the_text_of_the_tags_that_ldoc_shows_is_prose_unless_it_is_a_value() -> TestResult {
         // The template `ldoc/html/ldoc_ltp.lua` shows `@author`, `@copyright`, `@release` and `@license` with `M(...)`.
-        // Their values are names and versions, so Tersely reads them as markup.
+        // Their values are names and versions, so proseloot reads them as markup.
         // The function `doc.error_macro` in `ldoc/doc.lua` makes `@error` a `return`.
         let text = doc("@author Jane Doe\n@copyright 2020 Jane\n@license MIT\n@release 1.2\n@error If it fails.");
         assert_eq!(prose_of(&text, &Tags::default(), ldoc_style())?, owned(&["Does a thing.", "If it fails."]));

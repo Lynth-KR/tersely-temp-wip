@@ -5,7 +5,7 @@
 //! at the tag `llvmorg-23.1.7`.
 //! It ports the nodes that the actions of `CommentSema.cpp` build too.
 //! The original files are under the Apache License v2.0 with LLVM Exceptions.
-//! Tersely changed this port:
+//! proseloot changed this port:
 //! - The lexer runs first and gives all tokens, because its state does not depend on the parser.
 //!   `consumeToken`, `putBack` and `MoreLATokens` become an index into the tokens.
 //!   A token that the retokenizer read in part gets its new start in place (`putBackLeftoverTokens`).

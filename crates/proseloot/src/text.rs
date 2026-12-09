@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Tersely shares these helpers for lines, characters and columns, and for inline code spans, across its modules.
+//! proseloot shares these helpers for lines, characters and columns, and for inline code spans, across its modules.
 
 mod directives;
 mod tags;

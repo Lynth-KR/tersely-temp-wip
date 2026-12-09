@@ -996,7 +996,7 @@ mod tests {
     #[test]
     fn the_tags_of_a_value_are_markup_and_the_description_of_the_others_is_prose() {
         // The specification, section "Block Tags", has a tag start at an `@` that opens a line.
-        // ADR 22 makes a version, a date, a name, a reference or a label markup.
+        // A version, a date, a name, a reference or a label is markup in every format.
         let rows = rows_of(&[
             "Does it.",
             "@param x the x",

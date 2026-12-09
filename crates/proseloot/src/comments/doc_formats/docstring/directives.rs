@@ -11,9 +11,9 @@ use Body::{Code, Markup as BodyMarkup};
 /// The options that a directive takes (`option_spec`).
 #[derive(Clone, Copy)]
 pub(super) enum Options {
-    /// The directive has no `option_spec`, so Tersely reads no field list of options.
+    /// The directive has no `option_spec`, so proseloot reads no field list of options.
     None,
-    /// The directive has an `option_spec` of options that Tersely does not check.
+    /// The directive has an `option_spec` of options that proseloot does not check.
     Any,
     /// The directive has an `option_spec` with these names.
     Names(&'static [&'static str]),

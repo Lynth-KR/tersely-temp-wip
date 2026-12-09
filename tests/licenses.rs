@@ -183,10 +183,12 @@ fn ported_files_say_what_ports_toml_says() -> TestResult {
                 expressions.push(if spdx.contains(" OR ") { format!("({spdx})") } else { spdx.to_string() });
             }
             holders.extend(port.copyright.iter().cloned());
-            // Apache License 2.0, section 4(b): a changed file says that it changed.
+            // Apache License 2.0, section 4(b): a changed file says that it changed, with the name of its crate.
             let spdx = port.spdx.as_deref().unwrap_or_default();
             if spdx.starts_with("Apache-2.0") && !spdx.contains(" OR ") {
-                assert!(fs::read_to_string(root().join(file))?.contains("Tersely changed"), "{file} says no change");
+                let changed =
+                    if file.starts_with("crates/proseloot/") { "proseloot changed" } else { "Tersely changed" };
+                assert!(fs::read_to_string(root().join(file))?.contains(changed), "{file} says no change");
             }
         }
         let expected = expressions.join(" AND ");

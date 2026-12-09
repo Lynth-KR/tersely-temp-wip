@@ -3,8 +3,8 @@
 //!
 //! The docstring reader decides which rows are prose, markup and code.
 //! The prose rows make segments, which the Markdown format reads as it reads a comment.
-//! A comment of the form `.. tersely: ...` is a directive.
-//! It is in `ProseMap::html`, as the HTML comment of Markdown is.
+//! A markup row that starts with `..`, such as a comment, goes to `ProseMap::html`.
+//! An HTML block of Markdown goes there too, so a tool finds its directives in one place.
 
 use crate::comments::classify::dedent_pieces;
 use crate::comments::doc_formats::docstring::Docstring;
@@ -68,7 +68,7 @@ fn segments_of(rows: &[Row], view: &mut ProseMap) -> Vec<Segment> {
         match row.role {
             Some(Role::Markup) => {
                 let text = row.text.trim();
-                if text.strip_prefix("..").is_some_and(|rest| rest.trim_start().starts_with("tersely:")) {
+                if text.starts_with("..") {
                     view.html.insert(row.number, text.to_string());
                 }
                 close(&mut pieces, &mut blanks, &mut segments);
@@ -132,10 +132,10 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_that_starts_with_tersely_is_a_directive() {
-        let view = read("Text.\n\n.. tersely: off[Modals] quotes a guide\n\nMore.\n\n.. other comment\n");
-        assert_eq!(view.html.len(), 1);
-        assert_eq!(view.html.get(&3).map(String::as_str), Some(".. tersely: off[Modals] quotes a guide"));
+    fn each_comment_is_markup_in_html() {
+        let view = read("Text.\n\n.. lint: off[Rule] quotes a guide\n\nMore.\n\n.. other comment\n");
+        assert_eq!(view.html.get(&3).map(String::as_str), Some(".. lint: off[Rule] quotes a guide"));
+        assert_eq!(view.html.get(&7).map(String::as_str), Some(".. other comment"));
         assert_eq!(units(&view), [(Scope::Paragraph, "Text."), (Scope::Paragraph, "More.")]);
     }
 }

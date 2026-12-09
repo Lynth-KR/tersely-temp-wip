@@ -7,11 +7,8 @@ use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::engine::Reuse;
 use crate::rules::ONE_SENTENCE_PER_LINE;
-use crate::suppress::suppressions;
-use proseloot::{
-    CONTINUATION_LEAD_RE, HARD_BREAK_RE, LINE_LEAD_RE, Unit, directive_comments, inline_directive_lines, lead_free,
-    read_markdown,
-};
+use crate::suppress::{directive_comments, inline_directive_lines, suppressions};
+use proseloot::{CONTINUATION_LEAD_RE, HARD_BREAK_RE, LINE_LEAD_RE, Unit, lead_free, read_markdown};
 
 use super::reflow::{BLOCK_START_RE, Block, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};

@@ -37,7 +37,7 @@ impl Tag {
     }
 }
 
-/// A segment is a run of lines that Tersely reads as one Markdown document.
+/// A segment is a run of lines that proseloot reads as one Markdown document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Segment {
     pub pieces: Vec<Piece>,
@@ -349,7 +349,11 @@ pub struct ProseList {
 pub struct ProseMap {
     pub units: Vec<Unit>,
     pub lists: Vec<ProseList>,
+    /// The markup that starts on each line.
+    /// It is an HTML block of Markdown, or a row of reStructuredText that starts with `..`, such as a comment.
+    /// A tool finds its directives here.
     pub html: BTreeMap<usize, String>,
+    /// The inline HTML of each line of Markdown, such as a comment after a sentence.
     pub inline_html: BTreeMap<usize, Vec<String>>,
 }
 

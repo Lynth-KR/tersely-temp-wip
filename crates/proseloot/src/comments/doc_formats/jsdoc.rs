@@ -6,7 +6,7 @@
 //! The description is HTML, and it is Markdown when the `markdown` plugin is on (`js-doc-style`).
 //! The comments of TypeScript belong to `typedoc.rs`.
 //!
-//! This file ports code of JSDoc (Apache License 2.0), and Tersely changed it.
+//! This file ports code of JSDoc (Apache License 2.0), and proseloot changed it.
 
 use std::ops::Range;
 use std::sync::LazyLock;

@@ -31,7 +31,7 @@ enum Shape {
     Option,
     /// This variant represents a tag whose value is a version, a name or a reference.
     /// These are `see`, `since`, `version`, `author`, `api` and `private`.
-    /// YARD renders the text of such a tag, and Tersely reads the whole tag as markup (ADR 22, a rule of Tersely).
+    /// YARD renders the text of such a tag, and proseloot reads the whole tag as markup, by its own rule.
     Value,
     /// This variant represents the directive `parse`, whose body is code.
     Parse,
@@ -430,7 +430,7 @@ fn apply(rows: &mut [Row], lines: &[Line], tagged: bool, syntax: Syntax) {
             Some(rdoc::Mark::Syntax) if tagged => row.tag_markup(),
             Some(rdoc::Mark::Syntax) => row.markup(),
             Some(rdoc::Mark::Heading(start)) if line.head => row.prose_from(skip + start, true),
-            // ADR 22 of Tersely: a title that the tool renders is prose, and Markdown reads it as a heading.
+            // A rule of proseloot: a title that the tool renders is prose, and Markdown reads it as a heading.
             Some(rdoc::Mark::Heading(start)) => {
                 retitle(row, skip + start);
                 if tagged {
@@ -589,7 +589,7 @@ fn read_tag(rows: &mut [Row], base: usize, tag: &TagPiece, tags: &Tags, syntax: 
                 syntax,
             );
         }
-        // ADR 22 of Tersely, not a rule of YARD: the value of such a tag is no prose, though the templates show it.
+        // A rule of proseloot, not of YARD: the value of such a tag is no prose, though the templates show it.
         Some(Shape::Line | Shape::Value) => drop_tag(rows, tag),
         Some(shape) if !directive => read_described(rows, base, tag, shape, syntax),
         // `create_tag` and `create_directive` drop a tag or a directive that the library does not know.
@@ -901,7 +901,7 @@ mod tests {
         let mut rows = vec![row(1, "== Title"), row(2, "text"), row(3, "---"), row(4, ">>>"), row(5, "quoted")];
         read_yard(&mut rows, &Tags::default());
         assert_eq!(rows[0].role, Some(Role::Prose));
-        // ADR 22 turns a rendered title into a Markdown heading.
+        // A title that the tool renders becomes a Markdown heading.
         assert_eq!(&rows[0].text[rows[0].start..], "# Title");
         assert_eq!(rows[1].role, None);
         assert_eq!(rows[2].role, Some(Role::Markup));
@@ -961,7 +961,7 @@ mod tests {
     #[test]
     fn the_value_of_a_tag_is_markup_though_yard_shows_it() {
         // `tag.erb` shows the text of each tag that `parse_tag` makes with `htmlify_line`.
-        // ADR 22 of Tersely, not YARD, makes the value of these tags markup.
+        // A rule of proseloot, not of YARD, makes the value of these tags markup.
         assert_eq!(roles(&["@since 1.0", "@author A. Name", "@see Foo#bar x", "@api private", "@private"]), "mmmmm");
     }
 

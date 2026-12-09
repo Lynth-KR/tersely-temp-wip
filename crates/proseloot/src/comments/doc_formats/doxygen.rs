@@ -9,7 +9,7 @@
 //!
 //! The roles follow the structure of the parser:
 //! - A block command (`parseBlockCommand` in `CommentParser.cpp`) is markup with its words, and its paragraph is prose.
-//!   A command with a version, a date, a name or a reference (ADR 22) is markup with its whole paragraph.
+//!   A command with a version, a date, a name or a reference is markup with its whole paragraph, as in every format.
 //! - A verbatim block (`parseVerbatimBlock`) is code between two markup commands.
 //! - A verbatim line command (`parseVerbatimLine`) is markup, and its declaration is code.
 //!   The title of a section or a page is a heading.
@@ -27,7 +27,8 @@ use crate::comments::doc_formats::{DocFormat, DocStyle, Edited, Role, Row};
 use crate::comments::extract::Language;
 use crate::text::Tags;
 
-/// These commands take a version, a date, a name or a reference, so their whole paragraph is markup (ADR 22).
+/// These commands take a version, a date, a name or a reference.
+/// Their whole paragraph is markup, as such a value is in every format.
 const VALUE_COMMANDS: &[&str] = &[
     "author",
     "authors",
@@ -577,7 +578,7 @@ mod tests {
 
     #[test]
     fn a_command_of_a_value_makes_its_whole_paragraph_markup() {
-        // ADR 22: a version, a date, a name or a reference is markup.
+        // A version, a date, a name or a reference is markup in every format.
         // Doxygen renders them as text of a `simplesect`.
         let lines = ["@since 1.5", "@see Other", "  and More.", "", "@author A. Writer", "@date 2026-12-08"];
         assert_eq!(read(&lines), ["markup*", "markup*", "markup*", "plain", "markup*", "markup*"]);
@@ -633,7 +634,7 @@ mod tests {
     #[test]
     fn an_unknown_command_is_a_word_of_the_text() {
         // `Lexer::lexCommentText` forms `unknown_at_command`, and `parseParagraphOrBlockCommand` keeps it as text.
-        // ADR 22: the project declares its own commands with `line-tags` and `paragraph-tags`.
+        // The caller declares the commands of a project with the tags of `ReadOptions`.
         assert_eq!(read(&["@whatever value", "More."]), ["plain", "plain"]);
         let tags = tags_of(&["whatever"], &[]);
         assert_eq!(read_with(&["@whatever value", "More."], &tags), ["plain", "plain"]);

@@ -9,7 +9,7 @@
 //! The rows of a run take their roles from `cmark.rs`.
 //! The heads of the callouts come from the tree of `comrak`, a port of cmark-gfm.
 //!
-//! This file ports code of Swift, swift-markdown and swift-docc (Apache License 2.0), and Tersely changed it.
+//! This file ports code of Swift, swift-markdown and swift-docc (Apache License 2.0), and proseloot changed it.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;

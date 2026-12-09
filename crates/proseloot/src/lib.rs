@@ -22,10 +22,7 @@ pub use comments::extract::{comments_of, language_of, readable};
 pub use document::ensure_placeable;
 pub use error::Error;
 pub use ignores::{IgnorePattern, compile_ignore_patterns};
-pub use markdown::{
-    directive_comments, hard_break_lines, inline_directive_lines, is_document, is_markdown, is_rst, lead_free,
-    strip_inline_directives,
-};
+pub use markdown::{hard_break_lines, is_document, is_markdown, is_rst, lead_free};
 pub use prose::{Format, Source, comment_format, read_segments};
 pub use read::{CodeRead, DocumentRead, ReadOptions, read_code, read_document, read_markdown};
 pub use roles::{RoleRow, role_rows};

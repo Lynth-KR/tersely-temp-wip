@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT AND Apache-2.0
 //! This module reads Scaladoc comments (`/** */`).
 //!
-//! This file ports code of Scala 3 and Scala 2 (Apache License 2.0), and Tersely changed it.
+//! This file ports code of Scala 3 and Scala 2 (Apache License 2.0), and proseloot changed it.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -24,7 +24,7 @@ use crate::text::{DocTag, Tags, match_tag};
 /// as text after the name that the tag keys.
 /// It renders `return`, `todo`, `deprecated`, `note`, `example`, `constructor` and `shortDescription` as text.
 /// The value of `author`, `version`, `since` and `see` is a name, a version or a reference.
-/// Scaladoc renders those too, and ADR 22 of Tersely makes such a value markup in every format.
+/// Scaladoc renders those too, and proseloot makes such a value markup in every format.
 /// The value of `group` (`markupToString`), `groupprio` (`toInt`), `groupname` (the title of a group), and
 /// `hideImplicitConversion` is an identifier, a number or a label.
 /// `removeSections` in `dotc/core/Comments.scala` takes `define` and `usecase` out of the body.
@@ -619,7 +619,7 @@ mod tests {
 
         #[test]
         fn a_name_a_version_or_a_reference_is_markup_in_every_format() -> TestResult {
-            // ADR 22 of Tersely, not Scaladoc: `MarkupConversion.parse` in `Comments.scala` renders these as text.
+            // A rule of proseloot, not of Scaladoc: `MarkupConversion.parse` in `Comments.scala` renders these as text.
             for line in ["@since 2.12", "@version 2", "@author A Person", "@see [[Other]] to do it instead."] {
                 check(&["Does a thing.", "", line], &["Does a thing."])?;
             }

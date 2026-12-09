@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT AND BSD-2-Clause
-//! This module ports the body parser of docutils 0.23.1 for the decisions that Tersely needs.
+//! This module ports the body parser of docutils 0.23.1 for the decisions that proseloot needs.
 //! The port follows the states `Body`, `Text` and `Line` of `parsers/rst/states.py`.
 //! It follows the blocks of lines of `statemachine.py` too.
 //! It builds no nodes.
@@ -702,7 +702,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
     fn paragraph_and_literal(&mut self, lines: &[Line], first: usize, end: usize, literal_start: usize) -> usize {
         if !self.paragraph(&lines[first..end.min(lines.len())]) || end >= lines.len() {
             // At the end of the input, docutils reads the last line of the paragraph again as a quoted literal block.
-            // Tersely keeps the paragraph.
+            // proseloot keeps the paragraph.
             return end;
         }
         self.literal_block(lines, literal_start, end)
@@ -791,7 +791,7 @@ impl<F: FnMut(&str) -> bool> Parser<'_, F> {
     }
 
     /// Reads a term and its definition, as `Text.indent` and `Text.definition_list_item` do.
-    /// Tersely reads the term as markup, unless it holds a tag of the project.
+    /// proseloot reads the term as markup, unless it holds a tag of the project.
     /// The first line of the definition starts a segment.
     fn definition_item(&mut self, lines: &[Line], at: usize) -> usize {
         let (mut block, end) = get_indented(lines, at + 1, false, None, None);

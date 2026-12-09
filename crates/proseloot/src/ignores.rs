@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Compiles `block-ignores` and `token-ignores` patterns and masks matched spans in prose.
+//! Compiles the block patterns and the token patterns, and masks the spans that they match in prose.
 
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
@@ -63,7 +63,7 @@ pub(crate) fn blank(text: &str, spans: &[(usize, usize)]) -> String {
     text_of_bytes(blank_bytes(text, spans), text)
 }
 
-/// Masks matches from `token-ignores` given as byte `spans`, using inline backtick placeholders where needed.
+/// Masks the matches of the token patterns, given as byte `spans`, using inline backtick placeholders where needed.
 /// The mask has the byte length of the text.
 pub(crate) fn mask(text: &str, spans: &[(usize, usize)]) -> String {
     if spans.is_empty() {

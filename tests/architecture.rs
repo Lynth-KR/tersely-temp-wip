@@ -533,6 +533,32 @@ fn git_subprocess_is_isolated_to_git_module() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// proseloot serves any tool, so no file of the crate names Tersely, its configuration or its decisions.
+#[test]
+fn proseloot_names_nothing_of_tersely() -> Result<(), Box<dyn Error>> {
+    let crate_root = proseloot_root().parent().ok_or("proseloot has no crate folder")?.to_path_buf();
+    let mut pending = vec![crate_root.clone()];
+    let mut offenders = Vec::new();
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let text = fs::read_to_string(&path)?;
+            for (index, line) in text.lines().enumerate() {
+                let lower = line.to_lowercase();
+                if lower.contains("tersely") || line.contains("ADR ") {
+                    offenders.push(format!("{}:{}", path.strip_prefix(&crate_root)?.display(), index + 1));
+                }
+            }
+        }
+    }
+    assert!(offenders.is_empty(), "proseloot names Tersely or its decisions: {}", offenders.join(", "));
+    Ok(())
+}
+
 #[test]
 fn document_has_no_serde_dependency() -> Result<(), Box<dyn Error>> {
     let source = fs::read_to_string(proseloot_root().join("document.rs"))?;

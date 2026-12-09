@@ -940,7 +940,7 @@ pub(super) fn annotation(lines: &[String], numbers: &[usize], row: usize) -> Opt
                 let ok = parser.tag(&name);
                 // `see` and `version` take a reference and a version.
                 // `LuaLS` shows the text after them as a comment.
-                // Tersely reads a tag whose value is a reference, a version or a name as markup (ADR 22).
+                // proseloot reads a tag whose value is a reference, a version or a name as markup.
                 whole = ok && matches!(name.as_str(), "see" | "version");
                 ok
             }

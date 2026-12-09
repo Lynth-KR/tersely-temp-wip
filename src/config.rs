@@ -148,6 +148,8 @@ impl Config {
             block_patterns: self.block_patterns(),
             token_patterns: self.token_patterns(),
             tags: self.tags(),
+            // A comment of a directive of Tersely, such as `tersely: off`, holds no prose.
+            directive_prefixes: &["tersely"],
         }
     }
 

@@ -42,7 +42,7 @@ const SYNTAXES: &[(&[&str], Syntax)] = &[
     (&["*.tex"], Syntax { line: Some("%"), blocks: &[], quotes: "", one_line_quotes: false }),
 ];
 
-/// This is a programming language whose comments Tersely reads through a tree-sitter grammar.
+/// This is a programming language whose comments proseloot reads through a tree-sitter grammar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
     Rust,
@@ -68,7 +68,7 @@ pub enum Language {
     Python,
 }
 
-/// This lists the file extensions of each language that Tersely reads through a grammar.
+/// This lists the file extensions of each language that proseloot reads through a grammar.
 pub(super) const TS_LANGUAGES: &[(&[&str], Language)] = &[
     (&[".rs"], Language::Rust),
     (&[".c", ".h"], Language::C),
@@ -117,7 +117,7 @@ pub(super) fn syntax_of(path: &str) -> Option<&'static Syntax> {
     None
 }
 
-/// Reports whether Tersely extracts comments for `path`.
+/// Reports whether proseloot extracts comments for `path`.
 #[must_use]
 pub fn readable(path: &str) -> bool {
     language_of(path).is_some() || syntax_of(path).is_some()

@@ -589,9 +589,9 @@ mod tests {
 
     #[test]
     fn html_blocks_and_inline_html_are_spans_by_line() {
-        let view = read(false, "<!-- tersely: off[X] why -->\n\ntext <!-- tersely: on --> more\n");
-        assert_eq!(view.html.get(&1).map(String::as_str), Some("<!-- tersely: off[X] why -->"));
-        assert_eq!(view.inline_html.get(&3), Some(&vec!["<!-- tersely: on -->".to_string()]));
+        let view = read(false, "<!-- lint: off[X] why -->\n\ntext <!-- lint: on --> more\n");
+        assert_eq!(view.html.get(&1).map(String::as_str), Some("<!-- lint: off[X] why -->"));
+        assert_eq!(view.inline_html.get(&3), Some(&vec!["<!-- lint: on -->".to_string()]));
         assert_eq!(view.units[0].text, "text  more");
     }
 
@@ -733,11 +733,11 @@ mod tests {
 
     #[test]
     fn the_html_blocks_of_types_1_to_5_and_the_comments_of_a_block_are_no_prose() {
-        let doc = "<pre>\nPre text\n</pre>\n\n<script>\nvar Name;\n</script>\n\n<!-- tersely: off[X] why -->\n\n\
+        let doc = "<pre>\nPre text\n</pre>\n\n<script>\nvar Name;\n</script>\n\n<!-- lint: off[X] why -->\n\n\
                    <?php echo 1 ?>\n\n<![CDATA[Cdata text]]>\n\n<div>Kept<!-- Hidden text --> here</div>\n";
         let view = read(false, doc);
         assert_eq!(units(&view), [(Scope::Paragraph, "Kept here")]);
-        assert_eq!(view.html.get(&9).map(String::as_str), Some("<!-- tersely: off[X] why -->"));
+        assert_eq!(view.html.get(&9).map(String::as_str), Some("<!-- lint: off[X] why -->"));
     }
 
     #[test]

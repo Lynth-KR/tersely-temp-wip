@@ -15,7 +15,7 @@ pub enum TagKind {
     Paragraph,
 }
 
-/// These are the project tags and labels that Tersely reads across all comment formats and Markdown.
+/// These are the project tags and labels that proseloot reads across all comment formats and Markdown.
 #[derive(Clone, Debug, Default)]
 pub struct Tags {
     kinds: HashMap<String, TagKind>,

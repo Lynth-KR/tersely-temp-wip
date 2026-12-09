@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! This module applies configured `block-ignores` and `token-ignores` masks to extracted code comments.
+//! This module applies the block patterns and the token patterns of `ReadOptions` to extracted code comments.
 
 use std::collections::BTreeMap;
 

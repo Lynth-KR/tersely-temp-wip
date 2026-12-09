@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! This module splits the text of a unit into English sentences.
 //!
-//! sentencex gives the first boundaries, and five corrections move them where Tersely reads a sentence end.
+//! sentencex gives the first boundaries, and five corrections move them where proseloot reads a sentence end.
 
 use std::sync::OnceLock;
 
@@ -234,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn the_abbreviations_of_tersely_end_no_sentence() {
+    fn the_abbreviations_of_proseloot_end_no_sentence() {
         for text in [
             "See Sgt. Pepper for the details of it.",
             "Ask Gov. Smith for the details of it.",

@@ -58,11 +58,6 @@ impl Comment {
     pub(crate) fn is_block(&self) -> bool {
         BLOCK_MARKERS.contains(&self.marker.as_str())
     }
-
-    /// Builds the comment of a `tersely:` directive in an HTML comment of Markdown.
-    pub(crate) fn directive(text: &str) -> Self {
-        Self { text: text.to_string(), marker: "<!--".to_string(), code: false, after_code: None }
-    }
 }
 
 /// Groups the comment lines at consecutive line numbers into runs.
@@ -459,9 +454,10 @@ mod tests {
         Ok(())
     }
 
-    // A grammar whose ABI the tree-sitter of Tersely no longer takes fails here, in the commit that moves tree-sitter.
+    // A grammar whose ABI the tree-sitter of proseloot no longer takes fails here.
+    // So the break shows in the commit that moves tree-sitter.
     #[test]
-    fn each_grammar_loads_into_the_tree_sitter_of_tersely() -> Result<(), Box<dyn std::error::Error>> {
+    fn each_grammar_loads_into_the_tree_sitter_of_proseloot() -> Result<(), Box<dyn std::error::Error>> {
         let mut parser = tree_sitter::Parser::new();
         for &(_, lang) in TS_LANGUAGES {
             let entry = languages::ts_entry_of(lang);

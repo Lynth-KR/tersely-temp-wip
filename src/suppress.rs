@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Parses `tersely:` suppression directives and settles findings against them.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
@@ -10,7 +11,76 @@ use regex::Regex;
 use crate::diagnostic::Finding;
 use crate::rules::{Rule, Suppression, UnusedSuppression, is_suppressible};
 use crate::util::has_words;
-use proseloot::Comment;
+use proseloot::{Comment, ProseMap};
+
+/// Builds the comment of a directive in the markup of a document, such as an HTML comment of Markdown.
+fn markup_comment(text: &str) -> Comment {
+    Comment { text: text.to_string(), marker: "<!--".to_string(), code: false, after_code: None }
+}
+
+static DIRECTIVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\A\s*(?:<!--\s*(tersely:.*?)\s*-->|\.\.\s+(tersely:.*?))\s*\z"));
+
+static TRAILING_DIRECTIVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"));
+
+/// Extracts the `tersely:` directives of a document from its HTML blocks, its inline HTML and its comments of
+/// reStructuredText.
+#[must_use]
+pub(crate) fn directive_comments(view: &ProseMap) -> BTreeMap<usize, Comment> {
+    let mut found = BTreeMap::new();
+    let re = &*DIRECTIVE_RE;
+    for (&number, text) in &view.html {
+        if let Some(caps) = re.captures(text.trim_end_matches('\n'))
+            && let Some(directive) = caps.get(1).or_else(|| caps.get(2))
+        {
+            found.insert(number, markup_comment(directive.as_str()));
+        }
+    }
+    for (&number, pieces) in &view.inline_html {
+        for text in pieces {
+            if let Some(caps) = re.captures(text)
+                && let Some(directive) = caps.get(1).or_else(|| caps.get(2))
+            {
+                found.insert(number, markup_comment(directive.as_str()));
+            }
+        }
+    }
+    found
+}
+
+/// Returns line numbers carrying an inline `tersely:` directive after prose text.
+#[must_use]
+pub(crate) fn inline_directive_lines(view: &ProseMap) -> HashSet<usize> {
+    let re = &*DIRECTIVE_RE;
+    view.inline_html
+        .iter()
+        .filter(|(_, pieces)| pieces.iter().any(|text| re.is_match(text)))
+        .map(|(&number, _)| number)
+        .collect()
+}
+
+/// Removes inline `tersely:` directives from line ends so line width ignores trailing directives.
+/// The lines stay borrowed when no line has one.
+#[must_use]
+pub(crate) fn strip_inline_directives<'a>(view: &ProseMap, lines: &'a [String]) -> Cow<'a, [String]> {
+    let kept = inline_directive_lines(view);
+    if kept.is_empty() {
+        return Cow::Borrowed(lines);
+    }
+    let trailing_re = &*TRAILING_DIRECTIVE_RE;
+    Cow::Owned(
+        lines
+            .iter()
+            .enumerate()
+            .map(
+                |(idx, line)| {
+                    if kept.contains(&(idx + 1)) { trailing_re.replace(line, "").into_owned() } else { line.clone() }
+                },
+            )
+            .collect(),
+    )
+}
 
 /// The word after `tersely:`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -337,5 +407,14 @@ mod tests {
         let no_dir = settle(found, &directives, problems, |_| true, false);
         assert_eq!(no_dir.len(), 1);
         assert_eq!(no_dir[0].rule, "Modals");
+    }
+
+    #[test]
+    fn a_directive_comment_of_reststructuredtext_is_a_directive() {
+        let mut view = ProseMap::default();
+        view.html.insert(3, ".. tersely: off[Modals] quotes a guide".to_string());
+        view.html.insert(5, ".. other: off".to_string());
+        let found = directive_comments(&view);
+        assert_eq!(found.keys().copied().collect::<Vec<_>>(), [3]);
     }
 }

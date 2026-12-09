@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Gives the rows of the comment blocks of a file as their readers read them, for the dump of `tersely debug roles`.
+//! Gives the rows of the comment blocks of a file as their readers read them, for a dump of the roles of each row.
 
 use std::collections::HashMap;
 

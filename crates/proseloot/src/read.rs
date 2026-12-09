@@ -28,6 +28,9 @@ pub struct ReadOptions<'a> {
     pub block_patterns: &'a [IgnorePattern],
     pub token_patterns: &'a [IgnorePattern],
     pub tags: &'a Tags,
+    /// A comment that starts with one of these names and a colon, such as `name: off`, is a directive of a tool.
+    /// It holds no prose.
+    pub directive_prefixes: &'a [&'a str],
 }
 
 /// This struct holds the extracted and classified comments of one source file.
@@ -59,7 +62,7 @@ pub fn read_code(kind: &str, text: &str, options: &ReadOptions<'_>) -> Option<Co
     let own = own_code_lines(&lines, &comments, language, style);
     mark_code(&mut comments, &own);
     blank_ignored(&mut comments, &mut lines, options.block_patterns, options.token_patterns);
-    let directives = directive_lines(&comments);
+    let directives = directive_lines(&comments, options.directive_prefixes);
     let classified = classify(&lines, &comments, &directives, options.tags, language, style);
     Some(CodeRead { comments, lines, directives, classified, language })
 }
@@ -113,6 +116,7 @@ mod tests {
             block_patterns: &[],
             token_patterns: &[],
             tags: &Tags::default(),
+            directive_prefixes: &[],
         };
         for (kind, found) in [("a.md", true), ("a.markdown", true), ("a.rst", true), ("a.rs", false)] {
             assert_eq!(read_document(kind, "A line.\n", &options, false).is_some(), found, "{kind}");

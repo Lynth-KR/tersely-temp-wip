@@ -558,8 +558,8 @@ fn option_lists_line_blocks_and_tables_follow_docutils() {
         roles(SPHINX, &["| line é.", "| second é.", "|   indented é", "|", "Text é."]),
         ["P>line é.", "P>second é.", "P>indented é", "M", "P"]
     );
-    // `Body.grid_table_top` reads the rows of a table as one block of markup, because a row of Tersely cannot hold the
-    // range of a cell.
+    // `Body.grid_table_top` reads the rows of a table as one block of markup.
+    // A row of proseloot cannot hold the range of a cell.
     assert_eq!(
         roles(SPHINX, &["+-----+-----+", "| a é | b é |", "+-----+-----+", "", "Text é."]),
         ["M", "M", "M", "", "P"]
@@ -692,7 +692,7 @@ fn a_directive_is_read_by_the_signature_of_its_class() {
 
 #[test]
 fn lists_definitions_and_quotes_follow_docutils() {
-    // `Text.indent` reads a term and its indented definition, and Tersely reads the term as markup.
+    // `Text.indent` reads a term and its indented definition, and proseloot reads the term as markup.
     assert_eq!(roles(SPHINX, &["Term é", "    Definition é.", "", "Next é."]), ["M", "P", "", "P"]);
     // `Body.bullet` and `Body.enumerator` read the items, and the marker stays in the row for the rules of lists.
     assert_eq!(

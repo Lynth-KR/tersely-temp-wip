@@ -5,7 +5,7 @@
 //! `parseComment` in `parser.ts` turns the tokens into a summary and block tags.
 //! The tag tables are in `src/lib/utils/options/tsdoc-defaults.ts`, and `MarkedPlugin.tsx` renders the Markdown.
 //!
-//! This file ports code of `TypeDoc` (Apache License 2.0), and Tersely changed it.
+//! This file ports code of `TypeDoc` (Apache License 2.0), and proseloot changed it.
 
 use crate::comments::doc_formats::inline::skip_spaces;
 use crate::comments::doc_formats::jsdoc::{VALUE_TAGS, read_markdown};

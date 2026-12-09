@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_tag_with_a_reference_or_a_version_is_markup_to_its_end() -> TestResult {
-        // This is the rule of Tersely (ADR 22): `LuaLS` shows the text after `@see` as a comment.
+        // This is a rule of proseloot: `LuaLS` shows the text after `@see` as a comment.
         let text = doc("@see foo The foo.\n@version >5.1 For Lua.");
         assert_eq!(roles_of(&text)?, [(1, None), (2, MARKUP), (3, MARKUP), (4, None)]);
         Ok(())

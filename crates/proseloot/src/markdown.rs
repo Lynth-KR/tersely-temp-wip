@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! This module gives the findings for Markdown files under the prose rules of `tersely`.
+//! This module reads Markdown and reStructuredText files: their kinds, their segments, and the lead of their lines.
 
 use std::borrow::{Borrow, Cow};
 use std::collections::{BTreeMap, HashSet};
@@ -7,18 +7,11 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
-use crate::comments::extract::Comment;
-use crate::document::{Piece, ProseMap, RawLine, Segment, Unit, markdown_segment};
+use crate::document::{Piece, RawLine, Segment, Unit, markdown_segment};
 use crate::ignores::{IgnorePattern, blank, mask};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
-static DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A\s*(?:<!--\s*(tersely:.*?)\s*-->|\.\.\s+(tersely:.*?))\s*\z"));
-
 pub static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
-
-static TRAILING_DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"));
 
 /// Reports whether `path` matches a reStructuredText extension.
 #[must_use]
@@ -26,7 +19,7 @@ pub fn is_rst(path: &str) -> bool {
     std::path::Path::new(path).extension().is_some_and(|extension| extension == "rst")
 }
 
-/// Reports whether `path` is a document that Tersely reads whole, in Markdown or in reStructuredText.
+/// Reports whether `path` is a document that proseloot reads whole, in Markdown or in reStructuredText.
 #[must_use]
 pub fn is_document(path: &str) -> bool {
     is_markdown(path) || is_rst(path)
@@ -38,44 +31,8 @@ pub fn is_markdown(path: &str) -> bool {
     [".md", ".markdown"].iter().any(|extension| path.ends_with(extension))
 }
 
-/// Extracts `tersely:` directive comments from Markdown HTML blocks and inline HTML, and from the comments of
-/// reStructuredText.
-#[must_use]
-pub fn directive_comments(view: &ProseMap) -> BTreeMap<usize, Comment> {
-    let mut found = BTreeMap::new();
-    let re = &*DIRECTIVE_RE;
-    for (&number, text) in &view.html {
-        if let Some(caps) = re.captures(text.trim_end_matches('\n'))
-            && let Some(directive) = caps.get(1).or_else(|| caps.get(2))
-        {
-            found.insert(number, Comment::directive(directive.as_str()));
-        }
-    }
-    for (&number, pieces) in &view.inline_html {
-        for text in pieces {
-            if let Some(caps) = re.captures(text)
-                && let Some(directive) = caps.get(1).or_else(|| caps.get(2))
-            {
-                found.insert(number, Comment::directive(directive.as_str()));
-            }
-        }
-    }
-    found
-}
-
-/// Returns line numbers carrying an inline `tersely:` directive after prose text.
-#[must_use]
-pub fn inline_directive_lines(view: &ProseMap) -> HashSet<usize> {
-    let re = &*DIRECTIVE_RE;
-    view.inline_html
-        .iter()
-        .filter(|(_, pieces)| pieces.iter().any(|text| re.is_match(text)))
-        .map(|(&number, _)| number)
-        .collect()
-}
-
-/// Blanks each match of `block-ignores`.
-/// It masks `token-ignores` too, and it keeps the line numbers intact.
+/// Blanks each match of the block patterns.
+/// It masks the matches of the token patterns too, and it keeps the line numbers intact.
 pub(crate) fn blanked<'a>(
     text: &'a str,
     block_patterns: &[IgnorePattern],
@@ -153,28 +110,6 @@ pub fn lead_free<S: Borrow<str>>(units: &mut [Unit], lines: &[S]) {
     }
 }
 
-/// Removes inline `tersely:` directives from line ends so line width ignores trailing directives.
-/// The lines stay borrowed when no line has one.
-#[must_use]
-pub fn strip_inline_directives<'a>(view: &ProseMap, lines: &'a [String]) -> Cow<'a, [String]> {
-    let kept = inline_directive_lines(view);
-    if kept.is_empty() {
-        return Cow::Borrowed(lines);
-    }
-    let trailing_re = &*TRAILING_DIRECTIVE_RE;
-    Cow::Owned(
-        lines
-            .iter()
-            .enumerate()
-            .map(
-                |(idx, line)| {
-                    if kept.contains(&(idx + 1)) { trailing_re.replace(line, "").into_owned() } else { line.clone() }
-                },
-            )
-            .collect(),
-    )
-}
-
 /// Returns 1-based line numbers ending with a Markdown hard line break.
 #[must_use]
 pub fn hard_break_lines(lines: &[String]) -> HashSet<usize> {
@@ -238,14 +173,5 @@ mod tests {
         unit = units.pop().ok_or("missing unit")?;
         assert_eq!(unit.line_numbers().collect::<Vec<_>>(), vec![1]);
         Ok(())
-    }
-
-    #[test]
-    fn a_directive_comment_of_reststructuredtext_is_a_directive() {
-        let mut view = ProseMap::default();
-        view.html.insert(3, ".. tersely: off[Modals] quotes a guide".to_string());
-        view.html.insert(5, ".. other: off".to_string());
-        let found = directive_comments(&view);
-        assert_eq!(found.keys().copied().collect::<Vec<_>>(), [3]);
     }
 }

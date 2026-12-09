@@ -4,7 +4,7 @@
 //! This file ports `CommentCommands.td`, `CommentCommandTraits.h`, `CommentCommandTraits.cpp` and `CommentHTMLTags.td`
 //! of `clang/include/clang/AST` and `clang/lib/AST` of LLVM at the tag `llvmorg-23.1.7`.
 //! The original files are under the Apache License v2.0 with LLVM Exceptions.
-//! Tersely changed this port:
+//! proseloot changed this port:
 //! - The table is a Rust array, and a lookup by name replaces the generated `getBuiltinCommandInfo`.
 //! - It keeps the fields that a role needs.
 //!   The flags that only the checks of `CommentSema.cpp` read are out.
