@@ -48,7 +48,7 @@ The level of a rule is its default severity.
 | `Assistant` | error | Chat-assistant voice, such as `I hope this helps` |
 | `Ceremony` | suggestion | Frames before the point, such as `Note that` and `Under the hood`. `Note that` and `Please note` count at the start of a sentence only |
 | `Cliches` | warning | Idioms that replace a fact, such as `bite the bullet` and `back to square one`. A phrase that `Vocabulary`, `Contractions` or another rule reports is not in the list |
-| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. A project adds its own to `token-ignores`. The name that opens a Go doc comment, when the declaration after it declares that name, is no finding |
+| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. An exception exempts only itself, so `FreeType::load_glyph` is a finding of `load_glyph`. A project adds its own to `token-ignores`. The name that opens a Go doc comment, when the declaration after it declares that name, is no finding |
 | `Contractions` | error | Contractions, such as `don't`, `it's` and `we're`. A possessive `'s` is not a contraction |
 | `EmDash` | error | The em dash |
 | `EmptyQualifiers` | error | Adjectives that narrow nothing, such as `the appropriate handler`, `as needed` and `if applicable` |
@@ -57,7 +57,7 @@ The level of a rule is its default severity.
 | `Latin` | suggestion | A Latin word or a short form that English writes in full: `viz.`, `ergo`, `a.k.a` and `approx.`. The rule reads the case, so the name `ERGO` is no finding |
 | `Metaphor` | error | Analogy in place of mechanism, such as `acts as a`, `think of this as` and `akin to` |
 | `NeedsRationale` | warning | The fixed line `THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.`, which `tersely-audit` puts above code whose reason no comment gives. The line stays until a comment gives the reason or the user tells an agent to delete it, so `tersely check --select NeedsRationale --min-severity warning` lists each line that remains. A line break between its words does not hide it, but a configuration that ignores the text or lowers the severity of the rule does |
-| `NegativeParallelism` | error | The pattern `It is not just X, it is Y` |
+| `NegativeParallelism` | error | The pattern `It is not just X, it is Y`, with `not only X but also Y` and `less about X and more about Y`. The two halves are in one sentence, or in two sentences next to each other for `It is not a X. It is a Y` |
 | `Ordinals` | warning | `firstly`, `secondly` and `thirdly` |
 | `Overused` | suggestion | Words that generated text overuses, such as `robust`, `seamless` and `comprehensive` |
 | `PassiveVoice` | warning | A be-verb followed by a past participle, and a get-passive such as `gets run` |
@@ -71,7 +71,7 @@ The level of a rule is its default severity.
 | `Timeless` | suggestion | `currently`, `latest` and `soon`, which date the text. `as soon as` is no finding |
 | `Transitions` | suggestion | Stock connectives at the start of a sentence, such as `Moreover,` and `Ultimately,` |
 | `Terms` | warning | A name that `terms` of the configuration replaces with the term of the project. Without `terms`, the rule finds nothing |
-| `Tricolon` | suggestion | Three adverbs or three comparatives in a row |
+| `Tricolon` | suggestion | Three adverbs or three comparatives in a row, such as `quickly, cleanly, and reliably`. Three nouns such as `buffer, parser, and writer` are no finding |
 | `VagueReasons` | error | A reason without the reason, such as `for various reasons` and `this is by design` |
 | `Vocabulary` | error | Phrases that mark generated text, such as `delve`, `tapestry` and `in conclusion` |
 | `Wordiness` | suggestion | A phrase with a shorter form, such as `in order to` and `due to the fact that`. The list omits short phrases that are normal in technical text, such as `it is` and `type of` |

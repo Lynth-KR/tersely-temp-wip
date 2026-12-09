@@ -319,7 +319,7 @@ SPDX-FileCopyrightText = ["2014 the Dart project authors"]
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
-path = "src/prose/participles.txt"
+path = ["src/prose/participles.txt", "src/prose/adverbs.txt", "src/prose/comparatives.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = ["2024 Automattic Inc.", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0"

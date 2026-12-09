@@ -34,11 +34,14 @@
     A `Format` is the trait of a reader of prose, and two formats implement it.
     `markdown.rs` reads Markdown with `comrak`.
     `rst.rs` reads a reStructuredText file through the docstring reader, and then through `markdown.rs`.
-    `sentences.rs` splits a unit into sentences with `sentencex` and five corrections of its boundaries.
+    `sentences.rs` splits a unit into sentences with `sentencex` and seven corrections of its boundaries.
     `rules/` runs the rules of prose on a unit, and `check.rs` turns each match into a finding at its source place.
-    `rules/definition.rs` defines the type of a rule, and `rules/files/` holds each rule as a constant of that type.
-    The rules `PassiveVoice` and `PassiveGet` read the participles of `participles.txt`.
-    `tools/participles/` writes that file from the dictionary of Harper, and `participle-corrections.txt` holds the corrections of Tersely, for every rule or for one (`-word @be`).
+    `rules/rule.rs` defines a rule as its metadata and a `Matcher`, and `rules/files/` holds each rule as a static.
+    `rules/unit.rs` gives every rule the same input: the masked text, the scope, the sentences, and the words.
+    `rules/phrases.rs`, `rules/verb_particle.rs` and `rules/participle.rs` are the matchers that several rules share.
+    A rule that compares words implements `Matcher` in its own file, and `rules/engine.rs` runs the rules that keep a regular expression.
+    The rules `PassiveVoice` and `PassiveGet` read the participles of `participles.txt`, and `Tricolon` reads `adverbs.txt` and `comparatives.txt`.
+    `tools/participles/` writes those files from the dictionary of Harper, and `participle-corrections.txt` holds the corrections of Tersely, for every rule or for one (`-word @be`).
   - `engine/` runs the reading and the rules for each file, in parallel.
   - `document.rs` holds the unit of a block, whose characters keep their source places.
   - `rules/` holds the rules of Tersely, one file for each, which read the units, and `markdown.rs` applies the rules of prose to Markdown files.

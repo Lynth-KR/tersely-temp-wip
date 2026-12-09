@@ -2811,6 +2811,8 @@ Ported from:
   - harper-core/dictionary.dict
 Tersely files:
   - src/prose/participles.txt
+  - src/prose/adverbs.txt
+  - src/prose/comparatives.txt
 
                                  Apache License
                            Version 2.0, January 2004
