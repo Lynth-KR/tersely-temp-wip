@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -14,6 +14,7 @@ pub(super) static RESTATES_CODE: Rule = Rule {
             "A comment earns its place by saying something that the code cannot say.",
             "For example, it says why the code takes this approach, what breaks otherwise, or which constraint forced the shape.",
             "A comment that re-reads the signature in prose costs a line and pays nothing.",
+            "A phrase counts at the start of a sentence only.",
         ],
         message: "'%s' repeats the code. Rewrite the sentence to remove the repetition and keep each claim the reader needs.",
         level: Severity::Error,
@@ -24,28 +25,29 @@ pub(super) static RESTATES_CODE: Rule = Rule {
                 "Return early because an empty table breaks FreeType.",
                 "Skip the record that this function returns.",
                 "This function does neither, because callers expect raw units.",
+                "Call it to get the value of the flag.",
+                "Pass the key, because this function returns the first match only.",
             ],
         },
     },
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[
-        r"(?<!that\s)\bThis\s+(?:function|method|class|helper|module|file|script|property|field)\s+(?:is\s+responsible\s+for\s+|simply\s+|just\s+)?(?:return(?:s|ing)?|tak(?:e|es|ing)|accept(?:s|ing)?|do(?:es|ing)?(?!\s+(?:neither|not)\b)|handl(?:e|es|ing)|manag(?:e|es|ing)|perform(?:s|ing)?|provid(?:e|es|ing)|allow(?:s|ing)?|enabl(?:e|es|ing)|represent(?:s|ing)?|stor(?:e|es|ing)|hold(?:s|ing)?)\b",
-        r"\b(?:Helper|Utility|Convenience)\s+(?:function|method|class|type)\b",
-        r"\bA\s+(?:simple|small|thin|lightweight)\s+wrapper\s+(?:around|for|over)\b",
-        r"\b(?:Simply|Just)\s+returns?\b",
-        r"\b(?:Loop\s+through|Iterate\s+over)\s+(?:the|each|all|every)\b",
-        r"\bCreate\s+a\s+new\s+instance\s+of\b",
-        r"\b(?:Set|Get)\s+the\s+value\s+of\b",
-        r"\bInitializ(?:e|es|ing)\s+the\s+\w+\s+(?:variable|field|list|array|dictionary|map)\b",
-        r"\bReturn\s+the\s+result\b",
-        r"\bIncrement\s+(?:the\s+)?\w+\s+by\s+(?:one|1)\b",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Ascii,
+    plain: &[
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[
+        Entry::new("this (function|method|class|helper|module|file|script|property|field) (is responsible for |simply |just |)(return(s|ing|)|tak(e|es|ing)|accept(s|ing|)|handl(e|es|ing)|manag(e|es|ing)|perform(s|ing|)|provid(e|es|ing)|allow(s|ing|)|enabl(e|es|ing)|represent(s|ing|)|stor(e|es|ing)|hold(s|ing|))").at_sentence_start(),
+        Entry::new("this (function|method|class|helper|module|file|script|property|field) (is responsible for |simply |just |)do(es|ing|)").at_sentence_start().not_before(&["neither", "not"]),
+        Entry::new("(helper|utility|convenience) (function|method|class|type)").at_sentence_start(),
+        Entry::new("a (simple|small|thin|lightweight) wrapper (around|for|over)").at_sentence_start(),
+        Entry::new("(simply|just) return(s|)").at_sentence_start(),
+        Entry::new("(loop through|iterate over) (the|each|all|every)").at_sentence_start(),
+        Entry::new("create a new instance of").at_sentence_start(),
+        Entry::new("(set|get) the value of").at_sentence_start(),
+        Entry::new("initializ(e|es|ing) the {} (variable|field|list|array|dictionary|map)").at_sentence_start(),
+        Entry::new("return the result").at_sentence_start(),
+        Entry::new("increment (the |){} by (one|1)").at_sentence_start(),
+    ],
 });

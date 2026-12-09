@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn a_finding_after_non_ascii_text_has_the_character_column_of_its_match() {
-        let found = check("\u{e9}\u{20ac}\u{1f600} Note that audit.");
-        assert_eq!((found[0].rule, found[0].line, found[0].column, found[0].length), ("Ceremony", 1, 5, 9));
+        let found = check("\u{e9}\u{20ac}\u{1f600} Under the hood audit.");
+        assert_eq!((found[0].rule, found[0].line, found[0].column, found[0].length), ("Ceremony", 1, 5, 14));
     }
 }
