@@ -56,11 +56,17 @@ pub(crate) struct Hit {
     pub(crate) end: usize,
     /// The text that the message shows in place of the matched text.
     pub(crate) arg: Option<String>,
+    /// The text that a second `%s` of the message shows.
+    pub(crate) hint: Option<&'static str>,
 }
 
 impl Hit {
     pub(crate) fn new(start: usize, end: usize) -> Self {
-        Self { start, end, arg: None }
+        Self { start, end, arg: None, hint: None }
+    }
+
+    pub(crate) fn with_hint(self, hint: &'static str) -> Self {
+        Self { hint: Some(hint), ..self }
     }
 }
 
@@ -83,6 +89,11 @@ pub(crate) trait Matcher: Sync {
     /// Returns the matcher as a phrase matcher, for the tests of the phrases.
     #[cfg(test)]
     fn as_phrases(&self) -> Option<&super::phrases::Phrases> {
+        None
+    }
+    /// Returns the matcher as a verb + particle matcher, for the tests of its table.
+    #[cfg(test)]
+    fn as_verb_particle(&self) -> Option<&super::verb_particle::VerbParticle> {
         None
     }
 }

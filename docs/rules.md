@@ -61,7 +61,7 @@ The level of a rule is its default severity.
 | `Ordinals` | warning | `firstly`, `secondly` and `thirdly` |
 | `Overused` | suggestion | Words that generated text overuses, such as `robust`, `seamless` and `comprehensive` |
 | `PassiveVoice` | warning | A be-verb followed by a past participle, and a get-passive such as `gets run` |
-| `PhrasalVerbs` | error | Idiomatic phrasal verbs, such as `leave out` and `set up`. The comment of each of its tokens in the source names the verb to use |
+| `PhrasalVerbs` | error | Idiomatic phrasal verbs, such as `leave out` and `set up`. The message names the verb to use instead. `set it up` has a word between the verb and the particle |
 | `Please` | warning | `please` and `congratulations`. `Please note` is a finding of `Ceremony` |
 | `ProductCentric` | suggestion | A product that allows, enables, lets or permits a user, such as `allows you to` and `lets users` |
 | `Ranges` | warning | A range with `from` or `between` and a hyphen, such as `from 1-5`. A date such as `from 1904-01-01` is no range |

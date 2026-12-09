@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 pub(crate) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-pub(crate) const PHRASAL: &str = "An idiomatic phrasal verb: 'leave out'. Use the one verb that states the action.";
+pub(crate) const PHRASAL: &str = "An idiomatic phrasal verb: 'leave out'. Use omit or exclude.";
 pub(crate) const PASSIVE: &str =
     "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise keep it.";
 pub(crate) const COMMENT_FILE: &str =
