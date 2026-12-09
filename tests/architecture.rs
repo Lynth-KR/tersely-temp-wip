@@ -522,15 +522,15 @@ fn git_subprocess_is_isolated_to_git_module() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn document_has_no_serde_dependency() -> Result<(), Box<dyn Error>> {
-    let source = fs::read_to_string(src_root().join("document.rs"))?;
+    let source = fs::read_to_string(src_root().join("extract/document.rs"))?;
     let stripped = strip_rust_comments_and_literals(&source);
-    assert!(!has_standalone_token(&stripped, "serde"), "document.rs should not depend on `serde`");
+    assert!(!has_standalone_token(&stripped, "serde"), "extract/document.rs should not depend on `serde`");
     Ok(())
 }
 
 #[test]
 fn doc_formats_uses_trait_registry_and_no_legacy_reader_enum() -> Result<(), Box<dyn Error>> {
-    let source = fs::read_to_string(src_root().join("comments/doc_formats/mod.rs"))?;
+    let source = fs::read_to_string(src_root().join("extract/comments/doc_formats/mod.rs"))?;
     let stripped = strip_rust_comments_and_literals(&source);
     assert!(stripped.contains("trait DocFormat"), "doc_formats/mod.rs must define `trait DocFormat`");
     assert!(stripped.contains("DOC_FORMATS"), "doc_formats/mod.rs must expose `DOC_FORMATS` registry");
