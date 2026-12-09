@@ -26,6 +26,7 @@ mod phrases;
 mod rule;
 mod terms;
 mod unit;
+mod verb_particle;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -126,11 +127,15 @@ impl Rules {
             rule.matcher.find(&unit, &mut hits);
             for hit in &hits {
                 let matched = hit.arg.as_deref().unwrap_or_else(|| text.get(hit.start..hit.end).unwrap_or_default());
+                let mut message = rule.meta.message.replacen("%s", &one_line(matched), 1);
+                if let Some(hint) = hit.hint {
+                    message = message.replacen("%s", hint, 1);
+                }
                 found.push(RuleMatch {
                     rule: rule.reports_as(),
                     severity: rule.meta.level,
                     span: Span::new(hit.start, hit.end),
-                    message: rule.meta.message.replacen("%s", &one_line(matched), 1),
+                    message,
                     replacement: None,
                 });
             }

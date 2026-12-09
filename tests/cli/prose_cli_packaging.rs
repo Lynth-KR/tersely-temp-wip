@@ -431,7 +431,7 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
         }),
     )?;
     assert_eq!(detail.code, 0, "{}", detail.stderr);
-    let header = Regex::new(r"(?m)^(\w+) \(\w+, (\w+)\)$")?;
+    let header = Regex::new(r"(?m)^(\w+) \([\w +]+, (\w+)\)$")?;
     let defaults: BTreeMap<String, String> =
         header.captures_iter(&detail.stdout).map(|caps| (caps[1].to_string(), caps[2].to_string())).collect();
     assert_eq!(defaults.len(), listed.len(), "{}", detail.stdout);
