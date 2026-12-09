@@ -10,7 +10,7 @@ use comrak::nodes::{LineColumn, ListType, Node, NodeValue, TableAlignment};
 
 use crate::document::{Place, ProseList, Unit, View};
 
-use super::{Format, Scope, Source};
+use super::{Format, Scope, Source, html};
 
 /// This struct is the format of Markdown.
 #[derive(Clone, Copy, Debug, Default)]
@@ -57,8 +57,8 @@ impl Format for Markdown {
 
 /// The text of a block with the place of each byte.
 #[derive(Default)]
-struct Buffer {
-    text: String,
+pub(super) struct Buffer {
+    pub(super) text: String,
     places: Vec<Option<Place>>,
     /// Whether a character of the text is not a mask and not a space, so the text is prose.
     prose: bool,
@@ -66,14 +66,14 @@ struct Buffer {
 
 impl Buffer {
     /// Adds `ch` with `place` for each of its bytes.
-    fn push(&mut self, ch: char, place: Option<Place>) {
+    pub(super) fn push(&mut self, ch: char, place: Option<Place>) {
         self.prose |= !ch.is_whitespace();
         self.text.push(ch);
         self.places.extend(std::iter::repeat_n(place, ch.len_utf8()));
     }
 
     /// Adds the byte `byte` of ASCII with `place`.
-    fn push_byte(&mut self, byte: u8, place: Option<Place>) {
+    pub(super) fn push_byte(&mut self, byte: u8, place: Option<Place>) {
         self.text.push(char::from(byte));
         self.places.push(place);
     }
@@ -135,10 +135,39 @@ impl Reader<'_> {
                 if let Some(line) = self.source.line_from(start) {
                     self.view.html.insert(line, html.literal.trim_end_matches('\n').to_string());
                 }
+                if matches!(html.block_type, 6 | 7) {
+                    self.html(node, &html.literal, held);
+                }
             }
             NodeValue::FrontMatter(_) => self.front_matter(node),
             _ => self.children(node, held),
         }
+    }
+
+    /// Adds the units of the text of the HTML block at `node`, which holds `literal`.
+    fn html(&mut self, node: Node<'_>, literal: &str, held: Option<Scope>) {
+        let places = self.html_places(node, literal);
+        for (scope, text) in html::units(literal, &places, held) {
+            self.push(scope, text);
+        }
+    }
+
+    /// Returns the source place of each byte of the `literal` of the HTML block at `node`.
+    /// Each line of the literal ends the line of the source, because the markers of the containers come before it.
+    fn html_places(&self, node: Node<'_>, literal: &str) -> Vec<Option<Place>> {
+        let first = node.data.borrow().sourcepos.start.line.saturating_sub(1);
+        let text = &self.source.text;
+        let mut places = Vec::with_capacity(literal.len());
+        for (index, line) in literal.split_inclusive('\n').enumerate() {
+            let line = line.strip_suffix('\n').unwrap_or(line);
+            let start = self.starts.get(first + index).copied().unwrap_or(text.len());
+            let end = self.starts.get(first + index + 1).map_or(text.len(), |next| next - 1).max(start);
+            let source = &text[start..end];
+            let base = source.strip_suffix(line).map(|before| start + before.len());
+            places.extend((0..line.len()).map(|offset| base.and_then(|base| self.source.place(base + offset))));
+            places.push(None);
+        }
+        places
     }
 
     fn children(&mut self, node: Node<'_>, held: Option<Scope>) {
@@ -589,6 +618,133 @@ mod tests {
     fn units_come_in_the_order_of_their_first_line() {
         let view = read(false, "Text ![alt](i.png)\n\nNext.\n");
         assert_eq!(units(&view), [(Scope::Paragraph, "Text"), (Scope::AltText, "alt"), (Scope::Paragraph, "Next.")]);
+    }
+
+    #[test]
+    fn the_elements_of_an_html_block_decide_the_scope_of_each_unit() {
+        let doc = "<div><h2>Head</h2><p>Para.</p><ul><li>one</li><li>two</li></ul><blockquote>quote</blockquote>\n\
+                   <table><tr><th>h</th><td>c</td><td>d</td></tr></table>Loose text.</div>\n";
+        assert_eq!(
+            units(&read(false, doc)),
+            [
+                (Scope::Heading(2), "Head"),
+                (Scope::Paragraph, "Para."),
+                (Scope::ListItem, "one"),
+                (Scope::ListItem, "two"),
+                (Scope::Quote, "quote"),
+                (Scope::TableHeader, "h"),
+                (Scope::TableCell, "c"),
+                (Scope::TableCell, "d"),
+                (Scope::Paragraph, "Loose text."),
+            ]
+        );
+        let sloppy = read(false, "<table><tr><th>h<td>c<tr><td>d</table>\n\n<ul><li>a<li><p>b</ul>\n");
+        assert_eq!(
+            units(&sloppy),
+            [
+                (Scope::TableHeader, "h"),
+                (Scope::TableCell, "c"),
+                (Scope::TableCell, "d"),
+                (Scope::ListItem, "a"),
+                (Scope::ListItem, "b"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_inline_element_of_an_html_block_ends_no_unit() {
+        let view =
+            read(false, "<p>One <b>bold</b>, <a href=\"x\">a link</a><br>next <sub>2</sub>x\n  and an indent.</p>\n");
+        assert_eq!(units(&view), [(Scope::Paragraph, "One bold, a link\nnext 2x\nand an indent.")]);
+    }
+
+    #[test]
+    fn a_unit_of_an_html_block_ends_at_each_block_element() {
+        let view = read(false, "<div>One <p>Two</p> three<hr>four</div>\n");
+        assert_eq!(
+            units(&view),
+            [
+                (Scope::Paragraph, "One"),
+                (Scope::Paragraph, "Two"),
+                (Scope::Paragraph, "three"),
+                (Scope::Paragraph, "four")
+            ]
+        );
+    }
+
+    #[test]
+    fn code_is_masked_and_raw_elements_are_no_prose_in_an_html_block() {
+        let doc = "<div>Run <code>x\u{e9}</code> and <kbd>Ctrl</kbd> <samp><b>a</b></samp> <tt>t</tt>.\n\
+                   <script>var Evil = 1;</script><style>.x { color: red }</style><pre>Pre Code</pre>\n\
+                   <textarea>Area</textarea><template>Tpl</template><svg><text>Svg</text></svg><math>Mth</math>\n\
+                   <span>Kept.</span></div>\n";
+        let view = read(false, doc);
+        assert_eq!(units(&view), [(Scope::Paragraph, "Run *** and **** * *.\nKept.")]);
+        let places = view.units[0].places();
+        assert_eq!(places[4], Some(place(1, 15)));
+        assert_eq!(places[6], Some(place(1, 16)));
+    }
+
+    #[test]
+    fn an_entity_of_an_html_block_keeps_the_place_of_its_ampersand() {
+        let view = read(false, "<p>a &amp; b &#8212; c&nbsp;d &bogus; \u{e9}&lt;x</p>\n");
+        let unit = &view.units[0];
+        assert_eq!(unit.text, "a & b \u{2014} c\u{a0}d &bogus; \u{e9}<x");
+        assert_eq!(unit.places().len(), unit.text.len());
+        let doc = "<p>a &amp; b &#8212; c&nbsp;d &bogus; \u{e9}&lt;x</p>\n";
+        let at = |text: &str| u32::try_from(doc.find(text).unwrap_or_default()).unwrap_or_default();
+        let found = |text: &str| unit.text.find(text).unwrap_or_default();
+        assert_eq!(unit.places()[0], Some(place(1, 3)));
+        assert_eq!(unit.places()[found("&")], Some(place(1, at("&amp;"))));
+        assert_eq!(unit.places()[found(" b")], Some(place(1, at("&amp;") + 5)));
+        assert_eq!(unit.places()[found("\u{2014}")..found("\u{2014}") + 3], [Some(place(1, at("&#8212;"))); 3]);
+        assert_eq!(unit.places()[found("\u{a0}")..found("\u{a0}") + 2], [Some(place(1, at("&nbsp;"))); 2]);
+        assert_eq!(unit.places()[found("&bogus;")], Some(place(1, at("&bogus;"))));
+        assert_eq!(unit.places()[found("<")], Some(place(1, at("&lt;"))));
+        assert_eq!(unit.places()[found("x")], Some(place(1, at("x</p>"))));
+    }
+
+    #[test]
+    fn the_alt_attribute_of_an_html_image_is_an_alt_unit() {
+        let view =
+            read(false, "<p>A <img src=\"i.png\" alt=\"The &amp; image\"> text <img alt=''><img alt=plain></p>\n");
+        assert_eq!(
+            units(&view),
+            [(Scope::Paragraph, "A  text"), (Scope::AltText, "The & image"), (Scope::AltText, "plain")]
+        );
+        assert_eq!(view.units[1].places()[0], Some(place(1, 27)));
+    }
+
+    #[test]
+    fn markdown_resumes_after_the_blank_line_of_an_html_block() {
+        let view = read(false, "<div>Html *star* here</div>\nNo `code` here\n\n*Emph* and `code` now\n");
+        assert_eq!(
+            units(&view),
+            [
+                (Scope::Paragraph, "Html *star* here"),
+                (Scope::Paragraph, "No `code` here"),
+                (Scope::Paragraph, "Emph and **** now")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_html_blocks_of_types_1_to_5_and_the_comments_of_a_block_are_no_prose() {
+        let doc = "<pre>\nPre text\n</pre>\n\n<script>\nvar Name;\n</script>\n\n<!-- tersely: off[X] why -->\n\n\
+                   <?php echo 1 ?>\n\n<![CDATA[Cdata text]]>\n\n<div>Kept<!-- Hidden text --> here</div>\n";
+        let view = read(false, doc);
+        assert_eq!(units(&view), [(Scope::Paragraph, "Kept here")]);
+        assert_eq!(view.html.get(&9).map(String::as_str), Some("<!-- tersely: off[X] why -->"));
+    }
+
+    #[test]
+    fn an_html_block_in_a_quote_has_the_scope_of_the_quote_and_the_places_of_its_lines() {
+        let view = read(false, "> <div>Quoted\n>   text</div>\n- <p>Item &amp; more</p>\n");
+        assert_eq!(units(&view), [(Scope::Quote, "Quoted\ntext"), (Scope::ListItem, "Item & more")]);
+        assert_eq!(view.units[0].places()[0], Some(place(1, 7)));
+        assert_eq!(view.units[0].places()[7], Some(place(2, 4)));
+        assert_eq!(view.units[1].places()[0], Some(place(3, 5)));
+        assert_eq!(view.units[1].places()[5], Some(place(3, 10)));
     }
 
     fn same(a: &str, b: &str) -> bool {

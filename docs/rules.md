@@ -93,6 +93,13 @@ Tersely decides once which text is prose, and every rule reads that decision.
   The text in double quotes is prose, so put an example phrase in backticks.
   In front matter, each string value, such as `title` or `description`, is prose, and the keys are not.
   A pair of angle brackets that looks like a tag is HTML, so Tersely drops `<T>` from the text of `Vec<T> is generic`.
+- Tersely reads the text of an HTML block as plain text, as a browser shows it, because CommonMark reads no Markdown inside it.
+  So `*x*` stays as typed, and an entity such as `&amp;` is its character.
+  A block element (`p`, `div`, `table` and the like) ends a block, and an inline element (`a`, `b`, `span`, `br` and the like) does not.
+  `li`, `blockquote`, `th`, `td` and `h1` to `h6` give a list item, a quote, a table header, a table cell and a heading.
+  The `alt` attribute of an `img` is a block.
+  `code`, `kbd`, `samp` and `tt` hold code, which Tersely fills with `*`.
+  `script`, `style`, `pre`, `textarea`, `template`, `svg` and `math` are no prose, and so are a comment, a processing instruction, a declaration and a CDATA section.
 - Tersely reads a Markdown file as CommonMark with the extensions of GFM: tables, strikethrough, autolinks and task lists.
   So it reads a line of another dialect as a paragraph.
   An example is the first line of an admonition of mkdocs, such as `!!! note "Read this first"`.
