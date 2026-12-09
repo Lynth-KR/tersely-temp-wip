@@ -626,6 +626,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "proseloot"
+version = "0.0.0"
+dependencies = [
+ "comrak",
+ "fancy-regex",
+ "html5gum",
+ "pulldown-cmark",
+ "regex",
+ "sentencex",
+ "serde",
+ "serde_json",
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-c",
+ "tree-sitter-c-sharp",
+ "tree-sitter-cpp",
+ "tree-sitter-css",
+ "tree-sitter-dart",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javadoc",
+ "tree-sitter-javascript",
+ "tree-sitter-kotlin-ng",
+ "tree-sitter-lua",
+ "tree-sitter-python",
+ "tree-sitter-ruby",
+ "tree-sitter-rust",
+ "tree-sitter-scala",
+ "tree-sitter-scss",
+ "tree-sitter-sequel",
+ "tree-sitter-swift",
+ "tree-sitter-typescript",
+ "tree-sitter-zig",
+]
+
+[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -916,42 +952,17 @@ version = "0.0.5"
 dependencies = [
  "aho-corasick",
  "clap",
- "comrak",
  "fancy-regex",
- "html5gum",
  "lsp-server",
  "lsp-types",
- "pulldown-cmark",
+ "proseloot",
  "rayon",
  "regex",
- "sentencex",
  "serde",
  "serde_json",
  "similar",
  "tempfile",
  "toml",
- "tree-sitter",
- "tree-sitter-bash",
- "tree-sitter-c",
- "tree-sitter-c-sharp",
- "tree-sitter-cpp",
- "tree-sitter-css",
- "tree-sitter-dart",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javadoc",
- "tree-sitter-javascript",
- "tree-sitter-kotlin-ng",
- "tree-sitter-lua",
- "tree-sitter-python",
- "tree-sitter-ruby",
- "tree-sitter-rust",
- "tree-sitter-scala",
- "tree-sitter-scss",
- "tree-sitter-sequel",
- "tree-sitter-swift",
- "tree-sitter-typescript",
- "tree-sitter-zig",
  "url",
 ]
 

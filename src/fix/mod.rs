@@ -18,8 +18,8 @@ use crate::diagnostic::{Finding, PathFinding};
 use crate::diff::DiffAlgorithm;
 use crate::engine::{Reuse, Stdin, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
-use crate::extract::{is_markdown, is_rst};
 use crate::util::{lines_with_starts, sorted_unique};
+use proseloot::{is_markdown, is_rst};
 
 use comments::comment_edits;
 use markdown::markdown_edits;
@@ -250,8 +250,8 @@ mod tests {
     use super::*;
     use crate::diagnostic::Severity;
     use crate::engine::{markdown_findings, run_with_texts, source_findings};
-    use crate::extract::{comment_format, read_code, read_markdown, read_segments};
     use crate::prose::{Rules, findings};
+    use proseloot::{comment_format, read_code, read_markdown, read_segments};
     use std::error::Error;
 
     #[test]

@@ -13,13 +13,13 @@ use rayon::prelude::*;
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, PathFinding, with_severity};
 use crate::error::Result;
-use crate::extract::{
-    CodeRead, DocumentRead, Format, Segment, View, comment_format, ensure_placeable, is_document, read_code,
-    read_document, read_segments, readable,
-};
 use crate::paths::matches;
 use crate::prose::{Rules, findings};
 use crate::rules::needs_prose;
+use proseloot::{
+    CodeRead, DocumentRead, Format, Segment, View, comment_format, ensure_placeable, is_document, read_code,
+    read_document, read_segments, readable,
+};
 
 use super::file::{markdown_findings, source_findings};
 

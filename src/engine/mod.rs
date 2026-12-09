@@ -20,7 +20,7 @@ mod tests {
     use crate::rules::BUILTIN_RULES;
 
     use super::{Stdin, check_text, run, run_with_texts};
-    use crate::extract::{Place, comment_format, read_code, read_segments};
+    use proseloot::{Place, comment_format, read_code, read_segments};
 
     #[test]
     fn builtin_rule_docs_trigger_on_bad_and_pass_on_good() -> Result<(), Box<dyn std::error::Error>> {

@@ -37,7 +37,7 @@ use rayon::prelude::*;
 
 use crate::diagnostic::Severity;
 use crate::error::Result;
-use crate::extract::{Scope, Span};
+use proseloot::{Scope, Span};
 
 pub(crate) use files::ALL as RULES;
 use rule::Hit;
@@ -179,8 +179,8 @@ pub(crate) fn one_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::extract::{Markdown, markdown_segment, read_segments};
     use engine::{Compiled, RegexMatcher, RegexSpec, build};
+    use proseloot::{Markdown, markdown_segment, read_segments};
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 

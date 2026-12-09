@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::Finding;
-use crate::extract::{NotProseReason, Unit, View};
 use crate::rules::{CheckContext, Rule};
+use proseloot::{NotProseReason, Unit, View};
 
 /// This pattern matches the marker of a line comment, such as `//` or `#`.
 pub(crate) static LINE_MARKER_RE: LazyLock<Regex> =

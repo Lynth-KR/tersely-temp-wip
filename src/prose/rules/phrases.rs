@@ -23,7 +23,7 @@ use std::sync::OnceLock;
 use aho_corasick::AhoCorasick;
 
 use crate::error::{Error, Result};
-use crate::extract::Scope;
+use proseloot::Scope;
 
 use super::rule::{Hit, Matcher};
 use super::unit::{TokenKind, UnitText, Words, push_form, tokenize};
@@ -534,7 +534,7 @@ mod tests {
     use super::super::RULES;
     use super::super::rule::{Reads, Rule};
     use super::*;
-    use crate::extract::Span;
+    use proseloot::Span;
 
     /// Returns the texts that `spec` hits in `text`, which is a unit of the kind `scope`.
     fn hits_in(spec: PhraseSpec, scope: Scope, sentences: &[Span], text: &str) -> Vec<String> {

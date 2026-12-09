@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: MIT
 
+[workspace]
+members = [".", "crates/proseloot"]
+default-members = [".", "crates/proseloot"]
+
+[workspace.dependencies]
+fancy-regex = "=0.21.0"
+regex = "=1.13.2"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.157"
+
 [package]
 name = "tersely"
 version = "0.0.5"
 edition = "2024"
 rust-version = "1.99"
-license = "MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND Apache-2.0 WITH Swift-exception AND BSD-2-Clause AND BSD-3-Clause AND Ruby AND (MIT OR Apache-2.0)"
+license = "MIT AND Apache-2.0"
 publish = false
 build = "build.rs"
 # The source distribution holds what `build.rs` and the sources read, so pip can build Tersely where no wheel fits.
@@ -15,6 +25,7 @@ include = [
   "/build.rs",
   "/rust-toolchain.toml",
   "/src",
+  "/crates",
   "/ai",
   "/README.md",
   "/LICENSE",
@@ -34,54 +45,35 @@ path = "src/main.rs"
 [dependencies]
 aho-corasick = "=1.1.5"
 clap = { version = "=4.6.10", features = ["derive"] }
-comrak = { version = "=1.2.0", default-features = false }
-fancy-regex = "=0.21.0"
-html5gum = "=0.9.2"
+fancy-regex = { workspace = true }
 lsp-server = "=0.10.0"
 lsp-types = "=0.97.0"
-pulldown-cmark = { version = "=0.13.6", default-features = false }
+proseloot = { path = "crates/proseloot" }
 rayon = "=1.12.0"
-regex = "=1.13.2"
-sentencex = { version = "=0.1.37", default-features = false }
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.157"
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 similar = "=3.2.1"
 tempfile = "=3.27.0"
 toml = { version = "=0.9.12", features = ["preserve_order"] }
-tree-sitter = "=0.27.2"
-tree-sitter-bash = "=0.25.1"
-tree-sitter-c = "=0.24.2"
-tree-sitter-c-sharp = "=0.24.0"
-tree-sitter-cpp = "=0.23.4"
-tree-sitter-css = "=0.25.0"
-tree-sitter-dart = "=0.3.0"
-tree-sitter-go = "=0.25.0"
-tree-sitter-java = "=0.23.5"
-tree-sitter-javadoc = "=0.3.1"
-tree-sitter-javascript = "=0.25.0"
-tree-sitter-kotlin-ng = "=1.1.0"
-tree-sitter-lua = "=0.5.0"
-tree-sitter-python = "=0.25.0"
-tree-sitter-ruby = "=0.23.1"
-tree-sitter-rust = "=0.24.2"
-tree-sitter-scala = "=0.26.14"
-tree-sitter-scss = "=1.0.0"
-tree-sitter-sequel = "=0.3.13"
-tree-sitter-swift = "=0.7.4"
-tree-sitter-typescript = "=0.23.2"
-tree-sitter-zig = "=1.1.2"
 url = "=2.5.9"
+
+[dev-dependencies]
+proseloot = { path = "crates/proseloot", features = ["testing"] }
+
+[lints]
+workspace = true
 
 # These lints align the Rust code with strict static checks.
 # Every warning is an error (`cargo clippy --all-targets --locked -- -D warnings`).
 # An exception is an `#[expect(lint, reason = "...")]` on the item, never an allow.
-[lints.rust]
+[workspace.lints.rust]
 # Tersely denies the lint, and an `#[expect]` attribute marks an exception where it is.
 unsafe_code = "deny"
 unreachable_pub = "warn"
 unused_qualifications = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 # Tersely is a program, not a library.
 # Whoever works on it reads its items, and no outside code calls them.

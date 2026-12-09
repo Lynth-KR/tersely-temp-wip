@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 
 const LAYERS: &[(&str, usize)] = &[
     ("diagnostic", 0),
-    ("extract", 0),
     ("error", 1),
     ("assets", 2),
     ("diff", 2),
@@ -74,6 +73,27 @@ const LEGACY_MONOLITHS: &[&str] = &[
 
 fn src_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")
+}
+
+fn proseloot_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("crates/proseloot/src")
+}
+
+/// Returns each Rust file of both crates with its full path, and its path relative to `src/` or, for `proseloot`, to the workspace.
+fn source_files() -> Result<Vec<(PathBuf, PathBuf)>, Box<dyn Error>> {
+    let mut files = Vec::new();
+    collect_rs_files(&src_root(), &mut files)?;
+    let mut found: Vec<(PathBuf, PathBuf)> = files
+        .into_iter()
+        .map(|path| Ok((path.strip_prefix(src_root())?.to_path_buf(), path)))
+        .collect::<Result<_, Box<dyn Error>>>()?;
+    let mut inner = Vec::new();
+    collect_rs_files(&proseloot_root(), &mut inner)?;
+    for path in inner {
+        found.push((Path::new("crates/proseloot/src").join(path.strip_prefix(proseloot_root())?), path));
+    }
+    found.sort();
+    Ok(found)
 }
 
 fn layer_map() -> BTreeMap<&'static str, usize> {
@@ -480,13 +500,9 @@ fn has_standalone_token(text: &str, token: &str) -> bool {
 
 #[test]
 fn no_file_holds_unsafe_code() -> Result<(), Box<dyn Error>> {
-    let root = src_root();
-    let mut files = Vec::new();
-    collect_rs_files(&root, &mut files)?;
-    files.sort();
     let mut offenders = Vec::new();
-    for path in files {
-        let rel = path.strip_prefix(&root)?;
+    for (rel, path) in source_files()? {
+        let rel = rel.as_path();
         let source = fs::read_to_string(&path)?;
         let stripped = strip_rust_comments_and_literals(&source);
         if has_standalone_token(&stripped, "unsafe") || has_standalone_token(&stripped, "unsafe_code") {
@@ -499,14 +515,10 @@ fn no_file_holds_unsafe_code() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn git_subprocess_is_isolated_to_git_module() -> Result<(), Box<dyn Error>> {
-    let root = src_root();
-    let mut files = Vec::new();
-    collect_rs_files(&root, &mut files)?;
-    files.sort();
     let allowed = Path::new("git.rs");
     let mut offenders = Vec::new();
-    for path in files {
-        let rel = path.strip_prefix(&root)?;
+    for (rel, path) in source_files()? {
+        let rel = rel.as_path();
         if rel == allowed {
             continue;
         }
@@ -522,15 +534,15 @@ fn git_subprocess_is_isolated_to_git_module() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn document_has_no_serde_dependency() -> Result<(), Box<dyn Error>> {
-    let source = fs::read_to_string(src_root().join("extract/document.rs"))?;
+    let source = fs::read_to_string(proseloot_root().join("document.rs"))?;
     let stripped = strip_rust_comments_and_literals(&source);
-    assert!(!has_standalone_token(&stripped, "serde"), "extract/document.rs should not depend on `serde`");
+    assert!(!has_standalone_token(&stripped, "serde"), "proseloot/src/document.rs should not depend on `serde`");
     Ok(())
 }
 
 #[test]
 fn doc_formats_uses_trait_registry_and_no_legacy_reader_enum() -> Result<(), Box<dyn Error>> {
-    let source = fs::read_to_string(src_root().join("extract/comments/doc_formats/mod.rs"))?;
+    let source = fs::read_to_string(proseloot_root().join("comments/doc_formats/mod.rs"))?;
     let stripped = strip_rust_comments_and_literals(&source);
     assert!(stripped.contains("trait DocFormat"), "doc_formats/mod.rs must define `trait DocFormat`");
     assert!(stripped.contains("DOC_FORMATS"), "doc_formats/mod.rs must expose `DOC_FORMATS` registry");
@@ -540,13 +552,9 @@ fn doc_formats_uses_trait_registry_and_no_legacy_reader_enum() -> Result<(), Box
 
 #[test]
 fn non_cli_modules_do_not_print_to_stdout_or_stderr() -> Result<(), Box<dyn Error>> {
-    let root = src_root();
-    let mut files = Vec::new();
-    collect_rs_files(&root, &mut files)?;
-    files.sort();
     let mut offenders = Vec::new();
-    for path in files {
-        let rel = path.strip_prefix(&root)?;
+    for (rel, path) in source_files()? {
+        let rel = rel.as_path();
         if rel == Path::new("main.rs") || rel.starts_with("cli") {
             continue;
         }
@@ -686,13 +694,9 @@ fn cli_layer_delegates_fix_diff_and_rule_docs_to_domain_layers() -> Result<(), B
 
 #[test]
 fn crate_apis_do_not_use_string_errors() -> Result<(), Box<dyn Error>> {
-    let root = src_root();
-    let mut files = Vec::new();
-    collect_rs_files(&root, &mut files)?;
-    files.sort();
     let mut offenders = Vec::new();
-    for path in files {
-        let rel = path.strip_prefix(&root)?;
+    for (rel, path) in source_files()? {
+        let rel = rel.as_path();
         let source = fs::read_to_string(&path)?;
         let stripped = strip_rust_comments_and_literals(&source);
         if has_string_result_error(&stripped) {

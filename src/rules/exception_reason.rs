@@ -6,12 +6,12 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::{
+use crate::rules::{CheckContext, CommentContext, Rule};
+use crate::util::has_words;
+use proseloot::{
     Language, blank_spans, directive_find_first, directive_find_ranges, directive_strip_all, is_license,
     replace_spans_with_code,
 };
-use crate::rules::{CheckContext, CommentContext, Rule};
-use crate::util::has_words;
 
 /// This rule requires a prose reason on third-party linter directives and Rust `allow`/`expect` attributes.
 pub(crate) struct ExceptionReason;

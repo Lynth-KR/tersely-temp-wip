@@ -7,11 +7,11 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::engine::Reuse;
-use crate::extract::{
+use crate::rules::helpers::LINE_MARKER_RE;
+use proseloot::{
     Comment, DOCSTRING, LIST_ITEM_RE, Unit, blank_spans, comment_format, directive_find_ranges, is_c_block, read_code,
     read_segments,
 };
-use crate::rules::helpers::LINE_MARKER_RE;
 
 use super::reflow::{Block, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};

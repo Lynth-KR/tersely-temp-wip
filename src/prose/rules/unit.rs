@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
 
-use crate::extract::{Scope, Span};
+use proseloot::{Scope, Span};
 
 /// What a token of a text is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

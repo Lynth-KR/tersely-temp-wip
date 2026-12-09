@@ -83,10 +83,10 @@ impl fmt::Display for Error {
     }
 }
 
-impl From<crate::extract::Error> for Error {
-    fn from(error: crate::extract::Error) -> Self {
+impl From<proseloot::Error> for Error {
+    fn from(error: proseloot::Error) -> Self {
         match error {
-            crate::extract::Error::Io { path, source } => Self::Io { context: path, source },
+            proseloot::Error::Io { path, source } => Self::Io { context: path, source },
         }
     }
 }
@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(missing.to_string(), "missing.py does not exist");
         assert!(missing.source().is_none());
 
-        let from_extraction = Error::from(crate::extract::Error::Io {
+        let from_extraction = Error::from(proseloot::Error::Io {
             path: "a.md".to_string(),
             source: io::Error::new(io::ErrorKind::InvalidData, "too large"),
         });

@@ -2,10 +2,10 @@
 //! This module implements the `LineLength` layout rule, which checks the maximum columns in comments and Markdown.
 
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, NotProseReason};
 use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Rule};
 use crate::util::UNIT_RE;
+use proseloot::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, NotProseReason};
 
 /// These are the comment markers that start a comment line as a standalone token.
 const MARKERS: &[&str] =
@@ -154,8 +154,8 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::extract::{Classified, Comment, Language, View};
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
+    use proseloot::{Classified, Comment, Language, View};
 
     #[test]
     fn line_length_counts_unicode_columns() {

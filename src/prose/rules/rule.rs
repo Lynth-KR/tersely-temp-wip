@@ -5,7 +5,7 @@
 //! The metadata is what `tersely rules` and the findings show, and the matcher finds the hits of the rule in a unit.
 
 use crate::diagnostic::Severity;
-use crate::extract::Scope;
+use proseloot::Scope;
 
 use super::unit::UnitText;
 

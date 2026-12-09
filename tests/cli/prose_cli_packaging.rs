@@ -538,7 +538,7 @@ fn the_documents_name_each_kind_of_file_that_tersely_reads() -> TestResult {
     let table = &page[start..end];
 
     // The patterns are the string lists of `SYNTAXES` and `TS_LANGUAGES`.
-    let source = fs::read_to_string(root.join("src/extract/comments/extract/languages.rs"))?;
+    let source = fs::read_to_string(root.join("crates/proseloot/src/comments/extract/languages.rs"))?;
     let from = source.find("const SYNTAXES").ok_or("no SYNTAXES")?;
     let to = source.find("/// Returns the language of a supported source path").ok_or("no end of TS_LANGUAGES")?;
     let list = Regex::new(r#"&\[((?:"[^"]*",?\s*)+)\]"#)?;

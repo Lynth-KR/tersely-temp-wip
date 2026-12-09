@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use crate::extract::glob_matches;
+use proseloot::glob_matches;
 
 /// Reports whether `path` matches any glob pattern in `patterns`.
 pub(crate) fn matches(path: &str, patterns: &[String]) -> bool {

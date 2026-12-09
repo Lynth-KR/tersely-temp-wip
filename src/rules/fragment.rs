@@ -6,10 +6,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope, Severity};
-use crate::extract::Span;
 use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
 use crate::util::sentence_words;
+use proseloot::Span;
 
 const OPENING_MARKS: &[char] = &['[', '"', '\'', '*', '_', '<'];
 

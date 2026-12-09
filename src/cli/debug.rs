@@ -12,9 +12,9 @@ use crate::cli::{CommandResult, ConfigArgs, ExitStatus};
 use crate::config::project_root;
 use crate::discovery::targets;
 use crate::error::Error;
-use crate::extract::{RoleRow, read_code, readable, role_rows};
 use crate::git::git_root;
 use crate::paths::{relative_posix, resolve_path};
+use proseloot::{RoleRow, read_code, readable, role_rows};
 
 /// This struct is a line of the output of `tersely debug roles`: a row of a comment block.
 #[derive(Serialize)]

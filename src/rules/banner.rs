@@ -2,9 +2,9 @@
 //! This module implements the `Banner` rule, which flags decorative comment dividers.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::NotProseReason;
 use crate::rules::helpers::report_reason;
 use crate::rules::{CheckContext, Rule};
+use proseloot::NotProseReason;
 
 /// This rule reports decorative banner lines in code comments.
 pub(crate) struct Banner;

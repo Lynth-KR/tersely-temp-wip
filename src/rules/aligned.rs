@@ -2,8 +2,8 @@
 //! This module implements the `Aligned` rule, which catches indented prose tables and commands in comments.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::NotProseReason;
 use crate::rules::{CheckContext, Rule};
+use proseloot::NotProseReason;
 
 /// This rule reports contiguous runs of indented non-prose comment lines.
 pub(crate) struct Aligned;

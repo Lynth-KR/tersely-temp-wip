@@ -8,9 +8,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::Finding;
-use crate::extract::Comment;
 use crate::rules::{Rule, Suppression, UnusedSuppression, is_suppressible};
 use crate::util::has_words;
+use proseloot::Comment;
 
 /// The word after `tersely:`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

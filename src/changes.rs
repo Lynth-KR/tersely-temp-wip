@@ -7,8 +7,8 @@ use std::path::Path;
 use crate::config::Resolver;
 use crate::diff::{DiffAlgorithm, differences};
 use crate::error::Result;
-use crate::extract::{Language, code_lines, language_of, parse_code};
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_many};
+use proseloot::{Language, code_lines, language_of, parse_code};
 
 /// Reports lines where `new` alters code rather than only comments relative to `old`.
 fn code_differences(path: &str, old: &str, new: &str, algorithm: DiffAlgorithm) -> Vec<(usize, &'static str)> {

@@ -283,7 +283,7 @@ fn report(text: &str, parts: &[Part], out: &mut Vec<Hit>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::extract::{Scope, sentences};
+    use proseloot::{Scope, sentences};
 
     /// Returns the text of each hit of the rule in `text`.
     fn found(text: &str) -> Vec<&str> {

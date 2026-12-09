@@ -9,11 +9,11 @@ use regex::Regex;
 use crate::config::Config;
 use crate::diagnostic::{PathFinding, with_severity};
 use crate::error::Result;
-use crate::extract::{comment_format, markdown_segment, read_segments};
 use crate::git::interpret_trailers;
 use crate::prose::{Rules, findings};
 use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules};
 use crate::util::sorted_unique;
+use proseloot::{comment_format, markdown_segment, read_segments};
 
 const SCISSORS_LINE: &str = "# ------------------------ >8 ------------------------";
 

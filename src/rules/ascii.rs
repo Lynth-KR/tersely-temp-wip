@@ -6,9 +6,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::Unit;
 use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
+use proseloot::Unit;
 
 /// This rule reports non-ASCII characters in prose unless written via ASCII HTML entity references.
 pub(crate) struct Ascii;
@@ -81,8 +81,8 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::extract::{Classified, Place, RawLine, Scope, Span, Unit, View, places_of};
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
+    use proseloot::{Classified, Place, RawLine, Scope, Span, Unit, View, places_of};
 
     #[test]
     fn written_in_ascii_accepts_html_character_reference() {

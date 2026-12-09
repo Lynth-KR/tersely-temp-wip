@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::extract::{is_document, readable};
 use crate::git::git_files;
 use crate::paths::{kind_path, matches, relative_posix, resolve_path};
+use proseloot::{is_document, readable};
 
 /// Explains why target discovery skipped an explicitly named file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

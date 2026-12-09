@@ -7,8 +7,8 @@ use std::path::Path;
 use crate::config::Resolver;
 use crate::diff::differences;
 use crate::error::{Error, Result};
-use crate::extract::{is_markdown, shape};
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_texts};
+use proseloot::{is_markdown, shape};
 
 /// The finding reports this message when the structure of the Markdown changes.
 pub(crate) const EDITS: &str = "the change edits the structure of the Markdown, not only its prose";
