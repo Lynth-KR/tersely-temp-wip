@@ -43,16 +43,16 @@ The level of a rule is its default severity.
 
 | Rule | Level | Flags |
 |---|---|---|
-| `Ambiguity` | error | `and/or`, `etc.`, `e.g.`, `i.e.`, `and so on`, and `if necessary` |
+| `Ambiguity` | error | `and/or`, `etc.`, `e.g.`, `i.e.`, `and so on`, and `if necessary`. `if applicable` is a finding of `EmptyQualifiers` |
 | `Anthropomorphism` | suggestion | Code with intentions, such as `wants to` and `knows about` |
 | `Assistant` | error | Chat-assistant voice, such as `I hope this helps` |
-| `Ceremony` | suggestion | Frames before the point, such as `Note that` and `Under the hood` |
+| `Ceremony` | suggestion | Frames before the point, such as `Note that` and `Under the hood`. `Note that` and `Please note` count at the start of a sentence only |
 | `Cliches` | warning | Idioms that replace a fact, such as `bite the bullet` and `back to square one`. A phrase that `Vocabulary`, `Contractions` or another rule reports is not in the list |
 | `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. A project adds its own to `token-ignores`. The name that opens a Go doc comment, when the declaration after it declares that name, is no finding |
 | `Contractions` | error | Contractions, such as `don't`, `it's` and `we're`. A possessive `'s` is not a contraction |
 | `EmDash` | error | The em dash |
-| `EmptyQualifiers` | error | Adjectives that narrow nothing, such as `the appropriate handler` and `as needed` |
-| `Headers` | suggestion | Headings of a template, such as `Understanding ...` and `Key Takeaways` |
+| `EmptyQualifiers` | error | Adjectives that narrow nothing, such as `the appropriate handler`, `as needed` and `if applicable` |
+| `Headers` | suggestion | Headings of a template, such as `Understanding ...`, `Key Takeaways` and `Best Practices` |
 | `Hedging` | suggestion | Hedges, such as `arguably` and `in most cases` |
 | `Latin` | suggestion | A Latin word or a short form that English writes in full: `viz.`, `ergo`, `a.k.a` and `approx.`. The rule reads the case, so the name `ERGO` is no finding |
 | `Metaphor` | error | Analogy in place of mechanism, such as `acts as a`, `think of this as` and `akin to` |
@@ -66,10 +66,10 @@ The level of a rule is its default severity.
 | `ProductCentric` | suggestion | A product that allows, enables, lets or permits a user, such as `allows you to` and `lets users` |
 | `Ranges` | warning | A range with `from` or `between` and a hyphen, such as `from 1-5`. A date such as `from 1904-01-01` is no range |
 | `RepeatedWord` | warning | A function word twice in a row, such as `the the` or `to` at the end of a line and `to` at the start of the next. `that that` is no finding |
-| `RestatesCode` | error | Comments that repeat the code, such as `This function returns` and `Loop through the` |
-| `SelfPraise` | error | Comments that rate the code, such as `for readability` and `gracefully` |
+| `RestatesCode` | error | Comments that repeat the code at the start of a sentence, such as `This function returns` and `Loop through the` |
+| `SelfPraise` | error | Comments that rate the code, such as `for readability` and `gracefully`. `Best Practices` in a heading is a finding of `Headers` |
 | `Timeless` | suggestion | `currently`, `latest` and `soon`, which date the text. `as soon as` is no finding |
-| `Transitions` | suggestion | Stock connectives, such as `Moreover,` and `Ultimately,` |
+| `Transitions` | suggestion | Stock connectives at the start of a sentence, such as `Moreover,` and `Ultimately,` |
 | `Terms` | warning | A name that `terms` of the configuration replaces with the term of the project. Without `terms`, the rule finds nothing |
 | `Tricolon` | suggestion | Three adverbs or three comparatives in a row |
 | `VagueReasons` | error | A reason without the reason, such as `for various reasons` and `this is by design` |
