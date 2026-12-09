@@ -3014,6 +3014,81 @@ Tersely files:
    See the License for the specific language governing permissions and
    limitations under the License.
 
+
+===============================================================================
+
+vale-llm-slop (the rules of the Slop and STE styles) v0.1.0 (MIT)
+
+Source: https://github.com/Syntaf/vale-llm-slop
+Copyright: 2026 Grant Mercer
+Ported from:
+  - styles/STE/Ambiguity.yml
+  - styles/STE/Contractions.yml
+  - styles/STE/PassiveVoice.yml
+  - styles/Slop/Anthropomorphism.yml
+  - styles/Slop/Assistant.yml
+  - styles/Slop/Ceremony.yml
+  - styles/Slop/EmptyQualifiers.yml
+  - styles/Slop/Headers.yml
+  - styles/Slop/Hedging.yml
+  - styles/Slop/Metaphor.yml
+  - styles/Slop/NegativeParallelism.yml
+  - styles/Slop/Overused.yml
+  - styles/Slop/RestatesCode.yml
+  - styles/Slop/SelfPraise.yml
+  - styles/Slop/Transitions.yml
+  - styles/Slop/Tricolon.yml
+  - styles/Slop/VagueReasons.yml
+  - styles/Slop/Vocabulary.yml
+Tersely files:
+  - src/prose/rules/files/ambiguity.rs
+  - src/prose/rules/files/anthropomorphism.rs
+  - src/prose/rules/files/assistant.rs
+  - src/prose/rules/files/ceremony.rs
+  - src/prose/rules/files/contractions.rs
+  - src/prose/rules/files/empty_qualifiers.rs
+  - src/prose/rules/files/headers.rs
+  - src/prose/rules/files/hedging.rs
+  - src/prose/rules/files/metaphor.rs
+  - src/prose/rules/files/negative_parallelism.rs
+  - src/prose/rules/files/overused.rs
+  - src/prose/rules/files/passive_voice.rs
+  - src/prose/rules/files/restates_code.rs
+  - src/prose/rules/files/self_praise.rs
+  - src/prose/rules/files/transitions.rs
+  - src/prose/rules/files/tricolon.rs
+  - src/prose/rules/files/vague_reasons.rs
+  - src/prose/rules/files/vocabulary.rs
+
+MIT License
+
+Copyright (c) 2026 Grant Mercer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+ASD-STE100 Simplified Technical English is a specification of ASD (AeroSpace,
+Security and Defence Industries Association of Europe). This project is not
+affiliated with or endorsed by ASD, and does not reproduce the ASD-STE100
+Dictionary. See docs/ste-dictionary.md.
+
 ===============================================================================
 
 similar 3.2.1

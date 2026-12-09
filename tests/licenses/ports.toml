@@ -332,3 +332,51 @@ copyright = ["2024 Automattic Inc."]
 upstream = ["harper-core/dictionary.dict"]
 files = ["src/prose/participles.txt"]
 text = "harper.txt"
+
+[[port]]
+name = "vale-llm-slop (the rules of the Slop and STE styles)"
+version = "v0.1.0"
+url = "https://github.com/Syntaf/vale-llm-slop"
+spdx = "MIT"
+copyright = ["2026 Grant Mercer"]
+upstream = [
+  "styles/STE/Ambiguity.yml",
+  "styles/STE/Contractions.yml",
+  "styles/STE/PassiveVoice.yml",
+  "styles/Slop/Anthropomorphism.yml",
+  "styles/Slop/Assistant.yml",
+  "styles/Slop/Ceremony.yml",
+  "styles/Slop/EmptyQualifiers.yml",
+  "styles/Slop/Headers.yml",
+  "styles/Slop/Hedging.yml",
+  "styles/Slop/Metaphor.yml",
+  "styles/Slop/NegativeParallelism.yml",
+  "styles/Slop/Overused.yml",
+  "styles/Slop/RestatesCode.yml",
+  "styles/Slop/SelfPraise.yml",
+  "styles/Slop/Transitions.yml",
+  "styles/Slop/Tricolon.yml",
+  "styles/Slop/VagueReasons.yml",
+  "styles/Slop/Vocabulary.yml",
+]
+files = [
+  "src/prose/rules/files/ambiguity.rs",
+  "src/prose/rules/files/anthropomorphism.rs",
+  "src/prose/rules/files/assistant.rs",
+  "src/prose/rules/files/ceremony.rs",
+  "src/prose/rules/files/contractions.rs",
+  "src/prose/rules/files/empty_qualifiers.rs",
+  "src/prose/rules/files/headers.rs",
+  "src/prose/rules/files/hedging.rs",
+  "src/prose/rules/files/metaphor.rs",
+  "src/prose/rules/files/negative_parallelism.rs",
+  "src/prose/rules/files/overused.rs",
+  "src/prose/rules/files/passive_voice.rs",
+  "src/prose/rules/files/restates_code.rs",
+  "src/prose/rules/files/self_praise.rs",
+  "src/prose/rules/files/transitions.rs",
+  "src/prose/rules/files/tricolon.rs",
+  "src/prose/rules/files/vague_reasons.rs",
+  "src/prose/rules/files/vocabulary.rs",
+]
+text = "vale-llm-slop.txt"

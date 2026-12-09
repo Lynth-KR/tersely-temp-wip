@@ -285,3 +285,9 @@ path = "tests/licenses/ports/harper.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2024 Automattic Inc."]
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "tests/licenses/ports/vale-llm-slop.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Grant Mercer"]
+SPDX-License-Identifier = "MIT"
