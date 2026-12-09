@@ -6,12 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::extract::{Comment, DOCSTRING, comments_of, is_c_block};
-use crate::document::Unit;
 use crate::engine::{Reuse, classify_source};
-use crate::prose::{comment_format, read_segments};
+use crate::extract::comments::extract::{Comment, DOCSTRING, comments_of, is_c_block};
+use crate::extract::document::Unit;
+use crate::extract::prose::{comment_format, read_segments};
+use crate::extract::text::{LIST_ITEM_RE, blank_spans, directive_find_ranges};
 use crate::rules::helpers::LINE_MARKER_RE;
-use crate::text::{LIST_ITEM_RE, blank_spans, directive_find_ranges};
 
 use super::reflow::{Block, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};

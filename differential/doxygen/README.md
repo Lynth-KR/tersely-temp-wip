@@ -2,7 +2,7 @@
 
 ## What it measures
 
-The role of each row of the doc comments of C and C++ files, as `Doxygen` (`src/comments/doc_formats/doxygen.rs`) decides it.
+The role of each row of the doc comments of C and C++ files, as `Doxygen` (`src/extract/comments/doc_formats/doxygen.rs`) decides it.
 The oracle is what Doxygen does with the text of the row.
 Prose is text that Doxygen renders as text.
 Code is text in a `programlisting`, a `verbatim` block or a formula.

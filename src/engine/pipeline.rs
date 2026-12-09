@@ -10,14 +10,15 @@ use std::sync::mpsc;
 
 use rayon::prelude::*;
 
-use crate::comments::extract::{comments_of, readable};
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, PathFinding, with_severity};
-use crate::document::{Segment, View, ensure_placeable};
 use crate::error::Result;
-use crate::markdown;
+use crate::extract::comments::extract::{comments_of, readable};
+use crate::extract::document::{Segment, View, ensure_placeable};
+use crate::extract::markdown;
+use crate::extract::prose;
 use crate::paths::matches;
-use crate::prose::{self, Rules};
+use crate::prose::{Rules, findings};
 use crate::rules::needs_prose;
 
 use super::file::{Source, classify_source, document_format, markdown_findings, source_findings};
@@ -184,7 +185,7 @@ fn file_segments(file: &ParsedFile) -> (&[Segment], &'static dyn prose::Format) 
 fn check_one_file(file: ParsedFile, rules: &Rules, settings: &Config, keep: bool) -> Checked {
     let (segments, format) = file_segments(&file);
     let mut view = prose::read_segments(format, segments);
-    let file_alerts = prose::findings(&view, file_lines(&file), rules);
+    let file_alerts = findings(&view, file_lines(&file), rules);
     let ParsedFile { path, body, .. } = file;
     let (found, reuse) = match body {
         Body::Code { source, needs_prose } => {

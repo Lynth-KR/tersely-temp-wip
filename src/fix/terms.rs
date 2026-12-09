@@ -3,7 +3,7 @@
 
 use crate::config::Config;
 use crate::diagnostic::Finding;
-use crate::text::char_range_to_bytes;
+use crate::extract::text::char_range_to_bytes;
 
 use super::Edit;
 

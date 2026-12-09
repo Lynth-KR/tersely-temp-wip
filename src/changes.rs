@@ -7,13 +7,13 @@ use std::path::Path;
 
 use tree_sitter::{Node, Parser, Tree};
 
-use crate::comments::extract::{
-    Language, comments_of, first_non_extra_named_child, is_comment_node, language_of, python_docstring_statements,
-    ts_language_for,
-};
 use crate::config::Resolver;
 use crate::diff::{DiffAlgorithm, differences};
 use crate::error::Result;
+use crate::extract::comments::extract::{
+    Language, comments_of, first_non_extra_named_child, is_comment_node, language_of, python_docstring_statements,
+    ts_language_for,
+};
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_many};
 
 /// Returns non-empty code lines of `text` with comments stripped as 1-based `(line, text)` pairs.

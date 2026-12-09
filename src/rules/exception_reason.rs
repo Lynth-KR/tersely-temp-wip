@@ -5,13 +5,13 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::rules::{CheckContext, CommentContext, Rule};
-use crate::text::{
+use crate::extract::comments::extract::Language;
+use crate::extract::text::{
     blank_spans, directive_find_first, directive_find_ranges, directive_strip_all, has_words, is_license,
     replace_spans_with_code,
 };
+use crate::rules::{CheckContext, CommentContext, Rule};
 
 /// This rule requires a prose reason on third-party linter directives and Rust `allow`/`expect` attributes.
 pub(crate) struct ExceptionReason;

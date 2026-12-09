@@ -4,7 +4,7 @@ This folder holds the harness of JSDoc and the code that the harness of `TypeDoc
 
 ## What it measures
 
-The role of each row of the `/** */` comments of JavaScript files, as `JsDoc` (`src/comments/doc_formats/jsdoc.rs`) decides it, against `jsdoc -X`.
+The role of each row of the `/** */` comments of JavaScript files, as `JsDoc` (`src/extract/comments/doc_formats/jsdoc.rs`) decides it, against `jsdoc -X`.
 Both styles of `js-doc-style` run.
 The style `jsdoc` takes the description as HTML.
 The style `jsdoc-markdown` runs the plugin `plugins/markdown`, whose parser is `markdown-it`.

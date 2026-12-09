@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
 
-use crate::document::Span;
-use crate::prose::Scope;
+use crate::extract::document::Scope;
+use crate::extract::document::Span;
 
 /// What a token of a text is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

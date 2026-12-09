@@ -3,7 +3,7 @@
 ## What it measures
 
 The harness compares the role of each row of the `///` and `/** */` doc comments of Swift files.
-One side is `SwiftDoc` (`src/comments/doc_formats/swift.rs`), and the other side is the doc comment that `DocC` reads.
+One side is `SwiftDoc` (`src/extract/comments/doc_formats/swift.rs`), and the other side is the doc comment that `DocC` reads.
 
 - Prose rows are paragraphs, lists, headings, tables, the text of callouts and asides, and the text of Doxygen commands.
 - Markup rows are the head of a callout (`- Returns:`, `- Parameter x:`, `- Note:`), the tag of a block quote (`> Note:`), and the head of a Doxygen command.

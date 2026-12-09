@@ -2,7 +2,7 @@
 
 ## What it measures
 
-The role of each row of the doc comments of Lua files, as the `luacats` reader (`src/comments/doc_formats/luacats.rs`, `lua-doc-style = "luacats"`) decides it, against what `lua-language-server` (`LuaLS`) shows.
+The role of each row of the doc comments of Lua files, as the `luacats` reader (`src/extract/comments/doc_formats/luacats.rs`, `lua-doc-style = "luacats"`) decides it, against what `lua-language-server` (`LuaLS`) shows.
 A description is prose, and fenced or indented code in it is code.
 A tag, a type, a name and a link definition are markup, and so is a tail that `LuaLS` drops.
 The text after a type (a tail) is prose, and the tool gives the column where it starts, which the comparison checks.

@@ -27,9 +27,9 @@ Ported from:
   - clang/lib/AST/CommentParser.cpp
   - clang/lib/AST/CommentSema.cpp
 Tersely files:
-  - src/comments/doc_formats/clang_comment/commands.rs
-  - src/comments/doc_formats/clang_comment/lexer.rs
-  - src/comments/doc_formats/clang_comment/parser.rs
+  - src/extract/comments/doc_formats/clang_comment/commands.rs
+  - src/extract/comments/doc_formats/clang_comment/lexer.rs
+  - src/extract/comments/doc_formats/clang_comment/parser.rs
 
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -323,7 +323,7 @@ Ported from:
   - compiler/rustc_resolve/src/rustdoc.rs
   - compiler/rustc_parse/src/lexer/mod.rs
 Tersely files:
-  - src/comments/doc_formats/rust.rs
+  - src/extract/comments/doc_formats/rust.rs
 
 Copyright (c) The Rust Project Contributors
 
@@ -444,7 +444,7 @@ Ported from:
   - src/go/doc/example.go
   - src/go/parser/parser.go
 Tersely files:
-  - src/comments/doc_formats/go.rs
+  - src/extract/comments/doc_formats/go.rs
 
 Copyright 2009 The Go Authors.
 
@@ -485,7 +485,7 @@ Ported from:
   - src/Compilers/CSharp/Portable/Parser/DocumentationCommentParser.cs
   - src/Compilers/CSharp/Portable/Parser/Lexer.cs
 Tersely files:
-  - src/comments/doc_formats/csharp.rs
+  - src/extract/comments/doc_formats/csharp.rs
 
 The MIT License (MIT)
 
@@ -526,7 +526,7 @@ Ported from:
   - lib/jsdoc/tag/type.js
   - plugins/markdown.js
 Tersely files:
-  - src/comments/doc_formats/jsdoc.rs
+  - src/extract/comments/doc_formats/jsdoc.rs
 
 # License
 
@@ -718,7 +718,7 @@ Copyright: Microsoft Corporation
 Ported from:
   - tsdoc/src/__tests__/ParsingBasics.test.ts
 Tersely files:
-  - src/comments/doc_formats/jsdoc.rs
+  - src/extract/comments/doc_formats/jsdoc.rs
 
 Copyright (c) Microsoft Corporation. All rights reserved.
 
@@ -758,7 +758,7 @@ Ported from:
   - src/lib/utils/options/tsdoc-defaults.ts
   - src/test/comments.test.ts
 Tersely files:
-  - src/comments/doc_formats/typedoc.rs
+  - src/extract/comments/doc_formats/typedoc.rs
 
 Apache License
                            Version 2.0, January 2004
@@ -971,7 +971,7 @@ Copyright: 2014-2017 Apple Inc. and the Swift project authors
 Ported from:
   - lib/Markup/LineList.cpp
 Tersely files:
-  - src/comments/doc_formats/swift.rs
+  - src/extract/comments/doc_formats/swift.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1196,7 +1196,7 @@ Ported from:
   - Sources/Markdown/Parser/BlockDirectiveParser.swift
   - Sources/Markdown/Interpretive Nodes/Aside.swift
 Tersely files:
-  - src/comments/doc_formats/swift.rs
+  - src/extract/comments/doc_formats/swift.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1466,7 +1466,7 @@ Ported from:
   - Sources/SwiftDocC/Model/DocumentationNode.swift
   - Sources/SwiftDocC/Utility/MarkupExtensions/ListItemExtractor.swift
 Tersely files:
-  - src/comments/doc_formats/swift.rs
+  - src/extract/comments/doc_formats/swift.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1767,7 +1767,7 @@ Ported from:
   - ldoc/markup.lua
   - ldoc/parse.lua
 Tersely files:
-  - src/comments/doc_formats/ldoc.rs
+  - src/extract/comments/doc_formats/ldoc.rs
 
 LDoc License
 -----------
@@ -1802,7 +1802,7 @@ Copyright: 2008 Niklas Frykholm; 2015 Peter Melnichenko; 2026 LunarModules maint
 Ported from:
   - markdown.lua
 Tersely files:
-  - src/comments/doc_formats/ldoc/markdown_lua.rs
+  - src/extract/comments/doc_formats/ldoc/markdown_lua.rs
 
 Copyright &copy; 2008 Niklas Frykholm.
 Copyright &copy; 2015 Peter Melnichenko.
@@ -1838,8 +1838,8 @@ Ported from:
   - script/parser/luadoc.lua
   - script/provider/markdown.lua
 Tersely files:
-  - src/comments/doc_formats/luacats.rs
-  - src/comments/doc_formats/luacats/parse.rs
+  - src/extract/comments/doc_formats/luacats.rs
+  - src/extract/comments/doc_formats/luacats/parse.rs
 
 MIT License
 
@@ -1878,7 +1878,7 @@ Ported from:
   - scaladoc/src/dotty/tools/scaladoc/tasty/comments/CommentRegex.scala
   - scaladoc/src/dotty/tools/scaladoc/tasty/comments/SafeHtml.scala
 Tersely files:
-  - src/comments/doc_formats/scaladoc.rs
+  - src/extract/comments/doc_formats/scaladoc.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -2204,7 +2204,7 @@ Copyright: 2002-2025 EPFL; 2011-2025 Lightbend, Inc. dba Akka
 Ported from:
   - src/scaladoc/scala/tools/nsc/doc/base/CommentFactoryBase.scala
 Tersely files:
-  - src/comments/doc_formats/scaladoc.rs
+  - src/extract/comments/doc_formats/scaladoc.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -2443,10 +2443,10 @@ Ported from:
   - sphinx/util/docfields.py
   - sphinx/util/docstrings.py
 Tersely files:
-  - src/comments/doc_formats/docstring.rs
-  - src/comments/doc_formats/docstring/directives.rs
-  - src/comments/doc_formats/docstring/napoleon.rs
-  - src/comments/doc_formats/docstring/rst.rs
+  - src/extract/comments/doc_formats/docstring.rs
+  - src/extract/comments/doc_formats/docstring/directives.rs
+  - src/extract/comments/doc_formats/docstring/napoleon.rs
+  - src/extract/comments/doc_formats/docstring/rst.rs
 
 License for Sphinx
 ==================
@@ -2492,9 +2492,9 @@ Ported from:
   - docutils/statemachine.py
   - docutils/utils/__init__.py
 Tersely files:
-  - src/comments/doc_formats/docstring.rs
-  - src/comments/doc_formats/docstring/directives.rs
-  - src/comments/doc_formats/docstring/rst.rs
+  - src/extract/comments/doc_formats/docstring.rs
+  - src/extract/comments/doc_formats/docstring/directives.rs
+  - src/extract/comments/doc_formats/docstring/rst.rs
 
 .. include:: docs/header0.rst
 
@@ -2664,8 +2664,8 @@ Ported from:
   - lib/yard/templates/helpers/markup/hybrid_markdown.rb
   - lib/yard/templates/helpers/markup_helper.rb
 Tersely files:
-  - src/comments/doc_formats/yard.rs
-  - src/comments/doc_formats/yard/hybrid.rs
+  - src/extract/comments/doc_formats/yard.rs
+  - src/extract/comments/doc_formats/yard/hybrid.rs
 
 Copyright (c) 2007-2026 Loren Segal
 
@@ -2700,7 +2700,7 @@ Copyright: RDoc contributors
 Ported from:
   - lib/rdoc/markup/parser.rb
 Tersely files:
-  - src/comments/doc_formats/yard/rdoc.rs
+  - src/extract/comments/doc_formats/yard/rdoc.rs
 
 RDoc is copyrighted free software.
 
@@ -2770,7 +2770,7 @@ Copyright: 2014 the Dart project authors
 Ported from:
   - lib/src/model/documentation_comment.dart
 Tersely files:
-  - src/comments/doc_formats/dart.rs
+  - src/extract/comments/doc_formats/dart.rs
 
 Copyright 2014, the Dart project authors. 
 

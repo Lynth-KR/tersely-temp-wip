@@ -10,17 +10,17 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use crate::cli::{CommandResult, ConfigArgs, ExitStatus};
-use crate::comments::classify::read_rows;
-use crate::comments::doc_formats::Role;
-use crate::comments::extract::{comments_of, readable};
 use crate::config::project_root;
 use crate::discovery::targets;
-use crate::document::widen;
 use crate::engine::classify_source;
 use crate::error::Error;
+use crate::extract::comments::classify::read_rows;
+use crate::extract::comments::doc_formats::Role;
+use crate::extract::comments::extract::{comments_of, readable};
+use crate::extract::document::widen;
+use crate::extract::text::char_column;
 use crate::git::git_root;
 use crate::paths::{relative_posix, resolve_path};
-use crate::text::char_column;
 
 /// This struct is a line of the output of `tersely debug roles`: a row of a comment block.
 #[derive(Serialize)]

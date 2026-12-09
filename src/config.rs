@@ -12,16 +12,18 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::comments::doc_formats::{DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, RubyDocStyle, ScaladocStyle};
 use crate::diagnostic::Severity;
 use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
+use crate::extract::comments::doc_formats::{
+    DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, RubyDocStyle, ScaladocStyle,
+};
+use crate::extract::ignores::{IgnorePattern, compile_ignore_patterns};
+use crate::extract::text::Tags;
 use crate::git::git_root;
-use crate::ignores::{IgnorePattern, compile_ignore_patterns};
 use crate::paths::{clean_path, kind_path, matches, resolve_path};
 use crate::prose::rules::alias_map;
 use crate::rules::{RuleOptions, is_suppressible};
-use crate::text::Tags;
 
 /// `CONFIG_FILE` is the name of the Tersely configuration file of a folder.
 pub(crate) const CONFIG_FILE: &str = ".tersely.toml";
@@ -1049,7 +1051,7 @@ mod tests {
         };
         assert!(std::ptr::eq(config.tags(), config.tags()));
         assert!(std::ptr::eq(config.block_patterns(), config.block_patterns()));
-        assert_eq!(config.tags().kind_of("Guide:"), Some(crate::text::TagKind::Line));
+        assert_eq!(config.tags().kind_of("Guide:"), Some(crate::extract::text::TagKind::Line));
         assert_eq!(config.block_patterns().len(), 1);
         assert!(config.token_patterns().is_empty());
         assert_eq!(

@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::LazyLock;
 
 use crate::assets::TERMS;
-use crate::comments::classify::Classified;
-use crate::comments::extract::Comment;
-use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
-use crate::document::View;
+use crate::extract::comments::classify::Classified;
+use crate::extract::comments::extract::Comment;
+use crate::extract::comments::extract::Language;
+use crate::extract::document::View;
+use crate::extract::text::char_column;
 use crate::prose::rules::{RULES, Rule as ProseRule, TERMS_DESCRIPTION, TERMS_KIND};
-use crate::text::char_column;
 
 mod aligned;
 mod ascii;
@@ -369,7 +369,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::{Place, RawLine, Scope, Span, Unit};
+    use crate::extract::document::{Place, RawLine, Scope, Span, Unit};
     use std::sync::Arc;
 
     #[test]

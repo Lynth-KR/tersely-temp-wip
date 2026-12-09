@@ -3,7 +3,7 @@
 ## What it measures
 
 The harness compares the role of each row of the `/** */` comments of Scala files.
-One side is the role that `Scaladoc` and `ScaladocWiki` (`src/comments/doc_formats/scaladoc.rs`) decide.
+One side is the role that `Scaladoc` and `ScaladocWiki` (`src/extract/comments/doc_formats/scaladoc.rs`) decide.
 The other side is the HTML that the tools write.
 `scaladoc-style = "markdown"` runs against Scala 3 with its default comment syntax, and `"wiki"` runs against Scala 2.13.
 Paragraphs, lists and titles are prose.

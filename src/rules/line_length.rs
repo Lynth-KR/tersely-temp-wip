@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! This module implements the `LineLength` layout rule, which checks the maximum columns in comments and Markdown.
 
-use crate::comments::classify::NotProseReason;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
+use crate::extract::comments::classify::NotProseReason;
+use crate::extract::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, UNIT_RE};
 use crate::rules::helpers::{LINE_MARKER_RE, sentence_units};
 use crate::rules::{CheckContext, Rule};
-use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, UNIT_RE};
 
 /// These are the comment markers that start a comment line as a standalone token.
 const MARKERS: &[&str] =
@@ -154,10 +154,10 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::comments::classify::Classified;
-    use crate::comments::extract::Comment;
-    use crate::comments::extract::Language;
-    use crate::document::View;
+    use crate::extract::comments::classify::Classified;
+    use crate::extract::comments::extract::Comment;
+    use crate::extract::comments::extract::Language;
+    use crate::extract::document::View;
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
 
     #[test]

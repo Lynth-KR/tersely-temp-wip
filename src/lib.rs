@@ -5,20 +5,16 @@
 mod diagnostic;
 mod error;
 
-// Layer 1 holds pure data, path, document, git, ignore, and text primitives.
+// Layer 1 holds pure data, path, git, and diff primitives.
 mod assets;
 mod diff;
-mod document;
 mod git;
-mod ignores;
 mod paths;
-mod text;
 
-// Layer 2 extracts and classifies source comments.
-mod comments;
+// Layer 2 extracts and classifies source comments and reads prose; it refers to nothing outside `extract`.
+mod extract;
 
-// Layer 3 adapts Markdown files and reads prose through its formats and the rules of prose.
-mod markdown;
+// Layer 3 holds the rules of prose.
 mod prose;
 
 // Layer 4 defines the extensible rule trait and built-in rules.

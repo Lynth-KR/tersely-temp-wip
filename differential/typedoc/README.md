@@ -4,7 +4,7 @@ The harness shares `marks.js`, the excuses and the generator with `../jsdoc/`.
 
 ## What it measures
 
-The role of each row of the `/** */` comments of TypeScript and TSX files, as `TypeDoc` (`src/comments/doc_formats/typedoc.rs`) decides it, against `typedoc --json`.
+The role of each row of the `/** */` comments of TypeScript and TSX files, as `TypeDoc` (`src/extract/comments/doc_formats/typedoc.rs`) decides it, against `typedoc --json`.
 
 - `TypeDoc` gives a comment as parts: `text`, `code` and `inline-tag`.
   A row in a `code` part that starts with a fence is code.

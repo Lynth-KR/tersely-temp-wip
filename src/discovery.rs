@@ -6,11 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::comments::extract::readable;
 use crate::config::Config;
 use crate::error::{Error, Result};
+use crate::extract::comments::extract::readable;
+use crate::extract::markdown;
 use crate::git::git_files;
-use crate::markdown;
 use crate::paths::{kind_path, matches, relative_posix, resolve_path};
 
 /// Explains why target discovery skipped an explicitly named file.

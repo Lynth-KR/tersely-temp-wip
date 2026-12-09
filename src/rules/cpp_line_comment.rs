@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
+use crate::extract::comments::extract::Language;
 use crate::rules::{CheckContext, Rule};
 
 /// This rule reports standalone `/* ... */` comment blocks on lines of their own in C++ files.

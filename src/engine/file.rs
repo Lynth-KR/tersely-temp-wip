@@ -4,18 +4,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assets::CODE_NAME;
-use crate::comments::classify::{Classified, classify, mark_code, own_code_lines};
-use crate::comments::doc_formats::go::{go_doc_names, mark_example_output};
-use crate::comments::extract::{Comment, Language, language_of};
-use crate::comments::ignores::blank_ignored;
 use crate::config::Config;
 use crate::diagnostic::Finding;
-use crate::document::View;
-use crate::markdown;
-use crate::prose::{Format, markdown::Markdown, rst::Rst};
+use crate::extract::comments::classify::{Classified, classify, mark_code, own_code_lines};
+use crate::extract::comments::doc_formats::go::{go_doc_names, mark_example_output};
+use crate::extract::comments::extract::{Comment, Language, language_of};
+use crate::extract::comments::ignores::blank_ignored;
+use crate::extract::document::View;
+use crate::extract::markdown;
+use crate::extract::prose::{Format, markdown::Markdown, rst::Rst};
+use crate::extract::text::sorted_unique;
 use crate::rules::{CheckContext, CommentContext, Input, active_rules, run_rules};
 use crate::suppress::{directive_lines, settle, suppressions};
-use crate::text::sorted_unique;
 
 static MARKDOWN_FILE: Markdown = Markdown::file();
 

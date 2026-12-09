@@ -5,14 +5,14 @@ use std::collections::HashSet;
 
 use crate::config::Config;
 use crate::diagnostic::Finding;
-use crate::document::Unit;
 use crate::engine::Reuse;
-use crate::markdown::{HARD_BREAK_RE, directive_comments, inline_directive_lines, lead_free, segment_of_file};
-use crate::prose::markdown::Markdown;
-use crate::prose::read_segments;
+use crate::extract::document::Unit;
+use crate::extract::markdown::{HARD_BREAK_RE, directive_comments, inline_directive_lines, lead_free, segment_of_file};
+use crate::extract::prose::markdown::Markdown;
+use crate::extract::prose::read_segments;
+use crate::extract::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
 use crate::rules::ONE_SENTENCE_PER_LINE;
 use crate::suppress::suppressions;
-use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
 
 use super::reflow::{BLOCK_START_RE, Block, Reflow, Shape, reflow_unit, single_owner_runs};
 use super::{Edit, ReflowContext};

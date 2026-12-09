@@ -11,11 +11,11 @@ use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 use similar::{DiffTag, capture_diff_slices};
 
-use crate::comments::classify::blocks;
-use crate::comments::extract::{comments_of, language_of};
 use crate::config::{CliOverrides, Config, Resolver};
 use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
+use crate::extract::comments::classify::blocks;
+use crate::extract::comments::extract::{comments_of, language_of};
 use crate::git::{git, show_texts};
 
 /// One comment block of an old file that a new version modifies.

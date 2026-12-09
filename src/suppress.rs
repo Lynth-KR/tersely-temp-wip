@@ -7,10 +7,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::comments::extract::{Comment, DOCSTRING};
 use crate::diagnostic::Finding;
+use crate::extract::comments::extract::{Comment, DOCSTRING};
+use crate::extract::text::has_words;
 use crate::rules::{Rule, Suppression, UnusedSuppression, is_suppressible};
-use crate::text::has_words;
 
 /// The word after `tersely:`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::document::Unit;
+use crate::extract::document::Unit;
 use crate::rules::helpers::push_unit_finding;
 use crate::rules::{CheckContext, Rule};
 
@@ -81,8 +81,8 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::comments::classify::Classified;
-    use crate::document::{Place, RawLine, Scope, Span, Unit, View, places_of};
+    use crate::extract::comments::classify::Classified;
+    use crate::extract::document::{Place, RawLine, Scope, Span, Unit, View, places_of};
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
 
     #[test]

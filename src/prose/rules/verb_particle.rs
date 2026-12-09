@@ -200,7 +200,7 @@ impl Matcher for VerbParticle {
 mod tests {
     use super::super::RULES;
     use super::*;
-    use crate::prose::Scope;
+    use crate::extract::document::Scope;
 
     const TABLE: VerbParticleSpec = VerbParticleSpec {
         max_gap: 2,

@@ -23,9 +23,9 @@ mod tests {
     use crate::rules::BUILTIN_RULES;
 
     use super::{Stdin, check_text, classify_source, run, run_with_texts};
-    use crate::comments::extract::comments_of;
-    use crate::document::Place;
-    use crate::prose::{comment_format, read_segments};
+    use crate::extract::comments::extract::comments_of;
+    use crate::extract::document::Place;
+    use crate::extract::prose::{comment_format, read_segments};
 
     #[test]
     fn builtin_rule_docs_trigger_on_bad_and_pass_on_good() -> Result<(), Box<dyn std::error::Error>> {

@@ -1,6 +1,6 @@
 # Differential tests of the doc comment readers
 
-Each reader of `src/comments/doc_formats/` replicates a doc tool.
+Each reader of `src/extract/comments/doc_formats/` replicates a doc tool.
 A harness here feeds the same source files to the tool and to Tersely, and compares what they decide for each comment row.
 CI does not run the harnesses.
 They need containers, downloads and minutes of run time.

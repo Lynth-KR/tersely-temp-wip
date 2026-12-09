@@ -36,9 +36,9 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use rayon::prelude::*;
 
 use crate::diagnostic::Severity;
-use crate::document::Span;
 use crate::error::Result;
-use crate::prose::Scope;
+use crate::extract::document::Scope;
+use crate::extract::document::Span;
 
 pub(crate) use files::ALL as RULES;
 use rule::Hit;
@@ -180,9 +180,9 @@ pub(crate) fn one_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::markdown_segment;
-    use crate::prose::markdown::Markdown;
-    use crate::prose::read_segments;
+    use crate::extract::document::markdown_segment;
+    use crate::extract::prose::markdown::Markdown;
+    use crate::extract::prose::read_segments;
     use engine::{Compiled, RegexMatcher, RegexSpec, build};
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;

@@ -18,8 +18,8 @@ use crate::diagnostic::{Finding, PathFinding};
 use crate::diff::DiffAlgorithm;
 use crate::engine::{Reuse, Stdin, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
-use crate::markdown::{is_markdown, is_rst};
-use crate::text::{lines_with_starts, sorted_unique};
+use crate::extract::markdown::{is_markdown, is_rst};
+use crate::extract::text::{lines_with_starts, sorted_unique};
 
 use comments::comment_edits;
 use markdown::markdown_edits;
@@ -248,11 +248,12 @@ pub(crate) fn format_diff(changed: &BTreeMap<String, Changed>, algorithm_of: imp
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::comments::extract::comments_of;
     use crate::diagnostic::Severity;
     use crate::engine::{classify_source, document_format, markdown_findings, run_with_texts, source_findings};
-    use crate::markdown::segment_of_file;
-    use crate::prose::{Rules, comment_format, findings, read_segments};
+    use crate::extract::comments::extract::comments_of;
+    use crate::extract::markdown::segment_of_file;
+    use crate::extract::prose::{comment_format, read_segments};
+    use crate::prose::{Rules, findings};
     use std::error::Error;
 
     #[test]
