@@ -3,25 +3,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
 
 use crate::common::{
-    TestResult, ceiling_dir, git_init, parse_findings, parse_json, repo_root, rule_files, run_check,
-    run_check_outside_git, write_file, write_files,
+    TestResult, ceiling_dir, git_init, parse_findings, parse_json, repo_root, run_check, run_check_outside_git,
+    write_file, write_files,
 };
 
 const BAIT: &str = "colour; it should set up row_count";
-
-const COMMENT_ONLY_RULES: &[&str] = &[
-    "LineLength",
-    "LineBreak",
-    "Banner",
-    "CommentedOutCode",
-    "Aligned",
-    "CppLineComment",
-    "ExceptionReason",
-    "Suppression",
-];
 
 const SENTENCE_RULES: &[&str] = &["Sentence", "Fragment", "SentenceLength", "OneSentencePerLine", "LineBreak"];
 
@@ -118,37 +106,6 @@ fn table_and_heading_get_no_sentence_rules() -> TestResult {
     Ok(())
 }
 
-fn invariant_sentences(root: &Path) -> TestResult<Vec<String>> {
-    let mut texts = Vec::new();
-    let raw = fs::read_to_string(root.join("tests/word_cases.json"))?;
-    let val: serde_json::Value = serde_json::from_str(&raw)?;
-    let obj = val.as_object().ok_or("expected JSON object")?;
-    for group in obj.values() {
-        for kind in ["positive", "negative"] {
-            let arr = group[kind].as_array().ok_or("expected case array")?;
-            for item in arr {
-                let s = item.as_str().ok_or("expected string")?;
-                if !s.contains('\n') {
-                    texts.push(s.to_string());
-                }
-            }
-        }
-    }
-    for file in rule_files()? {
-        texts.extend(file.positive.into_iter().chain(file.negative).filter(|example| !example.contains('\n')));
-    }
-    for extra in [
-        "the count",
-        "No message: the runner reports it.",
-        "One is here. Two is here.",
-        "The café is open.",
-        "The name `café` has an accent.",
-    ] {
-        texts.push(extra.to_string());
-    }
-    Ok(texts)
-}
-
 #[test]
 fn a_line_ends_at_a_line_feed_so_a_lone_carriage_return_keeps_the_line_numbers() -> TestResult {
     let tmp = tempfile::tempdir()?;
@@ -169,55 +126,6 @@ fn a_lone_carriage_return_keeps_the_line_numbers_of_markdown_and_of_prose_findin
     let found: Vec<(usize, usize, String)> =
         parse_findings(&run.stdout)?.into_iter().map(|f| (f.line, f.column, f.rule)).collect();
     assert_eq!(found, [(3, 14, "Ambiguity".to_string())], "{}", run.stdout);
-    Ok(())
-}
-
-#[test]
-fn same_prose_gets_same_findings_across_comment_formats_and_markdown() -> TestResult {
-    let texts = invariant_sentences(&repo_root())?;
-    let forms: &[(&str, &str, &str, &str, &str)] = &[
-        ("a.md", "", "", "", "\n"),
-        ("a.py", "x = 1\n", "# ", "#", ""),
-        ("a.sh", "x=1\n", "# ", "#", ""),
-        ("a.cpp", "int x = 1;\n", "// ", "//", ""),
-        ("a.go", "package a\n", "// ", "//", ""),
-        ("a.rs", "fn f() {}\n", "/// ", "///", "fn g() {}\n"),
-        ("A.java", "class A {}\n/**\n", " * ", " *", " */\nclass B {}\n"),
-        ("a.hpp", "int x = 1;\n", "/// ", "///", "int y = 2;\n"),
-        ("a.kt", "class A\n/**\n", " * ", " *", " */\nclass B\n"),
-    ];
-
-    let mut built: Vec<(&str, String, usize, usize)> = Vec::new();
-    for &(name, head, prefix, blank, tail) in forms {
-        let mut body = vec![format!("{prefix}The cases follow."), blank.trim_end().to_string()];
-        for text in &texts {
-            body.push(format!("{prefix}{text}"));
-            body.push(blank.trim_end().to_string());
-        }
-        let content = format!("{head}{}\n{tail}", body.join("\n"));
-        let first_line = head.matches('\n').count() + 3;
-        built.push((name, content, first_line, prefix.chars().count()));
-    }
-    let file_refs: Vec<(&str, &str)> = built.iter().map(|(n, c, _, _)| (*n, c.as_str())).collect();
-    let found = check_suggestions(&file_refs)?;
-    let comment_only: BTreeSet<&str> = COMMENT_ONLY_RULES.iter().copied().collect();
-
-    let shape_of = |name: &str, first: usize, prefix_len: usize| -> BTreeSet<(usize, String, usize)> {
-        found
-            .iter()
-            .filter(|f| f.path == name && !comment_only.contains(f.rule.as_str()) && f.line >= first)
-            .map(|f| ((f.line - first) / 2, f.rule.clone(), f.column.saturating_sub(prefix_len)))
-            .collect()
-    };
-
-    let (md_name, _, md_first, md_prefix) = &built[0];
-    let reference = shape_of(md_name, *md_first, *md_prefix);
-    for (name, _, first, prefix_len) in built.iter().skip(1) {
-        let got = shape_of(name, *first, *prefix_len);
-        let missing: Vec<_> = reference.difference(&got).map(|(i, r, _)| (&texts[*i], r)).collect();
-        let extra: Vec<_> = got.difference(&reference).map(|(i, r, _)| (&texts[*i], r)).collect();
-        assert!(missing.is_empty() && extra.is_empty(), "{name}: missing={missing:?} extra={extra:?}");
-    }
     Ok(())
 }
 
@@ -265,18 +173,6 @@ fn check_cases(parsed: &BTreeMap<String, BTreeMap<String, Vec<String>>>) -> Test
         assert_eq!(hit, want_hit, "{rule} #{idx} ({filename}) failed for {text:?}: {:?}", hits_by_file.get(&filename));
     }
     Ok(())
-}
-
-#[test]
-fn all_rule_files_examples_match_positive_and_negative_expectations() -> TestResult {
-    let mut parsed = BTreeMap::new();
-    for file in rule_files()? {
-        parsed.insert(
-            file.name,
-            BTreeMap::from([("positive".to_string(), file.positive), ("negative".to_string(), file.negative)]),
-        );
-    }
-    check_cases(&parsed)
 }
 
 #[test]

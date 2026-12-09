@@ -15,9 +15,11 @@ pub(crate) use pipeline::{Reuse, Stdin, check_text, check_text_for_fix, run, run
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use crate::config::{Config, Resolver};
+    use crate::diagnostic::Finding;
+    use crate::prose::rules::DEFINITIONS;
     use crate::rules::BUILTIN_RULES;
 
     use super::{Stdin, check_text, classify_source, run, run_with_texts};
@@ -155,6 +157,113 @@ mod tests {
         let found = check_text("a.rst", "Cause: Note that it works.\n", &config())?;
         let ceremony = found.iter().find(|f| f.rule == "Ceremony").ok_or("no Ceremony finding")?;
         assert_eq!(ceremony.column, 8);
+        Ok(())
+    }
+
+    /// Checks `text` as the file `path` under the default configuration, with every rule active.
+    fn found_in(path: &str, text: &str) -> Result<Vec<Finding>, Box<dyn std::error::Error>> {
+        Ok(check_text(path, text, &Config::default())?)
+    }
+
+    #[test]
+    fn a_positive_example_of_each_rule_gets_a_finding_of_the_rule_and_a_negative_one_gets_none()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for definition in DEFINITIONS {
+            let name = definition.reports_as();
+            for example in definition.examples.positive {
+                let found = found_in("a.md", &format!("{example}\n"))?;
+                assert!(found.iter().any(|f| f.rule == name), "{} misses {example:?}: {found:?}", definition.name);
+            }
+            for example in definition.examples.negative {
+                let found = found_in("a.md", &format!("{example}\n"))?;
+                assert!(!found.iter().any(|f| f.rule == name), "{} reports {example:?}: {found:?}", definition.name);
+            }
+        }
+        Ok(())
+    }
+
+    /// The rules about comments in code, which a Markdown file does not get.
+    const COMMENT_ONLY_RULES: &[&str] = &[
+        "LineLength",
+        "LineBreak",
+        "Banner",
+        "CommentedOutCode",
+        "Aligned",
+        "CppLineComment",
+        "ExceptionReason",
+        "Suppression",
+    ];
+
+    /// Returns the one-line cases of `tests/word_cases.json`, the examples of the rules of prose and a few more.
+    fn invariant_sentences() -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/word_cases.json");
+        let val: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        let mut texts = Vec::new();
+        for group in val.as_object().ok_or("expected JSON object")?.values() {
+            for kind in ["positive", "negative"] {
+                for item in group[kind].as_array().ok_or("expected case array")? {
+                    texts.push(item.as_str().ok_or("expected string")?.to_string());
+                }
+            }
+        }
+        for definition in DEFINITIONS {
+            texts.extend(
+                definition.examples.positive.iter().chain(definition.examples.negative).map(|e| (*e).to_string()),
+            );
+        }
+        texts.retain(|text| !text.contains('\n'));
+        for extra in [
+            "the count",
+            "No message: the runner reports it.",
+            "One is here. Two is here.",
+            "The café is open.",
+            "The name `café` has an accent.",
+        ] {
+            texts.push(extra.to_string());
+        }
+        Ok(texts)
+    }
+
+    #[test]
+    fn the_same_prose_gets_the_same_findings_in_each_kind_of_comment_and_in_markdown()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let texts = invariant_sentences()?;
+        let forms: &[(&str, &str, &str, &str, &str)] = &[
+            ("a.md", "", "", "", "\n"),
+            ("a.py", "x = 1\n", "# ", "#", ""),
+            ("a.sh", "x=1\n", "# ", "#", ""),
+            ("a.cpp", "int x = 1;\n", "// ", "//", ""),
+            ("a.go", "package a\n", "// ", "//", ""),
+            ("a.rs", "fn f() {}\n", "/// ", "///", "fn g() {}\n"),
+            ("A.java", "class A {}\n/**\n", " * ", " *", " */\nclass B {}\n"),
+            ("a.hpp", "int x = 1;\n", "/// ", "///", "int y = 2;\n"),
+            ("a.kt", "class A\n/**\n", " * ", " *", " */\nclass B\n"),
+        ];
+        let shape_of = |&(name, head, prefix, blank, tail): &(&str, &str, &str, &str, &str)| {
+            let mut body = vec![format!("{prefix}The cases follow."), blank.trim_end().to_string()];
+            for text in &texts {
+                body.push(format!("{prefix}{text}"));
+                body.push(blank.trim_end().to_string());
+            }
+            let content = format!("{head}{}\n{tail}", body.join("\n"));
+            let first_line = head.matches('\n').count() + 3;
+            let prefix_len = prefix.chars().count();
+            let found = found_in(name, &content)?;
+            Ok::<_, Box<dyn std::error::Error>>(
+                found
+                    .iter()
+                    .filter(|f| !COMMENT_ONLY_RULES.contains(&f.rule) && f.line >= first_line)
+                    .map(|f| ((f.line - first_line) / 2, f.rule, f.column.saturating_sub(prefix_len)))
+                    .collect::<BTreeSet<_>>(),
+            )
+        };
+        let reference = shape_of(&forms[0])?;
+        for form in &forms[1..] {
+            let got = shape_of(form)?;
+            let missing: Vec<_> = reference.difference(&got).map(|(i, r, _)| (&texts[*i], r)).collect();
+            let extra: Vec<_> = got.difference(&reference).map(|(i, r, _)| (&texts[*i], r)).collect();
+            assert!(missing.is_empty() && extra.is_empty(), "{}: missing={missing:?} extra={extra:?}", form.0);
+        }
         Ok(())
     }
 }

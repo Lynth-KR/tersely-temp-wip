@@ -16,35 +16,6 @@ pub(crate) const COMMENT_FILE: &str =
 pub(crate) const MARKDOWN_FILE: &str =
     "Do not leave out a step.\n\nThe file is read by the loader.\n\nThis is robust.\n";
 
-/// One rule of prose as its module in `src/prose/rules/files/` states it.
-pub(crate) struct RuleFile {
-    pub(crate) name: String,
-    pub(crate) level: String,
-    pub(crate) positive: Vec<String>,
-    pub(crate) negative: Vec<String>,
-}
-
-/// Reads the rules of prose from `tersely debug rules`, in the order of their names.
-pub(crate) fn rule_files() -> TestResult<Vec<RuleFile>> {
-    let run = run_cli(&repo_root(), &["debug", "rules"])?;
-    assert_eq!(run.code, 0, "{}", run.stderr);
-    let strings = |value: &serde_json::Value, key: &str| -> TestResult<Vec<String>> {
-        let list = value[key].as_array().ok_or("a rule without a list of examples")?;
-        Ok(list.iter().filter_map(|item| item.as_str().map(str::to_string)).collect())
-    };
-    let mut found = Vec::new();
-    for line in run.stdout.lines() {
-        let value: serde_json::Value = serde_json::from_str(line)?;
-        found.push(RuleFile {
-            name: value["name"].as_str().ok_or("a rule without a name")?.to_string(),
-            level: value["level"].as_str().ok_or("a rule without a level")?.to_string(),
-            positive: strings(&value, "positive")?,
-            negative: strings(&value, "negative")?,
-        });
-    }
-    Ok(found)
-}
-
 pub(crate) struct CliRun {
     pub(crate) code: i32,
     pub(crate) stdout: String,

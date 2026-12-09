@@ -489,4 +489,52 @@ mod tests {
         assert!(passive.contains("The test gets run twice."));
         assert!(passive.contains("The glyph is drawn by FreeType."));
     }
+
+    /// The names of the rules of prose that the listing holds: the definitions that report under their own name.
+    fn prose_names() -> BTreeSet<&'static str> {
+        let mut names: BTreeSet<&str> =
+            DEFINITIONS.iter().filter(|d| d.name == d.reports_as()).map(|d| d.name).collect();
+        names.insert(TERMS);
+        names
+    }
+
+    #[test]
+    fn the_listing_holds_each_built_in_rule_and_each_rule_of_prose_less_the_aliases_once() {
+        let builtin: BTreeSet<&str> = BUILTIN_RULES.iter().map(|rule| rule.id()).collect();
+        let prose = prose_names();
+        assert!(builtin.is_disjoint(&prose));
+        assert!(!prose.contains("PassiveGet"));
+        let listed = all_rules();
+        let expected: BTreeSet<&str> = builtin.union(&prose).copied().collect();
+        assert_eq!(listed.keys().map(String::as_str).collect::<BTreeSet<_>>(), expected);
+        for (rule, description) in &listed {
+            assert_ne!(*description, "", "{rule}");
+        }
+    }
+
+    #[test]
+    fn a_rule_of_prose_has_the_level_of_its_definition_as_its_default_severity_and_the_detail_says_so() {
+        for definition in DEFINITIONS.iter().filter(|d| d.name == d.reports_as()) {
+            let level = definition.level;
+            assert_eq!(default_severity(definition.name), Some(level), "{}", definition.name);
+            let detail = rule_text(definition.name, level, level);
+            assert!(detail.starts_with(&format!("{} (pattern, {})\n", definition.name, level.as_str())), "{detail}");
+        }
+        assert_eq!(default_severity(TERMS), Some(Severity::Warning));
+        assert!(rule_text(TERMS, Severity::Warning, Severity::Warning).starts_with("Terms (pattern, warning)\n"));
+        for rule in BUILTIN_RULES {
+            let default = rule.default_severity();
+            assert_eq!(default_severity(rule.id()), Some(default));
+            let detail = rule_text(rule.id(), default, default);
+            assert!(detail.starts_with(&format!("{} (structural, {})\n", rule.id(), default.as_str())), "{detail}");
+        }
+    }
+
+    #[test]
+    fn directives_and_the_configuration_take_each_listed_rule_but_suppression() {
+        for rule in all_rules().keys() {
+            assert_eq!(is_suppressible(rule), rule != "Suppression", "{rule}");
+        }
+        assert!(!is_suppressible("NoSuchRule"));
+    }
 }

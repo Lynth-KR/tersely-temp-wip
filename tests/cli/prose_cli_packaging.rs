@@ -8,8 +8,8 @@ use std::path::Path;
 use regex::Regex;
 
 use crate::common::{
-    PHRASAL, TestResult, git_init, parse_findings, parse_json, path_str, repo_root, rule_files, run_check, run_cli,
-    run_cli_full, write_file, write_files,
+    PHRASAL, TestResult, git_init, parse_findings, parse_json, path_str, repo_root, run_check, run_cli, run_cli_full,
+    write_file, write_files,
 };
 
 /// The built-in rules, which no module of the rules of prose defines.
@@ -103,12 +103,12 @@ fn places(stdout: &str) -> TestResult<Vec<(usize, usize)>> {
     Ok(parse_findings(stdout)?.into_iter().map(|found| (found.line, found.column)).collect())
 }
 
-/// Returns the rules of prose: the rules of `src/prose/rules/files/` less the aliases, and `Terms`.
+/// Returns the listed rules that no built-in list names, which are the rules of prose.
 fn prose_rule_ids() -> TestResult<BTreeSet<String>> {
-    let mut rules: BTreeSet<String> = rule_files()?.into_iter().map(|file| file.name).collect();
-    rules.remove("PassiveGet");
-    rules.insert("Terms".to_string());
-    Ok(rules)
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    let listed = listed_rules(tmp.path())?;
+    Ok(listed.into_iter().filter(|rule| !BUILTIN_RULES.contains(&rule.as_str())).collect())
 }
 
 /// Returns the rule IDs that `tersely rules` lists.
@@ -364,14 +364,15 @@ fn check_leaves_out_the_files_that_exclude_names() -> TestResult {
 }
 
 #[test]
-fn the_rules_of_prose_are_the_rule_files_less_the_aliases_and_no_rule_has_two_implementations() -> TestResult {
-    // The listing holds each built-in rule once, and each rule of prose once under its own name.
+fn the_listing_holds_each_rule_once_and_the_detail_names_its_kind() -> TestResult {
+    // The listing holds each rule once, and the detail of a rule names its kind.
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
     let listed = listed_rules(tmp.path())?;
     let unique: BTreeSet<&String> = listed.iter().collect();
     assert_eq!(unique.len(), listed.len(), "{listed:?}");
     let prose = prose_rule_ids()?;
+    assert!(!prose.is_empty());
     assert!(!listed.contains(&"PassiveGet".to_string()));
     for rule in &prose {
         assert!(listed.contains(rule), "{rule}");
@@ -412,12 +413,14 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
     assert_eq!((proc.code, proc.stderr.as_str()), (0, ""));
     let listed: Vec<String> =
         proc.stdout.lines().filter_map(|line| line.split(':').next()).map(str::to_string).collect();
-    // The listing holds each built-in rule and each rule of prose once, in sorted order.
-    // A rule of prose is a rule of `src/prose/rules/files/`, less an alias such as `PassiveGet`, plus `Terms`.
-    let mut expected: Vec<String> = BUILTIN_RULES.iter().map(|rule| (*rule).to_string()).collect();
-    expected.extend(prose_rule_ids()?);
-    expected.sort();
-    assert_eq!(listed, expected);
+    // The listing has no rule twice, comes in sorted order, and has each built-in rule.
+    let mut sorted = listed.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(listed, sorted);
+    for rule in BUILTIN_RULES {
+        assert!(listed.contains(&(*rule).to_string()), "{rule}");
+    }
     let ids: Vec<&str> = listed.iter().map(String::as_str).collect();
     let detail = run_cli(
         tmp.path(),
@@ -432,7 +435,6 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
         header.captures_iter(&detail.stdout).map(|caps| (caps[1].to_string(), caps[2].to_string())).collect();
     assert_eq!(defaults.len(), listed.len(), "{}", detail.stdout);
 
-    let levels: BTreeMap<String, String> = rule_files()?.into_iter().map(|file| (file.name, file.level)).collect();
     for line in proc.stdout.lines() {
         let mut parts = line.splitn(3, ": ");
         let (rule, severity, description) = (
@@ -442,10 +444,6 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
         );
         assert_eq!(Some(severity), defaults.get(rule).map(String::as_str), "{line}");
         assert!(!description.trim().is_empty(), "{line}");
-        // A rule of prose takes its default severity from the `level` of its definition.
-        if let Some(level) = levels.get(rule) {
-            assert_eq!(severity, level, "{line}");
-        }
     }
     Ok(())
 }

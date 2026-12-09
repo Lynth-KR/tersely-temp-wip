@@ -37,7 +37,6 @@
     `sentences.rs` splits a unit into sentences with `sentencex` and five corrections of its boundaries.
     `rules/` runs the rules of prose on a unit, and `check.rs` turns each match into a finding at its source place.
     `rules/definition.rs` defines the type of a rule, and `rules/files/` holds each rule as a constant of that type.
-    The hidden command `tersely debug rules` prints each of them with its level and its examples, for the tests.
     The rules `PassiveVoice` and `PassiveGet` read the participles of `participles.txt`.
     `tools/participles/` writes that file from the dictionary of Harper, and `participle-corrections.txt` holds the corrections of Tersely.
   - `engine/` runs the reading and the rules for each file, in parallel.
@@ -48,7 +47,7 @@
   The wheel of each platform holds the binary, and maturin builds it (`pyproject.toml`).
 - The rules of prose apply to comments and to Markdown alike, and a test shows both.
   `Aligned`, `Banner`, `CommentedOutCode`, `CppLineComment` and `ExceptionReason` are about comments in code, so they apply to comments only.
-  `tests/cli/invariants.rs` holds two invariants of prose:
-  - No rule reads text that is not prose.
-  - The same prose gets the same findings in each kind of comment and in Markdown.
+  Two invariants of prose hold that:
+  - No rule reads text that is not prose (`tests/cli/invariants.rs`).
+  - The same prose gets the same findings in each kind of comment and in Markdown (`src/engine/mod.rs`, which reads the examples of the rules).
 - Run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test` before committing.

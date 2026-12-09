@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Tests `rules`, `init`, `check-msg`, and `ai/` template invariants.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::common::{
-    TestResult, ceiling_dir, git_init, parse_findings, parse_json, path_str, repo_root, rule_files, run_cli,
-    run_cli_outside_git, write_file, write_files,
+    TestResult, ceiling_dir, git_init, parse_findings, parse_json, path_str, repo_root, run_cli, run_cli_outside_git,
+    write_file, write_files,
 };
 
 const EXPECTED_BUILTIN_RULES: &[&str] = &[
@@ -31,13 +31,6 @@ const EXPECTED_BUILTIN_RULES: &[&str] = &[
     "UnusedSuppression",
 ];
 
-fn prose_rule_names() -> TestResult<BTreeSet<String>> {
-    let names = rule_files()?
-        .into_iter()
-        .map(|file| if file.name == "PassiveGet" { "PassiveVoice".to_string() } else { file.name });
-    Ok(names.collect())
-}
-
 fn check_msg_run(text: &str, config: Option<&str>, args: &[&str]) -> TestResult<crate::common::CliRun> {
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
@@ -57,10 +50,6 @@ fn rules_lists_all_rules_severities_and_supports_details_and_errors() -> TestRes
     let proc = run_cli_outside_git(tmp.path(), &ceiling, &["rules"])?;
     assert_eq!((proc.code, proc.stderr.as_str()), (0, ""));
 
-    let mut expected_ids: BTreeSet<String> = EXPECTED_BUILTIN_RULES.iter().map(|s| (*s).to_string()).collect();
-    expected_ids.extend(prose_rule_names()?);
-    let expected_sorted: Vec<String> = expected_ids.into_iter().collect();
-
     let mut listed_ids = Vec::new();
     for line in proc.stdout.lines() {
         let (rule, rest) = line.split_once(": ").ok_or_else(|| format!("malformed rule line: {line}"))?;
@@ -69,7 +58,13 @@ fn rules_lists_all_rules_severities_and_supports_details_and_errors() -> TestRes
         assert!(!description.trim().is_empty(), "{line}");
         listed_ids.push(rule.to_string());
     }
-    assert_eq!(listed_ids, expected_sorted);
+    let mut sorted = listed_ids.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(listed_ids, sorted);
+    for rule in EXPECTED_BUILTIN_RULES {
+        assert!(listed_ids.contains(&(*rule).to_string()), "{rule}");
+    }
 
     let custom = tempfile::tempdir()?;
     git_init(custom.path())?;
