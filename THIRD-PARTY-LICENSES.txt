@@ -4626,12 +4626,12 @@ SOFTWARE.
 
 ===============================================================================
 
+tree-sitter-scss 1.0.0
 tree-sitter-cpp 0.23.4
 tree-sitter-java 0.23.5
 tree-sitter-kotlin-ng 1.1.0
 tree-sitter-lua 0.5.0
 tree-sitter-ruby 0.23.1
-tree-sitter-scss 1.0.0
 tree-sitter-typescript 0.23.2
 tree-sitter-zig 1.1.2
 windows-link 0.101.0
