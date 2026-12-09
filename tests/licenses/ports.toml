@@ -330,7 +330,7 @@ url = "https://github.com/automattic/harper"
 spdx = "Apache-2.0"
 copyright = ["2024 Automattic Inc."]
 upstream = ["harper-core/dictionary.dict"]
-files = ["src/prose/participles.txt"]
+files = ["src/prose/participles.txt", "src/prose/adverbs.txt", "src/prose/comparatives.txt"]
 text = "harper.txt"
 
 [[port]]

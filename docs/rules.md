@@ -71,7 +71,7 @@ The level of a rule is its default severity.
 | `Timeless` | suggestion | `currently`, `latest` and `soon`, which date the text. `as soon as` is no finding |
 | `Transitions` | suggestion | Stock connectives at the start of a sentence, such as `Moreover,` and `Ultimately,` |
 | `Terms` | warning | A name that `terms` of the configuration replaces with the term of the project. Without `terms`, the rule finds nothing |
-| `Tricolon` | suggestion | Three adverbs or three comparatives in a row |
+| `Tricolon` | suggestion | Three adverbs or three comparatives in a row, such as `quickly, cleanly, and reliably`. Three nouns such as `buffer, parser, and writer` are no finding |
 | `VagueReasons` | error | A reason without the reason, such as `for various reasons` and `this is by design` |
 | `Vocabulary` | error | Phrases that mark generated text, such as `delve`, `tapestry` and `in conclusion` |
 | `Wordiness` | suggestion | A phrase with a shorter form, such as `in order to` and `due to the fact that`. The list omits short phrases that are normal in technical text, such as `it is` and `type of` |

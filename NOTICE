@@ -39,6 +39,6 @@ code" of THIRD-PARTY-LICENSES.txt names the version and the files of each tool
 and holds its license text and notices.
 
 The binary links Rust crates under the MIT, BSD, Apache 2.0 and other
-licenses, and holds the participles of the dictionary of Harper (Apache 2.0
-License) in src/prose/participles.txt. Their license texts are in
-THIRD-PARTY-LICENSES.txt of the wheel.
+licenses, and holds word lists of the dictionary of Harper (Apache 2.0
+License) in src/prose/participles.txt, adverbs.txt and comparatives.txt. Their
+license texts are in THIRD-PARTY-LICENSES.txt of the wheel.
