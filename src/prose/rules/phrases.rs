@@ -86,6 +86,11 @@ impl Entry {
     pub(super) const fn not_in_slot(self, words: &'static [&'static str]) -> Self {
         Self { not_in_slot: words, ..self }
     }
+
+    /// The phrase does not count in a heading.
+    pub(super) const fn not_in_heading(self) -> Self {
+        Self { not_in_heading: true, ..self }
+    }
 }
 
 /// What a phrase rule states: its phrases and the way that a word ends.
@@ -667,6 +672,21 @@ mod tests {
     fn an_entry_of_exact_case_reads_the_case_that_it_is_written_in() {
         static ENTRIES: &[Entry] = &[Entry::new("(e|E)rgo").exact_case()];
         assert_eq!(with(ENTRIES, "ergo Ergo ERGO"), ["ergo", "Ergo"]);
+    }
+
+    #[test]
+    fn an_entry_that_is_not_for_headings_reads_the_other_units() {
+        static ENTRIES: &[Entry] = &[Entry::new("best practices").not_in_heading()];
+        let read = |scope| {
+            hits_in(
+                PhraseSpec { boundary: Boundary::Ascii, plain: &[], entries: ENTRIES },
+                scope,
+                &[],
+                "Best practices",
+            )
+        };
+        assert_eq!(read(Scope::Paragraph).len(), 1);
+        assert_eq!(read(Scope::Heading(2)), none());
     }
 
     #[test]

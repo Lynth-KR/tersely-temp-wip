@@ -30,7 +30,7 @@ pub(super) static AMBIGUITY: Rule = Rule {
                 "Read docs/dev/writing.md before committing.",
                 "Read /etc/hosts before connecting.",
                 "Skip the check if applicable.",
-            "Start etcd before the test.",
+                "Start etcd before the test.",
             ],
         },
     },

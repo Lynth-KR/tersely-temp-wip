@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -14,32 +14,29 @@ pub(super) static HEADERS: Rule = Rule {
         level: Severity::Suggestion,
         reads: Reads::Heading,
         examples: Examples {
-            positive: &["## Why Caching Matters", "## Mastering Font Merging"],
+            positive: &["## Why Caching Matters", "## Mastering Font Merging", "## Best Practices"],
             negative: &["## Cache Eviction Policy", "## Merging Two Fonts"],
         },
     },
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: false,
-    ignore_case: true,
-    tokens: &[
-        r"^Why\s+.+\s+Matters",
-        r"^Understanding\s+.+",
-        r"^Demystifying\b",
-        r"^Unlocking\b",
-        r"^Unleashing\b",
-        r"^Mastering\b",
-        r"^A\s+Deep\s+Dive",
-        r"^The\s+Ultimate\s+Guide",
-        r"^Everything\s+You\s+Need\s+to\s+Know",
-        r"^\d+\s+(?:Reasons|Ways|Tips|Things)\b",
-        r"\bBest\s+Practices\b",
-        r"\bKey\s+Takeaways\b",
-        r"^The\s+.+\s+Behind\b",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Unicode,
+    plain: &[
+        "^why {1..} matters",
+        "^understanding {1..}",
+        "^demystifying",
+        "^unlocking",
+        "^unleashing",
+        "^mastering",
+        "^a deep dive",
+        "^the ultimate guide",
+        "^everything you need to know",
+        "^{#} (reasons|ways|tips|things)",
+        "best practices",
+        "key takeaways",
+        "^the {1..} behind",
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[],
 });
