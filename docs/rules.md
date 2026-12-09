@@ -57,7 +57,7 @@ The level of a rule is its default severity.
 | `Latin` | suggestion | A Latin word or a short form that English writes in full: `viz.`, `ergo`, `a.k.a` and `approx.`. The rule reads the case, so the name `ERGO` is no finding |
 | `Metaphor` | error | Analogy in place of mechanism, such as `acts as a`, `think of this as` and `akin to` |
 | `NeedsRationale` | warning | The fixed line `THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.`, which `tersely-audit` puts above code whose reason no comment gives. The line stays until a comment gives the reason or the user tells an agent to delete it, so `tersely check --select NeedsRationale --min-severity warning` lists each line that remains. A line break between its words does not hide it, but a configuration that ignores the text or lowers the severity of the rule does |
-| `NegativeParallelism` | error | The pattern `It is not just X, it is Y` |
+| `NegativeParallelism` | error | The pattern `It is not just X, it is Y`, with `not only X but also Y` and `less about X and more about Y`. The two halves are in one sentence, or in two sentences next to each other for `It is not a X. It is a Y` |
 | `Ordinals` | warning | `firstly`, `secondly` and `thirdly` |
 | `Overused` | suggestion | Words that generated text overuses, such as `robust`, `seamless` and `comprehensive` |
 | `PassiveVoice` | warning | A be-verb followed by a past participle, and a get-passive such as `gets run` |
