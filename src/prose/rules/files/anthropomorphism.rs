@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -19,28 +19,30 @@ pub(super) static ANTHROPOMORPHISM: Rule = Rule {
         level: Severity::Suggestion,
         reads: Reads::Default,
         examples: Examples {
-            positive: &["The parser wants a trailing newline.", "This module is responsible for glyph layout."],
+            positive: &[
+                "The parser wants a trailing newline.",
+                "This module is responsible for glyph layout.",
+                "The solver doesn't like empty input.",
+                "The solver does not like empty input.",
+            ],
             negative: &["The parser fails without a trailing newline.", "This module computes glyph layout."],
         },
     },
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: false,
-    ignore_case: true,
-    tokens: &[
-        r"\b(?:knows|know)\s+(?:about|how\s+to)\b",
-        r"\bis\s+aware\s+of\b",
-        r"\b(?:wants|prefers|expects|likes)\s+(?:a|an|the|to)\b",
-        r"\b(?:decides|chooses)\s+to\b",
-        r"\bis\s+happy\s+to\b",
-        r"\bwill\s+complain\b",
-        r"\bdoes\s*n.t\s+like\b",
-        r"\bcares\s+about\b",
-        r"\bis\s+responsible\s+for\b",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Unicode,
+    plain: &[
+        "(knows|know) (about|how to)",
+        "is aware of",
+        "(wants|prefers|expects|likes) (a|an|the|to)",
+        "(decides|chooses) to",
+        "is happy to",
+        "will complain",
+        "does(n't| not) like",
+        "cares about",
+        "is responsible for",
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[],
 });

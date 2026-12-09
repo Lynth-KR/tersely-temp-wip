@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -24,24 +24,21 @@ pub(super) static ASSISTANT: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: false,
-    ignore_case: true,
-    tokens: &[
-        r"\b(?:great|excellent|good)\s+(?:question|point|catch)\b",
-        r"\byou.re\s+absolutely\s+(?:right|correct)\b",
-        r"\bI\s+apologize\s+for\s+(?:the|any)\s+confusion\b",
-        r"\bI\s+hope\s+this\s+helps\b",
-        r"\blet\s+me\s+know\s+if\s+you\s+(?:have\s+any|need)\b",
-        r"\bfeel\s+free\s+to\s+(?:ask|reach\s+out|let\s+me\s+know)\b",
-        r"\bas\s+an\s+AI\b",
-        r"\bI.d\s+be\s+happy\s+to\b",
-        r"\bcertainly!",
-        r"\bof\s+course!",
-        r"\bhere.s\s+(?:a\s+breakdown|the\s+breakdown|what\s+I|how\s+it\s+works)\b",
-        r"\bin\s+summary,",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Unicode,
+    plain: &[
+        "(great|excellent|good) (question|point|catch)",
+        "you're absolutely (right|correct)",
+        "i apologize for (the|any) confusion",
+        "i hope this helps",
+        "let me know if you (have any|need)",
+        "feel free to (ask|reach out|let me know)",
+        "as an ai",
+        "i'd be happy to",
+        "certainly!",
+        "of course!",
+        "here's (a breakdown|the breakdown|what i|how it works)",
+        "in summary,",
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[],
 });

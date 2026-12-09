@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -18,11 +18,4 @@ pub(super) static EM_DASH: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: false,
-    ignore_case: false,
-    tokens: &[r"—"],
-    exceptions: &[],
-    classes: &[],
-});
+static MATCHER: Phrases = Phrases::new(PhraseSpec { boundary: Boundary::Ascii, plain: &["—"], entries: &[] });
