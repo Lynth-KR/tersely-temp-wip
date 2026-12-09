@@ -79,7 +79,7 @@ fn severity_ignore_per_file_ignores_and_exclude_match_between_comment_and_markdo
             ("a.md", MARKDOWN_FILE),
             (
                 ".tersely.toml",
-                "severity = {PhrasalVerbs = \"warning\"}\n[per-file-ignores]\n\"*\" = [\"PassiveVoice\"]\n",
+                "severity = {PhrasalVerbs = \"warning\"}\n[per-file-severity]\n\"*\" = { PassiveVoice = \"suggestion\" }\n",
             ),
         ],
         &[],
@@ -91,13 +91,17 @@ fn severity_ignore_per_file_ignores_and_exclude_match_between_comment_and_markdo
     );
 
     let cases = [
-        ("ignore = [\"PhrasalVerbs\"]\n", vec!["PassiveVoice"], vec!["PassiveVoice"]),
+        ("severity = {PhrasalVerbs = \"suggestion\"}\n", vec!["PassiveVoice"], vec!["PassiveVoice"]),
         (
-            "[per-file-ignores]\n\"*.md\" = [\"PhrasalVerbs\"]\n",
+            "[per-file-severity]\n\"*.md\" = { PhrasalVerbs = \"suggestion\" }\n",
             vec!["PhrasalVerbs", "PassiveVoice"],
             vec!["PassiveVoice"],
         ),
-        ("[per-file-ignores]\n\"a.*\" = [\"PhrasalVerbs\", \"PassiveVoice\"]\n", vec![], vec![]),
+        (
+            "[per-file-severity]\n\"a.*\" = { PhrasalVerbs = \"suggestion\", PassiveVoice = \"suggestion\" }\n",
+            vec![],
+            vec![],
+        ),
         ("exclude = [\"*.md\"]\n", vec!["PhrasalVerbs", "PassiveVoice"], vec![]),
     ];
     for (cfg, exp_py, exp_md) in cases {
@@ -190,7 +194,11 @@ fn get_passive_and_project_terms_act_the_same_in_comment_and_markdown() -> TestR
     assert_eq!(
         parse_findings(
             &check_repo(
-                &[passive_files[0], passive_files[1], (".tersely.toml", "ignore = [\"PassiveVoice\"]\n")],
+                &[
+                    passive_files[0],
+                    passive_files[1],
+                    (".tersely.toml", "severity = {PassiveVoice = \"suggestion\"}\n")
+                ],
                 &[]
             )?
             .stdout
@@ -217,7 +225,7 @@ fn get_passive_and_project_terms_act_the_same_in_comment_and_markdown() -> TestR
     );
     let ignored = check_repo(
         &[
-            (".tersely.toml", "ignore = [\"Terms\"]\n[terms]\nrow = [\"record\", \"entry\"]\n"),
+            (".tersely.toml", "severity = {Terms = \"suggestion\"}\n[terms]\nrow = [\"record\", \"entry\"]\n"),
             terms_files[1],
             terms_files[2],
         ],
@@ -249,15 +257,15 @@ fn select_ignore_directives_and_tags_act_the_same_in_comment_and_markdown() -> T
         ]
     );
     assert_eq!(rules_of(&["--select", "PhrasalVerbs"])?, Vec::<(String, String)>::new());
+    assert_eq!(rules_of(&["--select", "PhrasalVerbs,UnusedSuppression"])?, Vec::<(String, String)>::new());
     assert_eq!(
-        rules_of(&["--select", "PhrasalVerbs,UnusedSuppression"])?,
+        rules_of(&["--select", "Modals,UnusedSuppression"])?,
         [("b.md".to_string(), "UnusedSuppression".to_string()), ("b.py".to_string(), "UnusedSuppression".to_string())]
     );
     let ignoring = rules_of(&["--ignore-directives"])?;
     assert!(ignoring.contains(&("a.md".to_string(), "PhrasalVerbs".to_string())));
     assert!(ignoring.contains(&("a.py".to_string(), "PhrasalVerbs".to_string())));
     assert!(!ignoring.contains(&("b.py".to_string(), "UnusedSuppression".to_string())));
-    assert_eq!(rules_of(&["--ignore", "Semicolon,UnusedSuppression"])?, Vec::<(String, String)>::new());
     assert_eq!(check_repo(&files, &["--select", "NoSuchRule"])?.code, 2);
 
     let fenced = "Text.\n\n```markdown\n<!-- tersely: ignore-next-line[Modals] -->\nYou should restart.\n```\n";
@@ -494,8 +502,8 @@ fn grouped_format_preserves_findings_notes_and_exit_status() -> TestResult {
 #[test]
 fn config_isolated_show_settings_show_files_and_extensions() -> TestResult {
     let files = [
-        (".tersely.toml", "ignore = [\"Semicolon\"]\n"),
-        ("other.toml", "ignore = [\"Modals\"]\n"),
+        (".tersely.toml", "severity = {Semicolon = \"suggestion\"}\n"),
+        ("other.toml", "severity = {Modals = \"suggestion\"}\n"),
         ("a.py", "x = 1\n# This may be one; two.\n"),
     ];
     let rules_of = |args: &[&str]| -> TestResult<Vec<String>> {
@@ -509,13 +517,14 @@ fn config_isolated_show_settings_show_files_and_extensions() -> TestResult {
     assert_eq!(check_repo(&files, &["--config", "none.toml"])?.code, 2);
 
     let show_files = [
-        (".tersely.toml", "ignore = [\"Semicolon\"]\n"),
+        (".tersely.toml", "severity = {Semicolon = \"suggestion\"}\n"),
         ("a.py", "x = 1\n# This may be one; two.\n"),
         ("b.md", "Text.\n"),
     ];
-    let shown = parse_json(&check_repo(&show_files, &["--show-settings", "--ignore", "Modals"])?.stdout)?;
+    let shown = parse_json(&check_repo(&show_files, &["--show-settings"])?.stdout)?;
     assert!(shown["file"].as_str().is_some_and(|p| p.ends_with(".tersely.toml")), "{shown}");
-    assert_eq!(shown["ignore"], serde_json::json!(["Semicolon", "Modals"]));
+    assert_eq!(shown["severity"], serde_json::json!({"Semicolon": "suggestion"}));
+    assert!(shown.get("select").is_none() && shown.get("ignore").is_none() && shown.get("per-file-ignores").is_none());
     let listed = check_repo(&show_files, &["--show-files"])?;
     assert_eq!((listed.code, listed.stdout.as_str()), (0, ".tersely.toml\na.py\nb.md\n"));
 

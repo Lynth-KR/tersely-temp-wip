@@ -125,7 +125,7 @@ fn outside_git_rules_and_check_msg_follow_nearest_pyproject() -> TestResult {
     let msg_text = "feat: add x\n\nDo not leave out a step.\n";
     let msg_cases: &[(&str, i32, &[&str])] = &[
         ("[tool.tersely.severity]\nPhrasalVerbs = \"warning\"\n", 0, &["warning"]),
-        ("[tool.tersely]\nignore = [\"PhrasalVerbs\"]\n", 0, &[]),
+        ("[tool.tersely]\nseverity = {PhrasalVerbs = \"suggestion\"}\n", 0, &[]),
         ("", 1, &["error"]),
     ];
     for &(cfg, code, levels) in msg_cases {
@@ -190,9 +190,18 @@ fn init_installs_expanded_templates_preserves_settings_warns_legacy_and_rejects_
 fn check_msg_options_order_severity_ignore_line_numbers_and_json() -> TestResult {
     let passive_msg = "feat: add x\n\nThe file is read by the loader.\n";
     assert_eq!(check_msg_run(passive_msg, None, &["--max-warnings", "0"])?.code, 1);
-    assert_eq!(check_msg_run(passive_msg, Some("ignore = [\"PassiveVoice\"]\n"), &["--max-warnings", "0"])?.code, 0);
     assert_eq!(
-        check_msg_run(passive_msg, Some("ignore = [\"PassiveVoice\"]\n"), &["--isolated", "--exit-zero"])?.code,
+        check_msg_run(passive_msg, Some("severity = {PassiveVoice = \"suggestion\"}\n"), &["--max-warnings", "0"])?
+            .code,
+        0
+    );
+    assert_eq!(
+        check_msg_run(
+            passive_msg,
+            Some("severity = {PassiveVoice = \"suggestion\"}\n"),
+            &["--isolated", "--exit-zero"]
+        )?
+        .code,
         0
     );
     assert_eq!(check_msg_run(passive_msg, None, &["--statistics"])?.stdout, "     1  warning     PassiveVoice\n");
@@ -236,7 +245,11 @@ fn check_msg_options_order_severity_ignore_line_numbers_and_json() -> TestResult
         parse_findings(&sev_downgrade.stdout)?.into_iter().map(|f| f.severity).collect::<Vec<_>>(),
         ["warning", "warning"]
     );
-    let ignored = check_msg_run(both_msg, Some("ignore = [\"PhrasalVerbs\", \"PassiveVoice\"]\n"), &[])?;
+    let ignored = check_msg_run(
+        both_msg,
+        Some("severity = {PhrasalVerbs = \"suggestion\", PassiveVoice = \"suggestion\"}\n"),
+        &[],
+    )?;
     assert_eq!((ignored.code, ignored.stdout.as_str()), (0, ""));
 
     let numbered =
@@ -313,7 +326,7 @@ fn a_config_file_in_a_folder_scopes_its_globs_to_that_folder_in_check_msg_as_in_
     write_files(
         repo.path(),
         &[
-            ("sub/.tersely.toml", "[per-file-ignores]\n\"msg.md\" = [\"Modals\"]\n"),
+            ("sub/.tersely.toml", "[per-file-severity]\n\"msg.md\" = { Modals = \"suggestion\" }\n"),
             ("sub/msg.md", "The parser should stop here.\n"),
         ],
     )?;

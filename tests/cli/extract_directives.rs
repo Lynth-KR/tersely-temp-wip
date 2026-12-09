@@ -353,10 +353,8 @@ fn a_directive_that_suppresses_nothing_is_reported() -> TestResult {
         }]
     );
     let guide = "# tersely: ignore-next-line[Modals] it quotes a guide\n# This may be.\n";
-    let found = check("a.py", guide, "ignore = [\"Modals\"]\n")?;
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].message.contains("which the configuration disables"), "{}", found[0].message);
-    assert_eq!(check("a.py", text, "ignore = [\"UnusedSuppression\"]\n")?, []);
+    assert_eq!(check("a.py", guide, "severity = {Modals = \"suggestion\"}\n")?, []);
+    assert_eq!(check("a.py", text, "severity = {UnusedSuppression = \"suggestion\"}\n")?, []);
     Ok(())
 }
 

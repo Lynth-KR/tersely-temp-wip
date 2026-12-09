@@ -61,7 +61,6 @@ pub(super) fn hover_for_position(
     text: &str,
     index: &LineIndex,
     findings: &[Finding],
-    settings: &Config,
     pos: Position,
     encoding: PositionEncoding,
 ) -> Option<Hover> {
@@ -79,8 +78,7 @@ pub(super) fn hover_for_position(
         }
         if seen.insert(finding.rule) {
             let default = default_severity(finding.rule).unwrap_or(Severity::Error);
-            let shown = settings.severity.get(finding.rule).copied().unwrap_or(default);
-            sections.push(rule_text(finding.rule, shown, default));
+            sections.push(rule_text(finding.rule, finding.severity, default));
         }
     }
 

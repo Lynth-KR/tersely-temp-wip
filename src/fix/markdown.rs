@@ -154,8 +154,7 @@ pub(super) fn markdown_edits<'a>(
     let kept = inline_directive_lines(&view);
     let mut edits = Vec::new();
 
-    let filter = ctx.config.rule_filter(ctx.path);
-    if filter.enabled("LineBreak") {
+    if ctx.config.runs("LineBreak") {
         lead_free(&mut view.units, ctx.lines);
         let directives = if ctx.config.use_directives {
             let comments = directive_comments(&view);
@@ -165,7 +164,7 @@ pub(super) fn markdown_edits<'a>(
         };
         let suppressed = |rule: &str, line: usize| directives.iter().any(|d| d.applies(rule, line));
         let unbroken = |line: usize| kept.contains(&line) || suppressed("LineBreak", line);
-        let one_sentence = filter.enabled("OneSentencePerLine");
+        let one_sentence = ctx.config.runs("OneSentencePerLine");
         let joined_only = |line: usize| !one_sentence || suppressed("OneSentencePerLine", line);
         for Reflow { first, last, lines: new } in
             md_reflow_runs(ctx.lines, &view.units, width_of(ctx.config), joined_only)

@@ -37,8 +37,9 @@ Start with these keys:
 - `terms` for the names of the project, such as `row` in place of `record`.
 - `required-version` for the version of Tersely that the project uses.
 
-`select` brings in the rules one at a time.
-To take all rules at once, keep `select` empty, and record the old errors in step 4.
+`severity` and `per-file-severity` lower a rule to `suggestion`, which the output hides by default, so a project can take the rules one at a time.
+Every rule applies, and no setting disables one.
+Record the old errors in step 4.
 
 ## 3. Fix the layout
 

@@ -179,7 +179,7 @@ pub(super) fn comment_edits(ctx: &ReflowContext<'_>, text: &str, reuse: Option<R
         let view = read_segments(comment_format(), &source.classified.segments);
         (source, view)
     };
-    let split = ctx.config.rule_filter(ctx.path).enabled("OneSentencePerLine");
+    let split = ctx.config.runs("OneSentencePerLine");
     let mut edits = Vec::new();
     for Reflow { first, last, lines: new } in
         comment_reflow_runs(ctx.lines, &source.comments, &view.units, ctx.config.line_length, split)

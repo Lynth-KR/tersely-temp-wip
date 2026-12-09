@@ -37,12 +37,9 @@ pub struct CheckArgs {
     /// With path -, check standard input as PATH.
     #[arg(long, value_name = "PATH")]
     pub stdin_filename: Option<String>,
-    /// Check only these comma-separated rules in place of configured `select`.
+    /// Report only these comma-separated rules.
     #[arg(long, value_name = "RULES")]
     pub select: Vec<String>,
-    /// Skip these comma-separated rules beside configured `ignore`.
-    #[arg(long, value_name = "RULES")]
-    pub ignore: Vec<String>,
     /// Suppress notes for skipped named files and empty file lists.
     #[arg(long)]
     pub no_warn_ignored: bool,
@@ -120,11 +117,9 @@ fn rule_list(values: &[String], option: &str) -> Result<Vec<String>> {
 
 fn overrides_of(args: &CheckArgs) -> Result<CliOverrides> {
     let selected = rule_list(&args.select, "--select")?;
-    let ignored = rule_list(&args.ignore, "--ignore")?;
     Ok(CliOverrides {
         exclude: args.exclude.clone(),
         select: selected,
-        ignore: ignored,
         use_directives: !args.ignore_directives,
         diff_algorithm: args.diff.diff_algorithm,
     })

@@ -127,9 +127,9 @@ fn output_carries_rule_ids_and_directive_suppresses_finding() -> TestResult {
 }
 
 #[test]
-fn per_file_ignores_and_tersely_toml_precedence() -> TestResult {
+fn per_file_severity_and_tersely_toml_precedence() -> TestResult {
     let tmp = make_bad_repo(None)?;
-    let config = "[per-file-ignores]\n\"bad.py\" = [\"Modals\"]\n\"sub/*\" = [\"Modals\", \"Semicolon\"]\n";
+    let config = "[per-file-severity]\n\"bad.py\" = { Modals = \"suggestion\" }\n\"sub/*\" = { Modals = \"suggestion\", Semicolon = \"suggestion\" }\n";
     write_files(
         tmp.path(),
         &[
@@ -144,8 +144,11 @@ fn per_file_ignores_and_tersely_toml_precedence() -> TestResult {
     assert!(!proc.stdout.contains("sub/c.py"), "{}", proc.stdout);
     assert!(proc.stdout.contains("other.py:1:8: error: [Modals]"), "{}", proc.stdout);
     assert!(proc.stdout.contains("other.py:1:22: error: [Semicolon]"), "{}", proc.stdout);
+    let all = run_check(tmp.path(), &["--min-severity", "suggestion"])?;
+    assert!(all.stdout.contains("bad.py:1:8: suggestion: [Modals]"), "{}", all.stdout);
+    assert!(all.stdout.contains("sub/c.py:1:22: suggestion: [Semicolon]"), "{}", all.stdout);
 
-    let pyproj = make_bad_repo(Some("[tool.tersely.per-file-ignores]\n\"*.py\" = [\"Modals\"]\n"))?;
+    let pyproj = make_bad_repo(Some("[tool.tersely.per-file-severity]\n\"*.py\" = { Modals = \"suggestion\" }\n"))?;
     assert_eq!(run_check(pyproj.path(), &[])?.code, 0);
 
     let precedence = make_bad_repo(Some("[tool.tersely]\nexclude = [\"bad.py\"]\n"))?;
@@ -155,6 +158,15 @@ fn per_file_ignores_and_tersely_toml_precedence() -> TestResult {
     write_file(precedence.path(), ".tersely.toml", "exclude = [\"bad.py\"]\n")?;
     write_file(precedence.path(), "pyproject.toml", "[tool.tersely\n")?;
     assert_eq!(run_check(precedence.path(), &[])?.code, 0);
+    Ok(())
+}
+
+#[test]
+fn the_option_ignore_is_gone() -> TestResult {
+    let tmp = make_bad_repo(None)?;
+    let proc = run_check(tmp.path(), &["--ignore", "Modals"])?;
+    assert_eq!(proc.code, 2, "{}", proc.stderr);
+    assert!(proc.stderr.contains("unexpected argument '--ignore'"), "{}", proc.stderr);
     Ok(())
 }
 
@@ -176,7 +188,7 @@ fn configuration_has_one_loader_for_trailers_too() -> TestResult {
     let msg_ok = run_cli_outside_git(tmp.path(), &ceiling_dir(tmp.path())?, &["check-msg", "msg.txt"])?;
     assert_eq!(msg_ok.code, 0, "{}", msg_ok.stderr);
 
-    write_file(tmp.path(), ".tersely.toml", "per-file-ignores = {\"*.py\" = [\"Nope\"]}\n")?;
+    write_file(tmp.path(), ".tersely.toml", "per-file-severity = {\"*.py\" = {Nope = \"warning\"}}\n")?;
     let msg_bad = run_cli_outside_git(tmp.path(), &ceiling_dir(tmp.path())?, &["check-msg", "msg.txt"])?;
     assert_eq!(msg_bad.code, 2, "{}", msg_bad.stderr);
     assert!(msg_bad.stderr.contains("Nope"), "{}", msg_bad.stderr);
@@ -189,14 +201,24 @@ fn bad_configuration_is_an_error() -> TestResult {
         ("unknown = 1\n", "unknown field `unknown`"),
         ("exclude = 1\n", "exclude"),
         ("trailers = [1]\n", "trailers"),
-        ("per-file-ignores = [\"a\"]\n", "per-file-ignores"),
-        ("ignore = \"Modals\"\n", "invalid type: string \"Modals\", expected a sequence"),
-        ("ignore = [1]\n", "invalid type: integer `1`, expected a string"),
-        ("ignore = [\"NoSuchRule\"]\n", "unknown rule \"NoSuchRule\""),
-        ("ignore = [\"Suppression\"]\n", "unknown rule \"Suppression\""),
-        ("per-file-ignores = {\"*.py\" = \"Modals\"}\n", "per-file-ignores"),
-        ("per-file-ignores = {\"*.py\" = [\"NoSuchRule\"]}\n", "unknown rule \"NoSuchRule\""),
-        ("per-file-ignores = {\"*.py\" = [\"Suppression\"]}\n", "unknown rule \"Suppression\""),
+        ("select = [\"Modals\"]\n", "select in"),
+        ("select = [\"Modals\"]\n", "is removed: a project takes every rule"),
+        ("ignore = [\"Modals\"]\n", "is removed: no setting turns a rule off"),
+        ("ignore = \"Modals\"\n", "is removed: no setting turns a rule off"),
+        ("per-file-ignores = {\"*.py\" = [\"Modals\"]}\n", "in `per-file-severity`"),
+        ("per-file-ignores = [\"a\"]\n", "in `per-file-severity`"),
+        ("per-file-severity = [\"a\"]\n", "per-file-severity"),
+        ("per-file-severity = {\"*.py\" = \"Modals\"}\n", "per-file-severity"),
+        ("per-file-severity = {\"*.py\" = [\"Modals\"]}\n", "per-file-severity"),
+        ("per-file-severity = {\"*.py\" = {NoSuchRule = \"warning\"}}\n", "unknown rule \"NoSuchRule\" for \"*.py\""),
+        ("per-file-severity = {\"*.py\" = {Suppression = \"warning\"}}\n", "unknown rule \"Suppression\""),
+        (
+            "per-file-severity = {\"*.py\" = {Modals = \"off\"}}\n",
+            "unknown variant `off`, expected one of `suggestion`, `warning`, `error`",
+        ),
+        ("severity = {Modals = \"off\"}\n", "unknown variant `off`, expected one of `suggestion`, `warning`, `error`"),
+        ("severity = {NoSuchRule = \"suggestion\"}\n", "unknown rule \"NoSuchRule\""),
+        ("severity = {Suppression = \"suggestion\"}\n", "unknown rule \"Suppression\""),
         ("severity = [\"Modals\"]\n", "invalid type: sequence, expected a map"),
         ("severity = {NoSuchRule = \"warning\"}\n", "unknown rule \"NoSuchRule\" in"),
         ("severity = {Suppression = \"warning\"}\n", "unknown rule \"Suppression\""),
@@ -232,11 +254,12 @@ fn bad_configuration_is_an_error() -> TestResult {
 }
 
 #[test]
-fn ignore_and_severity_and_line_length_config_options() -> TestResult {
+fn severity_and_line_length_config_options() -> TestResult {
     let text = "# This should trigger; here.\n# tersely: ignore-next-line[Semicolon] the sample quotes a style guide\n# One; two.\n";
-    for (name, body) in
-        [(".tersely.toml", "ignore = [\"Modals\"]\n"), ("pyproject.toml", "[tool.tersely]\nignore = [\"Modals\"]\n")]
-    {
+    for (name, body) in [
+        (".tersely.toml", "severity = {Modals = \"suggestion\"}\n"),
+        ("pyproject.toml", "[tool.tersely]\nseverity = {Modals = \"suggestion\"}\n"),
+    ] {
         let tmp = make_bad_repo(None)?;
         write_files(tmp.path(), &[(name, body), ("bad.py", text), ("sub.py", "# This should trigger.\n")])?;
         let proc = run_check(tmp.path(), &[])?;
@@ -251,7 +274,10 @@ fn ignore_and_severity_and_line_length_config_options() -> TestResult {
     write_files(
         tmp_both.path(),
         &[
-            (".tersely.toml", "ignore = [\"Modals\"]\n[per-file-ignores]\n\"bad.py\" = [\"Semicolon\"]\n"),
+            (
+                ".tersely.toml",
+                "severity = {Modals = \"suggestion\"}\n[per-file-severity]\n\"bad.py\" = { Semicolon = \"suggestion\" }\n",
+            ),
             ("bad.py", text),
         ],
     )?;
@@ -273,13 +299,6 @@ fn ignore_and_severity_and_line_length_config_options() -> TestResult {
         assert!(err.stdout.contains("bad.py:1:8: warning: [Modals]"), "{}", err.stdout);
     }
 
-    let wins = make_bad_repo(None)?;
-    write_file(wins.path(), ".tersely.toml", "ignore = [\"Modals\"]\nseverity = {Modals = \"error\"}\n")?;
-    let clean = run_check(wins.path(), &[])?;
-    assert_eq!(clean.code, 0);
-    assert_eq!(clean.stdout, "");
-    assert_eq!(clean.stderr, "");
-
     let len = make_bad_repo(None)?;
     write_files(
         len.path(),
@@ -291,6 +310,132 @@ fn ignore_and_severity_and_line_length_config_options() -> TestResult {
         long.stdout.contains("bad.py:1:1: error: [LineLength] a line of 36 columns, more than 30"),
         "{}",
         long.stdout
+    );
+    Ok(())
+}
+
+/// The place of a finding: path, line, column and rule.
+type Place = (String, usize, usize, String);
+
+/// The findings of `args`, as `(path, line, column, rule)` and the severity of each, with the exit code.
+fn findings_with_severity(files: &[(&str, &str)], args: &[&str]) -> TestResult<(i32, Vec<(Place, String)>)> {
+    let tmp = tempfile::tempdir()?;
+    git_init(tmp.path())?;
+    write_files(tmp.path(), files)?;
+    let proc = run_check(tmp.path(), args)?;
+    assert!(proc.code <= 1, "{}", proc.stderr);
+    let found = parse_findings(&proc.stdout)?;
+    Ok((proc.code, found.into_iter().map(|f| ((f.path, f.line, f.column, f.rule), f.severity)).collect()))
+}
+
+#[test]
+fn no_setting_removes_a_finding_and_the_lowest_level_keeps_it() -> TestResult {
+    let long = format!("# {}\nx = 1\n", "word ".repeat(25));
+    let files = [
+        ("a.py", "# This should trigger; here.\n# tersely: ignore[Modals]\nx = 1\n"),
+        ("b.md", "You should go; now.\n\nRead the file. Parse it.\n"),
+        ("sub/c.py", long.as_str()),
+    ];
+    let args = ["--min-severity", "suggestion"];
+    let (_, plain) = findings_with_severity(&files, &args)?;
+    let rules: BTreeSet<&str> = plain.iter().map(|((.., rule), _)| rule.as_str()).collect();
+    assert!(rules.len() >= 4 && rules.contains("Suppression"), "{rules:?}");
+
+    let lowered: Vec<String> =
+        rules.iter().filter(|rule| **rule != "Suppression").map(|rule| format!("{rule} = \"suggestion\"")).collect();
+    let lowest = lowered.join(", ");
+    let configs = [
+        format!("severity = {{{lowest}}}\n"),
+        format!("[per-file-severity]\n\"*\" = {{{lowest}}}\n"),
+        format!("[per-file-severity]\n\"*.py\" = {{{lowest}}}\n\"*.md\" = {{{lowest}}}\n"),
+    ];
+    let key = |found: &[(Place, String)]| -> BTreeSet<Place> { found.iter().map(|(place, _)| place.clone()).collect() };
+    for config in configs {
+        let mut with_config = files.to_vec();
+        with_config.push((".tersely.toml", config.as_str()));
+        let (code, lowered_found) = findings_with_severity(&with_config, &args)?;
+        let kept = key(&lowered_found);
+        assert_eq!(key(&plain), kept, "{config}");
+        for ((_, _, _, rule), level) in &lowered_found {
+            let expected = if rule == "Suppression" { "error" } else { "suggestion" };
+            assert_eq!(level, expected, "{config}: {rule}");
+        }
+        // `Suppression` stays an error, so the exit status still says so.
+        assert_eq!(code, 1, "{config}");
+    }
+    Ok(())
+}
+
+#[test]
+fn per_file_severity_changes_the_level_of_the_files_that_its_glob_matches_and_only_those() -> TestResult {
+    let files = [
+        ("a.py", "# This should trigger.\n"),
+        ("sub/b.py", "# This should trigger.\n"),
+        ("c.rs", "// This should trigger.\n"),
+        ("d.md", "You should go.\n"),
+    ];
+    let level_of = |config: &str| -> TestResult<Vec<(String, String)>> {
+        let mut with_config = files.to_vec();
+        with_config.push((".tersely.toml", config));
+        let (_, found) = findings_with_severity(&with_config, &["--min-severity", "suggestion"])?;
+        Ok(found.into_iter().map(|((path, ..), level)| (path, level)).collect())
+    };
+    let level = |path: &str, severity: &str| (path.to_string(), severity.to_string());
+    assert_eq!(
+        level_of("[per-file-severity]\n\"*.py\" = { Modals = \"warning\" }\n")?,
+        [level("a.py", "warning"), level("c.rs", "error"), level("d.md", "error"), level("sub/b.py", "warning")]
+    );
+    assert_eq!(
+        level_of("[per-file-severity]\n\"sub/*\" = { Modals = \"suggestion\" }\n")?,
+        [level("a.py", "error"), level("c.rs", "error"), level("d.md", "error"), level("sub/b.py", "suggestion")]
+    );
+    // It overrides the `severity` of the project for the files that it matches.
+    assert_eq!(
+        level_of("severity = { Modals = \"warning\" }\n[per-file-severity]\n\"*.md\" = { Modals = \"error\" }\n")?,
+        [level("a.py", "warning"), level("c.rs", "warning"), level("d.md", "error"), level("sub/b.py", "warning")]
+    );
+    // Of two globs that match one file and set one rule, the glob that sorts later wins, whatever the order of writing.
+    for config in [
+        "[per-file-severity]\n\"*.py\" = { Modals = \"suggestion\" }\n\"sub/*\" = { Modals = \"warning\" }\n",
+        "[per-file-severity]\n\"sub/*\" = { Modals = \"warning\" }\n\"*.py\" = { Modals = \"suggestion\" }\n",
+    ] {
+        assert_eq!(
+            level_of(config)?,
+            [level("a.py", "suggestion"), level("c.rs", "error"), level("d.md", "error"), level("sub/b.py", "warning")]
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn select_filters_the_output_and_the_exit_status_and_changes_no_severity() -> TestResult {
+    let files = [
+        (".tersely.toml", "severity = { Modals = \"warning\" }\n"),
+        ("a.py", "# This should trigger; here.\n# tersely: ignore[Semicolon]\nx = 1\n"),
+    ];
+    let shown = |args: &[&str]| -> TestResult<(i32, Vec<(String, String)>)> {
+        let (code, found) = findings_with_severity(&files, args)?;
+        Ok((code, found.into_iter().map(|((.., rule), level)| (rule, level)).collect()))
+    };
+    let pair = |rule: &str, level: &str| (rule.to_string(), level.to_string());
+    let all = shown(&[])?;
+    assert_eq!(all.0, 1);
+    assert_eq!(all.1, [pair("Modals", "warning"), pair("Semicolon", "error"), pair("Suppression", "error")]);
+    // A rule that `--select` does not name shows no finding and fails no check, and no rule changes its level.
+    assert_eq!(shown(&["--select", "Modals"])?, (1, vec![pair("Modals", "warning"), pair("Suppression", "error")]));
+    let (code, found) =
+        findings_with_severity(&[files[0], ("a.py", "# This should trigger; here.\n")], &["--select", "Modals"])?;
+    assert_eq!(code, 0);
+    assert_eq!(
+        found.into_iter().map(|((.., rule), level)| (rule, level)).collect::<Vec<_>>(),
+        [pair("Modals", "warning")]
+    );
+    let (code, found) =
+        findings_with_severity(&[files[0], ("a.py", "# This should trigger; here.\n")], &["--select", "Semicolon"])?;
+    assert_eq!(code, 1);
+    assert_eq!(
+        found.into_iter().map(|((.., rule), level)| (rule, level)).collect::<Vec<_>>(),
+        [pair("Semicolon", "error")]
     );
     Ok(())
 }
@@ -434,9 +579,9 @@ fn stdin_checking_misuse_config_markdown_sentence_and_crlf() -> TestResult {
 #[test]
 fn stdin_follows_configuration_for_its_filename() -> TestResult {
     let cases = [
-        ("ignore = [\"Modals\"]\n", "x.py", true),
-        ("[per-file-ignores]\n\"*.py\" = [\"Modals\"]\n", "x.py", true),
-        ("[per-file-ignores]\n\"*.py\" = [\"Modals\"]\n", "x.rs", false),
+        ("severity = {Modals = \"suggestion\"}\n", "x.py", true),
+        ("[per-file-severity]\n\"*.py\" = { Modals = \"suggestion\" }\n", "x.py", true),
+        ("[per-file-severity]\n\"*.py\" = { Modals = \"suggestion\" }\n", "x.rs", false),
         ("exclude = [\"gen/*\"]\n", "gen/x.py", true),
         ("exclude = [\"gen/*\"]\n", "src/x.py", false),
     ];
@@ -457,7 +602,7 @@ fn stdin_follows_configuration_for_its_filename() -> TestResult {
 fn config_resolves_from_git_root_or_nearest_outside_git() -> TestResult {
     let repo = tempfile::tempdir()?;
     git_init(repo.path())?;
-    write_files(repo.path(), &[(".tersely.toml", "ignore = [\"Modals\"]\n"), ("sub/b.py", BAD_PY)])?;
+    write_files(repo.path(), &[(".tersely.toml", "severity = {Modals = \"suggestion\"}\n"), ("sub/b.py", BAD_PY)])?;
     let sub_proc = run_check(&repo.path().join("sub"), &[])?;
     assert_eq!((sub_proc.code, sub_proc.stdout.as_str()), (0, ""), "{}", sub_proc.stderr);
 
@@ -465,7 +610,7 @@ fn config_resolves_from_git_root_or_nearest_outside_git() -> TestResult {
     let ceiling = ceiling_dir(outside.path())?;
     write_files(
         outside.path(),
-        &[("pyproject.toml", "[tool.tersely]\nignore = [\"Modals\"]\n"), ("sub/deeper/b.py", BAD_PY)],
+        &[("pyproject.toml", "[tool.tersely]\nseverity = {Modals = \"suggestion\"}\n"), ("sub/deeper/b.py", BAD_PY)],
     )?;
     let deeper = outside.path().join("sub/deeper");
     let inherited = run_check_outside_git(&deeper, &ceiling, &[])?;
@@ -490,9 +635,9 @@ fn nested_rules(files: &[(&str, &str)], args: &[&str]) -> TestResult<Vec<(String
 #[test]
 fn nested_configurations_extend_globs_and_flags() -> TestResult {
     let standalone = [
-        (".tersely.toml", "ignore = [\"Semicolon\"]\n"),
+        (".tersely.toml", "severity = {Semicolon = \"suggestion\"}\n"),
         ("a.py", "x = 1\n# One; it may be.\n"),
-        ("sub/.tersely.toml", "ignore = [\"Modals\"]\n"),
+        ("sub/.tersely.toml", "severity = {Modals = \"suggestion\"}\n"),
         ("sub/b.py", "x = 1\n# One; it may be.\n"),
         ("sub/deep/c.py", "x = 1\n# One; it may be.\n"),
     ];
@@ -506,14 +651,17 @@ fn nested_configurations_extend_globs_and_flags() -> TestResult {
     );
 
     let extended = [
-        (".tersely.toml", "ignore = [\"Semicolon\"]\nline-length = 40\n"),
+        (".tersely.toml", "severity = {Semicolon = \"suggestion\"}\nline-length = 40\n"),
         ("sub/.tersely.toml", "extend = \"../.tersely.toml\"\nline-length = 120\n"),
         ("sub/b.py", "x = 1\n# One; it may be, and the line is longer than forty columns.\n"),
     ];
     assert_eq!(nested_rules(&extended, &[])?, [("sub/b.py".to_string(), "Modals".to_string())]);
 
     let globs = [
-        ("sub/.tersely.toml", "exclude = [\"gen/*\"]\n[per-file-ignores]\n\"tests/*\" = [\"Modals\"]\n"),
+        (
+            "sub/.tersely.toml",
+            "exclude = [\"gen/*\"]\n[per-file-severity]\n\"tests/*\" = { Modals = \"suggestion\" }\n",
+        ),
         ("sub/gen/a.py", "x = 1\n# It may be.\n"),
         ("sub/tests/b.py", "x = 1\n# It may be.\n"),
         ("gen/c.py", "x = 1\n# It may be.\n"),
@@ -521,7 +669,7 @@ fn nested_configurations_extend_globs_and_flags() -> TestResult {
     assert_eq!(nested_rules(&globs, &[])?, [("gen/c.py".to_string(), "Modals".to_string())]);
 
     let no_table = [
-        (".tersely.toml", "ignore = [\"Modals\"]\n"),
+        (".tersely.toml", "severity = {Modals = \"suggestion\"}\n"),
         ("sub/pyproject.toml", "[project]\nname = \"sub\"\n"),
         ("sub/b.py", "x = 1\n# It may be.\n"),
     ];
@@ -529,7 +677,7 @@ fn nested_configurations_extend_globs_and_flags() -> TestResult {
 
     let isolated = [
         (".tersely.toml", ""),
-        ("sub/.tersely.toml", "ignore = [\"Modals\"]\n"),
+        ("sub/.tersely.toml", "severity = {Modals = \"suggestion\"}\n"),
         ("sub/b.py", "x = 1\n# It may be.\n"),
     ];
     let tmp = tempfile::tempdir()?;
@@ -543,11 +691,14 @@ fn nested_configurations_extend_globs_and_flags() -> TestResult {
     assert_eq!(iso_found, [("sub/b.py".to_string(), "Modals".to_string())]);
     let shown = parse_json(&run_check(tmp.path(), &["--show-settings", "sub/b.py"])?.stdout)?;
     assert!(shown["file"].as_str().is_some_and(|p| p.ends_with("sub/.tersely.toml")), "{shown}");
-    assert_eq!(shown["ignore"], serde_json::json!(["Modals"]));
+    assert_eq!(shown["severity"], serde_json::json!({"Modals": "suggestion"}));
 
     let bad = tempfile::tempdir()?;
     git_init(bad.path())?;
-    write_files(bad.path(), &[("sub/.tersely.toml", "ignore = [\"NoSuchRule\"]\n"), ("sub/b.py", "x = 1\n")])?;
+    write_files(
+        bad.path(),
+        &[("sub/.tersely.toml", "severity = {NoSuchRule = \"suggestion\"}\n"), ("sub/b.py", "x = 1\n")],
+    )?;
     let bad_proc = run_check(bad.path(), &[])?;
     assert_eq!(bad_proc.code, 2);
     assert!(bad_proc.stderr.contains("NoSuchRule"), "{}", bad_proc.stderr);

@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use rayon::prelude::*;
 
 use crate::comments::extract::{comments_of, readable};
-use crate::config::{Config, Resolver, RuleFilter};
+use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, PathFinding, with_severity};
 use crate::document::{Segment, View, ensure_placeable};
 use crate::error::Result;
@@ -54,10 +54,8 @@ pub(crate) struct Checked {
 }
 
 /// This struct is a file after Tersely read and classified it, before Tersely reads the prose and runs the rules.
-struct ParsedFile<'a> {
+struct ParsedFile {
     path: String,
-    /// `filter` selects the rules that apply to the path.
-    filter: RuleFilter<'a>,
     prose_bytes: usize,
     body: Body,
 }
@@ -79,8 +77,8 @@ fn segment_prose_bytes(segment: &Segment) -> usize {
     segment.pieces.iter().map(|piece| piece.text.len() + 1).sum()
 }
 
-fn file_needs_prose(settings: &Config, filter: &RuleFilter<'_>, is_document: bool) -> bool {
-    needs_prose(|rule| filter.enabled(rule), is_document, settings.use_directives)
+fn file_needs_prose(settings: &Config, is_document: bool) -> bool {
+    needs_prose(|rule| settings.runs(rule), is_document, settings.use_directives)
 }
 
 fn prepare_candidates(
@@ -113,11 +111,10 @@ fn prepare_candidates(
     candidates
 }
 
-fn parse_in_memory<'a>(path: &str, kind: &str, text: &str, settings: &'a Config) -> Result<Option<ParsedFile<'a>>> {
+fn parse_in_memory(path: &str, kind: &str, text: &str, settings: &Config) -> Result<Option<ParsedFile>> {
     ensure_placeable(path, text.len())?;
-    let filter = settings.rule_filter(path);
     let format = document_format(kind);
-    let needs = file_needs_prose(settings, &filter, format.is_some());
+    let needs = file_needs_prose(settings, format.is_some());
     if let Some(format) = format {
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let (segment, prose_bytes) = if needs {
@@ -134,7 +131,6 @@ fn parse_in_memory<'a>(path: &str, kind: &str, text: &str, settings: &'a Config)
         };
         return Ok(Some(ParsedFile {
             path: path.to_string(),
-            filter,
             prose_bytes,
             body: Body::Document { lines, segment, format },
         }));
@@ -144,20 +140,15 @@ fn parse_in_memory<'a>(path: &str, kind: &str, text: &str, settings: &'a Config)
     };
     let source = classify_source(kind, text, settings, comments);
     let prose_bytes = if needs { source.classified.segments.iter().map(segment_prose_bytes).sum() } else { 0 };
-    Ok(Some(ParsedFile {
-        path: path.to_string(),
-        filter,
-        prose_bytes,
-        body: Body::Code { source, needs_prose: needs },
-    }))
+    Ok(Some(ParsedFile { path: path.to_string(), prose_bytes, body: Body::Code { source, needs_prose: needs } }))
 }
 
-fn parse_candidate<'a>(
+fn parse_candidate(
     root: &Path,
     cand: &Candidate,
-    settings: &'a Config,
+    settings: &Config,
     texts: &BTreeMap<String, String>,
-) -> Result<Option<ParsedFile<'a>>> {
+) -> Result<Option<ParsedFile>> {
     if let Some(in_mem) = texts.get(&cand.path) {
         return parse_in_memory(&cand.path, &cand.kind, in_mem, settings);
     }
@@ -171,7 +162,7 @@ fn parse_candidate<'a>(
     parse_in_memory(&cand.path, &cand.kind, &text, settings)
 }
 
-fn file_lines<'f>(file: &'f ParsedFile<'_>) -> &'f [String] {
+fn file_lines(file: &ParsedFile) -> &[String] {
     match &file.body {
         Body::Code { source, .. } => &source.lines,
         Body::Document { lines, .. } => lines,
@@ -179,7 +170,7 @@ fn file_lines<'f>(file: &'f ParsedFile<'_>) -> &'f [String] {
 }
 
 /// Returns the segments of `file` that the format of the file reads, and that format.
-fn file_segments<'f>(file: &'f ParsedFile<'_>) -> (&'f [Segment], &'static dyn prose::Format) {
+fn file_segments(file: &ParsedFile) -> (&[Segment], &'static dyn prose::Format) {
     match &file.body {
         Body::Code { source, needs_prose: true } => (&source.classified.segments, prose::comment_format()),
         Body::Document { segment: Some(segment), format, .. } => (std::slice::from_ref(segment), *format),
@@ -190,24 +181,25 @@ fn file_segments<'f>(file: &'f ParsedFile<'_>) -> (&'f [Segment], &'static dyn p
 
 /// Checks `file`: reads the prose of its segments and runs the rules.
 /// With `keep`, a file that needs prose and has a layout finding also returns what the check read from it.
-fn check_one_file(file: ParsedFile<'_>, rules: &Rules, settings: &Config, keep: bool) -> Checked {
+fn check_one_file(file: ParsedFile, rules: &Rules, settings: &Config, keep: bool) -> Checked {
     let (segments, format) = file_segments(&file);
     let mut view = prose::read_segments(format, segments);
     let file_alerts = prose::findings(&view, file_lines(&file), rules);
-    let ParsedFile { path, filter, body, .. } = file;
+    let ParsedFile { path, body, .. } = file;
     let (found, reuse) = match body {
         Body::Code { source, needs_prose } => {
-            let found = source_findings(&filter, &source, &view, settings, file_alerts);
+            let found = source_findings(&source, &view, settings, file_alerts);
             (found, (keep && needs_prose).then_some(Reuse::Code { source, view }))
         }
         Body::Document { lines, segment, .. } => {
             // The check changes its view of a document, so the fix gets a copy of the view as the format read it.
             let pristine = (keep && segment.is_some()).then(|| view.clone());
-            let found = markdown_findings(&filter, &lines, &mut view, file_alerts, settings);
+            let found = markdown_findings(&lines, &mut view, file_alerts, settings);
             (found, pristine.map(|view| Reuse::Markdown { view }))
         }
     };
-    let found: Vec<Finding> = found.into_iter().map(|f| with_severity(f, &settings.severity)).collect();
+    let severities = settings.severities(&path);
+    let found: Vec<Finding> = found.into_iter().map(|f| with_severity(f, &severities)).collect();
     let reuse = reuse.filter(|_| found.iter().any(Finding::is_layout));
     let shared: Arc<str> = Arc::from(path.as_str());
     Checked {
@@ -216,7 +208,7 @@ fn check_one_file(file: ParsedFile<'_>, rules: &Rules, settings: &Config, keep: 
     }
 }
 
-fn check_batch(batch: Vec<ParsedFile<'_>>, settings: &Config, keep: bool, out: &mut Checked) -> Result<()> {
+fn check_batch(batch: Vec<ParsedFile>, settings: &Config, keep: bool, out: &mut Checked) -> Result<()> {
     let rules = Rules::new(&settings.terms)?;
 
     // A single file, such as from `check_text_for_fix`, does not use the thread pool of rayon.
@@ -279,7 +271,7 @@ fn run_group(
         return Ok(());
     }
     if candidates.len() <= SERIAL_FILES {
-        let mut batch: Vec<ParsedFile<'_>> = Vec::new();
+        let mut batch: Vec<ParsedFile> = Vec::new();
         for cand in &candidates {
             batch.extend(parse_candidate(root, cand, settings, texts)?);
         }
@@ -290,7 +282,7 @@ fn run_group(
     }
 
     let next_idx = AtomicUsize::new(0);
-    let (tx, rx) = mpsc::sync_channel::<Result<ParsedFile<'_>>>(CHANNEL_BOUND);
+    let (tx, rx) = mpsc::sync_channel::<Result<ParsedFile>>(CHANNEL_BOUND);
     let workers = candidates.len().min(std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get));
 
     std::thread::scope(|scope| {

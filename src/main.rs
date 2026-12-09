@@ -140,8 +140,6 @@ mod tests {
             "pkg/x.py",
             "--select",
             "Modals,Semicolon",
-            "--ignore",
-            "Ascii",
             "--no-warn-ignored",
             "--ignore-directives",
             "--fix",

@@ -243,12 +243,12 @@ pub(crate) fn settle<F: Fn(&str) -> bool>(
                 if used.contains(&(index, rule.as_str())) {
                     continue;
                 }
+                // `--select` did not run this rule, so no result says that its directive is unused.
+                if !enabled(rule) {
+                    continue;
+                }
                 let name = directive.name;
-                let message = if enabled(rule) {
-                    format!("tersely: {name} names {rule}, which has no finding here: remove it")
-                } else {
-                    format!("tersely: {name} names {rule}, which the configuration disables: remove it")
-                };
+                let message = format!("tersely: {name} names {rule}, which has no finding here: remove it");
                 kept.push(UnusedSuppression.finding(directive.line, 1, message));
             }
         }
@@ -340,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn settle_respects_use_directives_and_disabled_rules() {
+    fn settle_respects_use_directives_and_the_rules_that_did_not_run() {
         let comments = BTreeMap::from([
             (1, comment("tersely: off[Modals] quotes an official guide", "#")),
             (2, comment("tersely: ignore[Semicolon] quotes an official guide", "#")),
@@ -351,9 +351,13 @@ mod tests {
         assert!(problems[0].message.contains("no tersely: on"));
 
         let found = vec![test_finding(2, "Modals", "modal", 1)];
-        let disabled = settle(found.clone(), &directives, problems.clone(), |r| r != "Semicolon", true);
-        assert!(disabled.iter().any(|f| f.rule == "UnusedSuppression" && f.message.contains("configuration disables")));
-        assert!(disabled.iter().any(|f| f.rule == "Suppression"));
+        let judged = settle(found.clone(), &directives, problems.clone(), |_| true, true);
+        assert!(judged.iter().any(|f| f.rule == "UnusedSuppression" && f.message.contains("names Semicolon")));
+        assert!(judged.iter().any(|f| f.rule == "Suppression"));
+
+        let selected = settle(found.clone(), &directives, problems.clone(), |r| r != "Semicolon", true);
+        assert!(!selected.iter().any(|f| f.rule == "UnusedSuppression"));
+        assert!(selected.iter().any(|f| f.rule == "Suppression"));
 
         let no_dir = settle(found, &directives, problems, |_| true, false);
         assert_eq!(no_dir.len(), 1);

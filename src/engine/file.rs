@@ -8,7 +8,7 @@ use crate::comments::classify::{Classified, classify, mark_code, own_code_lines}
 use crate::comments::doc_formats::go::{go_doc_names, mark_example_output};
 use crate::comments::extract::{Comment, Language, language_of};
 use crate::comments::ignores::blank_ignored;
-use crate::config::{Config, RuleFilter};
+use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::document::View;
 use crate::markdown;
@@ -61,13 +61,7 @@ pub(crate) fn classify_source(
 }
 
 /// Runs built-in comment rules on `source`, merges `alerts`, and settles directives.
-pub(crate) fn source_findings(
-    filter: &RuleFilter<'_>,
-    source: &Source,
-    view: &View,
-    config: &Config,
-    alerts: Vec<Finding>,
-) -> Vec<Finding> {
+pub(crate) fn source_findings(source: &Source, view: &View, config: &Config, alerts: Vec<Finding>) -> Vec<Finding> {
     let language = source.language;
     let (directive_list, problems) = suppressions(&source.comments, source.directives.iter().copied());
 
@@ -89,16 +83,15 @@ pub(crate) fn source_findings(
             language,
         }),
     };
-    let enabled = active_rules(|rule| filter.enabled(rule), false);
+    let enabled = active_rules(|rule| config.runs(rule), false);
     found.extend(run_rules(&ctx, &enabled));
 
-    let settled = settle(found, &directive_list, problems, |rule| filter.enabled(rule), config.use_directives);
+    let settled = settle(found, &directive_list, problems, |rule| config.runs(rule), config.use_directives);
     sorted_unique(settled)
 }
 
 /// Computes all findings for a Markdown file, settles directives, and sorts unique results.
 pub(crate) fn markdown_findings(
-    filter: &RuleFilter<'_>,
     lines: &[String],
     view: &mut View,
     alerts: Vec<Finding>,
@@ -118,13 +111,13 @@ pub(crate) fn markdown_findings(
         options: config.rule_options(),
         input: Input::Markdown { hard_breaks: &hard_breaks },
     };
-    let enabled = active_rules(|rule| filter.enabled(rule), true);
+    let enabled = active_rules(|rule| config.runs(rule), true);
     let mut found = alerts;
     found.extend(run_rules(&ctx, &enabled));
     // The text of a `<!-- tersely: ... -->` block, such as the reason of the directive, gets no finding.
     found.retain(|f| !directives.contains_key(&f.line) || view.inline_html.contains_key(&f.line));
 
-    let settled = settle(found, &directive_list, problems, |rule| filter.enabled(rule), config.use_directives);
+    let settled = settle(found, &directive_list, problems, |rule| config.runs(rule), config.use_directives);
     sorted_unique(settled)
 }
 

@@ -540,7 +540,6 @@ Outside a git repository, Tersely reads them from the nearest folder at or above
 
 ```toml
 exclude = ["vendor/*", "*.generated.py"]
-ignore = ["British"]
 min-severity = "warning"
 line-length = 100
 docstring-style = "sphinx"
@@ -555,8 +554,8 @@ trailers = ["Jira", "Reviewed-on"]
 SentenceLength = "warning"
 Overused = "warning"
 
-[per-file-ignores]
-"tests/*" = ["SentenceLength"]
+[per-file-severity]
+"tests/*" = { SentenceLength = "suggestion" }
 
 [terms]
 row = ["record", "entry"]
@@ -569,8 +568,8 @@ If `.tersely.toml` does not exist, Tersely reads the same keys from `[tool.terse
 [tool.tersely]
 exclude = ["vendor/*", "*.generated.py"]
 
-[tool.tersely.per-file-ignores]
-"tests/*" = ["SentenceLength"]
+[tool.tersely.per-file-severity]
+"tests/*" = { SentenceLength = "suggestion" }
 ```
 
 If `.tersely.toml` exists, Tersely does not read `pyproject.toml`.
@@ -582,7 +581,7 @@ A folder below the root can hold its own configuration, as in ruff:
 - A configuration stands alone: a key that it does not hold has its default.
 - `extend = "../.tersely.toml"` takes the settings of another file, a path from the folder of the configuration.
   Each key of the configuration replaces the same key of that file.
-- A glob of `exclude` and `per-file-ignores` matches the path from the folder of its configuration.
+- A glob of `exclude` and `per-file-severity` matches the path from the folder of its configuration.
 - `--config PATH` and `--isolated` apply one configuration to every file.
 - `min-severity` of the configuration at the root sets the output, and `rules` and `check-msg` read the configuration at the root.
 
@@ -590,22 +589,24 @@ A folder below the root can hold its own configuration, as in ruff:
   A glob matches the path from the folder of the configuration, and `*` also matches `/`.
   `tersely check` skips the matching files for every rule.
   These globs add to each `--exclude` glob.
-- `select` is a list of rule IDs, and only these rules apply.
-  If the list is empty, which is the default, every rule applies.
-  A project can bring in the rules one at a time with it.
-- `ignore` is a list of rule IDs that do not apply to any file.
-  The IDs are the structural rules and the rules of prose (see [Rules](rules.md)).
-  `Suppression` cannot be in the list.
 - `severity` is a table from a rule ID to a severity: `suggestion`, `warning` or `error`.
+  The IDs are the structural rules and the rules of prose (see [Rules](rules.md)).
   It replaces the default severity of the rule (see [Severity and exit status](cli.md#severity-and-exit-status)).
-  If a rule is in `ignore`, the rule does not apply, whatever its severity.
+  A project takes every rule, and no setting disables a rule or picks some rules.
+  `suggestion` is the lowest level, and a finding of that level stays: `min-severity` decides whether the output shows it.
   `Suppression` cannot be in the table.
+- `per-file-severity` is a table from a glob to a table from a rule ID to a severity, such as `"*.md" = { LineBreak = "suggestion" }`.
+  For the files that the glob matches, it replaces the `severity` of the project and the default severity of the rule.
+  The globs work as the globs of `exclude` do.
+  If two globs match one file and set one rule, the glob that sorts later as text wins, whatever the order of writing.
+  A glob that starts with `*` sorts before a glob that starts with a letter, a digit or a dot, so `"docs/*.md"` wins over `"*.md"`.
+- A configuration that holds `select`, `ignore` or `per-file-ignores` is an error, and its message names the replacement.
 - `min-severity` is the lowest severity that the output shows, `warning` by default.
 - `line-length` is the number of columns of a full line of a comment, 120 by default.
   `LineLength` and `LineBreak` use it.
 - `markdown-line-length` is the number of columns of a full line of Markdown, for a project that breaks its Markdown at a width.
   By default, it is not set, and each sentence of Markdown takes one line, so that a diff shows each changed sentence.
-  A project that breaks the lines of its Markdown by hand turns `LineBreak` off for it in `per-file-ignores`.
+  A project that breaks the lines of its Markdown by hand lowers `LineBreak` for it to `suggestion` in `per-file-severity`.
 - `fragment-words` is the number of words up to which `Fragment` reports a phrase, 3 by default.
 - `diff-algorithm` is the algorithm of the diffs of Tersely, with the names of git: `"myers"` (the default), `"minimal"`, `"patience"` or `"histogram"`.
   `myers` bounds the cost of its search as git does, so a diff of many changed lines stays fast.
@@ -627,7 +628,7 @@ A folder below the root can hold its own configuration, as in ruff:
   The default reads a description as HTML, as JSDoc does without a plugin, and `"jsdoc-markdown"` reads it as Markdown, as the plugin `markdown` does.
 - `extensions` is a table from an extension to an extension that Tersely reads, such as `inc = "cpp"` or `mdx = "md"`.
   Tersely reads a file of the first extension as a file of the second.
-  The globs of `exclude` and `per-file-ignores` still match the real path.
+  The globs of `exclude` and `per-file-severity` still match the real path.
 - `required-version` is a version specifier, such as `">=0.0.4"` or `">=0.0.4,<0.1"`, that the version of Tersely must meet.
   It takes the comparisons `==`, `!=`, `>=`, `<=`, `>` and `<`.
   If the version does not meet it, every command that reads the configuration stops with exit status 2.
@@ -644,9 +645,6 @@ A folder below the root can hold its own configuration, as in ruff:
   The tags of the project work in a doc comment of these formats too.
 - `extend` is the path of another configuration file, from the folder of the configuration.
   The configuration takes the settings of that file, and each of its own keys replaces the same key of that file.
-- `per-file-ignores` is a table from a glob to a list of rule IDs.
-  The rules do not apply to the files that the glob matches.
-  The globs work as the globs of `exclude` do.
 - `block-ignores` is a list of regular expressions.
   In a code file, Tersely matches each expression against the text of each comment block.
   A comment block is the comment lines that follow each other, joined with newlines, in source order.

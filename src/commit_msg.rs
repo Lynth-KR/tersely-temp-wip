@@ -128,15 +128,15 @@ pub(crate) fn check_commit_message(file_key: &str, raw: &str, settings: &Config)
 
     let mut found: Vec<PathFinding> = Vec::new();
     let path: Arc<str> = Arc::from(file_key);
-    let filter = settings.rule_filter(file_key);
+    let severities = settings.severities(file_key);
     for mut finding in file_alerts.into_iter().chain(own) {
-        if !filter.enabled(finding.rule) {
+        if !settings.runs(finding.rule) {
             continue;
         }
         if finding.line == subject + 1 {
             finding.column += prefix_chars;
         }
-        let adjusted = with_severity(finding, &settings.severity);
+        let adjusted = with_severity(finding, &severities);
         found.push(PathFinding::new(Arc::clone(&path), adjusted));
     }
     Ok(Some(found))

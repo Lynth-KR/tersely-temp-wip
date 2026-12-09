@@ -365,7 +365,7 @@ fn fix_markdown_code_autolinks_reflow_directives_crlf_and_stdin() -> TestResult 
         ("b.md", "One is here. ``a ` b``\nis there.\n"),
         ("c.md", "One is here.\n<https://example.com/a>\nis there.\n"),
     ];
-    let (code_proc, code_after) = run_fixed(&code_before, &["--fix", "--ignore", "LineBreak"], None)?;
+    let (code_proc, code_after) = run_fixed(&code_before, &["--fix", "--select", "OneSentencePerLine"], None)?;
     assert_eq!(code_proc.code, 0, "{}", code_proc.stderr);
     assert_eq!(code_after["a.md"], "One is here.\n`Two`\nis there.\n");
     assert_eq!(code_after["b.md"], "One is here.\n``a ` b``\nis there.\n");
@@ -428,7 +428,7 @@ fn fix_trailing_directive_ignore_one_sentence_per_line_crlf_stdin_and_flag_error
         ("a.py", "x = 1\n# One is here. Two breaks\n# here.\n", "x = 1\n# One is here. Two breaks here.\n"),
         ("a.md", "One is here. Two breaks\nhere.\n", "One is here. Two breaks here.\n"),
     ] {
-        let (_, fixed) = run_fixed(&[(name, before)], &["--fix", "--ignore", "OneSentencePerLine"], None)?;
+        let (_, fixed) = run_fixed(&[(name, before)], &["--fix", "--select", "LineBreak"], None)?;
         assert_eq!(fixed[name], after, "{name}");
     }
 

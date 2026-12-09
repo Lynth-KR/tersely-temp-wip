@@ -32,11 +32,9 @@ pub(crate) const PYPROJECT_FILE: &str = "pyproject.toml";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Config {
     pub(crate) exclude: Vec<String>,
-    pub(crate) select: Vec<String>,
-    pub(crate) ignore: Vec<String>,
     pub(crate) trailers: Vec<String>,
-    pub(crate) per_file_ignores: BTreeMap<String, Vec<String>>,
     pub(crate) severity: BTreeMap<String, Severity>,
+    pub(crate) per_file_severity: BTreeMap<String, BTreeMap<String, Severity>>,
     pub(crate) min_severity: Severity,
     pub(crate) line_length: usize,
     pub(crate) markdown_line_length: Option<usize>,
@@ -55,6 +53,10 @@ pub(crate) struct Config {
     pub(crate) ruby_doc_style: RubyDocStyle,
     pub(crate) required_version: String,
     pub(crate) use_directives: bool,
+    /// The rules that `--select` names, or none for every rule.
+    /// No key of a configuration sets it.
+    #[serde(skip)]
+    pub(crate) selected: Vec<String>,
     #[serde(skip)]
     pub(crate) compiled: Compiled,
 }
@@ -81,11 +83,9 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             exclude: Vec::new(),
-            select: Vec::new(),
-            ignore: Vec::new(),
             trailers: Vec::new(),
-            per_file_ignores: BTreeMap::new(),
             severity: BTreeMap::new(),
+            per_file_severity: BTreeMap::new(),
             min_severity: Severity::Warning,
             line_length: 120,
             markdown_line_length: None,
@@ -104,6 +104,7 @@ impl Default for Config {
             ruby_doc_style: RubyDocStyle::Yard,
             required_version: String::new(),
             use_directives: true,
+            selected: Vec::new(),
             compiled: Compiled::default(),
         }
     }
@@ -154,37 +155,25 @@ impl Config {
         self.compiled.token_ignores.get_or_init(|| compile_ignore_patterns(&self.token_ignores))
     }
 
-    /// Returns the rules that apply to `path` under `select`, `ignore`, and `per-file-ignores`.
-    pub(crate) fn rule_filter(&self, path: &str) -> RuleFilter<'_> {
-        let disabled = self
-            .per_file_ignores
-            .iter()
-            .filter(|(glob, _)| matches(path, std::slice::from_ref(*glob)))
-            .map(|(_, rules)| rules.as_slice())
-            .collect();
-        RuleFilter { select: &self.select, ignore: &self.ignore, disabled }
+    /// Returns the severity that each changed rule has in `path`.
+    /// A glob of `per-file-severity` that matches the path overrides `severity`.
+    /// When two matching globs set one rule, the glob that sorts later as text wins.
+    pub(crate) fn severities(&self, path: &str) -> Cow<'_, BTreeMap<String, Severity>> {
+        let mut matching =
+            self.per_file_severity.iter().filter(|(glob, _)| matches(path, std::slice::from_ref(*glob))).peekable();
+        if matching.peek().is_none() {
+            return Cow::Borrowed(&self.severity);
+        }
+        let mut levels = self.severity.clone();
+        for (_, rules) in matching {
+            levels.extend(rules.iter().map(|(rule, level)| (rule.clone(), *level)));
+        }
+        Cow::Owned(levels)
     }
-}
 
-/// `RuleFilter` holds the rules that apply to one path, with the globs of `per-file-ignores` matched once.
-pub(crate) struct RuleFilter<'a> {
-    select: &'a [String],
-    ignore: &'a [String],
-    disabled: Vec<&'a [String]>,
-}
-
-impl RuleFilter<'_> {
-    /// Reports whether `rule` applies to the path.
-    pub(crate) fn enabled(&self, rule: &str) -> bool {
-        // THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.
-        if rule == "Suppression" {
-            return true;
-        }
-        if (!self.select.is_empty() && !self.select.iter().any(|r| r == rule)) || self.ignore.iter().any(|r| r == rule)
-        {
-            return false;
-        }
-        !self.disabled.iter().any(|rules| rules.iter().any(|r| r == rule))
+    /// Reports whether a check runs `rule`: `--select` names it, or `--select` is not there.
+    pub(crate) fn runs(&self, rule: &str) -> bool {
+        self.selected.is_empty() || self.selected.iter().any(|selected| selected == rule)
     }
 }
 
@@ -241,7 +230,6 @@ pub struct DiffArgs {
 pub(crate) struct CliOverrides {
     pub(crate) exclude: Vec<String>,
     pub(crate) select: Vec<String>,
-    pub(crate) ignore: Vec<String>,
     pub(crate) use_directives: bool,
     pub(crate) diff_algorithm: Option<DiffAlgorithm>,
 }
@@ -252,7 +240,6 @@ impl Default for CliOverrides {
         Self {
             exclude: Vec::new(),
             select: Vec::new(),
-            ignore: Vec::new(),
             use_directives: Config::default().use_directives,
             diff_algorithm: None,
         }
@@ -262,10 +249,7 @@ impl Default for CliOverrides {
 impl CliOverrides {
     fn apply(&self, config: &mut Config) {
         config.exclude.extend(self.exclude.iter().cloned());
-        if !self.select.is_empty() {
-            config.select.clone_from(&self.select);
-        }
-        config.ignore.extend(self.ignore.iter().cloned());
+        config.selected.clone_from(&self.select);
         config.use_directives = self.use_directives;
         if let Some(algorithm) = self.diff_algorithm {
             config.diff_algorithm = algorithm;
@@ -407,7 +391,6 @@ struct RawConfig {
     extensions: Option<BTreeMap<String, String>>,
     #[serde(default, deserialize_with = "at_least::<_, 0>")]
     fragment_words: Option<usize>,
-    ignore: Option<Vec<String>>,
     js_doc_style: Option<JsDocStyle>,
     #[serde(default, deserialize_with = "at_least::<_, 1>")]
     line_length: Option<usize>,
@@ -419,13 +402,48 @@ struct RawConfig {
     markdown_line_length: Option<usize>,
     min_severity: Option<Severity>,
     paragraph_tags: Option<Vec<String>>,
-    per_file_ignores: Option<BTreeMap<String, Vec<String>>>,
+    per_file_severity: Option<BTreeMap<String, BTreeMap<String, Severity>>>,
     required_version: Option<String>,
-    select: Option<Vec<String>>,
     severity: Option<BTreeMap<String, Severity>>,
     terms: Option<BTreeMap<String, Vec<String>>>,
     token_ignores: Option<Vec<String>>,
     trailers: Option<Vec<String>>,
+}
+
+/// `RemovedKeys` holds the keys that a configuration no longer takes.
+/// `RawConfig` does not hold them, so the list of its keys does not name them.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct RemovedKeys {
+    ignore: Option<serde::de::IgnoredAny>,
+    per_file_ignores: Option<serde::de::IgnoredAny>,
+    select: Option<serde::de::IgnoredAny>,
+}
+
+impl RemovedKeys {
+    /// Fails with the replacement of the first key that the configuration at `path` holds.
+    fn check(&self, path: &Path) -> Result<()> {
+        let shown = path.display();
+        let (key, replacement) = if self.select.is_some() {
+            (
+                "select",
+                "a project takes every rule: write `--select RULES` on the command line to see some of them, or lower the level of a rule in `severity`",
+            )
+        } else if self.ignore.is_some() {
+            (
+                "ignore",
+                "no setting turns a rule off: lower the level of the rule to \"suggestion\" in `severity`, or write a `tersely: ignore[Rule] reason` directive for one place",
+            )
+        } else if self.per_file_ignores.is_some() {
+            (
+                "per-file-ignores",
+                "no setting turns a rule off: lower the level of the rule for the files of a glob in `per-file-severity`, such as `\"*.md\" = { LineBreak = \"suggestion\" }`, or write a `tersely: ignore[Rule] reason` directive for one place",
+            )
+        } else {
+            return Ok(());
+        };
+        Err(Error::config(format!("{key} in {shown} is removed: {replacement}")))
+    }
 }
 
 /// Reads a count that is at least `MIN`, and says so in the error for any other value.
@@ -455,14 +473,14 @@ fn at_least<'de, D: serde::Deserializer<'de>, const MIN: usize>(
 /// `Pyproject` is the part of `pyproject.toml` that holds the configuration.
 #[derive(Deserialize)]
 #[serde(expecting = "a table")]
-struct Pyproject {
-    tool: Option<PyprojectTool>,
+struct Pyproject<T> {
+    tool: Option<PyprojectTool<T>>,
 }
 
 #[derive(Deserialize)]
 #[serde(expecting = "a table")]
-struct PyprojectTool {
-    tersely: Option<RawConfig>,
+struct PyprojectTool<T> {
+    tersely: Option<T>,
 }
 
 impl RawConfig {
@@ -476,7 +494,6 @@ impl RawConfig {
             extend: None,
             extensions: self.extensions.or(base.extensions),
             fragment_words: self.fragment_words.or(base.fragment_words),
-            ignore: self.ignore.or(base.ignore),
             line_length: self.line_length.or(base.line_length),
             line_tags: self.line_tags.or(base.line_tags),
             lua_doc_style: self.lua_doc_style.or(base.lua_doc_style),
@@ -486,9 +503,8 @@ impl RawConfig {
             markdown_line_length: self.markdown_line_length.or(base.markdown_line_length),
             min_severity: self.min_severity.or(base.min_severity),
             paragraph_tags: self.paragraph_tags.or(base.paragraph_tags),
-            per_file_ignores: self.per_file_ignores.or(base.per_file_ignores),
+            per_file_severity: self.per_file_severity.or(base.per_file_severity),
             required_version: self.required_version.or(base.required_version),
-            select: self.select.or(base.select),
             severity: self.severity.or(base.severity),
             terms: self.terms.or(base.terms),
             token_ignores: self.token_ignores.or(base.token_ignores),
@@ -501,11 +517,9 @@ impl RawConfig {
         let default = Config::default();
         Config {
             exclude: self.exclude.unwrap_or(default.exclude),
-            select: self.select.unwrap_or(default.select),
-            ignore: self.ignore.unwrap_or(default.ignore),
             trailers: self.trailers.unwrap_or(default.trailers),
-            per_file_ignores: self.per_file_ignores.unwrap_or(default.per_file_ignores),
             severity: self.severity.unwrap_or(default.severity),
+            per_file_severity: self.per_file_severity.unwrap_or(default.per_file_severity),
             min_severity: self.min_severity.unwrap_or(default.min_severity),
             line_length: self.line_length.unwrap_or(default.line_length),
             markdown_line_length: self.markdown_line_length.or(default.markdown_line_length),
@@ -524,6 +538,7 @@ impl RawConfig {
             ruby_doc_style: self.ruby_doc_style.unwrap_or(default.ruby_doc_style),
             required_version: self.required_version.unwrap_or(default.required_version),
             use_directives: default.use_directives,
+            selected: default.selected,
             compiled: Compiled::default(),
         }
     }
@@ -533,9 +548,9 @@ impl RawConfig {
         if let Some(exclude) = self.exclude.take() {
             self.exclude = Some(exclude.into_iter().map(|glob| format!("{base}{glob}")).collect());
         }
-        if let Some(ignores) = self.per_file_ignores.take() {
-            self.per_file_ignores =
-                Some(ignores.into_iter().map(|(glob, rules)| (format!("{base}{glob}"), rules)).collect());
+        if let Some(levels) = self.per_file_severity.take() {
+            self.per_file_severity =
+                Some(levels.into_iter().map(|(glob, rules)| (format!("{base}{glob}"), rules)).collect());
         }
     }
 
@@ -565,23 +580,16 @@ impl RawConfig {
                 }
             }
         }
-        for (key, list) in [("ignore", &self.ignore), ("select", &self.select)] {
-            for rule in list.iter().flatten() {
-                if !is_suppressible(rule) {
-                    return Err(Error::config(format!("unknown rule \"{rule}\" in {key} of {shown}")));
-                }
-            }
-        }
         for rule in self.severity.iter().flat_map(BTreeMap::keys) {
             if !is_suppressible(rule) {
                 return Err(Error::config(format!("unknown rule \"{rule}\" in severity of {shown}")));
             }
         }
-        for (glob, rules) in self.per_file_ignores.iter().flatten() {
-            for rule in rules {
+        for (glob, levels) in self.per_file_severity.iter().flatten() {
+            for rule in levels.keys() {
                 if !is_suppressible(rule) {
                     return Err(Error::config(format!(
-                        "unknown rule \"{rule}\" for \"{glob}\" in per-file-ignores of {shown}"
+                        "unknown rule \"{rule}\" for \"{glob}\" in per-file-severity of {shown}"
                     )));
                 }
             }
@@ -651,11 +659,23 @@ fn read_raw(path: &Path) -> Result<Option<RawConfig>> {
     let raw = fs::read_to_string(path).map_err(|err| Error::path_io(path, err))?;
     let invalid =
         |err: toml::de::Error| Error::config(format!("{} is not a valid configuration: {err}", path.display()));
-    if path.file_name().and_then(|s| s.to_str()) == Some(PYPROJECT_FILE) {
-        let pyproject: Pyproject = toml::from_str(&raw).map_err(invalid)?;
+    let in_pyproject = path.file_name().and_then(|s| s.to_str()) == Some(PYPROJECT_FILE);
+    if let Some(removed) = parse_settings::<RemovedKeys>(&raw, in_pyproject).map_err(invalid)? {
+        removed.check(path)?;
+    }
+    parse_settings(&raw, in_pyproject).map_err(invalid)
+}
+
+/// Reads the settings of type `T` from a configuration file, or from `[tool.tersely]` of a `pyproject.toml`.
+fn parse_settings<T: serde::de::DeserializeOwned>(
+    raw: &str,
+    in_pyproject: bool,
+) -> std::result::Result<Option<T>, toml::de::Error> {
+    if in_pyproject {
+        let pyproject: Pyproject<T> = toml::from_str(raw)?;
         return Ok(pyproject.tool.and_then(|tool| tool.tersely));
     }
-    toml::from_str(&raw).map(Some).map_err(invalid)
+    toml::from_str(raw).map(Some)
 }
 
 /// Loads settings from `path`, resolving relative `extend` chains and subdirectory globs.
@@ -877,6 +897,103 @@ mod tests {
         assert_eq!(config.diff_algorithm, DiffAlgorithm::Patience);
         CliOverrides { diff_algorithm: Some(DiffAlgorithm::Histogram), ..CliOverrides::default() }.apply(&mut config);
         assert_eq!(config.diff_algorithm, DiffAlgorithm::Histogram);
+        Ok(())
+    }
+
+    fn load_error(text: &str) -> std::result::Result<String, Box<dyn std::error::Error>> {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join(".tersely.toml");
+        fs::write(&path, text)?;
+        Ok(load_config_file(&path, Some(tmp.path()), 0).err().map(|err| err.to_string()).unwrap_or_default())
+    }
+
+    #[test]
+    fn a_key_that_turns_rules_off_is_an_error_that_names_its_replacement() -> TestResult {
+        for (text, key, replacement) in [
+            ("select = [\"Modals\"]\n", "select", "`--select RULES`"),
+            ("ignore = [\"Modals\"]\n", "ignore", "`severity`"),
+            ("[per-file-ignores]\n\"*.py\" = [\"Modals\"]\n", "per-file-ignores", "`per-file-severity`"),
+        ] {
+            let message = load_error(text)?;
+            assert!(message.contains(&format!("{key} in ")) && message.contains("is removed"), "{message}");
+            assert!(message.contains(replacement), "{message}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_level_is_error_warning_or_suggestion() -> TestResult {
+        let config = load_text(
+            "[severity]\nModals = \"suggestion\"\n[per-file-severity]\n\"*.md\" = { LineBreak = \"error\" }\n",
+        )?;
+        assert_eq!(config.severity.get("Modals"), Some(&Severity::Suggestion));
+        assert_eq!(config.per_file_severity["*.md"].get("LineBreak"), Some(&Severity::Error));
+        for level in ["off", "none", "ignore", "Error", ""] {
+            rejected(&format!("[severity]\nModals = \"{level}\"\n"))?;
+            rejected(&format!("[per-file-severity]\n\"*.md\" = {{ Modals = \"{level}\" }}\n"))?;
+        }
+        rejected("[per-file-severity]\n\"*.md\" = { NoSuchRule = \"warning\" }\n")?;
+        rejected("[per-file-severity]\n\"*.md\" = { Suppression = \"suggestion\" }\n")?;
+        rejected("[severity]\nSuppression = \"suggestion\"\n")?;
+        rejected("[per-file-severity]\n\"*.md\" = [\"Modals\"]\n")?;
+        Ok(())
+    }
+
+    #[test]
+    fn per_file_severity_overrides_severity_only_for_the_files_that_its_glob_matches() -> TestResult {
+        let config = load_text(
+            "[severity]\nModals = \"error\"\nSemicolon = \"suggestion\"\n[per-file-severity]\n\"*.md\" = { Modals = \"suggestion\" }\n",
+        )?;
+        let in_md = config.severities("docs/a.md");
+        assert_eq!(
+            (in_md.get("Modals"), in_md.get("Semicolon")),
+            (Some(&Severity::Suggestion), Some(&Severity::Suggestion))
+        );
+        let in_py = config.severities("a.py");
+        assert_eq!(
+            (in_py.get("Modals"), in_py.get("Semicolon")),
+            (Some(&Severity::Error), Some(&Severity::Suggestion))
+        );
+        assert!(matches!(in_py, Cow::Borrowed(_)));
+        Ok(())
+    }
+
+    #[test]
+    fn of_two_globs_that_set_one_rule_the_glob_that_sorts_later_wins() -> TestResult {
+        let config = load_text(
+            "[per-file-severity]\n\"*.md\" = { Modals = \"suggestion\" }\n\"docs/*\" = { Modals = \"error\", Semicolon = \"suggestion\" }\n\"d*\" = { Modals = \"warning\" }\n",
+        )?;
+        let levels = config.severities("docs/a.md");
+        assert_eq!(levels.get("Modals"), Some(&Severity::Error));
+        assert_eq!(levels.get("Semicolon"), Some(&Severity::Suggestion));
+        assert_eq!(config.severities("dir/a.md").get("Modals"), Some(&Severity::Warning));
+        assert_eq!(config.severities("a.md").get("Modals"), Some(&Severity::Suggestion));
+        let written_backwards = load_text(
+            "[per-file-severity]\n\"docs/*\" = { Modals = \"error\" }\n\"*.md\" = { Modals = \"suggestion\" }\n",
+        )?;
+        assert_eq!(written_backwards.severities("docs/a.md").get("Modals"), Some(&Severity::Error));
+        Ok(())
+    }
+
+    #[test]
+    fn the_globs_of_per_file_severity_match_from_the_folder_of_the_configuration() -> TestResult {
+        let tmp = tempfile::tempdir()?;
+        fs::create_dir(tmp.path().join("sub"))?;
+        let path = tmp.path().join("sub").join(".tersely.toml");
+        fs::write(&path, "[per-file-severity]\n\"tests/*\" = { Modals = \"suggestion\" }\n")?;
+        let config = load_config_file(&path, Some(tmp.path()), 0)?;
+        assert_eq!(config.severities("sub/tests/a.py").get("Modals"), Some(&Severity::Suggestion));
+        assert_eq!(config.severities("tests/a.py").get("Modals"), None);
+        Ok(())
+    }
+
+    #[test]
+    fn select_is_a_flag_and_no_key_sets_it() -> TestResult {
+        let mut config = load_text("")?;
+        assert!(config.runs("Modals") && config.runs("Suppression"));
+        CliOverrides { select: strings(&["Modals"]), ..CliOverrides::default() }.apply(&mut config);
+        assert!(config.runs("Modals") && !config.runs("Semicolon"));
+        assert!(!serde_json::to_string(&config)?.contains("select"));
         Ok(())
     }
 

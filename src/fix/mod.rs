@@ -50,7 +50,6 @@ pub(crate) struct FixOutcome {
 }
 
 pub(super) struct ReflowContext<'a> {
-    pub(super) path: &'a str,
     pub(super) kind: &'a str,
     pub(super) lines: &'a [&'a str],
     pub(super) starts: &'a [usize],
@@ -93,8 +92,7 @@ fn edits_from<'a>(
     let mut edits = Vec::new();
     if !layout.is_empty() {
         let kind = config.kind(path);
-        let ctx =
-            ReflowContext { path, kind: &kind, lines: &line_refs, starts: &starts, newline, layout: &layout, config };
+        let ctx = ReflowContext { kind: &kind, lines: &line_refs, starts: &starts, newline, layout: &layout, config };
         if is_markdown(&kind) {
             edits.extend(markdown_edits(&ctx, found.clone(), reuse));
         } else {
@@ -282,7 +280,7 @@ mod tests {
         let source = classify_source("a.cpp", text, &cfg, comments);
         let view = read_segments(comment_format(), &source.classified.segments);
         let alerts = findings(&view, &source.lines, &Rules::new(&cfg.terms)?);
-        let found = source_findings(&cfg.rule_filter("a.cpp"), &source, &view, &cfg, alerts);
+        let found = source_findings(&source, &view, &cfg, alerts);
         let edits = edits_of("a.cpp", text, &found, &cfg, false);
         let after = apply(text, edits);
         assert_eq!(after, "int x;\r\n// Café holds one entry.\r\n// It works.\r\n");
@@ -300,7 +298,7 @@ mod tests {
         let segment = segment_of_file(&lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
         let mut view = read_segments(document_format("a.md").ok_or("no format")?, &[segment]);
         let alerts = findings(&view, &lines, &rules);
-        let found = markdown_findings(&cfg.rule_filter("a.md"), &lines, &mut view, alerts, &cfg);
+        let found = markdown_findings(&lines, &mut view, alerts, &cfg);
         let edits = edits_of("a.md", text, &found, &cfg, true);
         let after = apply(text, edits);
         assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
@@ -309,8 +307,7 @@ mod tests {
         let second_segment = segment_of_file(&second_lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
         let mut second_view = read_segments(document_format("a.md").ok_or("no format")?, &[second_segment]);
         let second_alerts = findings(&second_view, &second_lines, &rules);
-        let second_found =
-            markdown_findings(&cfg.rule_filter("a.md"), &second_lines, &mut second_view, second_alerts, &cfg);
+        let second_found = markdown_findings(&second_lines, &mut second_view, second_alerts, &cfg);
         let second_edits = edits_of("a.md", &after, &second_found, &cfg, true);
         let second_after = apply(&after, second_edits);
         assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");

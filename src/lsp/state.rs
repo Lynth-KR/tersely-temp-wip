@@ -175,9 +175,7 @@ impl ServerState {
         let pos = &params.text_document_position_params;
         let uri = &pos.text_document.uri;
         let doc = self.documents.get(uri)?;
-        let key = document_key(&self.root, uri)?;
-        let settings = self.resolver.for_path(&key).ok()?;
-        hover_for_position(&doc.text, &doc.index, &doc.findings, &settings, pos.position, self.encoding)
+        hover_for_position(&doc.text, &doc.index, &doc.findings, pos.position, self.encoding)
     }
 }
 

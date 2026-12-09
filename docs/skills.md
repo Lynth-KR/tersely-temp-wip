@@ -51,7 +51,7 @@ In Orca, a skill starts its agents as Orca workers, and in Claude Code alone, as
     It puts no line where a comment gives the reason.
     It also puts none where it finds no single copy of the code, or no place for the line that keeps the syntax.
     The report lists such code with the cause, the choice and its loss.
-    `NeedsRationale` reports the line as a warning, so `tersely check --select NeedsRationale --min-severity warning` lists each line that remains, unless the configuration hides the rule.
+    `NeedsRationale` reports the line as a warning, so `tersely check --select NeedsRationale --min-severity warning` lists each line that remains, unless the configuration lowers the rule to `suggestion`.
     The line stays until you give the reason or tell an agent to delete it.
     After the run, the agent offers to find the reasons of the lines and of that code with you.
     It asks you for each one instead of guessing it.

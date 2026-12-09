@@ -25,9 +25,10 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   - It checks every line of these files.
     A file of 4 GiB or more is an error, because Tersely keeps the place of each byte in 32 bits.
   - `--exclude GLOB` skips the files that the glob names, in addition to `exclude` of the configuration.
-  - `--select RULES` checks only these rules, in place of `select` of the configuration.
-    `--ignore RULES` adds rules to `ignore` of the configuration.
-    Both take rule IDs that commas separate, and both can repeat.
+  - `--select RULES` checks only these rules, and `--fix` fixes only their findings.
+    It takes rule IDs that commas separate, and it can repeat.
+    The output and the exit status hold the findings of these rules and no others, and no rule changes its severity.
+    A directive that Tersely cannot read is a `Suppression` finding, and `--select` does not hide it.
   - `--no-warn-ignored` prints no note for a named file that the check skips, and no note when it has no file to check.
     The check skips a file that the configuration excludes, or a file of a kind that Tersely does not read.
     The pre-commit hook uses this option.
@@ -70,6 +71,7 @@ uvx tersely check-msg .git/COMMIT_EDITMSG
   It also says whether a fix covers the rule.
   `rules`, `check` and `check-msg` take `--config PATH` and `--isolated`.
   The severity is the one that the configuration gives (see [Configuration](configuration.md#settings)), and a changed severity shows its default.
+  It shows the `severity` of the project, not the `per-file-severity`.
 - `init` copies the skills and the agents into a project, in `.claude/skills/` and `.claude/agents/`.
   Claude Code reads them in the running session.
   The agent files hold no model, because a skill asks you for the models when it starts its agents.
@@ -154,7 +156,8 @@ Each rule has a severity: `suggestion`, `warning` or `error`.
 
 - A structural rule is an `error`.
   A rule of prose has its own level (see [Rules of prose](rules.md#rules-of-prose)).
-- `severity` in the configuration changes the severity of a rule (see [Configuration](configuration.md#settings)).
+- `severity` in the configuration changes the severity of a rule, and `per-file-severity` changes it for the files of a glob (see [Configuration](configuration.md#settings)).
+  No setting disables a rule: the lowest severity is `suggestion`.
 - The output shows the findings of the severity `min-severity` and above.
   `min-severity` of the configuration sets it, `--min-severity` overrides it, and the default is `warning`.
 - `check` and `check-msg` exit 1 if a finding of the severity `error` remains, whether the output shows it or not.
@@ -244,7 +247,7 @@ On a line that ends with a hard line break, the two spaces or the backslash come
   An `on` with no `off`, and an `off` with no `on` before the end of the file, are `Suppression` findings too.
   An invalid directive suppresses nothing.
 - A rule of a directive that suppresses no finding is an `UnusedSuppression` finding, a `warning` by default.
-  The message says whether the rule has no finding there, or whether the configuration disables the rule.
+  With `--select`, a directive that names a rule that the check did not run gets no such finding.
 - The prose rules skip a directive, and a directive is not a linter exception.
 - Directives work in every mode.
   `check --ignore-directives` makes every directive suppress nothing, and Tersely does not judge the directives.

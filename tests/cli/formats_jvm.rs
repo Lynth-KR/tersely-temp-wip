@@ -13,18 +13,15 @@ fn block(style: &str, lines: &[&str]) -> String {
 }
 
 /// The built-in rules, which check the structure of the comments and need no rule of prose.
-const STRUCTURAL_RULES: &str = "select = [\"Aligned\", \"Ascii\", \"Banner\", \"British\", \"CommentedOutCode\", \
-    \"CppLineComment\", \"ExceptionReason\", \"Fragment\", \"LineBreak\", \"LineLength\", \"Modals\", \
-    \"OneSentencePerLine\", \"Semicolon\", \"Sentence\", \"SentenceLength\", \"Terms\", \
-    \"UnusedSuppression\"]\n";
+const STRUCTURAL_RULES: &str = "Aligned,Ascii,Banner,British,CommentedOutCode,CppLineComment,ExceptionReason,Fragment,\
+    LineBreak,LineLength,Modals,OneSentencePerLine,Semicolon,Sentence,SentenceLength,Terms,UnusedSuppression";
 
 /// Checks the file `name` with all severities and the built-in rules, and returns its `(line, rule)` pairs.
 fn rules_of(name: &str, text: &str) -> TestResult<Vec<(usize, String)>> {
     let tmp = tempfile::tempdir()?;
     git_init(tmp.path())?;
-    write_file(tmp.path(), ".tersely.toml", STRUCTURAL_RULES)?;
     write_file(tmp.path(), name, text)?;
-    let proc = run_check(tmp.path(), &["--min-severity", "suggestion", name])?;
+    let proc = run_check(tmp.path(), &["--min-severity", "suggestion", "--select", STRUCTURAL_RULES, name])?;
     assert!(proc.code <= 1, "{}", proc.stderr);
     Ok(parse_findings(&proc.stdout)?.into_iter().map(|f| (f.line, f.rule)).collect())
 }

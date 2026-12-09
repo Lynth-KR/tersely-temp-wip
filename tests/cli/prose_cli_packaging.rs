@@ -397,10 +397,10 @@ fn directives_and_the_configuration_take_the_names_of_the_rules_of_prose() -> Te
 
     // The configuration takes the same names.
     let others: Vec<String> =
-        listed.iter().filter(|rule| *rule != "Suppression").map(|rule| format!("\"{rule}\"")).collect();
-    let (_tmp, accepted) = lint(&[(".tersely.toml", &format!("ignore = [{}]\n", others.join(", ")))], &[])?;
+        listed.iter().filter(|rule| *rule != "Suppression").map(|rule| format!("{rule} = \"suggestion\"")).collect();
+    let (_tmp, accepted) = lint(&[(".tersely.toml", &format!("severity = {{{}}}\n", others.join(", ")))], &[])?;
     assert_eq!(accepted.code, 0, "{}", accepted.stderr);
-    let (_tmp, refused) = lint(&[(".tersely.toml", "ignore = [\"Suppression\"]\n")], &[])?;
+    let (_tmp, refused) = lint(&[(".tersely.toml", "severity = {Suppression = \"suggestion\"}\n")], &[])?;
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     Ok(())
 }
