@@ -47,29 +47,19 @@ jobs:
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: macos-15, target: aarch64-apple-darwin }
-          - { os: windows-2025, target: x86_64-pc-windows-gnullvm, mingw: x86_64, sha256: 89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158 }
-          - { os: windows-11-arm, target: aarch64-pc-windows-gnullvm, mingw: aarch64, sha256: cd0f47fbc4ce22b9b584fc57e0b9a0107fca4230c462c26302415834fa880d0a }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     # The wheel for macOS names the oldest macOS that it runs on, and the README says macOS 13.
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The Windows targets are gnullvm, so llvm-mingw compiles the C of the crates and links the binary.
-      # crt-static links libunwind into the binary, which Windows does not ship.
-      - name: Install llvm-mingw
+      # crt-static links the C runtime into the binary, so the wheel needs no Visual C++ Redistributable.
+      - name: Link the C runtime statically
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $version = "20261202"
-          $name = "llvm-mingw-$version-ucrt-${{ matrix.mingw }}"
-          $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
-          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip" -OutFile $zip
-          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne "${{ matrix.sha256 }}") { throw "the SHA-256 of $name.zip differs" }
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          "$env:RUNNER_TEMP\$name\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          "CC=${{ matrix.mingw }}-w64-mingw32-clang" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "RUSTFLAGS=-C target-feature=+crt-static" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+        run: '"RUSTFLAGS=-C target-feature=+crt-static" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           maturin-version: "1.16.0"
