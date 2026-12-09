@@ -161,7 +161,7 @@ fn rules_explains_a_structural_rule_and_a_rule_of_prose() -> TestResult {
     assert_eq!(proc.code, 0, "{}", proc.stderr);
     assert!(proc.stdout.contains("Sentence (structural, error)"), "{}", proc.stdout);
     assert!(proc.stdout.contains("    x = 1  # the count"), "{}", proc.stdout);
-    assert!(proc.stdout.contains("PassiveVoice (regex, warning)"), "{}", proc.stdout);
+    assert!(proc.stdout.contains("PassiveVoice (auxiliary + participle, warning)"), "{}", proc.stdout);
     assert!(proc.stdout.contains("    The test gets run twice."), "{}", proc.stdout);
     assert_eq!(run_cli(tmp.path(), &["rules", "NoSuchRule"])?.code, 2);
     Ok(())

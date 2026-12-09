@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Class, Kind, RegexMatcher, RegexSpec};
+use super::super::engine::Class;
+use super::super::participle::{AuxiliaryParticiple, AuxiliarySpec};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use super::passive_voice::PASSIVE_VOICE;
 use crate::diagnostic::Severity;
@@ -30,11 +31,10 @@ pub(super) static PASSIVE_GET: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Pattern,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[r"\b(?:get|gets|got|getting|gotten)\s+(?P<participle>(?!wrong\b)\w+)"],
-    exceptions: &[],
-    classes: &[("participle", Class::Participle)],
+static MATCHER: AuxiliaryParticiple = AuxiliaryParticiple::new(AuxiliarySpec {
+    auxiliaries: &["get", "gets", "got", "getting", "gotten"],
+    max_gap: 0,
+    gap_not: &[],
+    class: Class::Participle,
+    context: "get",
 });

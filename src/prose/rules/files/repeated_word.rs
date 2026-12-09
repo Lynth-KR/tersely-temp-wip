@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::engine::{RegexMatcher, RegexSpec};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -35,10 +35,8 @@ pub(super) static REPEATED_WORD: Rule = Rule {
 };
 
 static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
     ascii: true,
     ignore_case: true,
     tokens: &[r"(?<![-/])\b(the|to|and|of|in|on|is|it|be|that|with|for|as|at|by|this|are|was|not)\s+\1\b(?![-/])"],
     exceptions: &[r"that\s+that"],
-    classes: &[],
 });

@@ -8,38 +8,24 @@ use fancy_regex::{Regex, RegexBuilder};
 
 use crate::error::{Error, Result};
 
-use super::class::{WordClass, words_of};
 use super::rule::{Hit, Matcher};
 use super::unit::UnitText;
 
-/// The way that a regex matcher reads the text of a unit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// Each token is a regular expression, and each match of a token is a finding.
-    Existence,
-    /// Each token is a regular expression whose named groups must belong to a word class, and the rule reads one
-    /// sentence at a time.
-    Pattern,
-}
-
-/// The word class that a named group of a `pattern` rule belongs to.
+/// The word class that a matcher reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Class {
     /// The past forms and the past participles of English.
     Participle,
 }
 
-/// What a rule that is a regular expression states: the tokens and the way that they read the text.
+/// What a rule that is a regular expression states: its tokens, and each match of a token is a finding.
 pub(super) struct RegexSpec {
-    pub(super) kind: Kind,
     /// Whether the classes of the tokens read ASCII only.
     pub(super) ascii: bool,
     pub(super) ignore_case: bool,
     pub(super) tokens: &'static [&'static str],
     /// A match that holds a word of these expressions is not a finding.
     pub(super) exceptions: &'static [&'static str],
-    /// The word class of each named group of the tokens of a `pattern` rule.
-    pub(super) classes: &'static [(&'static str, Class)],
 }
 
 /// The matcher of a rule whose tokens are regular expressions, which compiles at the first unit that it reads.
@@ -79,27 +65,8 @@ impl Matcher for RegexMatcher {
         self.compiled();
     }
 
-    /// A rule of the kind `pattern` reads one sentence at a time, so no match crosses the boundary of two sentences.
     fn find(&self, unit: &UnitText<'_>, out: &mut Vec<Hit>) {
-        let compiled = self.compiled();
-        match self.spec.kind {
-            Kind::Existence => {
-                out.extend(compiled.find(unit.text).into_iter().map(|(start, end)| Hit::new(start, end)));
-            }
-            Kind::Pattern => {
-                for window in unit.sentences().iter() {
-                    let Some(sentence) = unit.text.get(window.start..window.end) else {
-                        continue;
-                    };
-                    out.extend(
-                        compiled
-                            .find(sentence)
-                            .into_iter()
-                            .map(|(start, end)| Hit::new(window.start + start, window.start + end)),
-                    );
-                }
-            }
-        }
+        out.extend(self.compiled().find(unit.text).into_iter().map(|(start, end)| Hit::new(start, end)));
     }
 
     #[cfg(test)]
@@ -108,43 +75,19 @@ impl Matcher for RegexMatcher {
     }
 }
 
-/// A regular expression of a rule, with the word class of each named group that it holds.
-struct Token {
-    regex: Regex,
-    classes: Vec<(String, &'static dyn WordClass)>,
-}
-
-impl Token {
-    /// Returns the first match of the token at or after `from` whose groups belong to their classes, as a byte range.
-    ///
-    /// A match that fails a class does not end the search.
-    /// The next try starts one character after its start, so a later word of the same stretch can match.
-    /// A regular expression that fails at run time, for example at the limit of its backtracking, has no match.
-    fn find_from(&self, text: &str, mut from: usize) -> Option<(usize, usize)> {
-        loop {
-            if self.classes.is_empty() {
-                let found = self.regex.find_from_pos(text, from).ok()??;
-                return Some((found.start(), found.end()));
-            }
-            let captures = self.regex.captures_from_pos(text, from).ok()??;
-            let whole = captures.get(0)?;
-            let in_class = self
-                .classes
-                .iter()
-                .all(|(group, class)| captures.name(group).is_none_or(|word| class.contains(word.as_str())));
-            if in_class {
-                return Some((whole.start(), whole.end()));
-            }
-            from = whole.start() + text.get(whole.start()..)?.chars().next()?.len_utf8();
-        }
-    }
+/// Returns the first match of `regex` at or after `from`, as a byte range.
+///
+/// A regular expression that fails at run time, for example at the limit of its backtracking, has no match.
+fn find_from(regex: &Regex, text: &str, from: usize) -> Option<(usize, usize)> {
+    let found = regex.find_from_pos(text, from).ok()??;
+    Some((found.start(), found.end()))
 }
 
 /// The tokens of a rule, compiled.
 pub(super) struct Compiled {
     /// Whether the rule reads the text in lowercase ASCII, because its case folds for ASCII only.
     folds: bool,
-    tokens: Vec<Token>,
+    tokens: Vec<Regex>,
     /// A match that holds a word of this expression is not a finding.
     exception: Option<Regex>,
 }
@@ -213,26 +156,11 @@ impl Compiled {
         if spec.tokens.is_empty() {
             return Err(Error::config("no tokens"));
         }
-        if spec.kind == Kind::Existence && !spec.classes.is_empty() {
-            return Err(Error::config("an existence rule has no word classes"));
-        }
         let folds = spec.ignore_case && spec.ascii;
         let spell = |pattern: &str| if folds { lowercase_pattern(pattern) } else { pattern.to_string() };
         let mut tokens = Vec::new();
-        let mut used = Vec::new();
         for pattern in spec.tokens {
-            let regex = build(&spell(pattern), spec.ignore_case && !folds, spec.ascii, seek)?;
-            let mut classes = Vec::new();
-            for group in regex.capture_names().flatten() {
-                if let Some((named, class)) = spec.classes.iter().find(|(named, _)| *named == group) {
-                    classes.push((group.to_string(), words_of(*class)?));
-                    used.push(*named);
-                }
-            }
-            tokens.push(Token { regex, classes });
-        }
-        if let Some((group, _)) = spec.classes.iter().find(|(group, _)| !used.contains(group)) {
-            return Err(Error::config(format!("no token has the group {group}")));
+            tokens.push(build(&spell(pattern), spec.ignore_case && !folds, spec.ascii, seek)?);
         }
         let exception = if spec.exceptions.is_empty() {
             None
@@ -271,7 +199,7 @@ impl Compiled {
                 // A match found from an earlier `pos` that starts at or after this `pos` is still the next one.
                 let stale = slot.is_none_or(|found| found.is_some_and(|(start, _)| start < pos));
                 if stale {
-                    *slot = Some(token.find_from(text, pos));
+                    *slot = Some(find_from(token, text, pos));
                 }
                 if let Some(Some((start, end))) = *slot
                     && best.is_none_or(|(best_start, _)| start < best_start)

@@ -2,7 +2,9 @@
 // The corrections of Tersely to `participles.txt`, which `tools/participles` writes from the dictionary of Harper.
 // A line `+word` adds a participle, a line `-word` removes one, and a line that starts with `//` is a comment.
 // The additions are the words that the tagger of prose and spaCy both read as participles and that Harper lacks.
-// The removal is the word that Harper marks as a past form and that is a noun after a be-verb.
+// A line `-word @context` removes the word for the matcher of that context only.
+// The context `be` is PassiveVoice: after a be-verb these words are adjectives, such as `is enabled` and `is gone`.
+// PassiveGet keeps them, because `gets enabled` is a passive.
 +fed
 +frozen
 +grown
@@ -19,3 +21,10 @@
 +stuck
 +typechecked
 +woken
+-deprecated @be
+-disabled @be
+-enabled @be
+-gone @be
+-needed @be
+-preferred @be
+-supported @be

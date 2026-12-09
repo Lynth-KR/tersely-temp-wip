@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::engine::{RegexMatcher, RegexSpec};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -45,7 +45,6 @@ pub(super) static CODE_NAME: Rule = Rule {
 };
 
 static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
     ascii: false,
     ignore_case: false,
     tokens: &[
@@ -163,5 +162,4 @@ static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
         r"x86_64",
         r"CommonMark",
     ],
-    classes: &[],
 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::engine::{RegexMatcher, RegexSpec};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -41,7 +41,6 @@ pub(super) static PHRASAL_VERBS: Rule = Rule {
 };
 
 static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
     ascii: true,
     ignore_case: true,
     tokens: &[
@@ -149,5 +148,4 @@ static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
         r"\b(?:opt|opts|opted|opting)\s+(?:(?!(?:with|from|by|to|in|on|at|for|of|into|as|than|and|or|if|when|that|which)\b)\w+\s+){0,2}?out\b", // Use leave, unsubscribe or disable.
     ],
     exceptions: &[],
-    classes: &[],
 });

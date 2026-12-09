@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::engine::{RegexMatcher, RegexSpec};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -31,7 +31,6 @@ pub(super) static NEGATIVE_PARALLELISM: Rule = Rule {
 };
 
 static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
     ascii: false,
     ignore_case: true,
     tokens: &[
@@ -42,5 +41,4 @@ static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
         r"\bless\s+about\b[^.!?]{0,60}\band\s+more\s+about\b",
     ],
     exceptions: &[],
-    classes: &[],
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Class, Kind, RegexMatcher, RegexSpec};
+use super::super::engine::Class;
+use super::super::participle::{AuxiliaryParticiple, AuxiliarySpec};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -12,7 +13,7 @@ pub(super) static PASSIVE_VOICE: Rule = Rule {
         notes: &[
             "ASD-STE100: use the active voice in procedures, and prefer it in descriptive text.",
             "The rule matches a be-verb followed by a past participle, or by one word and a past participle.",
-            "The participle is a word of the set of past participles (`src/prose/participles.txt`).",
+            "The participle is a word of the set of past participles (`src/prose/participles.txt`, with the corrections of `participle-corrections.txt`).",
             "It excludes determiners between the be-verb and the participle, and pure participial adjectives.",
         ],
         message: "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise keep it.",
@@ -40,14 +41,10 @@ pub(super) static PASSIVE_VOICE: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Pattern,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[
-        r"\b(?:am|is|are|was|were|be|been|being)\s+(?P<participle>(?!(?:gone|needed|preferred|deprecated|disabled|enabled|supported|unknown)\b)\w+)",
-        r"\b(?:am|is|are|was|were|be|been|being)\s+(?!(?:a|an|the|this|that|its|our|their|each|every|no|any)\b)\w+\s+(?P<participle>(?!(?:gone|needed|preferred|deprecated|disabled|enabled|supported|unknown)\b)\w+)",
-    ],
-    exceptions: &[],
-    classes: &[("participle", Class::Participle)],
+static MATCHER: AuxiliaryParticiple = AuxiliaryParticiple::new(AuxiliarySpec {
+    auxiliaries: &["am", "is", "are", "was", "were", "be", "been", "being"],
+    max_gap: 1,
+    gap_not: &["a", "an", "the", "this", "that", "its", "our", "their", "each", "every", "no", "any"],
+    class: Class::Participle,
+    context: "be",
 });

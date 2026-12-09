@@ -22,6 +22,7 @@
 mod class;
 mod engine;
 mod files;
+mod participle;
 mod phrases;
 mod rule;
 mod terms;
@@ -177,7 +178,7 @@ mod tests {
     use crate::document::markdown_segment;
     use crate::prose::markdown::Markdown;
     use crate::prose::read_segments;
-    use engine::{Class, Compiled, Kind, RegexMatcher, RegexSpec, build};
+    use engine::{Compiled, RegexMatcher, RegexSpec, build};
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 
@@ -208,14 +209,7 @@ mod tests {
     }
 
     /// A regex matcher of the existence kind without tokens, from which the tests make their matchers.
-    const BLANK: RegexSpec = RegexSpec {
-        kind: Kind::Existence,
-        ascii: false,
-        ignore_case: false,
-        tokens: &[],
-        exceptions: &[],
-        classes: &[],
-    };
+    const BLANK: RegexSpec = RegexSpec { ascii: false, ignore_case: false, tokens: &[], exceptions: &[] };
 
     /// Returns the scope, the text and the sentences that a rule reads in the Markdown line `example`.
     ///
@@ -444,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pattern_rule_reads_one_sentence_and_an_existence_rule_reads_the_whole_text() -> TestResult {
+    fn a_matcher_of_sentences_reads_one_sentence_and_a_regex_rule_reads_the_whole_text() -> TestResult {
         let rules = plain()?;
         let text = "The file is deleted later. Check it, etc. and so on";
         // The boundary falls in the middle of `is deleted`, as a wrong segmentation puts it.
@@ -537,7 +531,7 @@ mod tests {
     fn the_rules_of_plain_tokens_find_what_one_expression_of_their_tokens_finds_in_the_examples() -> TestResult {
         for (rule, matcher) in regex_rules() {
             let spec = matcher.spec();
-            if spec.kind != Kind::Existence || !spec.exceptions.is_empty() {
+            if !spec.exceptions.is_empty() {
                 continue;
             }
             let joined = build(&format!("(?:{})", spec.tokens.join("|")), spec.ignore_case, spec.ascii, false)?;
@@ -567,27 +561,9 @@ mod tests {
     }
 
     #[test]
-    fn a_pattern_token_that_fails_its_class_searches_on_one_character_after_its_start() -> TestResult {
-        let rule = compile(&RegexSpec {
-            kind: Kind::Pattern,
-            tokens: &[r"\b(?P<w>\w+)\s+\w+"],
-            classes: &[("w", Class::Participle)],
-            ..BLANK
-        })?;
-        assert_eq!(rule.find("go broken fixed"), [(3, 15)]);
-        Ok(())
-    }
-
-    #[test]
-    fn a_rule_with_a_wrong_token_or_group_is_an_error() {
-        let pattern = |token: &'static [&'static str], classes| {
-            compile(&RegexSpec { kind: Kind::Pattern, tokens: token, classes, ..BLANK })
-        };
+    fn a_rule_with_a_wrong_token_is_an_error() {
         assert!(compile(&RegexSpec { tokens: &["("], ..BLANK }).is_err());
         assert!(compile(&BLANK).is_err());
-        assert!(pattern(&["(?P<w>a)"], &[("w", Class::Participle)]).is_ok());
-        assert!(compile(&RegexSpec { tokens: &["(?P<w>a)"], classes: &[("w", Class::Participle)], ..BLANK }).is_err());
-        assert!(pattern(&["a"], &[("w", Class::Participle)]).is_err());
     }
 
     #[test]
