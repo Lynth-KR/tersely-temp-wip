@@ -38,10 +38,11 @@ fn raw(text: &str) -> Vec<Span> {
         .collect()
 }
 
-/// Joins a span to the one before it in four cases.
+/// Joins a span to the one before it in five cases.
 /// No space follows the stop (`os.Exit`).
 /// The span before ends in no stop (a list marker).
 /// The span before ends in an ellipsis after a space, which omits words inside a sentence (`<pre> ... </pre>`).
+/// The span before ends in a stop that quotes enclose, which names the character (`Use '.' (the dot)`).
 /// The span begins with a closing bracket, `,` or `;`.
 fn merge(text: &str, spans: Vec<Span>) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::with_capacity(spans.len());
@@ -56,13 +57,25 @@ fn merge(text: &str, spans: Vec<Span>) -> Vec<Span> {
         let continues = matches!(text[span.start..].chars().next(), Some(',' | ';' | ')' | ']' | '}'));
         let gap = before.strip_suffix("...").or_else(|| before.strip_suffix('\u{2026}'));
         let omits = gap.is_some_and(|rest| rest.ends_with(char::is_whitespace));
-        if glued || !ends_in_stop || omits || continues {
+        let quoted = quotes_a_stop(&text[prev.start..prev.end]);
+        if glued || !ends_in_stop || omits || quoted || continues {
             prev.end = span.end;
         } else {
             out.push(span);
         }
     }
     out
+}
+
+/// Returns whether `text` ends in stops that a pair of quotes encloses, such as `'.'` or `\u{201c}?\u{201d}`.
+fn quotes_a_stop(text: &str) -> bool {
+    const PAIRS: &[(char, char)] = &[('\'', '\''), ('"', '"'), ('\u{2018}', '\u{2019}'), ('\u{201c}', '\u{201d}')];
+    let Some(close) = text.chars().next_back() else {
+        return false;
+    };
+    let rest = &text[..text.len() - close.len_utf8()];
+    let inner = rest.trim_end_matches(['.', '?', '!', '\u{2026}']);
+    inner.len() < rest.len() && PAIRS.iter().any(|&(open, end)| end == close && inner.ends_with(open))
 }
 
 /// Splits after a stop that follows one lowercase letter (`... of s.` and a capital on the next line).
@@ -80,7 +93,7 @@ fn split_after_closer(text: &str, spans: Vec<Span>) -> Vec<Span> {
     split_at_matches(text, spans, closer, true)
 }
 
-/// Splits each span at the end of each match of `pattern`.
+/// Splits each span at the end of each match of `pattern`, except after a stop that quotes enclose.
 /// A boundary reads no text outside its span.
 fn split_at_matches(text: &str, spans: Vec<Span>, pattern: &Regex, skip_latin_abbreviation: bool) -> Vec<Span> {
     static LATIN: OnceLock<Regex> = OnceLock::new();
@@ -91,7 +104,8 @@ fn split_at_matches(text: &str, spans: Vec<Span>, pattern: &Regex, skip_latin_ab
         let mut current = span.start;
         for found in pattern.find_iter(piece).flatten() {
             let end = span.start + found.end();
-            if skip_latin_abbreviation && latin.is_match(&text[span.start..end]).unwrap_or(false) {
+            let before = &text[span.start..end];
+            if quotes_a_stop(before) || skip_latin_abbreviation && latin.is_match(before).unwrap_or(false) {
                 continue;
             }
             out.push(Span::new(current, end));
@@ -161,6 +175,16 @@ mod tests {
         assert_eq!(pieces("******* ... ******** is code."), ["******* ... ******** is code."]);
         assert_eq!(pieces("Read a \u{2026} Then go."), ["Read a \u{2026} Then go."]);
         assert_eq!(pieces("It waits... Then it runs."), ["It waits...", "Then it runs."]);
+    }
+
+    #[test]
+    fn a_stop_that_quotes_enclose_ends_no_sentence() {
+        assert_eq!(pieces("Use '.' (the dot) to join."), ["Use '.' (the dot) to join."]);
+        assert_eq!(pieces("It may hold '?' or '#'."), ["It may hold '?' or '#'."]);
+        assert_eq!(pieces("Type \"!\" Then wait."), ["Type \"!\" Then wait."]);
+        assert_eq!(pieces("Use \u{201c}...\u{201d} Then stop."), ["Use \u{201c}...\u{201d} Then stop."]);
+        assert_eq!(pieces("The stop is '.'. Then it ends."), ["The stop is '.'.", "Then it ends."]);
+        assert_eq!(pieces("He said 'go.' Then he left."), ["He said 'go.'", "Then he left."]);
     }
 
     #[test]
