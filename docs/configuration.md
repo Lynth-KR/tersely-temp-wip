@@ -598,8 +598,8 @@ A folder below the root can hold its own configuration, as in ruff:
 - `per-file-severity` is a table from a glob to a table from a rule ID to a severity, such as `"*.md" = { LineBreak = "suggestion" }`.
   For the files that the glob matches, it replaces the `severity` of the project and the default severity of the rule.
   The globs work as the globs of `exclude` do.
-  If two globs match one file and set one rule, the glob that sorts later as text wins, whatever the order of writing.
-  A glob that starts with `*` sorts before a glob that starts with a letter, a digit or a dot, so `"docs/*.md"` wins over `"*.md"`.
+  If two globs match one file and set one rule, the glob that the file writes later wins, as in EditorConfig.
+  So a narrow glob such as `"docs/*.md"` goes after a wide one such as `"*.md"`.
 - A configuration that holds `select`, `ignore` or `per-file-ignores` is an error, and its message names the replacement.
 - `min-severity` is the lowest severity that the output shows, `warning` by default.
 - `line-length` is the number of columns of a full line of a comment, 120 by default.

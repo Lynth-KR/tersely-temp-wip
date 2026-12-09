@@ -34,7 +34,7 @@ pub(crate) struct Config {
     pub(crate) exclude: Vec<String>,
     pub(crate) trailers: Vec<String>,
     pub(crate) severity: BTreeMap<String, Severity>,
-    pub(crate) per_file_severity: BTreeMap<String, BTreeMap<String, Severity>>,
+    pub(crate) per_file_severity: GlobLevels,
     pub(crate) min_severity: Severity,
     pub(crate) line_length: usize,
     pub(crate) markdown_line_length: Option<usize>,
@@ -85,7 +85,7 @@ impl Default for Config {
             exclude: Vec::new(),
             trailers: Vec::new(),
             severity: BTreeMap::new(),
-            per_file_severity: BTreeMap::new(),
+            per_file_severity: GlobLevels::default(),
             min_severity: Severity::Warning,
             line_length: 120,
             markdown_line_length: None,
@@ -157,10 +157,10 @@ impl Config {
 
     /// Returns the severity that each changed rule has in `path`.
     /// A glob of `per-file-severity` that matches the path overrides `severity`.
-    /// When two matching globs set one rule, the glob that sorts later as text wins.
+    /// When two matching globs set one rule, the glob that the file writes later wins.
     pub(crate) fn severities(&self, path: &str) -> Cow<'_, BTreeMap<String, Severity>> {
         let mut matching =
-            self.per_file_severity.iter().filter(|(glob, _)| matches(path, std::slice::from_ref(*glob))).peekable();
+            self.per_file_severity.0.iter().filter(|(glob, _)| matches(path, std::slice::from_ref(glob))).peekable();
         if matching.peek().is_none() {
             return Cow::Borrowed(&self.severity);
         }
@@ -174,6 +174,43 @@ impl Config {
     /// Reports whether a check runs `rule`: `--select` names it, or `--select` is not there.
     pub(crate) fn runs(&self, rule: &str) -> bool {
         self.selected.is_empty() || self.selected.iter().any(|selected| selected == rule)
+    }
+}
+
+/// The table `per-file-severity`: each glob with the severities that it sets, in the order of the file.
+/// The order decides between two globs that match one path and set one rule, so a map that sorts its keys cannot hold
+/// it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GlobLevels(pub(crate) Vec<(String, BTreeMap<String, Severity>)>);
+
+impl<'de> Deserialize<'de> for GlobLevels {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        struct Ordered;
+        impl<'de> serde::de::Visitor<'de> for Ordered {
+            type Value = GlobLevels;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a table from a glob to a table from a rule ID to a severity")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> std::result::Result<GlobLevels, A::Error> {
+                let mut entries = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    entries.push(entry);
+                }
+                Ok(GlobLevels(entries))
+            }
+        }
+        deserializer.deserialize_map(Ordered)
+    }
+}
+
+impl Serialize for GlobLevels {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (glob, levels) in &self.0 {
+            map.serialize_entry(glob, levels)?;
+        }
+        map.end()
     }
 }
 
@@ -402,7 +439,7 @@ struct RawConfig {
     markdown_line_length: Option<usize>,
     min_severity: Option<Severity>,
     paragraph_tags: Option<Vec<String>>,
-    per_file_severity: Option<BTreeMap<String, BTreeMap<String, Severity>>>,
+    per_file_severity: Option<GlobLevels>,
     required_version: Option<String>,
     severity: Option<BTreeMap<String, Severity>>,
     terms: Option<BTreeMap<String, Vec<String>>>,
@@ -550,7 +587,7 @@ impl RawConfig {
         }
         if let Some(levels) = self.per_file_severity.take() {
             self.per_file_severity =
-                Some(levels.into_iter().map(|(glob, rules)| (format!("{base}{glob}"), rules)).collect());
+                Some(GlobLevels(levels.0.into_iter().map(|(glob, rules)| (format!("{base}{glob}"), rules)).collect()));
         }
     }
 
@@ -585,7 +622,7 @@ impl RawConfig {
                 return Err(Error::config(format!("unknown rule \"{rule}\" in severity of {shown}")));
             }
         }
-        for (glob, levels) in self.per_file_severity.iter().flatten() {
+        for (glob, levels) in self.per_file_severity.iter().flat_map(|table| &table.0) {
             for rule in levels.keys() {
                 if !is_suppressible(rule) {
                     return Err(Error::config(format!(
@@ -927,7 +964,7 @@ mod tests {
             "[severity]\nModals = \"suggestion\"\n[per-file-severity]\n\"*.md\" = { LineBreak = \"error\" }\n",
         )?;
         assert_eq!(config.severity.get("Modals"), Some(&Severity::Suggestion));
-        assert_eq!(config.per_file_severity["*.md"].get("LineBreak"), Some(&Severity::Error));
+        assert_eq!(config.severities("a.md").get("LineBreak"), Some(&Severity::Error));
         for level in ["off", "none", "ignore", "Error", ""] {
             rejected(&format!("[severity]\nModals = \"{level}\"\n"))?;
             rejected(&format!("[per-file-severity]\n\"*.md\" = {{ Modals = \"{level}\" }}\n"))?;
@@ -959,19 +996,18 @@ mod tests {
     }
 
     #[test]
-    fn of_two_globs_that_set_one_rule_the_glob_that_sorts_later_wins() -> TestResult {
+    fn of_two_globs_that_set_one_rule_the_glob_that_the_file_writes_later_wins() -> TestResult {
         let config = load_text(
-            "[per-file-severity]\n\"*.md\" = { Modals = \"suggestion\" }\n\"docs/*\" = { Modals = \"error\", Semicolon = \"suggestion\" }\n\"d*\" = { Modals = \"warning\" }\n",
+            "[per-file-severity]\n\"*.md\" = { Modals = \"suggestion\" }\n\"docs/*\" = { Modals = \"error\", Semicolon = \"suggestion\" }\n",
         )?;
         let levels = config.severities("docs/a.md");
         assert_eq!(levels.get("Modals"), Some(&Severity::Error));
         assert_eq!(levels.get("Semicolon"), Some(&Severity::Suggestion));
-        assert_eq!(config.severities("dir/a.md").get("Modals"), Some(&Severity::Warning));
         assert_eq!(config.severities("a.md").get("Modals"), Some(&Severity::Suggestion));
         let written_backwards = load_text(
             "[per-file-severity]\n\"docs/*\" = { Modals = \"error\" }\n\"*.md\" = { Modals = \"suggestion\" }\n",
         )?;
-        assert_eq!(written_backwards.severities("docs/a.md").get("Modals"), Some(&Severity::Error));
+        assert_eq!(written_backwards.severities("docs/a.md").get("Modals"), Some(&Severity::Suggestion));
         Ok(())
     }
 

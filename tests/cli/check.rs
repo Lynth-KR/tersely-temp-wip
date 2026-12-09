@@ -394,14 +394,20 @@ fn per_file_severity_changes_the_level_of_the_files_that_its_glob_matches_and_on
         level_of("severity = { Modals = \"warning\" }\n[per-file-severity]\n\"*.md\" = { Modals = \"error\" }\n")?,
         [level("a.py", "warning"), level("c.rs", "warning"), level("d.md", "error"), level("sub/b.py", "warning")]
     );
-    // Of two globs that match one file and set one rule, the glob that sorts later wins, whatever the order of writing.
-    for config in [
-        "[per-file-severity]\n\"*.py\" = { Modals = \"suggestion\" }\n\"sub/*\" = { Modals = \"warning\" }\n",
-        "[per-file-severity]\n\"sub/*\" = { Modals = \"warning\" }\n\"*.py\" = { Modals = \"suggestion\" }\n",
+    // Of two globs that match one file and set one rule, the glob that the file writes later wins.
+    for (config, in_sub) in [
+        (
+            "[per-file-severity]\n\"*.py\" = { Modals = \"suggestion\" }\n\"sub/*\" = { Modals = \"warning\" }\n",
+            "warning",
+        ),
+        (
+            "[per-file-severity]\n\"sub/*\" = { Modals = \"warning\" }\n\"*.py\" = { Modals = \"suggestion\" }\n",
+            "suggestion",
+        ),
     ] {
         assert_eq!(
             level_of(config)?,
-            [level("a.py", "suggestion"), level("c.rs", "error"), level("d.md", "error"), level("sub/b.py", "warning")]
+            [level("a.py", "suggestion"), level("c.rs", "error"), level("d.md", "error"), level("sub/b.py", in_sub)]
         );
     }
     Ok(())
