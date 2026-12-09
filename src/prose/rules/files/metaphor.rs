@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -22,12 +22,18 @@ pub(super) static METAPHOR: Rule = Rule {
             "To test a flagged line, delete it.",
             "If the reader lost nothing, the line was decoration.",
             "If the reader lost the reason, rewrite the line with the mechanism named.",
+            "`the ... story` skips `user`, `news`, `cover`, `short`, `back`, `front` and `success`, and `the shape of the` skips the nouns of data, such as `tensor`.",
         ],
         message: "Metaphor instead of mechanism: '%s'. Say what it does.",
         level: Severity::Error,
         reads: Reads::Default,
         examples: Examples {
-            positive: &["You can think of this queue as a ring.", "This field acts as a lock."],
+            positive: &[
+                "You can think of this queue as a ring.",
+                "This field acts as a lock.",
+                "The caching story is the same.",
+                "Match the shape of the problem.",
+            ],
             negative: &[
                 "This queue stores items in a fixed-size ring.",
                 "This field guards concurrent writes.",
@@ -35,40 +41,61 @@ pub(super) static METAPHOR: Rule = Rule {
                 "The parser reads the header as an integer.",
                 "Store a sentinel byte at the end.",
                 "Return the sentinel if the option has no default.",
+                "Write the user story in the tracker.",
+                "Check the shape of the tensor.",
+                "Record the data  provenance in the report.",
             ],
         },
     },
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[
-        r"\breads?\s+as\s+(?:the|an)\b",
-        r"\breads?\s+as\s+(?:a|an)\s+(?!(?:float|int|integer|string|bool|boolean|byte|bytes|char|number|list|map|dict|set|struct|table|record|stream|file|vector|array|slice|tuple|object|value|pointer|buffer|token|node)\b)",
-        r"\bthink\s+of\s+(?:this|it|that|these)\s+as\b",
-        r"\byou\s+can\s+think\s+of\b",
-        r"\bis\s+(?:essentially|basically|effectively|conceptually)\s+(?:a|an|the)\b",
-        r"\bacts?\s+(?:as|like)\s+(?:a|an|the)\b",
-        r"\bbehaves?\s+like\s+(?:a|an|the)\b",
-        r"\bstands?\s+in\s+for\b",
-        r"\bmuch\s+like\s+(?:a|an|the)\b",
-        r"\bakin\s+to\b",
-        r"\banalogous\s+to\b",
-        r"\bthe\s+\w+\s+equivalent\s+of\b",
-        r"\bin\s+the\s+same\s+way\s+that\b",
-        r"\bload[-\s]bearing\b(?!\s+(?:wall|walls|beam|beams|column|columns|member|members|structure|capacity))",
-        r"(?<!SLSA\s)(?<!build\s)(?<!data\s)(?<!artifact\s)(?<!image\s)(?<!package\s)(?<!chain\s)(?<!file\s)(?<!Git\s)\bprovenance\b",
-        r"\bgrain[-\s]matched\b",
-        r"\bgrain\s+of\s+(?:truth|salt)\b",
-        r"\b(?:against|with|matched\s+against)\s+the\s+grain\b",
-        r"\bthe\s+shape\s+of\s+the\b",
-        r"\bsurface\s+area\s+of\b",
-        r"\bthe\s+\w+\s+story\b",
-        r"\bfirst[-\s]class\s+(?:citizen|concept|notion)\b",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Ascii,
+    plain: &[
+        "read(s|) as (the|an)",
+        "think of (this|it|that|these) as",
+        "you can think of",
+        "is (essentially|basically|effectively|conceptually) (a|an|the)",
+        "act(s|) (as|like) (a|an|the)",
+        "behave(s|) like (a|an|the)",
+        "stand(s|) in for",
+        "much like (a|an|the)",
+        "akin to",
+        "analogous to",
+        "the {} equivalent of",
+        "in the same way that",
+        "grain(-| )matched",
+        "grain of (truth|salt)",
+        "(against|with|matched against) the grain",
+        "surface area of",
+        "first(-| )class (citizen|concept|notion)",
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[
+        Entry::new("read(s|) as a").not_before(&[
+            "float", "int", "integer", "string", "bool", "boolean", "byte", "bytes", "char", "number", "list", "map",
+            "dict", "set", "struct", "table", "record", "stream", "file", "vector", "array", "slice", "tuple",
+            "object", "value", "pointer", "buffer", "token", "node",
+        ]),
+        Entry::new("load(-| )bearing").not_before(&[
+            "wall",
+            "walls",
+            "beam",
+            "beams",
+            "column",
+            "columns",
+            "member",
+            "members",
+            "structure",
+            "capacity",
+        ]),
+        Entry::new("provenance")
+            .not_after(&["slsa", "build", "data", "artifact", "image", "package", "chain", "file", "git"]),
+        Entry::new("the shape of the").not_before(&[
+            "tensor", "array", "matrix", "input", "output", "data", "result", "results", "batch", "image", "buffer",
+            "vector", "list", "table", "response", "request", "payload", "message", "object", "record", "schema",
+            "signal",
+        ]),
+        Entry::new("the {} story").not_in_slot(&["user", "news", "cover", "short", "back", "front", "success"]),
+    ],
 });
