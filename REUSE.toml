@@ -80,77 +80,77 @@ SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = [
-  "src/extract/comments/doc_formats/clang_comment/commands.rs",
-  "src/extract/comments/doc_formats/clang_comment/lexer.rs",
-  "src/extract/comments/doc_formats/clang_comment/parser.rs",
+  "crates/proseloot/src/comments/doc_formats/clang_comment/commands.rs",
+  "crates/proseloot/src/comments/doc_formats/clang_comment/lexer.rs",
+  "crates/proseloot/src/comments/doc_formats/clang_comment/parser.rs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["LLVM Project contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0 WITH LLVM-exception"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/rust.rs"
+path = "crates/proseloot/src/comments/doc_formats/rust.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["The Rust Project Contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND (MIT OR Apache-2.0)"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/go.rs"
+path = "crates/proseloot/src/comments/doc_formats/go.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["2009 The Go Authors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND BSD-3-Clause"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/csharp.rs"
+path = "crates/proseloot/src/comments/doc_formats/csharp.rs"
 precedence = "override"
 SPDX-FileCopyrightText = [".NET Foundation and Contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/jsdoc.rs"
+path = "crates/proseloot/src/comments/doc_formats/jsdoc.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["2011-present Michael Mathews and the contributors to JSDoc", "Microsoft Corporation", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/typedoc.rs"
+path = "crates/proseloot/src/comments/doc_formats/typedoc.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["TypeDoc contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/swift.rs"
+path = "crates/proseloot/src/comments/doc_formats/swift.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["2014-2017 Apple Inc. and the Swift project authors", "2021-2025 Apple Inc. and the Swift project authors", "2021-2026 Apple Inc. and the Swift project authors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0 WITH Swift-exception"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/ldoc.rs"
+path = "crates/proseloot/src/comments/doc_formats/ldoc.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["2011 Steve Donovan", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = [
-  "src/extract/comments/doc_formats/luacats.rs",
-  "src/extract/comments/doc_formats/luacats/parse.rs",
+  "crates/proseloot/src/comments/doc_formats/luacats.rs",
+  "crates/proseloot/src/comments/doc_formats/luacats/parse.rs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2018 最萌小汐", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/scaladoc.rs"
+path = "crates/proseloot/src/comments/doc_formats/scaladoc.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka", "2002-2025 EPFL", "2011-2025 Lightbend, Inc. dba Akka", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0"
 
 [[annotations]]
 path = [
-  "src/extract/comments/doc_formats/docstring.rs",
-  "src/extract/comments/doc_formats/docstring/directives.rs",
-  "src/extract/comments/doc_formats/docstring/napoleon.rs",
-  "src/extract/comments/doc_formats/docstring/rst.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/directives.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/napoleon.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/rst.rs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2007-2026 by the Sphinx team", "2026 Lynth-KR"]
@@ -158,21 +158,21 @@ SPDX-License-Identifier = "MIT AND BSD-2-Clause"
 
 [[annotations]]
 path = [
-  "src/extract/comments/doc_formats/yard.rs",
-  "src/extract/comments/doc_formats/yard/hybrid.rs",
+  "crates/proseloot/src/comments/doc_formats/yard.rs",
+  "crates/proseloot/src/comments/doc_formats/yard/hybrid.rs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2007-2026 Loren Segal", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/yard/rdoc.rs"
+path = "crates/proseloot/src/comments/doc_formats/yard/rdoc.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["RDoc contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Ruby"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/dart.rs"
+path = "crates/proseloot/src/comments/doc_formats/dart.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["2014 the Dart project authors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND BSD-3-Clause"
@@ -253,7 +253,7 @@ SPDX-FileCopyrightText = ["2011 Steve Donovan"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "src/extract/comments/doc_formats/ldoc/markdown_lua.rs"
+path = "crates/proseloot/src/comments/doc_formats/ldoc/markdown_lua.rs"
 precedence = "override"
 SPDX-FileCopyrightText = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"

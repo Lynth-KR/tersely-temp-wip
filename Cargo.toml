@@ -68,15 +68,15 @@ workspace = true
 # Every warning is an error (`cargo clippy --all-targets --locked -- -D warnings`).
 # An exception is an `#[expect(lint, reason = "...")]` on the item, never an allow.
 [workspace.lints.rust]
-# Tersely denies the lint, and an `#[expect]` attribute marks an exception where it is.
+# The crates deny the lint, and an `#[expect]` attribute marks an exception where it is.
 unsafe_code = "deny"
 unreachable_pub = "warn"
 unused_qualifications = "warn"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
-# Tersely is a program, not a library.
-# Whoever works on it reads its items, and no outside code calls them.
+# Neither crate is published, and no outside code calls their items.
+# Whoever works on them reads the items.
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 # A path that user input reaches does not panic.

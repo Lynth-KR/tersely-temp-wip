@@ -215,17 +215,29 @@ fn and_terms(expression: &str) -> BTreeSet<&str> {
     expression.split(" AND ").map(str::trim).collect()
 }
 
-#[test]
-fn the_package_license_names_tersely_and_each_port() -> TestResult {
-    // The sources of the package hold the ports, so its license is the license of Tersely and each license of a port.
+/// Returns the license of a package that holds the ports with a file for which `holds` says yes: MIT and each license of a port.
+fn license_terms(holds: impl Fn(&str) -> bool) -> TestResult<BTreeSet<String>> {
     let mut expected = BTreeSet::from(["MIT".to_string()]);
     for port in ports()? {
-        if let Some(spdx) = port.spdx {
+        if let Some(spdx) = port.spdx.filter(|_| port.files.iter().any(|file| holds(file))) {
             expected.insert(if spdx.contains(" OR ") { format!("({spdx})") } else { spdx });
         }
     }
-    let expected: BTreeSet<&str> = expected.iter().map(String::as_str).collect();
-    for (manifest, table) in [("Cargo.toml", "package"), ("pyproject.toml", "project")] {
+    Ok(expected)
+}
+
+#[test]
+fn the_package_license_names_tersely_and_each_port() -> TestResult {
+    // The sources of a package hold its ports, so its license is the license of Tersely and each license of its ports.
+    // The wheel links both crates, so its license covers every port.
+    let inside = |file: &str| file.starts_with("crates/proseloot/");
+    let cases: [(&str, &str, BTreeSet<String>); 3] = [
+        ("Cargo.toml", "package", license_terms(|file| !inside(file))?),
+        ("crates/proseloot/Cargo.toml", "package", license_terms(inside)?),
+        ("pyproject.toml", "project", license_terms(|_| true)?),
+    ];
+    for (manifest, table, expected) in cases {
+        let expected: BTreeSet<&str> = expected.iter().map(String::as_str).collect();
         let parsed: toml::Table = fs::read_to_string(root().join(manifest))?.parse()?;
         let license = parsed[table]["license"].as_str().ok_or_else(|| format!("{manifest} has no license"))?;
         assert_eq!(and_terms(license), expected, "the license of {manifest}");

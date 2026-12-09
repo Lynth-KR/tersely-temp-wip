@@ -34,9 +34,9 @@ upstream = [
   "clang/lib/AST/CommentSema.cpp",
 ]
 files = [
-  "src/extract/comments/doc_formats/clang_comment/commands.rs",
-  "src/extract/comments/doc_formats/clang_comment/lexer.rs",
-  "src/extract/comments/doc_formats/clang_comment/parser.rs",
+  "crates/proseloot/src/comments/doc_formats/clang_comment/commands.rs",
+  "crates/proseloot/src/comments/doc_formats/clang_comment/lexer.rs",
+  "crates/proseloot/src/comments/doc_formats/clang_comment/parser.rs",
 ]
 text = "llvm.txt"
 
@@ -51,7 +51,7 @@ upstream = [
   "compiler/rustc_resolve/src/rustdoc.rs",
   "compiler/rustc_parse/src/lexer/mod.rs",
 ]
-files = ["src/extract/comments/doc_formats/rust.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/rust.rs"]
 text = "rust.txt"
 extra_texts = ["LICENSES/Apache-2.0.txt"]
 
@@ -70,7 +70,7 @@ upstream = [
   "src/go/doc/example.go",
   "src/go/parser/parser.go",
 ]
-files = ["src/extract/comments/doc_formats/go.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/go.rs"]
 text = "go.txt"
 
 [[port]]
@@ -83,7 +83,7 @@ upstream = [
   "src/Compilers/CSharp/Portable/Parser/DocumentationCommentParser.cs",
   "src/Compilers/CSharp/Portable/Parser/Lexer.cs",
 ]
-files = ["src/extract/comments/doc_formats/csharp.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/csharp.rs"]
 text = "roslyn.txt"
 
 [[port]]
@@ -101,7 +101,7 @@ upstream = [
   "lib/jsdoc/tag/type.js",
   "plugins/markdown.js",
 ]
-files = ["src/extract/comments/doc_formats/jsdoc.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/jsdoc.rs"]
 text = "jsdoc.txt"
 extra_texts = ["LICENSES/Apache-2.0.txt"]
 
@@ -112,7 +112,7 @@ url = "https://github.com/microsoft/tsdoc"
 spdx = "MIT"
 copyright = ["Microsoft Corporation"]
 upstream = ["tsdoc/src/__tests__/ParsingBasics.test.ts"]
-files = ["src/extract/comments/doc_formats/jsdoc.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/jsdoc.rs"]
 text = "tsdoc.txt"
 
 [[port]]
@@ -129,7 +129,7 @@ upstream = [
   "src/lib/utils/options/tsdoc-defaults.ts",
   "src/test/comments.test.ts",
 ]
-files = ["src/extract/comments/doc_formats/typedoc.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/typedoc.rs"]
 text = "typedoc.txt"
 
 [[port]]
@@ -139,7 +139,7 @@ url = "https://github.com/swiftlang/swift"
 spdx = "Apache-2.0 WITH Swift-exception"
 copyright = ["2014-2017 Apple Inc. and the Swift project authors"]
 upstream = ["lib/Markup/LineList.cpp"]
-files = ["src/extract/comments/doc_formats/swift.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/swift.rs"]
 text = "swift.txt"
 
 [[port]]
@@ -149,7 +149,7 @@ url = "https://github.com/swiftlang/swift-markdown"
 spdx = "Apache-2.0 WITH Swift-exception"
 copyright = ["2021-2025 Apple Inc. and the Swift project authors"]
 upstream = ["Sources/Markdown/Parser/BlockDirectiveParser.swift", "Sources/Markdown/Interpretive Nodes/Aside.swift"]
-files = ["src/extract/comments/doc_formats/swift.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/swift.rs"]
 text = "swift-markdown.txt"
 notice = "swift-markdown.notice.txt"
 
@@ -163,7 +163,7 @@ upstream = [
   "Sources/SwiftDocC/Model/DocumentationNode.swift",
   "Sources/SwiftDocC/Utility/MarkupExtensions/ListItemExtractor.swift",
 ]
-files = ["src/extract/comments/doc_formats/swift.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/swift.rs"]
 text = "swift-docc.txt"
 notice = "swift-docc.notice.txt"
 
@@ -181,7 +181,7 @@ upstream = [
   "ldoc/markup.lua",
   "ldoc/parse.lua",
 ]
-files = ["src/extract/comments/doc_formats/ldoc.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/ldoc.rs"]
 text = "ldoc.txt"
 
 [[port]]
@@ -191,7 +191,7 @@ url = "https://github.com/lunarmodules/markdown"
 spdx = "MIT"
 copyright = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers"]
 upstream = ["markdown.lua"]
-files = ["src/extract/comments/doc_formats/ldoc/markdown_lua.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/ldoc/markdown_lua.rs"]
 text = "markdown-lua.txt"
 
 [[port]]
@@ -207,8 +207,8 @@ upstream = [
   "script/provider/markdown.lua",
 ]
 files = [
-  "src/extract/comments/doc_formats/luacats.rs",
-  "src/extract/comments/doc_formats/luacats/parse.rs",
+  "crates/proseloot/src/comments/doc_formats/luacats.rs",
+  "crates/proseloot/src/comments/doc_formats/luacats/parse.rs",
 ]
 text = "luals.txt"
 
@@ -226,7 +226,7 @@ upstream = [
   "scaladoc/src/dotty/tools/scaladoc/tasty/comments/CommentRegex.scala",
   "scaladoc/src/dotty/tools/scaladoc/tasty/comments/SafeHtml.scala",
 ]
-files = ["src/extract/comments/doc_formats/scaladoc.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/scaladoc.rs"]
 text = "scala3.txt"
 notice = "scala3.notice.txt"
 
@@ -237,7 +237,7 @@ url = "https://github.com/scala/scala"
 spdx = "Apache-2.0"
 copyright = ["2002-2025 EPFL", "2011-2025 Lightbend, Inc. dba Akka"]
 upstream = ["src/scaladoc/scala/tools/nsc/doc/base/CommentFactoryBase.scala"]
-files = ["src/extract/comments/doc_formats/scaladoc.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/scaladoc.rs"]
 text = "scala2.txt"
 notice = "scala2.notice.txt"
 
@@ -256,10 +256,10 @@ upstream = [
   "sphinx/util/docstrings.py",
 ]
 files = [
-  "src/extract/comments/doc_formats/docstring.rs",
-  "src/extract/comments/doc_formats/docstring/directives.rs",
-  "src/extract/comments/doc_formats/docstring/napoleon.rs",
-  "src/extract/comments/doc_formats/docstring/rst.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/directives.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/napoleon.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/rst.rs",
 ]
 text = "sphinx.txt"
 
@@ -276,9 +276,9 @@ upstream = [
   "docutils/utils/__init__.py",
 ]
 files = [
-  "src/extract/comments/doc_formats/docstring.rs",
-  "src/extract/comments/doc_formats/docstring/directives.rs",
-  "src/extract/comments/doc_formats/docstring/rst.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/directives.rs",
+  "crates/proseloot/src/comments/doc_formats/docstring/rst.rs",
 ]
 text = "docutils.txt"
 
@@ -298,8 +298,8 @@ upstream = [
   "lib/yard/templates/helpers/markup_helper.rb",
 ]
 files = [
-  "src/extract/comments/doc_formats/yard.rs",
-  "src/extract/comments/doc_formats/yard/hybrid.rs",
+  "crates/proseloot/src/comments/doc_formats/yard.rs",
+  "crates/proseloot/src/comments/doc_formats/yard/hybrid.rs",
 ]
 text = "yard.txt"
 
@@ -310,7 +310,7 @@ url = "https://github.com/ruby/rdoc"
 spdx = "Ruby"
 copyright = ["RDoc contributors"]
 upstream = ["lib/rdoc/markup/parser.rb"]
-files = ["src/extract/comments/doc_formats/yard/rdoc.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/yard/rdoc.rs"]
 text = "rdoc.txt"
 
 [[port]]
@@ -320,7 +320,7 @@ url = "https://github.com/dart-lang/dartdoc"
 spdx = "BSD-3-Clause"
 copyright = ["2014 the Dart project authors"]
 upstream = ["lib/src/model/documentation_comment.dart"]
-files = ["src/extract/comments/doc_formats/dart.rs"]
+files = ["crates/proseloot/src/comments/doc_formats/dart.rs"]
 text = "dartdoc.txt"
 
 [[port]]
