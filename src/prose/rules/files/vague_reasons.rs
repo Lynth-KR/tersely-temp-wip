@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -26,19 +26,16 @@ pub(super) static VAGUE_REASONS: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[
-        r"\bfor\s+(?:various|obvious|a\s+variety\s+of)\s+reasons\b",
-        r"\bdue\s+to\s+the\s+nature\s+of\b",
-        r"\bfor\s+performance\s+reasons\b",
-        r"\bfor\s+safety\s+reasons\b",
-        r"\bas\s+(?:one\s+would\s+)?expect(?:ed)?\b",
-        r"\bthis\s+is\s+by\s+design\b",
-        r"\bfor\s+legacy\s+reasons\b",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Ascii,
+    plain: &[
+        "for (various|obvious|a variety of) reasons",
+        "due to the nature of",
+        "for performance reasons",
+        "for safety reasons",
+        "as (one would |)expect(ed|)",
+        "this is by design",
+        "for legacy reasons",
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[],
 });

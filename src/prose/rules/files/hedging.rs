@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -21,28 +21,25 @@ pub(super) static HEDGING: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[
-        r"\bit\s+could\s+be\s+argued\b",
-        r"\bsome\s+(?:might|would|may)\s+(?:say|argue)\b",
-        r"\bgenerally\s+speaking\b",
-        r"\bin\s+many\s+ways\b",
-        r"\bto\s+some\s+extent\b",
-        r"\bmore\s+often\s+than\s+not\b",
-        r"\bcan\s+be\s+seen\s+as\b",
-        r"\barguably\b",
-        r"\bin\s+most\s+cases\b",
-        r"\bfor\s+the\s+most\s+part\b",
-        r"\bshould\s+probably\b",
-        r"\bwe\s+(?:may|might)\s+want\s+to\b",
-        r"\bit\s+might\s+make\s+sense\s+to\b",
-        r"\bconsider\s+whether\b",
-        r"\bin\s+theory\b",
-        r"\bideally,",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Ascii,
+    plain: &[
+        "it could be argued",
+        "some (might|would|may) (say|argue)",
+        "generally speaking",
+        "in many ways",
+        "to some extent",
+        "more often than not",
+        "can be seen as",
+        "arguably",
+        "in most cases",
+        "for the most part",
+        "should probably",
+        "we (may|might) want to",
+        "it might make sense to",
+        "consider whether",
+        "in theory",
+        "ideally,",
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[],
 });
