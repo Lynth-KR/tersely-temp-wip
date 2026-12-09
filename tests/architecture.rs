@@ -46,7 +46,6 @@ const EXPECTED_RULES_FILES: &[&str] = &[
     "helpers.rs",
     "line_break.rs",
     "line_length.rs",
-    "mod.rs",
     "modals.rs",
     "one_sentence_per_line.rs",
     "semicolon.rs",
@@ -468,7 +467,9 @@ fn rules_directory_has_one_file_per_rule_and_no_legacy_monoliths() -> Result<(),
     let root = src_root();
     for legacy in LEGACY_MONOLITHS {
         let path = root.join(legacy);
-        assert!(!path.exists(), "legacy file or folder still exists: {}", path.display());
+        // A file `name.rs` beside a folder `name/` is the root of that module, not a monolith.
+        let module_root = path.extension().is_some_and(|ext| ext == "rs") && path.with_extension("").is_dir();
+        assert!(!path.exists() || module_root, "legacy file or folder still exists: {}", path.display());
     }
     let expected: BTreeSet<String> = EXPECTED_RULES_FILES.iter().map(|name| (*name).to_string()).collect();
     let mut actual = BTreeSet::new();
@@ -542,10 +543,10 @@ fn document_has_no_serde_dependency() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn doc_formats_uses_trait_registry_and_no_legacy_reader_enum() -> Result<(), Box<dyn Error>> {
-    let source = fs::read_to_string(proseloot_root().join("comments/doc_formats/mod.rs"))?;
+    let source = fs::read_to_string(proseloot_root().join("comments/doc_formats.rs"))?;
     let stripped = strip_rust_comments_and_literals(&source);
-    assert!(stripped.contains("trait DocFormat"), "doc_formats/mod.rs must define `trait DocFormat`");
-    assert!(stripped.contains("DOC_FORMATS"), "doc_formats/mod.rs must expose `DOC_FORMATS` registry");
+    assert!(stripped.contains("trait DocFormat"), "doc_formats.rs must define `trait DocFormat`");
+    assert!(stripped.contains("DOC_FORMATS"), "doc_formats.rs must expose `DOC_FORMATS` registry");
     assert!(!has_standalone_token(&stripped, "ReaderKind"), "legacy `ReaderKind` enum must not exist");
     Ok(())
 }

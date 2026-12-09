@@ -100,7 +100,7 @@ static CODE_PLUS_RE: LazyLock<FancyRegex> =
     LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"));
 
 /// This regex matches a backtick span, and a backtick without a closing one opens a span to the end of the line.
-/// `UNIT_RE` in `text/mod.rs` reads a line the same way, so the text after a stray backtick stays as it is.
+/// `UNIT_RE` in `text.rs` reads a line the same way, so the text after a stray backtick stays as it is.
 static SPAN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"`[^`]*`?"));
 
 static METHOD_NAME_RE: LazyLock<Regex> = LazyLock::new(|| {

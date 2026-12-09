@@ -85,6 +85,8 @@ unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
 todo = "warn"
+# A module lives in `name.rs` beside its folder `name/`, so no editor shows several tabs named `mod.rs`.
+mod_module_files = "warn"
 unimplemented = "warn"
 dbg_macro = "warn"
 # Conversions state what they do (`From`, `TryFrom`, `checked_add_signed`).

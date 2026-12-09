@@ -27,7 +27,7 @@
   - `crates/proseloot/src/comments/extract/` reads the comments of a file, and `crates/proseloot/src/comments/classify.rs` decides which comment lines are prose.
     `crates/proseloot/src/comments/doc_formats/` holds a reader for each format of doc comments that Tersely supports.
     A reader gives the role of each line of a doc comment (prose, markup or code) and where its prose starts.
-    `DOC_FORMATS` in `crates/proseloot/src/comments/doc_formats/mod.rs` lists the readers, and each reader names the languages and the markers that it takes.
+    `DOC_FORMATS` in `crates/proseloot/src/comments/doc_formats.rs` lists the readers, and each reader names the languages and the markers that it takes.
     A new format adds a module and one entry to `DOC_FORMATS`.
     `jsdoc.rs` reads JSDoc and TSDoc, and `docstring.rs` reads the styles of Python docstrings.
     `rust.rs`, `go.rs`, `dart.rs`, `swift.rs` and `csharp.rs` read rustdoc, Go doc, Dart doc, Swift markup and C# XML comments.
@@ -65,5 +65,5 @@
   `Aligned`, `Banner`, `CommentedOutCode`, `CppLineComment` and `ExceptionReason` are about comments in code, so they apply to comments only.
   Two invariants of prose hold that:
   - No rule reads text that is not prose (`tests/cli/invariants.rs`).
-  - The same prose gets the same findings in each kind of comment and in Markdown (`src/engine/mod.rs`, which reads the examples of the rules).
+  - The same prose gets the same findings in each kind of comment and in Markdown (`src/engine.rs`, which reads the examples of the rules).
 - Run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test` before committing.
