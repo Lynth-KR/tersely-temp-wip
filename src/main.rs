@@ -8,7 +8,7 @@ use clap::{Args, Parser, Subcommand};
 
 use tersely::cli::check::{CheckArgs, run_cli};
 use tersely::cli::check_msg::cmd_check_msg;
-use tersely::cli::debug::cmd_debug_roles;
+use tersely::cli::debug::{cmd_debug_roles, cmd_debug_rules};
 use tersely::cli::deletions::cmd_deletions;
 use tersely::cli::init::cmd_init;
 use tersely::cli::rules::cmd_rules;
@@ -79,6 +79,8 @@ struct RolesArgs {
 enum DebugCommands {
     /// Print each row of each comment block as a JSON line: the role that its reader gives it, and its text.
     Roles(RolesArgs),
+    /// Print each rule of prose as a JSON line: its name, its level and its examples.
+    Rules,
 }
 
 #[derive(Subcommand)]
@@ -96,7 +98,7 @@ enum Commands {
     CheckMsg(CheckMsgArgs),
     /// Run the Tersely language server over standard input and output.
     Lsp(ConfigArgs),
-    /// Print what the readers decide, for the tests that compare them with the doc tools.
+    /// Print what the readers decide and what the rules of prose hold, for the tests.
     /// The output can change in any release.
     #[command(hide = true, subcommand)]
     Debug(DebugCommands),
@@ -112,6 +114,7 @@ fn main() {
         Commands::CheckMsg(args) => cmd_check_msg(&args.file, &args.output, &args.settings),
         Commands::Lsp(args) => run_stdio(&args).map(|()| ExitStatus::Clean),
         Commands::Debug(DebugCommands::Roles(args)) => cmd_debug_roles(&args.paths, &args.settings),
+        Commands::Debug(DebugCommands::Rules) => cmd_debug_rules(),
     };
     let code = match result {
         Ok(status) => status.code(),

@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+use super::super::definition::{Definition, Examples, Kind, Reads};
+use crate::diagnostic::Severity;
+
+pub(super) const TRICOLON: Definition = Definition {
+    name: "Tricolon",
+    reports_as: None,
+    description: "Three adverbs or three comparatives in a row.",
+    notes: &[
+        "The rule-of-three habit: three parallel modifiers where one is enough.",
+        "The rule is deliberately narrow (adverb and comparative triples only).",
+        "Plain three-item lists are normal English, so the rule does not flag them.",
+    ],
+    message: "Three items in a row: '%s'. Keep each item that makes a claim of its own, and cut the rest.",
+    kind: Kind::Existence,
+    level: Severity::Suggestion,
+    reads: Reads::Default,
+    ascii: true,
+    ignore_case: true,
+    tokens: &[
+        r"\b\w+ly,\s+\w+ly,\s+and\s+\w+ly\b",
+        r"\b(?:more|less)\s+\w+,\s+(?:more|less)\s+\w+,\s+and\s+(?:more|less)\s+\w+\b",
+        r"\b\w+er,\s+\w+er,\s+and\s+\w+er\b",
+    ],
+    exceptions: &[],
+    classes: &[],
+    examples: Examples {
+        positive: &["The parser runs quickly, cleanly, and reliably."],
+        negative: &["The parser validates headers, tables, and glyphs."],
+    },
+};

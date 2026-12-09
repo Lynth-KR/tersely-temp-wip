@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! The rules of prose.
 //!
-//! A rule is a TOML file in `files/`, which the binary embeds, with its message, its level, its examples and its
-//! regular expressions.
+//! A rule is a constant of the type `Definition`, which its own module in `files/` holds.
+//! It has the message, the level, the examples and the regular expressions of the rule.
 //! The rule `Terms` comes from the `[terms]` of the configuration.
 //! The expressions run on `fancy-regex`.
 //! A rule compiles once for the process, at the first unit that it reads, and `Terms` once for each table of terms.
 //!
 //! The classes of Rust differ from RE2, on which the first versions of the rules ran.
 //! By default `\w`, `\d`, `\s` and `\b` read Unicode, and `(?i)` folds the case of every script.
-//! A rule with `ascii = true` reads ASCII as RE2 did.
+//! A rule with `ascii: true` reads ASCII as RE2 did.
 //! It compiles in a tenth of the time, and it finds a phrase that a Korean particle follows, such as `leave out을`.
 //! With `ignore_case`, such a rule reads the text and its expressions in lowercase ASCII.
 //! That compiles in half the time of expressions that fold the case.
@@ -19,6 +19,7 @@
 mod class;
 mod definition;
 mod engine;
+mod files;
 mod terms;
 
 use std::collections::{BTreeMap, HashMap};
@@ -28,12 +29,13 @@ use rayon::prelude::*;
 
 use crate::diagnostic::Severity;
 use crate::document::Span;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::prose::Scope;
 
 pub(crate) use definition::Definition;
 use definition::Kind;
 use engine::Rule;
+pub(crate) use files::ALL as DEFINITIONS;
 use terms::TermsRule;
 pub(crate) use terms::alias_map;
 
@@ -56,39 +58,29 @@ pub(crate) struct RuleMatch {
     pub(crate) replacement: Option<String>,
 }
 
-/// A rule of a TOML file, which reads and compiles at the first unit that it reads.
+/// A rule of `files/`, which compiles at the first unit that it reads.
 ///
 /// A process that reads no prose pays for none of the rules.
 struct Slot {
-    name: &'static str,
-    file: &'static str,
+    definition: &'static Definition,
     rule: OnceLock<Rule>,
 }
 
 impl Slot {
     /// Returns the rule, which compiles on the first call.
     ///
-    /// The binary embeds the files, and a test compiles each of them.
-    /// A file that fails here is a defect of the binary, and the run stops, because a rule that is silently off hides
-    /// findings.
-    #[expect(clippy::expect_used, reason = "an embedded rule that does not compile is a defect that a test rules out")]
+    /// A regular expression of a rule that fails here is a defect of the binary, and a test compiles each rule.
+    /// The run stops, because a rule that is silently off hides findings.
+    #[expect(clippy::expect_used, reason = "a rule that does not compile is a defect that a test rules out")]
     fn rule(&self) -> &Rule {
-        self.rule.get_or_init(|| {
-            definition::parse(self.name, self.file)
-                .and_then(|definition| Rule::compile(definition.name, definition.reports_as, &definition.raw, true))
-                .expect("an embedded rule compiles")
-        })
+        self.rule.get_or_init(|| Rule::compile(self.definition, true).expect("a rule compiles"))
     }
 }
 
-static SLOTS: LazyLock<Vec<Slot>> = LazyLock::new(|| {
-    definition::FILES.iter().map(|&(name, file)| Slot { name, file, rule: OnceLock::new() }).collect()
-});
+static SLOTS: LazyLock<Vec<Slot>> =
+    LazyLock::new(|| DEFINITIONS.iter().map(|&definition| Slot { definition, rule: OnceLock::new() }).collect());
 
-/// The rules of the TOML files, read for `tersely rules`.
-static DEFINITIONS: LazyLock<Result<Vec<Definition>>> = LazyLock::new(definition::read_all);
-
-/// Returns the rules of the files in the order of their names, and compiles the ones that are not yet, on all cores.
+/// Returns the rules of `files/` in the order of their names, and compiles the ones that are not yet, on all cores.
 ///
 /// The compile runs on all cores, because one process pays for it at the first unit.
 fn builtin() -> impl Iterator<Item = &'static Rule> {
@@ -108,12 +100,7 @@ static TERMS_CACHE: LazyLock<Mutex<HashMap<TermsTable, Option<Arc<TermsRule>>>>>
 /// The `[terms]` table of the configuration: each term with the names that the project replaces by it.
 type TermsTable = BTreeMap<String, Vec<String>>;
 
-/// Returns the definitions of the rules in the TOML files, in the order of their names.
-pub(crate) fn definitions() -> Result<&'static [Definition]> {
-    DEFINITIONS.as_ref().map(Vec::as_slice).map_err(|err| Error::config(err.to_string()))
-}
-
-/// The rules that check a text: the rules of the TOML files, and `Terms` for one `[terms]` table.
+/// The rules that check a text: the rules of `files/`, and `Terms` for one `[terms]` table.
 #[derive(Clone)]
 pub(crate) struct Rules {
     terms: Option<Arc<TermsRule>>,
@@ -122,7 +109,7 @@ pub(crate) struct Rules {
 impl Rules {
     /// Returns the rules for `terms`, the `[terms]` table that maps each term to the names that the project replaces.
     ///
-    /// Each rule of the files compiles once for the process, at the first unit that it reads.
+    /// Each rule of `files/` compiles once for the process, at the first unit that it reads.
     /// The rule `Terms` compiles once for each table.
     pub(crate) fn new(terms: &TermsTable) -> Result<Self> {
         let mut cache = TERMS_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -220,18 +207,22 @@ mod tests {
     use crate::document::markdown_segment;
     use crate::prose::markdown::Markdown;
     use crate::prose::read_segments;
-    use definition::Raw;
+    use definition::{Class, Examples, Reads};
     use engine::build;
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 
     struct Compiled {
-        definitions: &'static [Definition],
+        definitions: &'static [&'static Definition],
         rules: Vec<&'static Rule>,
     }
 
-    fn compiled() -> Result<Compiled> {
-        Ok(Compiled { definitions: definitions()?, rules: builtin().collect() })
+    fn compiled() -> Compiled {
+        Compiled { definitions: DEFINITIONS, rules: builtin().collect() }
+    }
+
+    fn compile(definition: &Definition) -> Result<Rule> {
+        Rule::compile(definition, true)
     }
 
     fn plain() -> Result<Rules> {
@@ -242,16 +233,23 @@ mod tests {
         vec![Span::new(0, text.len())]
     }
 
-    /// Compiles a rule from the lines `body` of a TOML file, which has an existence kind unless `body` says otherwise.
-    fn rule_of(body: &str) -> Result<Rule> {
-        let kind = if body.contains("kind =") { "" } else { "kind = \"existence\"\n" };
-        let file = format!(
-            "description = \"d\"\nmessage = \"m\"\nlevel = \"error\"\n{kind}{body}\n\
-             [examples]\npositive = []\nnegative = []\n"
-        );
-        let raw: Raw = toml::from_str(&file).map_err(|err| Error::config(err.to_string()))?;
-        Rule::compile("Test", "Test", &raw, true)
-    }
+    /// A rule of the existence kind without tokens, from which the tests make their rules.
+    const BLANK: Definition = Definition {
+        name: "Test",
+        reports_as: None,
+        description: "d",
+        notes: &[],
+        message: "m",
+        kind: Kind::Existence,
+        level: Severity::Error,
+        reads: Reads::Default,
+        ascii: false,
+        ignore_case: false,
+        tokens: &[],
+        exceptions: &[],
+        classes: &[],
+        examples: Examples { positive: &[], negative: &[] },
+    };
 
     /// Returns the scope, the text and the sentences that a rule reads in the Markdown line `example`.
     ///
@@ -288,10 +286,10 @@ mod tests {
 
     #[test]
     fn lowercase_text_and_expressions_find_what_the_folding_expressions_find() -> TestResult {
-        let definitions = definitions()?;
+        let definitions = DEFINITIONS;
         let mut texts = documentation_lines()?;
         for definition in definitions {
-            for example in definition.examples.positive.iter().chain(&definition.examples.negative) {
+            for example in definition.examples.positive.iter().chain(definition.examples.negative) {
                 texts.push(read_example(example).1);
                 texts.push(format!("THEN {} Then {}.", example.to_uppercase(), example));
             }
@@ -304,10 +302,10 @@ mod tests {
                 .map(|found| (found.start(), found.end()))
                 .collect()
         };
-        for definition in definitions.iter().filter(|definition| definition.raw.ignore_case && definition.raw.ascii) {
-            let exceptions = (!definition.raw.exceptions.is_empty())
-                .then(|| format!(r"\b(?:{})\b", definition.raw.exceptions.join("|")));
-            for pattern in definition.raw.tokens.iter().chain(&exceptions) {
+        for definition in definitions.iter().filter(|definition| definition.ignore_case && definition.ascii) {
+            let exceptions =
+                (!definition.exceptions.is_empty()).then(|| format!(r"\b(?:{})\b", definition.exceptions.join("|")));
+            for pattern in definition.tokens.iter().copied().chain(exceptions.as_deref()) {
                 let folding = build(pattern, true, true, true)?;
                 let lowercase = build(&engine::lowercase_pattern(pattern), false, true, true)?;
                 for text in &texts {
@@ -334,15 +332,12 @@ mod tests {
 
     #[test]
     fn the_seek_filter_finds_what_the_search_without_it_finds() -> TestResult {
-        let compiled = compiled()?;
-        let unfiltered: Vec<Rule> = compiled
-            .definitions
-            .iter()
-            .map(|definition| Rule::compile(definition.name, definition.reports_as, &definition.raw, false))
-            .collect::<Result<_>>()?;
+        let compiled = compiled();
+        let unfiltered: Vec<Rule> =
+            compiled.definitions.iter().map(|definition| Rule::compile(definition, false)).collect::<Result<_>>()?;
         let mut texts = documentation_lines()?;
         for definition in compiled.definitions {
-            for example in definition.examples.positive.iter().chain(&definition.examples.negative) {
+            for example in definition.examples.positive.iter().chain(definition.examples.negative) {
                 texts.push(read_example(example).1);
                 texts.push(format!("Then the {example} Then {example}."));
             }
@@ -358,42 +353,70 @@ mod tests {
 
     #[test]
     fn the_files_define_the_twenty_three_rules_and_two_report_as_passive_voice() -> TestResult {
-        let all = definitions()?;
+        let all = DEFINITIONS;
         assert_eq!(all.len(), 23);
         let names: Vec<&str> = all.iter().map(|definition| definition.name).collect();
         assert!(names.windows(2).all(|pair| pair[0] < pair[1]), "the files are not in the order of their names");
         let passive: Vec<&str> =
-            all.iter().filter(|definition| definition.reports_as == "PassiveVoice").map(|d| d.name).collect();
+            all.iter().filter(|definition| definition.reports_as() == "PassiveVoice").map(|d| d.name).collect();
         assert_eq!(passive, ["PassiveGet", "PassiveVoice"]);
-        assert!(all.iter().filter(|definition| definition.name != "PassiveGet").all(|d| d.name == d.reports_as));
+        // The compiler checks that `reports_as` is a `Definition`, and this checks that the list holds it and that it
+        // reports under its own name.
+        for definition in all {
+            if let Some(other) = definition.reports_as {
+                assert!(all.iter().any(|known| known.name == other.name), "{} reports as no rule", definition.name);
+                assert!(other.reports_as.is_none(), "{} reports as a rule that reports as another", definition.name);
+            }
+        }
         assert!(all.iter().all(|definition| !definition.description.is_empty() && !definition.notes.is_empty()));
+        // Each module of `files/` has the name of its rule in snake case.
+        let snake = |name: &str| {
+            name.char_indices().fold(String::new(), |mut out, (index, ch)| {
+                if ch.is_uppercase() && index > 0 {
+                    out.push('_');
+                }
+                out.extend(ch.to_lowercase());
+                out
+            })
+        };
+        let mut modules = Vec::new();
+        for entry in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/prose/rules/files"))?
+        {
+            let path = entry?.path();
+            let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default().to_string();
+            assert!(path.extension().is_some_and(|extension| extension == "rs"), "{path:?} is no module");
+            if stem != "mod" {
+                modules.push(stem);
+            }
+        }
+        modules.sort();
+        assert_eq!(modules, all.iter().map(|definition| snake(definition.name)).collect::<Vec<_>>());
         Ok(())
     }
 
     #[test]
-    fn each_rule_reports_the_positive_examples_of_its_file_and_none_of_the_negative() -> TestResult {
-        let compiled = compiled()?;
+    fn each_rule_reports_the_positive_examples_of_its_module_and_none_of_the_negative() {
+        let compiled = compiled();
         for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
             assert!(!definition.examples.positive.is_empty(), "{} has no positive example", definition.name);
             assert!(!definition.examples.negative.is_empty(), "{} has no negative example", definition.name);
-            for example in &definition.examples.positive {
+            for example in definition.examples.positive {
                 let (_, text, _) = read_example(example);
                 assert!(!rule.find(&text).is_empty(), "{} reads nothing in {example:?}", definition.name);
             }
-            for example in &definition.examples.negative {
+            for example in definition.examples.negative {
                 let (_, text, _) = read_example(example);
                 assert_eq!(rule.find(&text), [], "{} reads {example:?}", definition.name);
             }
         }
-        Ok(())
     }
 
     #[test]
     fn the_rules_report_each_positive_example_under_their_name_in_the_scope_that_they_read() -> TestResult {
         let rules = plain()?;
-        let compiled = compiled()?;
+        let compiled = compiled();
         for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
-            for example in &definition.examples.positive {
+            for example in definition.examples.positive {
                 let (scope, text, sentences) = read_example(example);
                 assert!(
                     rule.reads.reads(scope),
@@ -402,7 +425,7 @@ mod tests {
                 );
                 let found = rules.check(&text, scope, &sentences);
                 assert!(
-                    found.iter().any(|m| m.rule == definition.reports_as),
+                    found.iter().any(|m| m.rule == definition.reports_as()),
                     "{} misses {example:?}",
                     definition.name
                 );
@@ -435,7 +458,7 @@ mod tests {
         let found = plain()?.check(text, Scope::Paragraph, &whole(text));
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].rule, found[0].severity), ("Ambiguity", Severity::Error));
-        let levels: Vec<(&str, Severity)> = definitions()?.iter().map(|d| (d.name, d.severity)).collect();
+        let levels: Vec<(&str, Severity)> = DEFINITIONS.iter().map(|d| (d.name, d.level)).collect();
         assert!(
             levels.contains(&("Ambiguity", Severity::Error)) && levels.contains(&("PassiveGet", Severity::Warning))
         );
@@ -521,7 +544,7 @@ mod tests {
     #[test]
     fn the_tokens_of_a_rule_pick_the_match_that_one_expression_with_alternatives_picks() -> TestResult {
         // The third token has a look-ahead, so the rule searches the tokens one by one and merges the matches.
-        let rule = rule_of("tokens = ['ab', 'abc', 'b(?!x)', '[a-c]x']\nignore_case = true")?;
+        let rule = compile(&Definition { tokens: &["ab", "abc", "b(?!x)", "[a-c]x"], ignore_case: true, ..BLANK })?;
         let joined = build("(?:ab|abc|b(?!x)|[a-c]x)", true, false, false)?;
         for text in ["abc ab ABC bx cx b", "bbb", "", "xyz", "ab\nabx", "a b ab bx"] {
             let want: Vec<(usize, usize)> = joined
@@ -535,18 +558,18 @@ mod tests {
 
     #[test]
     fn the_rules_of_plain_tokens_find_what_one_expression_of_their_tokens_finds_in_the_examples() -> TestResult {
-        let compiled = compiled()?;
+        let compiled = compiled();
         for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
-            if rule.kind != Kind::Existence || !definition.raw.exceptions.is_empty() {
+            if rule.kind != Kind::Existence || !definition.exceptions.is_empty() {
                 continue;
             }
             let joined = build(
-                &format!("(?:{})", definition.raw.tokens.join("|")),
-                definition.raw.ignore_case,
-                definition.raw.ascii,
+                &format!("(?:{})", definition.tokens.join("|")),
+                definition.ignore_case,
+                definition.ascii,
                 false,
             )?;
-            for example in definition.examples.positive.iter().chain(&definition.examples.negative) {
+            for example in definition.examples.positive.iter().chain(definition.examples.negative) {
                 let (_, text, _) = read_example(example);
                 let want: Vec<(usize, usize)> = joined
                     .find_iter(&text)
@@ -560,34 +583,39 @@ mod tests {
 
     #[test]
     fn an_exception_drops_a_match_that_holds_it_and_the_match_still_covers_its_text() -> TestResult {
-        let rule = rule_of("tokens = ['\\w+_\\w+']\nexceptions = ['GitHub', 'x86_64']")?;
+        let rule = compile(&Definition { tokens: &[r"\w+_\w+"], exceptions: &["GitHub", "x86_64"], ..BLANK })?;
         assert_eq!(rule.find("a_b x86_64 c_d"), [(0, 3), (11, 14)]);
-        let rule = rule_of("tokens = ['\\w+', 'b c']\nexceptions = ['a']")?;
+        let rule = compile(&Definition { tokens: &[r"\w+", "b c"], exceptions: &["a"], ..BLANK })?;
         assert_eq!(rule.find("a b c"), [(2, 3), (4, 5)]);
         // The case matters unless the rule folds it.
-        assert_eq!(rule_of("tokens = ['\\w+']\nexceptions = ['a']")?.find("A"), [(0, 1)]);
-        assert_eq!(rule_of("tokens = ['\\w+']\nexceptions = ['a']\nignore_case = true")?.find("A"), []);
+        let case = |ignore_case| compile(&Definition { tokens: &[r"\w+"], exceptions: &["a"], ignore_case, ..BLANK });
+        assert_eq!(case(false)?.find("A"), [(0, 1)]);
+        assert_eq!(case(true)?.find("A"), []);
         Ok(())
     }
 
     #[test]
     fn a_pattern_token_that_fails_its_class_searches_on_one_character_after_its_start() -> TestResult {
-        let rule = rule_of("kind = 'pattern'\ntokens = ['\\b(?P<w>\\w+)\\s+\\w+']\n[classes]\nw = 'participle'")?;
+        let rule = compile(&Definition {
+            kind: Kind::Pattern,
+            tokens: &[r"\b(?P<w>\w+)\s+\w+"],
+            classes: &[("w", Class::Participle)],
+            ..BLANK
+        })?;
         assert_eq!(rule.find("go broken fixed"), [(3, 15)]);
         Ok(())
     }
 
     #[test]
-    fn a_rule_with_a_wrong_token_or_class_is_an_error() {
-        assert!(rule_of("tokens = ['(']").is_err());
-        assert!(rule_of("tokens = []").is_err());
-        let pattern = |token: &str, class: &str| {
-            rule_of(&format!("kind = 'pattern'\ntokens = [{token}]\n[classes]\nw = '{class}'"))
+    fn a_rule_with_a_wrong_token_or_group_is_an_error() {
+        let pattern = |token: &'static [&'static str], classes| {
+            compile(&Definition { kind: Kind::Pattern, tokens: token, classes, ..BLANK })
         };
-        assert!(pattern("'(?P<w>a)'", "participle").is_ok());
-        assert!(rule_of("tokens = ['(?P<w>a)']\n[classes]\nw = 'participle'").is_err());
-        assert!(pattern("'a'", "participle").is_err());
-        assert!(pattern("'(?P<w>a)'", "noun").is_err());
+        assert!(compile(&Definition { tokens: &["("], ..BLANK }).is_err());
+        assert!(compile(&BLANK).is_err());
+        assert!(pattern(&["(?P<w>a)"], &[("w", Class::Participle)]).is_ok());
+        assert!(compile(&Definition { tokens: &["(?P<w>a)"], classes: &[("w", Class::Participle)], ..BLANK }).is_err());
+        assert!(pattern(&["a"], &[("w", Class::Participle)]).is_err());
     }
 
     #[test]

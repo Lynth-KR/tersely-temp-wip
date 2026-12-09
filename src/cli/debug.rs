@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! This module implements the hidden subcommand `tersely debug`, which tests of the readers use.
+//! This module implements the hidden subcommand `tersely debug`, which tests of the readers and the rules use.
 //! Its output can change in any release.
 
 use std::collections::HashMap;
@@ -20,6 +20,7 @@ use crate::engine::classify_source;
 use crate::error::Error;
 use crate::git::git_root;
 use crate::paths::{relative_posix, resolve_path};
+use crate::prose::rules::DEFINITIONS;
 use crate::text::char_column;
 
 /// This struct is a line of the output of `tersely debug roles`: a row of a comment block.
@@ -119,6 +120,36 @@ pub fn cmd_debug_roles(paths: &[String], config: &ConfigArgs) -> CommandResult {
                 .map_err(|err| Error::config(format!("failed to format a row as JSON: {err}")))?;
             writeln!(out, "{json}").map_err(|err| Error::io("failed to write standard output", err))?;
         }
+    }
+    out.flush().map_err(|err| Error::io("failed to write standard output", err))?;
+    Ok(ExitStatus::Clean)
+}
+
+/// This struct is a line of the output of `tersely debug rules`: a rule of prose.
+#[derive(Serialize)]
+struct RuleRow {
+    name: &'static str,
+    reports_as: &'static str,
+    level: &'static str,
+    positive: &'static [&'static str],
+    negative: &'static [&'static str],
+}
+
+/// Prints one JSON object for each rule of prose, `PassiveGet` included, with its examples, in the order of the names.
+pub fn cmd_debug_rules() -> CommandResult {
+    let stdout = io::stdout();
+    let mut out = io::BufWriter::new(stdout.lock());
+    for definition in DEFINITIONS {
+        let entry = RuleRow {
+            name: definition.name,
+            reports_as: definition.reports_as(),
+            level: definition.level.as_str(),
+            positive: definition.examples.positive,
+            negative: definition.examples.negative,
+        };
+        let json = serde_json::to_string(&entry)
+            .map_err(|err| Error::config(format!("failed to format a rule as JSON: {err}")))?;
+        writeln!(out, "{json}").map_err(|err| Error::io("failed to write standard output", err))?;
     }
     out.flush().map_err(|err| Error::io("failed to write standard output", err))?;
     Ok(ExitStatus::Clean)

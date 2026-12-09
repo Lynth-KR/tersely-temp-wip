@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 use crate::error::{Error, Result};
 
+use super::definition::Class;
+
 /// A set of words, which a named group of a `pattern` rule must belong to.
 pub(super) trait WordClass: Sync {
     /// Reports whether `word` belongs to the class, in any case.
@@ -56,14 +58,13 @@ static PARTICIPLES: LazyLock<Result<Participles>> = LazyLock::new(|| {
     Participles::parse(include_str!("../participles.txt"), include_str!("../participle-corrections.txt"))
 });
 
-/// Returns the class that `name` names.
-pub(super) fn class_named(name: &str) -> Result<&'static dyn WordClass> {
-    match name {
-        "participle" => PARTICIPLES
+/// Returns the set of words of `class`.
+pub(super) fn words_of(class: Class) -> Result<&'static dyn WordClass> {
+    match class {
+        Class::Participle => PARTICIPLES
             .as_ref()
-            .map(|class| -> &'static dyn WordClass { class })
+            .map(|words| -> &'static dyn WordClass { words })
             .map_err(|err| Error::config(err.to_string())),
-        _ => Err(Error::config(format!("no word class {name:?}"))),
     }
 }
 
@@ -115,11 +116,5 @@ mod tests {
             let (add, word) = (line.starts_with('+'), &line[1..]);
             assert_eq!(set.contains(word), !add, "the correction {line} changes nothing");
         }
-    }
-
-    #[test]
-    fn an_unknown_class_is_an_error() {
-        assert!(class_named("noun").is_err());
-        assert!(class_named("participle").is_ok());
     }
 }

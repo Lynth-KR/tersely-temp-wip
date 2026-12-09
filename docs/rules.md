@@ -38,7 +38,7 @@ If a project does not want that form, Tersely does not suit the project.
 
 ## Rules of prose
 
-The level of a rule file is the default severity of the rule.
+The level of a rule is its default severity.
 `severity` in the configuration changes it (see [Severity and exit status](cli.md#severity-and-exit-status)).
 
 | Rule | Level | Flags |
@@ -58,7 +58,7 @@ The level of a rule file is the default severity of the rule.
 | `NegativeParallelism` | error | The pattern `It is not just X, it is Y` |
 | `Overused` | suggestion | Words that generated text overuses, such as `robust`, `seamless` and `comprehensive` |
 | `PassiveVoice` | warning | A be-verb followed by a past participle, and a get-passive such as `gets run` |
-| `PhrasalVerbs` | error | Idiomatic phrasal verbs, such as `leave out` and `set up`. The rule file names the verb to use |
+| `PhrasalVerbs` | error | Idiomatic phrasal verbs, such as `leave out` and `set up`. The comment of each of its tokens in the source names the verb to use |
 | `RestatesCode` | error | Comments that repeat the code, such as `This function returns` and `Loop through the` |
 | `SelfPraise` | error | Comments that rate the code, such as `for readability` and `gracefully` |
 | `Transitions` | suggestion | Stock connectives, such as `Moreover,` and `Ultimately,` |
@@ -104,4 +104,4 @@ Tersely decides once which text is prose, and every rule reads that decision.
   They skip a paragraph that does not end with a stop, which `Sentence` reports.
   A list continues the paragraph right before it.
 - Each character of a block keeps its place in the source, so a finding has the path, the line and the column of the source.
-  The rule ID of a rule of prose is the name of its file, such as `PhrasalVerbs`.
+  The rule ID of a rule of prose is its name, such as `PhrasalVerbs`.

@@ -153,7 +153,7 @@ Notes and errors go to standard error.
 Each rule has a severity: `suggestion`, `warning` or `error`.
 
 - A structural rule is an `error`.
-  A rule of prose has the level of its rule file (see [Rules of prose](rules.md#rules-of-prose)).
+  A rule of prose has its own level (see [Rules of prose](rules.md#rules-of-prose)).
 - `severity` in the configuration changes the severity of a rule (see [Configuration](configuration.md#settings)).
 - The output shows the findings of the severity `min-severity` and above.
   `min-severity` of the configuration sets it, `--min-severity` overrides it, and the default is `warning`.

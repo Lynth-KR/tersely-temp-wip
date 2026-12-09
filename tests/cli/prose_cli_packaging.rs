@@ -12,7 +12,7 @@ use crate::common::{
     run_cli_full, write_file, write_files,
 };
 
-/// The built-in rules, which no TOML file of the rules of prose defines.
+/// The built-in rules, which no module of the rules of prose defines.
 const BUILTIN_RULES: &[&str] = &[
     "Aligned",
     "Ascii",
@@ -103,7 +103,7 @@ fn places(stdout: &str) -> TestResult<Vec<(usize, usize)>> {
     Ok(parse_findings(stdout)?.into_iter().map(|found| (found.line, found.column)).collect())
 }
 
-/// Returns the rules of prose: the rule files less the aliases, and `Terms`.
+/// Returns the rules of prose: the rules of `src/prose/rules/files/` less the aliases, and `Terms`.
 fn prose_rule_ids() -> TestResult<BTreeSet<String>> {
     let mut rules: BTreeSet<String> = rule_files()?.into_iter().map(|file| file.name).collect();
     rules.remove("PassiveGet");
@@ -413,7 +413,7 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
     let listed: Vec<String> =
         proc.stdout.lines().filter_map(|line| line.split(':').next()).map(str::to_string).collect();
     // The listing holds each built-in rule and each rule of prose once, in sorted order.
-    // A rule of prose is a rule file, less an alias such as `PassiveGet`, plus `Terms`.
+    // A rule of prose is a rule of `src/prose/rules/files/`, less an alias such as `PassiveGet`, plus `Terms`.
     let mut expected: Vec<String> = BUILTIN_RULES.iter().map(|rule| (*rule).to_string()).collect();
     expected.extend(prose_rule_ids()?);
     expected.sort();
@@ -442,7 +442,7 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
         );
         assert_eq!(Some(severity), defaults.get(rule).map(String::as_str), "{line}");
         assert!(!description.trim().is_empty(), "{line}");
-        // A rule of prose takes its default severity from the `level` of its file.
+        // A rule of prose takes its default severity from the `level` of its definition.
         if let Some(level) = levels.get(rule) {
             assert_eq!(severity, level, "{line}");
         }

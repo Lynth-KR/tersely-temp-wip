@@ -11,7 +11,7 @@ use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::document::View;
-use crate::prose::rules::{Definition, TERMS_DESCRIPTION, definitions};
+use crate::prose::rules::{DEFINITIONS, Definition, TERMS_DESCRIPTION};
 use crate::text::char_column;
 
 mod aligned;
@@ -193,14 +193,13 @@ pub(crate) fn find_rule(id: &str) -> Option<&'static dyn Rule> {
 
 /// The rules of the files of prose and `Terms`, each with its description.
 /// A rule that reports under the name of another rule, such as `PassiveGet`, is not in the map.
-static PROSE_RULES: LazyLock<BTreeMap<&'static str, String>> = LazyLock::new(|| {
-    let mut map: BTreeMap<&'static str, String> = definitions()
-        .unwrap_or_default()
+static PROSE_RULES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut map: BTreeMap<&'static str, &'static str> = DEFINITIONS
         .iter()
-        .filter(|definition| definition.name == definition.reports_as)
-        .map(|definition| (definition.name, definition.description.clone()))
+        .filter(|definition| definition.name == definition.reports_as())
+        .map(|definition| (definition.name, definition.description))
         .collect();
-    map.insert(TERMS, TERMS_DESCRIPTION.to_string());
+    map.insert(TERMS, TERMS_DESCRIPTION);
     map
 });
 
@@ -209,10 +208,10 @@ fn is_prose_rule(rule: &str) -> bool {
     PROSE_RULES.contains_key(rule)
 }
 
-/// Returns the definitions of the files of the rule `rule`: its own, and the files of the rules that report as it.
+/// Returns the definitions of the rule `rule`: its own, and those of the rules that report as it.
 fn definitions_of(rule: &str) -> Vec<&'static Definition> {
-    let mut found: Vec<&Definition> = definitions().unwrap_or_default().iter().filter(|d| d.name == rule).collect();
-    found.extend(definitions().unwrap_or_default().iter().filter(|d| d.name != rule && d.reports_as == rule));
+    let mut found: Vec<&Definition> = DEFINITIONS.iter().copied().filter(|d| d.name == rule).collect();
+    found.extend(DEFINITIONS.iter().copied().filter(|d| d.name != rule && d.reports_as() == rule));
     found
 }
 
@@ -232,7 +231,7 @@ pub(crate) fn default_severity(rule: &str) -> Option<Severity> {
         if rule == TERMS {
             return Some(Severity::Warning);
         }
-        definitions().ok()?.iter().find(|definition| definition.name == rule).map(|definition| definition.severity)
+        DEFINITIONS.iter().find(|definition| definition.name == rule).map(|definition| definition.level)
     })
 }
 
@@ -249,7 +248,7 @@ pub(crate) fn rule_description(rule: &str) -> &str {
     if let Some(entry) = find_rule(rule) {
         return entry.description();
     }
-    PROSE_RULES.get(rule).map_or(rule, String::as_str)
+    PROSE_RULES.get(rule).copied().unwrap_or(rule)
 }
 
 /// Returns every built-in rule and rule of prose identifier mapped to its short description.
@@ -259,7 +258,7 @@ pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
         known.insert(rule.id().to_string(), rule.description());
     }
     for (id, desc) in &*PROSE_RULES {
-        known.insert((*id).to_string(), desc.as_str());
+        known.insert((*id).to_string(), *desc);
     }
     known
 }
@@ -284,14 +283,14 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
 
     let files = definitions_of(rule);
     for definition in &files {
-        lines.extend(definition.notes.iter().cloned());
+        lines.extend(definition.notes.iter().map(|note| (*note).to_string()));
     }
     let examples = |positive: bool| -> Vec<&str> {
         files
             .iter()
             .flat_map(|definition| {
                 let examples = if positive { &definition.examples.positive } else { &definition.examples.negative };
-                examples.iter().map(String::as_str)
+                examples.iter().copied()
             })
             .collect()
     };

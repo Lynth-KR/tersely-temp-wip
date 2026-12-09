@@ -6,8 +6,8 @@ use fancy_regex::{Regex, RegexBuilder};
 use crate::diagnostic::Severity;
 use crate::error::{Error, Result};
 
-use super::class::{WordClass, class_named};
-use super::definition::{Kind, Raw, Reads};
+use super::class::{WordClass, words_of};
+use super::definition::{Definition, Kind, Reads};
 
 /// A regular expression of a rule, with the word class of each named group that it holds.
 struct Token {
@@ -41,14 +41,14 @@ impl Token {
     }
 }
 
-/// A rule of a TOML file, compiled.
+/// A rule of `files/`, compiled.
 pub(super) struct Rule {
     /// The name that the findings of the rule show.
     pub(super) reports_as: &'static str,
     pub(super) severity: Severity,
     pub(super) kind: Kind,
     pub(super) reads: Reads,
-    pub(super) message: String,
+    pub(super) message: &'static str,
     /// Whether the rule reads the text in lowercase ASCII, because its case folds for ASCII only.
     folds: bool,
     tokens: Vec<Token>,
@@ -116,53 +116,55 @@ pub(super) fn build(pattern: &str, ignore_case: bool, ascii: bool, seek: bool) -
 }
 
 impl Rule {
-    pub(super) fn compile(name: &'static str, reports_as: &'static str, raw: &Raw, seek: bool) -> Result<Self> {
+    pub(super) fn compile(definition: &Definition, seek: bool) -> Result<Self> {
+        let name = definition.name;
         let wrap = |err: Error| Error::config(format!("the rule {name}: {err}"));
         let fail = |message: String| wrap(Error::config(message));
-        if raw.tokens.is_empty() {
+        if definition.tokens.is_empty() {
             return Err(fail("no tokens".to_string()));
         }
-        if raw.kind == Kind::Existence && !raw.classes.is_empty() {
+        if definition.kind == Kind::Existence && !definition.classes.is_empty() {
             return Err(fail("an existence rule has no word classes".to_string()));
         }
-        let folds = raw.ignore_case && raw.ascii;
+        let folds = definition.ignore_case && definition.ascii;
         let spell = |pattern: &str| if folds { lowercase_pattern(pattern) } else { pattern.to_string() };
         let mut tokens = Vec::new();
         let mut used = Vec::new();
-        for pattern in &raw.tokens {
-            let regex = build(&spell(pattern), raw.ignore_case && !folds, raw.ascii, seek).map_err(wrap)?;
+        for pattern in definition.tokens {
+            let regex =
+                build(&spell(pattern), definition.ignore_case && !folds, definition.ascii, seek).map_err(wrap)?;
             let mut classes = Vec::new();
             for group in regex.capture_names().flatten() {
-                if let Some(class) = raw.classes.get(group) {
-                    classes.push((group.to_string(), class_named(class).map_err(wrap)?));
-                    used.push(group.to_string());
+                if let Some((named, class)) = definition.classes.iter().find(|(named, _)| *named == group) {
+                    classes.push((group.to_string(), words_of(*class).map_err(wrap)?));
+                    used.push(*named);
                 }
             }
             tokens.push(Token { regex, classes });
         }
-        if let Some(group) = raw.classes.keys().find(|group| !used.contains(group)) {
+        if let Some((group, _)) = definition.classes.iter().find(|(group, _)| !used.contains(group)) {
             return Err(fail(format!("no token has the group {group}")));
         }
-        let exception = if raw.exceptions.is_empty() {
+        let exception = if definition.exceptions.is_empty() {
             None
         } else {
             Some(
                 build(
-                    &spell(&format!(r"\b(?:{})\b", raw.exceptions.join("|"))),
-                    raw.ignore_case && !folds,
-                    raw.ascii,
+                    &spell(&format!(r"\b(?:{})\b", definition.exceptions.join("|"))),
+                    definition.ignore_case && !folds,
+                    definition.ascii,
                     seek,
                 )
                 .map_err(wrap)?,
             )
         };
         Ok(Self {
-            reports_as,
-            severity: raw.level,
-            kind: raw.kind,
-            reads: raw.scope.unwrap_or(Reads::Default),
+            reports_as: definition.reports_as(),
+            severity: definition.level,
+            kind: definition.kind,
+            reads: definition.reads,
             folds,
-            message: raw.message.clone(),
+            message: definition.message,
             tokens,
             exception,
         })

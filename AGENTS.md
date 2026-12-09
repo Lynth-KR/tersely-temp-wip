@@ -6,8 +6,8 @@
   Do not edit them by hand: `UPDATE_GENERATED=1 cargo test --test sync` writes them, and `cargo test` checks them.
 - `.claude-plugin/marketplace.json` lists the plugin of this repository.
   It holds no version, so the `version` of `plugin.json` is the only one.
-- `src/prose/rules/files/` holds the TOML files of the rules of prose, and each file holds the examples of its rule.
-  A rule of Tersely in Rust has no such file, so each rule has one implementation.
+- `src/prose/rules/files/` holds the rules of prose, one Rust module for each, and each module holds a constant `Definition` with the examples of its rule.
+  A rule of Tersely in Rust has no such module, so each rule has one implementation.
 - Tersely is one binary in Rust (`src/`).
   `src/lib.rs` lists the modules by layer, and `tests/architecture.rs` keeps each module to the modules of lower layers.
   `src/cli/` holds the commands and the output formats, `config.rs` the settings, and `lsp/` the language server.
@@ -36,13 +36,15 @@
     `rst.rs` reads a reStructuredText file through the docstring reader, and then through `markdown.rs`.
     `sentences.rs` splits a unit into sentences with `sentencex` and five corrections of its boundaries.
     `rules/` runs the rules of prose on a unit, and `check.rs` turns each match into a finding at its source place.
+    `rules/definition.rs` defines the type of a rule, and `rules/files/` holds each rule as a constant of that type.
+    The hidden command `tersely debug rules` prints each of them with its level and its examples, for the tests.
     The rules `PassiveVoice` and `PassiveGet` read the participles of `participles.txt`.
     `tools/participles/` writes that file from the dictionary of Harper, and `participle-corrections.txt` holds the corrections of Tersely.
   - `engine/` runs the reading and the rules for each file, in parallel.
   - `document.rs` holds the unit of a block, whose characters keep their source places.
   - `rules/` holds the rules of Tersely, one file for each, which read the units, and `markdown.rs` applies the rules of prose to Markdown files.
   - `fix/` holds the edits of `--fix`.
-- `build.rs` puts `ai/` into the binary, and the TOML files of the rules are `include_str!` of `src/prose/rules/`.
+- `build.rs` puts `ai/` into the binary.
   The wheel of each platform holds the binary, and maturin builds it (`pyproject.toml`).
 - The rules of prose apply to comments and to Markdown alike, and a test shows both.
   `Aligned`, `Banner`, `CommentedOutCode`, `CppLineComment` and `ExceptionReason` are about comments in code, so they apply to comments only.
