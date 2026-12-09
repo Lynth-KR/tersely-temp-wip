@@ -1,26 +1,51 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const CODE_NAME: Definition = Definition {
-    name: "CodeName",
-    reports_as: None,
-    description: "A name of code outside backticks.",
-    notes: &[
-        "A name of code outside backticks, as clippy's `doc_markdown` finds it.",
-        "A word with an underscore, a capital after a small letter, a `::` path or a call is a name of code.",
-        "A name takes the `::` parts and the pairs of `<>`, `()` and `{}` after it.",
-        "Then a pair of backticks around the match holds the whole name.",
-        "The exceptions are the default `doc-valid-idents` of clippy (`clippy_config/src/conf.rs`), each one of them, and other",
-        "product names that have a capital after a small letter.",
-        "A project adds its own names to `token-ignores`.",
-        "The tokens read ASCII words, so a particle after a name, such as `FreeType에서`, does not join the name.",
-    ],
-    message: "'%s' looks like a name of code: put it in backticks.",
+pub(super) static CODE_NAME: Rule = Rule {
+    meta: Meta {
+        name: "CodeName",
+        reports_as: None,
+        description: "A name of code outside backticks.",
+        notes: &[
+            "A name of code outside backticks, as clippy's `doc_markdown` finds it.",
+            "A word with an underscore, a capital after a small letter, a `::` path or a call is a name of code.",
+            "A name takes the `::` parts and the pairs of `<>`, `()` and `{}` after it.",
+            "Then a pair of backticks around the match holds the whole name.",
+            "The exceptions are the default `doc-valid-idents` of clippy (`clippy_config/src/conf.rs`), each one of them, and other",
+            "product names that have a capital after a small letter.",
+            "A project adds its own names to `token-ignores`.",
+            "The tokens read ASCII words, so a particle after a name, such as `FreeType에서`, does not join the name.",
+        ],
+        message: "'%s' looks like a name of code: put it in backticks.",
+        level: Severity::Suggestion,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &[
+                "Call ordered_neighbour first.",
+                "Pass neighbourCount to the solver.",
+                "Read std::vector and run() here.",
+                "Skip _private in the list.",
+                "Pass fontTools의 option.",
+            ],
+            negative: &[
+                "Call `ordered_neighbour` first.",
+                "Push the code to GitHub and PyPI.",
+                "Read https://example.com/a_b first.",
+                "Use Python 3.11 on macOS.",
+                "A value of NaN marks a bound that is not set, and the run takes 2 GiB, 64 KiB or 4 MiB.",
+                "Build it for x86_64 with MinGW, and read the CommonMark spec.",
+                "Use FreeType에서 the glyph.",
+            ],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Suggestion,
-    reads: Reads::Default,
     ascii: false,
     ignore_case: false,
     tokens: &[
@@ -139,22 +164,4 @@ pub(super) const CODE_NAME: Definition = Definition {
         r"CommonMark",
     ],
     classes: &[],
-    examples: Examples {
-        positive: &[
-            "Call ordered_neighbour first.",
-            "Pass neighbourCount to the solver.",
-            "Read std::vector and run() here.",
-            "Skip _private in the list.",
-            "Pass fontTools의 option.",
-        ],
-        negative: &[
-            "Call `ordered_neighbour` first.",
-            "Push the code to GitHub and PyPI.",
-            "Read https://example.com/a_b first.",
-            "Use Python 3.11 on macOS.",
-            "A value of NaN marks a bound that is not set, and the run takes 2 GiB, 64 KiB or 4 MiB.",
-            "Build it for x86_64 with MinGW, and read the CommonMark spec.",
-            "Use FreeType에서 the glyph.",
-        ],
-    },
-};
+});

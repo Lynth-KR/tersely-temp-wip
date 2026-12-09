@@ -1,21 +1,38 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const CLICHES: Definition = Definition {
-    name: "Cliches",
-    reports_as: None,
-    description: "An idiom that says nothing precise.",
-    notes: &[
-        "A cliche stands in for the fact that the writer left out, and a reader who does not know the idiom cannot read the fact.",
-        "Say what happens in plain words.",
-        "The list leaves out the idioms that another rule reports, such as `needless to say` (`Vocabulary`) and `keep an eye on` (`PhrasalVerbs`), so one text gets one finding.",
-    ],
-    message: "Cliche: '%s'. Say the fact in plain words.",
+pub(super) static CLICHES: Rule = Rule {
+    meta: Meta {
+        name: "Cliches",
+        reports_as: None,
+        description: "An idiom that says nothing precise.",
+        notes: &[
+            "A cliche stands in for the fact that the writer left out, and a reader who does not know the idiom cannot read the fact.",
+            "Say what happens in plain words.",
+            "The list leaves out the idioms that another rule reports, such as `needless to say` (`Vocabulary`) and `keep an eye on` (`PhrasalVerbs`), so one text gets one finding.",
+        ],
+        message: "Cliche: '%s'. Say the fact in plain words.",
+        level: Severity::Warning,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["This is a blast from the past.", "We bite the bullet here."],
+            negative: &[
+                "This is an old format.",
+                "We accept the cost here.",
+                "The loop stores the bytes in a word.",
+                "Draw the line from a to b.",
+                "Needless to say, the cache is cold.",
+            ],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Warning,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: true,
     // The longer of two phrases that start alike stands first, because the first alternative that matches wins.
@@ -680,14 +697,4 @@ pub(super) const CLICHES: Definition = Definition {
     )],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["This is a blast from the past.", "We bite the bullet here."],
-        negative: &[
-            "This is an old format.",
-            "We accept the cost here.",
-            "The loop stores the bytes in a word.",
-            "Draw the line from a to b.",
-            "Needless to say, the cache is cold.",
-        ],
-    },
-};
+});

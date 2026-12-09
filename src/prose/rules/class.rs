@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use crate::error::{Error, Result};
 
-use super::definition::Class;
+use super::engine::Class;
 
 /// A set of words, which a named group of a `pattern` rule must belong to.
 pub(super) trait WordClass: Sync {

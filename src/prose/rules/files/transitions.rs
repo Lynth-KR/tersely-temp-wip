@@ -1,20 +1,31 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const TRANSITIONS: Definition = Definition {
-    name: "Transitions",
-    reports_as: None,
-    description: "A stock connective, such as Moreover.",
-    notes: &[
-        "Formal connectives that generated prose uses at every paragraph boundary.",
-        "One of them is fine, but they cluster.",
-    ],
-    message: "Stock connective: '%s'. Cut it. If the sentences have a relation, such as a cause, name it with because or so.",
+pub(super) static TRANSITIONS: Rule = Rule {
+    meta: Meta {
+        name: "Transitions",
+        reports_as: None,
+        description: "A stock connective, such as Moreover.",
+        notes: &[
+            "Formal connectives that generated prose uses at every paragraph boundary.",
+            "One of them is fine, but they cluster.",
+        ],
+        message: "Stock connective: '%s'. Cut it. If the sentences have a relation, such as a cause, name it with because or so.",
+        level: Severity::Suggestion,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["Moreover, the cache persists across runs.", "That said, the parser rejects empty input."],
+            negative: &["The cache persists across runs.", "The parser rejects empty input."],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Suggestion,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: false,
     tokens: &[
@@ -26,8 +37,4 @@ pub(super) const TRANSITIONS: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["Moreover, the cache persists across runs.", "That said, the parser rejects empty input."],
-        negative: &["The cache persists across runs.", "The parser rejects empty input."],
-    },
-};
+});

@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const SELF_PRAISE: Definition = Definition {
-    name: "SelfPraise",
-    reports_as: None,
-    description: "A comment that rates the code.",
-    notes: &[
-        "Comments that rate the code instead of explaining it.",
-        "Phrases such as `This ensures correctness`, `for better readability`, and `handles this gracefully` assert a virtue.",
-        "The reader cannot check this virtue, and the compiler does not enforce it.",
-        "Instead, say what breaks without the line.",
-    ],
-    message: "Self-praise: '%s'. Delete the praise, or state what breaks without it if the code shows it.",
+pub(super) static SELF_PRAISE: Rule = Rule {
+    meta: Meta {
+        name: "SelfPraise",
+        reports_as: None,
+        description: "A comment that rates the code.",
+        notes: &[
+            "Comments that rate the code instead of explaining it.",
+            "Phrases such as `This ensures correctness`, `for better readability`, and `handles this gracefully` assert a virtue.",
+            "The reader cannot check this virtue, and the compiler does not enforce it.",
+            "Instead, say what breaks without the line.",
+        ],
+        message: "Self-praise: '%s'. Delete the praise, or state what breaks without it if the code shows it.",
+        level: Severity::Error,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["Split this helper for better readability.", "Handle missing keys gracefully."],
+            negative: &["Return an error when a key is missing."],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Error,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: true,
     tokens: &[
@@ -35,8 +46,4 @@ pub(super) const SELF_PRAISE: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["Split this helper for better readability.", "Handle missing keys gracefully."],
-        negative: &["Return an error when a key is missing."],
-    },
-};
+});

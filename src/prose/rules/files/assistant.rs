@@ -1,20 +1,31 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const ASSISTANT: Definition = Definition {
-    name: "Assistant",
-    reports_as: None,
-    description: "Chat-assistant voice.",
-    notes: &[
-        "Chat-assistant voice in committed prose, such as PR descriptions, commit bodies, and docs pasted from a model.",
-        "This is almost never intentional, so the level is error.",
-    ],
-    message: "Assistant voice in committed prose: '%s'. Delete it.",
+pub(super) static ASSISTANT: Rule = Rule {
+    meta: Meta {
+        name: "Assistant",
+        reports_as: None,
+        description: "Chat-assistant voice.",
+        notes: &[
+            "Chat-assistant voice in committed prose, such as PR descriptions, commit bodies, and docs pasted from a model.",
+            "This is almost never intentional, so the level is error.",
+        ],
+        message: "Assistant voice in committed prose: '%s'. Delete it.",
+        level: Severity::Error,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["Great catch! I hope this helps.", "Feel free to ask if you have any questions."],
+            negative: &["Fix the off-by-one bound in the loop."],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Error,
-    reads: Reads::Default,
     ascii: false,
     ignore_case: true,
     tokens: &[
@@ -33,8 +44,4 @@ pub(super) const ASSISTANT: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["Great catch! I hope this helps.", "Feel free to ask if you have any questions."],
-        negative: &["Fix the off-by-one bound in the loop."],
-    },
-};
+});

@@ -377,7 +377,8 @@ fn the_listing_holds_each_rule_once_and_the_detail_names_its_kind() -> TestResul
     for rule in &prose {
         assert!(listed.contains(rule), "{rule}");
         let detail = run_cli(tmp.path(), &["rules", rule])?;
-        assert!(detail.stdout.starts_with(&format!("{rule} (pattern, ")), "{rule}: {}", detail.stdout);
+        let structural = detail.stdout.starts_with(&format!("{rule} (structural, "));
+        assert!(detail.stdout.starts_with(&format!("{rule} (")) && !structural, "{rule}: {}", detail.stdout);
     }
     let builtin: Vec<&String> = listed.iter().filter(|rule| !prose.contains(*rule)).collect();
     for rule in builtin {
@@ -430,7 +431,7 @@ fn rules_prints_each_rule_with_its_severity_and_exits_zero() -> TestResult {
         }),
     )?;
     assert_eq!(detail.code, 0, "{}", detail.stderr);
-    let header = Regex::new(r"(?m)^(\w+) \((?:structural|pattern), (\w+)\)$")?;
+    let header = Regex::new(r"(?m)^(\w+) \(\w+, (\w+)\)$")?;
     let defaults: BTreeMap<String, String> =
         header.captures_iter(&detail.stdout).map(|caps| (caps[1].to_string(), caps[2].to_string())).collect();
     assert_eq!(defaults.len(), listed.len(), "{}", detail.stdout);

@@ -11,7 +11,7 @@ use crate::comments::extract::Comment;
 use crate::comments::extract::Language;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::document::View;
-use crate::prose::rules::{DEFINITIONS, Definition, TERMS_DESCRIPTION};
+use crate::prose::rules::{RULES, Rule as ProseRule, TERMS_DESCRIPTION, TERMS_KIND};
 use crate::text::char_column;
 
 mod aligned;
@@ -194,10 +194,10 @@ pub(crate) fn find_rule(id: &str) -> Option<&'static dyn Rule> {
 /// The rules of the files of prose and `Terms`, each with its description.
 /// A rule that reports under the name of another rule, such as `PassiveGet`, is not in the map.
 static PROSE_RULES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| {
-    let mut map: BTreeMap<&'static str, &'static str> = DEFINITIONS
+    let mut map: BTreeMap<&'static str, &'static str> = RULES
         .iter()
-        .filter(|definition| definition.name == definition.reports_as())
-        .map(|definition| (definition.name, definition.description))
+        .filter(|rule| rule.meta.name == rule.reports_as())
+        .map(|rule| (rule.meta.name, rule.meta.description))
         .collect();
     map.insert(TERMS, TERMS_DESCRIPTION);
     map
@@ -208,10 +208,10 @@ fn is_prose_rule(rule: &str) -> bool {
     PROSE_RULES.contains_key(rule)
 }
 
-/// Returns the definitions of the rule `rule`: its own, and those of the rules that report as it.
-fn definitions_of(rule: &str) -> Vec<&'static Definition> {
-    let mut found: Vec<&Definition> = DEFINITIONS.iter().copied().filter(|d| d.name == rule).collect();
-    found.extend(DEFINITIONS.iter().copied().filter(|d| d.name != rule && d.reports_as() == rule));
+/// Returns the files of the rule `rule`: its own, and those of the rules that report as it.
+fn files_of(rule: &str) -> Vec<&'static ProseRule> {
+    let mut found: Vec<&ProseRule> = RULES.iter().copied().filter(|r| r.meta.name == rule).collect();
+    found.extend(RULES.iter().copied().filter(|r| r.meta.name != rule && r.reports_as() == rule));
     found
 }
 
@@ -231,7 +231,7 @@ pub(crate) fn default_severity(rule: &str) -> Option<Severity> {
         if rule == TERMS {
             return Some(Severity::Warning);
         }
-        DEFINITIONS.iter().find(|definition| definition.name == rule).map(|definition| definition.level)
+        RULES.iter().find(|r| r.meta.name == rule).map(|r| r.meta.level)
     })
 }
 
@@ -266,7 +266,8 @@ pub(crate) fn all_rules() -> BTreeMap<String, &'static str> {
 /// Formats the explanation, examples, and remedy of `rule` at `shown` severity.
 pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> String {
     let builtin = find_rule(rule);
-    let kind = if builtin.is_some() { "structural" } else { "pattern" };
+    let files = files_of(rule);
+    let kind = if builtin.is_some() { "structural" } else { files.first().map_or(TERMS_KIND, |r| r.matcher.kind()) };
     let note = if shown == default { String::new() } else { format!(", default {}", default.as_str()) };
     let mut lines = vec![format!("{rule} ({kind}, {}{note})", shown.as_str()), rule_description(rule).to_string()];
     if is_layout_rule(rule) {
@@ -281,15 +282,14 @@ pub(crate) fn rule_text(rule: &str, shown: Severity, default: Severity) -> Strin
         return format!("{}\n", lines.join("\n"));
     }
 
-    let files = definitions_of(rule);
-    for definition in &files {
-        lines.extend(definition.notes.iter().map(|note| (*note).to_string()));
+    for file in &files {
+        lines.extend(file.meta.notes.iter().map(|note| (*note).to_string()));
     }
     let examples = |positive: bool| -> Vec<&str> {
         files
             .iter()
-            .flat_map(|definition| {
-                let examples = if positive { &definition.examples.positive } else { &definition.examples.negative };
+            .flat_map(|file| {
+                let examples = if positive { &file.meta.examples.positive } else { &file.meta.examples.negative };
                 examples.iter().copied()
             })
             .collect()
@@ -490,10 +490,10 @@ mod tests {
         assert!(passive.contains("The glyph is drawn by FreeType."));
     }
 
-    /// The names of the rules of prose that the listing holds: the definitions that report under their own name.
+    /// The names of the rules of prose that the listing holds: the rules of the files that report under their own name.
     fn prose_names() -> BTreeSet<&'static str> {
         let mut names: BTreeSet<&str> =
-            DEFINITIONS.iter().filter(|d| d.name == d.reports_as()).map(|d| d.name).collect();
+            RULES.iter().filter(|r| r.meta.name == r.reports_as()).map(|r| r.meta.name).collect();
         names.insert(TERMS);
         names
     }
@@ -513,15 +513,16 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_of_prose_has_the_level_of_its_definition_as_its_default_severity_and_the_detail_says_so() {
-        for definition in DEFINITIONS.iter().filter(|d| d.name == d.reports_as()) {
-            let level = definition.level;
-            assert_eq!(default_severity(definition.name), Some(level), "{}", definition.name);
-            let detail = rule_text(definition.name, level, level);
-            assert!(detail.starts_with(&format!("{} (pattern, {})\n", definition.name, level.as_str())), "{detail}");
+    fn a_rule_of_prose_has_the_level_of_its_meta_as_its_default_severity_and_the_detail_says_so() {
+        for rule in RULES.iter().filter(|r| r.meta.name == r.reports_as()) {
+            let level = rule.meta.level;
+            let name = rule.meta.name;
+            assert_eq!(default_severity(name), Some(level), "{name}");
+            let detail = rule_text(name, level, level);
+            assert!(detail.starts_with(&format!("{name} ({}, {})\n", rule.matcher.kind(), level.as_str())), "{detail}");
         }
         assert_eq!(default_severity(TERMS), Some(Severity::Warning));
-        assert!(rule_text(TERMS, Severity::Warning, Severity::Warning).starts_with("Terms (pattern, warning)\n"));
+        assert!(rule_text(TERMS, Severity::Warning, Severity::Warning).starts_with("Terms (regex, warning)\n"));
         for rule in BUILTIN_RULES {
             let default = rule.default_severity();
             assert_eq!(default_severity(rule.id()), Some(default));

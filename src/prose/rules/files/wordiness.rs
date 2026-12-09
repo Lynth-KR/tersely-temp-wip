@@ -1,22 +1,41 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const WORDINESS: Definition = Definition {
-    name: "Wordiness",
-    reports_as: None,
-    description: "A phrase of several words that a shorter form replaces.",
-    notes: &[
-        "A wordy phrase, such as `in order to` or `due to the fact that`, makes a reader read more words for the same fact.",
-        "Write the short form: `to` for `in order to`, and `because` for `due to the fact that`.",
-        "The level is `suggestion` on purpose, because a phrase of the list can be exactly right in a given sentence.",
-        "The list leaves out the short phrases that are normal in technical text, such as `it is`, `type of` and `all of`, and the phrases that another rule reports, such as `in most cases` (`Hedging`).",
-    ],
-    message: "Wordy: '%s'. Use the shorter form.",
+pub(super) static WORDINESS: Rule = Rule {
+    meta: Meta {
+        name: "Wordiness",
+        reports_as: None,
+        description: "A phrase of several words that a shorter form replaces.",
+        notes: &[
+            "A wordy phrase, such as `in order to` or `due to the fact that`, makes a reader read more words for the same fact.",
+            "Write the short form: `to` for `in order to`, and `because` for `due to the fact that`.",
+            "The level is `suggestion` on purpose, because a phrase of the list can be exactly right in a given sentence.",
+            "The list leaves out the short phrases that are normal in technical text, such as `it is`, `type of` and `all of`, and the phrases that another rule reports, such as `in most cases` (`Hedging`).",
+        ],
+        message: "Wordy: '%s'. Use the shorter form.",
+        level: Severity::Suggestion,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &[
+                "We did this in order to save time.",
+                "The build fails due to the fact that the cache is stale.",
+            ],
+            negative: &[
+                "The build fails because the cache is stale.",
+                "We did this to save time.",
+                "It is a cache of type int.",
+                "In most cases the cache is warm.",
+            ],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Suggestion,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: true,
     // The longer of two phrases that start alike stands first, because the first alternative that matches wins.
@@ -220,13 +239,4 @@ pub(super) const WORDINESS: Definition = Definition {
     )],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["We did this in order to save time.", "The build fails due to the fact that the cache is stale."],
-        negative: &[
-            "The build fails because the cache is stale.",
-            "We did this to save time.",
-            "It is a cache of type int.",
-            "In most cases the cache is warm.",
-        ],
-    },
-};
+});

@@ -19,7 +19,7 @@ mod tests {
 
     use crate::config::{Config, Resolver};
     use crate::diagnostic::Finding;
-    use crate::prose::rules::DEFINITIONS;
+    use crate::prose::rules::RULES;
     use crate::rules::BUILTIN_RULES;
 
     use super::{Stdin, check_text, classify_source, run, run_with_texts};
@@ -168,15 +168,15 @@ mod tests {
     #[test]
     fn a_positive_example_of_each_rule_gets_a_finding_of_the_rule_and_a_negative_one_gets_none()
     -> Result<(), Box<dyn std::error::Error>> {
-        for definition in DEFINITIONS {
-            let name = definition.reports_as();
-            for example in definition.examples.positive {
+        for rule in RULES {
+            let name = rule.reports_as();
+            for example in rule.meta.examples.positive {
                 let found = found_in("a.md", &format!("{example}\n"))?;
-                assert!(found.iter().any(|f| f.rule == name), "{} misses {example:?}: {found:?}", definition.name);
+                assert!(found.iter().any(|f| f.rule == name), "{} misses {example:?}: {found:?}", rule.meta.name);
             }
-            for example in definition.examples.negative {
+            for example in rule.meta.examples.negative {
                 let found = found_in("a.md", &format!("{example}\n"))?;
-                assert!(!found.iter().any(|f| f.rule == name), "{} reports {example:?}: {found:?}", definition.name);
+                assert!(!found.iter().any(|f| f.rule == name), "{} reports {example:?}: {found:?}", rule.meta.name);
             }
         }
         Ok(())
@@ -206,9 +206,9 @@ mod tests {
                 }
             }
         }
-        for definition in DEFINITIONS {
+        for rule in RULES {
             texts.extend(
-                definition.examples.positive.iter().chain(definition.examples.negative).map(|e| (*e).to_string()),
+                rule.meta.examples.positive.iter().chain(rule.meta.examples.negative).map(|e| (*e).to_string()),
             );
         }
         texts.retain(|text| !text.contains('\n'));

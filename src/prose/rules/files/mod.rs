@@ -34,10 +34,10 @@ mod vague_reasons;
 mod vocabulary;
 mod wordiness;
 
-use super::definition::Definition;
+use super::rule::Rule;
 
 /// The rules of prose in the order of their names.
-pub(crate) const ALL: &[&Definition] = &[
+pub(crate) static ALL: &[&Rule] = &[
     &ambiguity::AMBIGUITY,
     &anthropomorphism::ANTHROPOMORPHISM,
     &assistant::ASSISTANT,

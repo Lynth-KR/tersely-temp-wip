@@ -1,22 +1,47 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const PHRASAL_VERBS: Definition = Definition {
-    name: "PhrasalVerbs",
-    reports_as: None,
-    description: "An idiomatic phrasal verb.",
-    notes: &[
-        "Avoid idiomatic phrasal verbs.",
-        "Use the one verb that states the action.",
-        "Each token is a verb, up to two non-prepositional words, and a particle whose meaning is not the two words' meaning.",
-        "The one verb to use instead is in the comment of each token.",
-    ],
-    message: "An idiomatic phrasal verb: '%s'. Use the one verb that states the action.",
+pub(super) static PHRASAL_VERBS: Rule = Rule {
+    meta: Meta {
+        name: "PhrasalVerbs",
+        reports_as: None,
+        description: "An idiomatic phrasal verb.",
+        notes: &[
+            "Avoid idiomatic phrasal verbs.",
+            "Use the one verb that states the action.",
+            "Each token is a verb, up to two non-prepositional words, and a particle whose meaning is not the two words' meaning.",
+            "The one verb to use instead is in the comment of each token.",
+        ],
+        message: "An idiomatic phrasal verb: '%s'. Use the one verb that states the action.",
+        level: Severity::Error,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &[
+                "Set up the build directory.",
+                "Set it up before running tests.",
+                "Set the flag up before running tests.",
+                "Put the release off until Monday.",
+                "We carried out the measurement.",
+                "Do not leave out을 a step.",
+            ],
+            negative: &[
+                "Move each edge out of the cell.",
+                "Two items were left with none out of four.",
+                "User rules take precedence over defaults.",
+                "These tables hold data on each glyph.",
+                "Pass --made-up to filter generated names.",
+                "Count items in a list and avoid write out of bounds.",
+            ],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Error,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: true,
     tokens: &[
@@ -125,22 +150,4 @@ pub(super) const PHRASAL_VERBS: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &[
-            "Set up the build directory.",
-            "Set it up before running tests.",
-            "Set the flag up before running tests.",
-            "Put the release off until Monday.",
-            "We carried out the measurement.",
-            "Do not leave out을 a step.",
-        ],
-        negative: &[
-            "Move each edge out of the cell.",
-            "Two items were left with none out of four.",
-            "User rules take precedence over defaults.",
-            "These tables hold data on each glyph.",
-            "Pass --made-up to filter generated names.",
-            "Count items in a list and avoid write out of bounds.",
-        ],
-    },
-};
+});

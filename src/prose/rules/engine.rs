@@ -1,13 +1,112 @@
 // SPDX-License-Identifier: MIT
-//! This module compiles a rule and finds the matches of its tokens in a text.
+//! The matcher of the rules that are regular expressions compiles their tokens and finds the matches of the tokens in a
+//! text.
+
+use std::sync::OnceLock;
 
 use fancy_regex::{Regex, RegexBuilder};
 
-use crate::diagnostic::Severity;
 use crate::error::{Error, Result};
 
 use super::class::{WordClass, words_of};
-use super::definition::{Definition, Kind, Reads};
+use super::rule::{Hit, Matcher};
+use super::unit::UnitText;
+
+/// The way that a regex matcher reads the text of a unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// Each token is a regular expression, and each match of a token is a finding.
+    Existence,
+    /// Each token is a regular expression whose named groups must belong to a word class, and the rule reads one
+    /// sentence at a time.
+    Pattern,
+}
+
+/// The word class that a named group of a `pattern` rule belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Class {
+    /// The past forms and the past participles of English.
+    Participle,
+}
+
+/// What a rule that is a regular expression states: the tokens and the way that they read the text.
+pub(super) struct RegexSpec {
+    pub(super) kind: Kind,
+    /// Whether the classes of the tokens read ASCII only.
+    pub(super) ascii: bool,
+    pub(super) ignore_case: bool,
+    pub(super) tokens: &'static [&'static str],
+    /// A match that holds a word of these expressions is not a finding.
+    pub(super) exceptions: &'static [&'static str],
+    /// The word class of each named group of the tokens of a `pattern` rule.
+    pub(super) classes: &'static [(&'static str, Class)],
+}
+
+/// The matcher of a rule whose tokens are regular expressions, which compiles at the first unit that it reads.
+///
+/// A process that reads no prose pays for none of the rules.
+pub(crate) struct RegexMatcher {
+    spec: RegexSpec,
+    compiled: OnceLock<Compiled>,
+}
+
+impl RegexMatcher {
+    pub(super) const fn new(spec: RegexSpec) -> Self {
+        Self { spec, compiled: OnceLock::new() }
+    }
+
+    /// Returns the compiled tokens, which compile on the first call.
+    ///
+    /// A regular expression of a rule that fails here is a defect of the binary, and a test compiles each rule.
+    /// The run stops, because a rule that is silently off hides findings.
+    #[expect(clippy::expect_used, reason = "a rule that does not compile is a defect that a test rules out")]
+    pub(super) fn compiled(&self) -> &Compiled {
+        self.compiled.get_or_init(|| Compiled::compile(&self.spec, true).expect("a rule compiles"))
+    }
+
+    #[cfg(test)]
+    pub(super) fn spec(&self) -> &RegexSpec {
+        &self.spec
+    }
+}
+
+impl Matcher for RegexMatcher {
+    fn kind(&self) -> &'static str {
+        "regex"
+    }
+
+    fn prepare(&self) {
+        self.compiled();
+    }
+
+    /// A rule of the kind `pattern` reads one sentence at a time, so no match crosses the boundary of two sentences.
+    fn find(&self, unit: &UnitText<'_>, out: &mut Vec<Hit>) {
+        let compiled = self.compiled();
+        match self.spec.kind {
+            Kind::Existence => {
+                out.extend(compiled.find(unit.text).into_iter().map(|(start, end)| Hit::new(start, end)));
+            }
+            Kind::Pattern => {
+                for window in unit.sentences().iter() {
+                    let Some(sentence) = unit.text.get(window.start..window.end) else {
+                        continue;
+                    };
+                    out.extend(
+                        compiled
+                            .find(sentence)
+                            .into_iter()
+                            .map(|(start, end)| Hit::new(window.start + start, window.start + end)),
+                    );
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn as_regex(&self) -> Option<&RegexMatcher> {
+        Some(self)
+    }
+}
 
 /// A regular expression of a rule, with the word class of each named group that it holds.
 struct Token {
@@ -41,14 +140,8 @@ impl Token {
     }
 }
 
-/// A rule of `files/`, compiled.
-pub(super) struct Rule {
-    /// The name that the findings of the rule show.
-    pub(super) reports_as: &'static str,
-    pub(super) severity: Severity,
-    pub(super) kind: Kind,
-    pub(super) reads: Reads,
-    pub(super) message: &'static str,
+/// The tokens of a rule, compiled.
+pub(super) struct Compiled {
     /// Whether the rule reads the text in lowercase ASCII, because its case folds for ASCII only.
     folds: bool,
     tokens: Vec<Token>,
@@ -115,59 +208,43 @@ pub(super) fn build(pattern: &str, ignore_case: bool, ascii: bool, seek: bool) -
         .map_err(|err| Error::config(format!("the expression {pattern:?}: {err}")))
 }
 
-impl Rule {
-    pub(super) fn compile(definition: &Definition, seek: bool) -> Result<Self> {
-        let name = definition.name;
-        let wrap = |err: Error| Error::config(format!("the rule {name}: {err}"));
-        let fail = |message: String| wrap(Error::config(message));
-        if definition.tokens.is_empty() {
-            return Err(fail("no tokens".to_string()));
+impl Compiled {
+    pub(super) fn compile(spec: &RegexSpec, seek: bool) -> Result<Self> {
+        if spec.tokens.is_empty() {
+            return Err(Error::config("no tokens"));
         }
-        if definition.kind == Kind::Existence && !definition.classes.is_empty() {
-            return Err(fail("an existence rule has no word classes".to_string()));
+        if spec.kind == Kind::Existence && !spec.classes.is_empty() {
+            return Err(Error::config("an existence rule has no word classes"));
         }
-        let folds = definition.ignore_case && definition.ascii;
+        let folds = spec.ignore_case && spec.ascii;
         let spell = |pattern: &str| if folds { lowercase_pattern(pattern) } else { pattern.to_string() };
         let mut tokens = Vec::new();
         let mut used = Vec::new();
-        for pattern in definition.tokens {
-            let regex =
-                build(&spell(pattern), definition.ignore_case && !folds, definition.ascii, seek).map_err(wrap)?;
+        for pattern in spec.tokens {
+            let regex = build(&spell(pattern), spec.ignore_case && !folds, spec.ascii, seek)?;
             let mut classes = Vec::new();
             for group in regex.capture_names().flatten() {
-                if let Some((named, class)) = definition.classes.iter().find(|(named, _)| *named == group) {
-                    classes.push((group.to_string(), words_of(*class).map_err(wrap)?));
+                if let Some((named, class)) = spec.classes.iter().find(|(named, _)| *named == group) {
+                    classes.push((group.to_string(), words_of(*class)?));
                     used.push(*named);
                 }
             }
             tokens.push(Token { regex, classes });
         }
-        if let Some((group, _)) = definition.classes.iter().find(|(group, _)| !used.contains(group)) {
-            return Err(fail(format!("no token has the group {group}")));
+        if let Some((group, _)) = spec.classes.iter().find(|(group, _)| !used.contains(group)) {
+            return Err(Error::config(format!("no token has the group {group}")));
         }
-        let exception = if definition.exceptions.is_empty() {
+        let exception = if spec.exceptions.is_empty() {
             None
         } else {
-            Some(
-                build(
-                    &spell(&format!(r"\b(?:{})\b", definition.exceptions.join("|"))),
-                    definition.ignore_case && !folds,
-                    definition.ascii,
-                    seek,
-                )
-                .map_err(wrap)?,
-            )
+            Some(build(
+                &spell(&format!(r"\b(?:{})\b", spec.exceptions.join("|"))),
+                spec.ignore_case && !folds,
+                spec.ascii,
+                seek,
+            )?)
         };
-        Ok(Self {
-            reports_as: definition.reports_as(),
-            severity: definition.level,
-            kind: definition.kind,
-            reads: definition.reads,
-            folds,
-            message: definition.message,
-            tokens,
-            exception,
-        })
+        Ok(Self { folds, tokens, exception })
     }
 
     /// Returns the matches of the rule in `text`, as byte ranges, in the order of their starts.

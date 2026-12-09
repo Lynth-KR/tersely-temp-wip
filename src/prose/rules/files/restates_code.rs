@@ -1,22 +1,37 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const RESTATES_CODE: Definition = Definition {
-    name: "RestatesCode",
-    reports_as: None,
-    description: "A comment that repeats the code.",
-    notes: &[
-        "Docstrings and comments that paraphrase the line below them.",
-        "A comment earns its place by saying something that the code cannot say.",
-        "For example, it says why the code takes this approach, what breaks otherwise, or which constraint forced the shape.",
-        "A comment that re-reads the signature in prose costs a line and pays nothing.",
-    ],
-    message: "'%s' repeats the code. Rewrite the sentence to remove the repetition and keep each claim the reader needs.",
+pub(super) static RESTATES_CODE: Rule = Rule {
+    meta: Meta {
+        name: "RestatesCode",
+        reports_as: None,
+        description: "A comment that repeats the code.",
+        notes: &[
+            "Docstrings and comments that paraphrase the line below them.",
+            "A comment earns its place by saying something that the code cannot say.",
+            "For example, it says why the code takes this approach, what breaks otherwise, or which constraint forced the shape.",
+            "A comment that re-reads the signature in prose costs a line and pays nothing.",
+        ],
+        message: "'%s' repeats the code. Rewrite the sentence to remove the repetition and keep each claim the reader needs.",
+        level: Severity::Error,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["This function returns the merged font.", "Iterate over all glyphs in the table."],
+            negative: &[
+                "Return early because an empty table breaks FreeType.",
+                "Skip the record that this function returns.",
+                "This function does neither, because callers expect raw units.",
+            ],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Error,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: true,
     tokens: &[
@@ -33,12 +48,4 @@ pub(super) const RESTATES_CODE: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["This function returns the merged font.", "Iterate over all glyphs in the table."],
-        negative: &[
-            "Return early because an empty table breaks FreeType.",
-            "Skip the record that this function returns.",
-            "This function does neither, because callers expect raw units.",
-        ],
-    },
-};
+});

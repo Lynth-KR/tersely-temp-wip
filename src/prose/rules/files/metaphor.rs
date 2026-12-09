@@ -1,30 +1,48 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const METAPHOR: Definition = Definition {
-    name: "Metaphor",
-    reports_as: None,
-    description: "An analogy in place of a mechanism.",
-    notes: &[
-        "Metaphor in place of mechanism.",
-        "The failure this rule exists for:",
-        "```",
-        "Reads as the provenance for the firm grain-matched against the fund.",
-        "Load bearing against the user's request for firm context.",
-        "```",
-        "Every word is English, but none of them say what the code does.",
-        "An agent reaches for analogy when it summarizes rather than explains.",
-        "So these phrases cluster exactly where a comment is least useful.",
-        "To test a flagged line, delete it.",
-        "If the reader lost nothing, the line was decoration.",
-        "If the reader lost the reason, rewrite the line with the mechanism named.",
-    ],
-    message: "Metaphor instead of mechanism: '%s'. Say what it does.",
+pub(super) static METAPHOR: Rule = Rule {
+    meta: Meta {
+        name: "Metaphor",
+        reports_as: None,
+        description: "An analogy in place of a mechanism.",
+        notes: &[
+            "Metaphor in place of mechanism.",
+            "The failure this rule exists for:",
+            "```",
+            "Reads as the provenance for the firm grain-matched against the fund.",
+            "Load bearing against the user's request for firm context.",
+            "```",
+            "Every word is English, but none of them say what the code does.",
+            "An agent reaches for analogy when it summarizes rather than explains.",
+            "So these phrases cluster exactly where a comment is least useful.",
+            "To test a flagged line, delete it.",
+            "If the reader lost nothing, the line was decoration.",
+            "If the reader lost the reason, rewrite the line with the mechanism named.",
+        ],
+        message: "Metaphor instead of mechanism: '%s'. Say what it does.",
+        level: Severity::Error,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["You can think of this queue as a ring.", "This field acts as a lock."],
+            negative: &[
+                "This queue stores items in a fixed-size ring.",
+                "This field guards concurrent writes.",
+                "The parser reads the value as a float.",
+                "The parser reads the header as an integer.",
+                "Store a sentinel byte at the end.",
+                "Return the sentinel if the option has no default.",
+            ],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Error,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: true,
     tokens: &[
@@ -53,15 +71,4 @@ pub(super) const METAPHOR: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["You can think of this queue as a ring.", "This field acts as a lock."],
-        negative: &[
-            "This queue stores items in a fixed-size ring.",
-            "This field guards concurrent writes.",
-            "The parser reads the value as a float.",
-            "The parser reads the header as an integer.",
-            "Store a sentinel byte at the end.",
-            "Return the sentinel if the option has no default.",
-        ],
-    },
-};
+});

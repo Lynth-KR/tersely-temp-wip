@@ -1,20 +1,31 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const VOCABULARY: Definition = Definition {
-    name: "Vocabulary",
-    reports_as: None,
-    description: "A phrase that marks generated text.",
-    notes: &[
-        "Note on whitespace: every multi-word pattern uses `\\s+` rather than a literal space.",
-        "Markdown prose is usually hard-wrapped, so a literal space fails silently on a phrase that straddles a line break.",
-    ],
-    message: "Stock word: '%s'. Use the plain word that says what it means, or cut it.",
+pub(super) static VOCABULARY: Rule = Rule {
+    meta: Meta {
+        name: "Vocabulary",
+        reports_as: None,
+        description: "A phrase that marks generated text.",
+        notes: &[
+            "Note on whitespace: every multi-word pattern uses `\\s+` rather than a literal space.",
+            "Markdown prose is usually hard-wrapped, so a literal space fails silently on a phrase that straddles a line break.",
+        ],
+        message: "Stock word: '%s'. Use the plain word that says what it means, or cut it.",
+        level: Severity::Error,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["Let's dive in and unlock the power of fonts.", "This change is a game-changer."],
+            negative: &["Read the configuration and load each font."],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Error,
-    reads: Reads::Default,
     ascii: true,
     ignore_case: true,
     tokens: &[
@@ -56,8 +67,4 @@ pub(super) const VOCABULARY: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["Let's dive in and unlock the power of fonts.", "This change is a game-changer."],
-        negative: &["Read the configuration and load each font."],
-    },
-};
+});

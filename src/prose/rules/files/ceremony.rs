@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const CEREMONY: Definition = Definition {
-    name: "Ceremony",
-    reports_as: None,
-    description: "A frame before the point, such as Note that.",
-    notes: &[
-        "Throat-clearing before the actual point.",
-        "`Note that`, `Under the hood`, and `At a high level` each announce that an explanation is coming.",
-        "Such a phrase is not the explanation itself.",
-        "Cut the frame and keep the sentence, which survives every time.",
-    ],
-    message: "Throat-clearing: '%s'. Cut the frame, keep the point.",
+pub(super) static CEREMONY: Rule = Rule {
+    meta: Meta {
+        name: "Ceremony",
+        reports_as: None,
+        description: "A frame before the point, such as Note that.",
+        notes: &[
+            "Throat-clearing before the actual point.",
+            "`Note that`, `Under the hood`, and `At a high level` each announce that an explanation is coming.",
+            "Such a phrase is not the explanation itself.",
+            "Cut the frame and keep the sentence, which survives every time.",
+        ],
+        message: "Throat-clearing: '%s'. Cut the frame, keep the point.",
+        level: Severity::Suggestion,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["Note that the cache clears on restart.", "Under the hood, the solver runs twice."],
+            negative: &["The cache clears on restart.", "The solver runs twice."],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Suggestion,
-    reads: Reads::Default,
     ascii: false,
     ignore_case: true,
     tokens: &[
@@ -43,8 +54,4 @@ pub(super) const CEREMONY: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["Note that the cache clears on restart.", "Under the hood, the solver runs twice."],
-        negative: &["The cache clears on restart.", "The solver runs twice."],
-    },
-};
+});

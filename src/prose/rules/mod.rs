@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! The rules of prose.
 //!
-//! A rule is a constant of the type `Definition`, which its own module in `files/` holds.
-//! It has the message, the level, the examples and the regular expressions of the rule.
+//! A rule is a static of the type `Rule`, which its own module in `files/` holds.
+//! It is a `Meta` and a `Matcher`.
+//! The `Meta` holds the message, the level and the examples.
+//! The `Matcher` finds the hits of the rule in the text of a unit.
 //! The rule `Terms` comes from the `[terms]` of the configuration.
-//! The expressions run on `fancy-regex`.
-//! A rule compiles once for the process, at the first unit that it reads, and `Terms` once for each table of terms.
+//! A matcher builds what it needs once for the process, at the first unit that it reads, and `Terms` once for each
+//! table of terms.
 //!
+//! The expressions of the regex matcher run on `fancy-regex`.
 //! The classes of Rust differ from RE2, on which the first versions of the rules ran.
 //! By default `\w`, `\d`, `\s` and `\b` read Unicode, and `(?i)` folds the case of every script.
 //! A rule with `ascii: true` reads ASCII as RE2 did.
@@ -17,13 +20,15 @@
 //! A rule is right when its examples pass, and an example shows each difference that matters.
 
 mod class;
-mod definition;
 mod engine;
 mod files;
+mod rule;
 mod terms;
+mod unit;
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use rayon::prelude::*;
 
@@ -32,18 +37,21 @@ use crate::document::Span;
 use crate::error::Result;
 use crate::prose::Scope;
 
-pub(crate) use definition::Definition;
-use definition::Kind;
-use engine::Rule;
-pub(crate) use files::ALL as DEFINITIONS;
+pub(crate) use files::ALL as RULES;
+use rule::Hit;
+pub(crate) use rule::Rule;
 use terms::TermsRule;
 pub(crate) use terms::alias_map;
+use unit::UnitText;
 
 /// The name of the rule that the `[terms]` of the configuration define.
 pub(crate) use crate::assets::TERMS;
 
 /// The description of the rule `Terms`, which has no file.
 pub(crate) const TERMS_DESCRIPTION: &str = "A name that the project replaces with its own term.";
+
+/// The kind that `tersely rules` shows for the rule `Terms`.
+pub(crate) const TERMS_KIND: &str = "regex";
 
 /// One finding of a rule in the text of a unit.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,39 +66,18 @@ pub(crate) struct RuleMatch {
     pub(crate) replacement: Option<String>,
 }
 
-/// A rule of `files/`, which compiles at the first unit that it reads.
+/// Returns the rules of `files/` in the order of their names, and builds their matchers on all cores at the first call.
 ///
-/// A process that reads no prose pays for none of the rules.
-struct Slot {
-    definition: &'static Definition,
-    rule: OnceLock<Rule>,
-}
-
-impl Slot {
-    /// Returns the rule, which compiles on the first call.
-    ///
-    /// A regular expression of a rule that fails here is a defect of the binary, and a test compiles each rule.
-    /// The run stops, because a rule that is silently off hides findings.
-    #[expect(clippy::expect_used, reason = "a rule that does not compile is a defect that a test rules out")]
-    fn rule(&self) -> &Rule {
-        self.rule.get_or_init(|| Rule::compile(self.definition, true).expect("a rule compiles"))
+/// The build runs on all cores, because one process pays for it at the first unit.
+/// Two threads that call it at once can both run the build, and a matcher builds once.
+/// A lock around the build stops a worker of the pool that the build needs.
+fn builtin() -> &'static [&'static Rule] {
+    static PREPARED: AtomicBool = AtomicBool::new(false);
+    if !PREPARED.load(Ordering::Acquire) {
+        RULES.par_iter().for_each(|rule| rule.matcher.prepare());
+        PREPARED.store(true, Ordering::Release);
     }
-}
-
-static SLOTS: LazyLock<Vec<Slot>> =
-    LazyLock::new(|| DEFINITIONS.iter().map(|&definition| Slot { definition, rule: OnceLock::new() }).collect());
-
-/// Returns the rules of `files/` in the order of their names, and compiles the ones that are not yet, on all cores.
-///
-/// The compile runs on all cores, because one process pays for it at the first unit.
-fn builtin() -> impl Iterator<Item = &'static Rule> {
-    let slots = SLOTS.as_slice();
-    if slots.iter().any(|slot| slot.rule.get().is_none()) {
-        slots.par_iter().for_each(|slot| {
-            slot.rule();
-        });
-    }
-    slots.iter().map(Slot::rule)
+    RULES
 }
 
 /// The tables of `[terms]` that the process has compiled.
@@ -126,37 +113,25 @@ impl Rules {
     /// Returns the findings in `text`, which is the text of a unit of the kind `scope`, in the order of their starts.
     ///
     /// A rule reads the text where its scope says.
-    /// A rule of the kind `pattern` reads one sentence of `sentences` at a time.
-    /// So no match crosses the boundary of two sentences.
-    /// Where the caller gives no sentence, the whole text is one sentence.
+    /// A matcher that reads sentences reads the `sentences`, or the whole text as one sentence where the caller gives
+    /// none.
     /// Two findings of one rule at one start are one finding.
     pub(crate) fn check(&self, text: &str, scope: Scope, sentences: &[Span]) -> Vec<RuleMatch> {
+        let unit = UnitText::new(text, scope, sentences);
         let mut found = Vec::new();
-        for rule in builtin().filter(|rule| rule.reads.reads(scope)) {
-            let severity = rule.severity;
-            let message = |matched: &str| rule.message.replacen("%s", &one_line(matched), 1);
-            let mut push = |start: usize, end: usize| {
-                let matched = text.get(start..end).unwrap_or_default();
+        let mut hits: Vec<Hit> = Vec::new();
+        for rule in builtin().iter().filter(|rule| rule.meta.reads.reads(unit.scope)) {
+            hits.clear();
+            rule.matcher.find(&unit, &mut hits);
+            for hit in &hits {
+                let matched = hit.arg.as_deref().unwrap_or_else(|| text.get(hit.start..hit.end).unwrap_or_default());
                 found.push(RuleMatch {
-                    rule: rule.reports_as,
-                    severity,
-                    span: Span::new(start, end),
-                    message: message(matched),
+                    rule: rule.reports_as(),
+                    severity: rule.meta.level,
+                    span: Span::new(hit.start, hit.end),
+                    message: rule.meta.message.replacen("%s", &one_line(matched), 1),
                     replacement: None,
                 });
-            };
-            match rule.kind {
-                Kind::Existence => rule.find(text).into_iter().for_each(|(start, end)| push(start, end)),
-                Kind::Pattern => {
-                    for window in sentence_windows(text, sentences) {
-                        let Some(sentence) = text.get(window.start..window.end) else {
-                            continue;
-                        };
-                        for (start, end) in rule.find(sentence) {
-                            push(window.start + start, window.start + end);
-                        }
-                    }
-                }
             }
         }
         if let Some(terms) = &self.terms {
@@ -195,34 +170,32 @@ pub(crate) fn one_line(text: &str) -> String {
     out
 }
 
-/// Returns the sentences that a rule of the kind `pattern` reads.
-/// They are `sentences`, or the whole text where the caller gives none.
-fn sentence_windows(text: &str, sentences: &[Span]) -> Vec<Span> {
-    if sentences.is_empty() { vec![Span::new(0, text.len())] } else { sentences.to_vec() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::document::markdown_segment;
     use crate::prose::markdown::Markdown;
     use crate::prose::read_segments;
-    use definition::{Class, Examples, Reads};
-    use engine::build;
+    use engine::{Class, Compiled, Kind, RegexMatcher, RegexSpec, build};
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 
-    struct Compiled {
-        definitions: &'static [&'static Definition],
-        rules: Vec<&'static Rule>,
+    /// Returns the matchers that are regular expressions, with the rules that hold them.
+    fn regex_rules() -> Vec<(&'static Rule, &'static RegexMatcher)> {
+        RULES.iter().filter_map(|rule| rule.matcher.as_regex().map(|matcher| (*rule, matcher))).collect()
     }
 
-    fn compiled() -> Compiled {
-        Compiled { definitions: DEFINITIONS, rules: builtin().collect() }
+    /// Returns the hits of `rule` in the text of an example, as byte ranges.
+    fn hits_of(rule: &Rule, example: &str) -> Vec<(usize, usize)> {
+        let (scope, text, sentences) = read_example(example);
+        let unit = UnitText::new(&text, scope, &sentences);
+        let mut hits = Vec::new();
+        rule.matcher.find(&unit, &mut hits);
+        hits.iter().map(|hit| (hit.start, hit.end)).collect()
     }
 
-    fn compile(definition: &Definition) -> Result<Rule> {
-        Rule::compile(definition, true)
+    fn compile(spec: &RegexSpec) -> Result<Compiled> {
+        Compiled::compile(spec, true)
     }
 
     fn plain() -> Result<Rules> {
@@ -233,22 +206,14 @@ mod tests {
         vec![Span::new(0, text.len())]
     }
 
-    /// A rule of the existence kind without tokens, from which the tests make their rules.
-    const BLANK: Definition = Definition {
-        name: "Test",
-        reports_as: None,
-        description: "d",
-        notes: &[],
-        message: "m",
+    /// A regex matcher of the existence kind without tokens, from which the tests make their matchers.
+    const BLANK: RegexSpec = RegexSpec {
         kind: Kind::Existence,
-        level: Severity::Error,
-        reads: Reads::Default,
         ascii: false,
         ignore_case: false,
         tokens: &[],
         exceptions: &[],
         classes: &[],
-        examples: Examples { positive: &[], negative: &[] },
     };
 
     /// Returns the scope, the text and the sentences that a rule reads in the Markdown line `example`.
@@ -286,10 +251,9 @@ mod tests {
 
     #[test]
     fn lowercase_text_and_expressions_find_what_the_folding_expressions_find() -> TestResult {
-        let definitions = DEFINITIONS;
         let mut texts = documentation_lines()?;
-        for definition in definitions {
-            for example in definition.examples.positive.iter().chain(definition.examples.negative) {
+        for rule in RULES {
+            for example in rule.meta.examples.positive.iter().chain(rule.meta.examples.negative) {
                 texts.push(read_example(example).1);
                 texts.push(format!("THEN {} Then {}.", example.to_uppercase(), example));
             }
@@ -302,18 +266,19 @@ mod tests {
                 .map(|found| (found.start(), found.end()))
                 .collect()
         };
-        for definition in definitions.iter().filter(|definition| definition.ignore_case && definition.ascii) {
-            let exceptions =
-                (!definition.exceptions.is_empty()).then(|| format!(r"\b(?:{})\b", definition.exceptions.join("|")));
-            for pattern in definition.tokens.iter().copied().chain(exceptions.as_deref()) {
+        for (_, matcher) in
+            regex_rules().into_iter().filter(|(_, matcher)| matcher.spec().ignore_case && matcher.spec().ascii)
+        {
+            let spec = matcher.spec();
+            let exceptions = (!spec.exceptions.is_empty()).then(|| format!(r"\b(?:{})\b", spec.exceptions.join("|")));
+            for pattern in spec.tokens.iter().copied().chain(exceptions.as_deref()) {
                 let folding = build(pattern, true, true, true)?;
                 let lowercase = build(&engine::lowercase_pattern(pattern), false, true, true)?;
                 for text in &texts {
                     assert_eq!(
                         ranges(&folding, text),
                         ranges(&lowercase, &text.to_ascii_lowercase()),
-                        "{}: {pattern:?} in {text:?}",
-                        definition.name
+                        "{pattern:?} in {text:?}"
                     );
                 }
             }
@@ -332,20 +297,18 @@ mod tests {
 
     #[test]
     fn the_seek_filter_finds_what_the_search_without_it_finds() -> TestResult {
-        let compiled = compiled();
-        let unfiltered: Vec<Rule> =
-            compiled.definitions.iter().map(|definition| Rule::compile(definition, false)).collect::<Result<_>>()?;
         let mut texts = documentation_lines()?;
-        for definition in compiled.definitions {
-            for example in definition.examples.positive.iter().chain(definition.examples.negative) {
+        for rule in RULES {
+            for example in rule.meta.examples.positive.iter().chain(rule.meta.examples.negative) {
                 texts.push(read_example(example).1);
                 texts.push(format!("Then the {example} Then {example}."));
             }
         }
         assert!(texts.len() > 3000);
-        for text in &texts {
-            for ((definition, seek), plain) in compiled.definitions.iter().zip(&compiled.rules).zip(&unfiltered) {
-                assert_eq!(seek.find(text), plain.find(text), "{}: {text:?}", definition.name);
+        for (rule, matcher) in regex_rules() {
+            let unfiltered = Compiled::compile(matcher.spec(), false)?;
+            for text in &texts {
+                assert_eq!(matcher.compiled().find(text), unfiltered.find(text), "{}: {text:?}", rule.meta.name);
             }
         }
         Ok(())
@@ -353,22 +316,30 @@ mod tests {
 
     #[test]
     fn the_files_define_the_thirty_two_rules_and_two_report_as_passive_voice() -> TestResult {
-        let all = DEFINITIONS;
+        let all = RULES;
         assert_eq!(all.len(), 32);
-        let names: Vec<&str> = all.iter().map(|definition| definition.name).collect();
+        let names: Vec<&str> = all.iter().map(|rule| rule.meta.name).collect();
         assert!(names.windows(2).all(|pair| pair[0] < pair[1]), "the files are not in the order of their names");
         let passive: Vec<&str> =
-            all.iter().filter(|definition| definition.reports_as() == "PassiveVoice").map(|d| d.name).collect();
+            all.iter().filter(|rule| rule.reports_as() == "PassiveVoice").map(|rule| rule.meta.name).collect();
         assert_eq!(passive, ["PassiveGet", "PassiveVoice"]);
-        // The compiler checks that `reports_as` is a `Definition`, and this checks that the list holds it and that it
-        // reports under its own name.
-        for definition in all {
-            if let Some(other) = definition.reports_as {
-                assert!(all.iter().any(|known| known.name == other.name), "{} reports as no rule", definition.name);
-                assert!(other.reports_as.is_none(), "{} reports as a rule that reports as another", definition.name);
+        // The compiler checks that `reports_as` is a `Rule`, and this checks that the list holds it and that it reports
+        // under its own name.
+        for rule in all {
+            if let Some(other) = rule.meta.reports_as {
+                assert!(
+                    all.iter().any(|known| known.meta.name == other.meta.name),
+                    "{} reports as no rule",
+                    rule.meta.name
+                );
+                assert!(
+                    other.meta.reports_as.is_none(),
+                    "{} reports as a rule that reports as another",
+                    rule.meta.name
+                );
             }
         }
-        assert!(all.iter().all(|definition| !definition.description.is_empty() && !definition.notes.is_empty()));
+        assert!(all.iter().all(|rule| !rule.meta.description.is_empty() && !rule.meta.notes.is_empty()));
         // Each module of `files/` has the name of its rule in snake case.
         let snake = |name: &str| {
             name.char_indices().fold(String::new(), |mut out, (index, ch)| {
@@ -390,23 +361,21 @@ mod tests {
             }
         }
         modules.sort();
-        assert_eq!(modules, all.iter().map(|definition| snake(definition.name)).collect::<Vec<_>>());
+        assert_eq!(modules, all.iter().map(|rule| snake(rule.meta.name)).collect::<Vec<_>>());
         Ok(())
     }
 
     #[test]
     fn each_rule_reports_the_positive_examples_of_its_module_and_none_of_the_negative() {
-        let compiled = compiled();
-        for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
-            assert!(!definition.examples.positive.is_empty(), "{} has no positive example", definition.name);
-            assert!(!definition.examples.negative.is_empty(), "{} has no negative example", definition.name);
-            for example in definition.examples.positive {
-                let (_, text, _) = read_example(example);
-                assert!(!rule.find(&text).is_empty(), "{} reads nothing in {example:?}", definition.name);
+        for rule in RULES {
+            let name = rule.meta.name;
+            assert!(!rule.meta.examples.positive.is_empty(), "{name} has no positive example");
+            assert!(!rule.meta.examples.negative.is_empty(), "{name} has no negative example");
+            for example in rule.meta.examples.positive {
+                assert!(!hits_of(rule, example).is_empty(), "{name} reads nothing in {example:?}");
             }
-            for example in definition.examples.negative {
-                let (_, text, _) = read_example(example);
-                assert_eq!(rule.find(&text), [], "{} reads {example:?}", definition.name);
+            for example in rule.meta.examples.negative {
+                assert_eq!(hits_of(rule, example), [], "{name} reads {example:?}");
             }
         }
     }
@@ -414,21 +383,16 @@ mod tests {
     #[test]
     fn the_rules_report_each_positive_example_under_their_name_in_the_scope_that_they_read() -> TestResult {
         let rules = plain()?;
-        let compiled = compiled();
-        for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
-            for example in definition.examples.positive {
+        for rule in RULES {
+            for example in rule.meta.examples.positive {
                 let (scope, text, sentences) = read_example(example);
                 assert!(
-                    rule.reads.reads(scope),
+                    rule.meta.reads.reads(scope),
                     "{} does not read the scope {scope:?} of {example:?}",
-                    definition.name
+                    rule.meta.name
                 );
                 let found = rules.check(&text, scope, &sentences);
-                assert!(
-                    found.iter().any(|m| m.rule == definition.reports_as()),
-                    "{} misses {example:?}",
-                    definition.name
-                );
+                assert!(found.iter().any(|m| m.rule == rule.reports_as()), "{} misses {example:?}", rule.meta.name);
                 assert!(found.iter().all(|m| m.replacement.is_none()));
             }
         }
@@ -458,7 +422,7 @@ mod tests {
         let found = plain()?.check(text, Scope::Paragraph, &whole(text));
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].rule, found[0].severity), ("Ambiguity", Severity::Error));
-        let levels: Vec<(&str, Severity)> = DEFINITIONS.iter().map(|d| (d.name, d.level)).collect();
+        let levels: Vec<(&str, Severity)> = RULES.iter().map(|rule| (rule.meta.name, rule.meta.level)).collect();
         assert!(
             levels.contains(&("Ambiguity", Severity::Error)) && levels.contains(&("PassiveGet", Severity::Warning))
         );
@@ -544,7 +508,7 @@ mod tests {
     #[test]
     fn the_tokens_of_a_rule_pick_the_match_that_one_expression_with_alternatives_picks() -> TestResult {
         // The third token has a look-ahead, so the rule searches the tokens one by one and merges the matches.
-        let rule = compile(&Definition { tokens: &["ab", "abc", "b(?!x)", "[a-c]x"], ignore_case: true, ..BLANK })?;
+        let rule = compile(&RegexSpec { tokens: &["ab", "abc", "b(?!x)", "[a-c]x"], ignore_case: true, ..BLANK })?;
         let joined = build("(?:ab|abc|b(?!x)|[a-c]x)", true, false, false)?;
         for text in ["abc ab ABC bx cx b", "bbb", "", "xyz", "ab\nabx", "a b ab bx"] {
             let want: Vec<(usize, usize)> = joined
@@ -558,24 +522,19 @@ mod tests {
 
     #[test]
     fn the_rules_of_plain_tokens_find_what_one_expression_of_their_tokens_finds_in_the_examples() -> TestResult {
-        let compiled = compiled();
-        for (definition, rule) in compiled.definitions.iter().zip(&compiled.rules) {
-            if rule.kind != Kind::Existence || !definition.exceptions.is_empty() {
+        for (rule, matcher) in regex_rules() {
+            let spec = matcher.spec();
+            if spec.kind != Kind::Existence || !spec.exceptions.is_empty() {
                 continue;
             }
-            let joined = build(
-                &format!("(?:{})", definition.tokens.join("|")),
-                definition.ignore_case,
-                definition.ascii,
-                false,
-            )?;
-            for example in definition.examples.positive.iter().chain(definition.examples.negative) {
+            let joined = build(&format!("(?:{})", spec.tokens.join("|")), spec.ignore_case, spec.ascii, false)?;
+            for example in rule.meta.examples.positive.iter().chain(rule.meta.examples.negative) {
                 let (_, text, _) = read_example(example);
                 let want: Vec<(usize, usize)> = joined
                     .find_iter(&text)
                     .map(|found| found.map(|m| (m.start(), m.end())))
                     .collect::<std::result::Result<_, _>>()?;
-                assert_eq!(rule.find(&text), want, "{}: {example:?}", definition.name);
+                assert_eq!(matcher.compiled().find(&text), want, "{}: {example:?}", rule.meta.name);
             }
         }
         Ok(())
@@ -583,12 +542,12 @@ mod tests {
 
     #[test]
     fn an_exception_drops_a_match_that_holds_it_and_the_match_still_covers_its_text() -> TestResult {
-        let rule = compile(&Definition { tokens: &[r"\w+_\w+"], exceptions: &["GitHub", "x86_64"], ..BLANK })?;
+        let rule = compile(&RegexSpec { tokens: &[r"\w+_\w+"], exceptions: &["GitHub", "x86_64"], ..BLANK })?;
         assert_eq!(rule.find("a_b x86_64 c_d"), [(0, 3), (11, 14)]);
-        let rule = compile(&Definition { tokens: &[r"\w+", "b c"], exceptions: &["a"], ..BLANK })?;
+        let rule = compile(&RegexSpec { tokens: &[r"\w+", "b c"], exceptions: &["a"], ..BLANK })?;
         assert_eq!(rule.find("a b c"), [(2, 3), (4, 5)]);
         // The case matters unless the rule folds it.
-        let case = |ignore_case| compile(&Definition { tokens: &[r"\w+"], exceptions: &["a"], ignore_case, ..BLANK });
+        let case = |ignore_case| compile(&RegexSpec { tokens: &[r"\w+"], exceptions: &["a"], ignore_case, ..BLANK });
         assert_eq!(case(false)?.find("A"), [(0, 1)]);
         assert_eq!(case(true)?.find("A"), []);
         Ok(())
@@ -596,7 +555,7 @@ mod tests {
 
     #[test]
     fn a_pattern_token_that_fails_its_class_searches_on_one_character_after_its_start() -> TestResult {
-        let rule = compile(&Definition {
+        let rule = compile(&RegexSpec {
             kind: Kind::Pattern,
             tokens: &[r"\b(?P<w>\w+)\s+\w+"],
             classes: &[("w", Class::Participle)],
@@ -609,12 +568,12 @@ mod tests {
     #[test]
     fn a_rule_with_a_wrong_token_or_group_is_an_error() {
         let pattern = |token: &'static [&'static str], classes| {
-            compile(&Definition { kind: Kind::Pattern, tokens: token, classes, ..BLANK })
+            compile(&RegexSpec { kind: Kind::Pattern, tokens: token, classes, ..BLANK })
         };
-        assert!(compile(&Definition { tokens: &["("], ..BLANK }).is_err());
+        assert!(compile(&RegexSpec { tokens: &["("], ..BLANK }).is_err());
         assert!(compile(&BLANK).is_err());
         assert!(pattern(&["(?P<w>a)"], &[("w", Class::Participle)]).is_ok());
-        assert!(compile(&Definition { tokens: &["(?P<w>a)"], classes: &[("w", Class::Participle)], ..BLANK }).is_err());
+        assert!(compile(&RegexSpec { tokens: &["(?P<w>a)"], classes: &[("w", Class::Participle)], ..BLANK }).is_err());
         assert!(pattern(&["a"], &[("w", Class::Participle)]).is_err());
     }
 

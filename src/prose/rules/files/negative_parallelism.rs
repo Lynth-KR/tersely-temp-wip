@@ -1,22 +1,37 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::definition::{Definition, Examples, Kind, Reads};
+use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
-pub(super) const NEGATIVE_PARALLELISM: Definition = Definition {
-    name: "NegativeParallelism",
-    reports_as: None,
-    description: "The pattern It is not just X, it is Y.",
-    notes: &[
-        "The construction `It's not just X — it's Y.` is the most reliable structural tell.",
-        "It survives every vocabulary filter, because none of the words are unusual.",
-        "The gap classes below allow newlines.",
-        "This construction almost always straddles a line break in hard-wrapped prose.",
-    ],
-    message: "Negative parallelism: '%s'. State each distinct claim directly.",
+pub(super) static NEGATIVE_PARALLELISM: Rule = Rule {
+    meta: Meta {
+        name: "NegativeParallelism",
+        reports_as: None,
+        description: "The pattern It is not just X, it is Y.",
+        notes: &[
+            "The construction `It's not just X — it's Y.` is the most reliable structural tell.",
+            "It survives every vocabulary filter, because none of the words are unusual.",
+            "The gap classes below allow newlines.",
+            "This construction almost always straddles a line break in hard-wrapped prose.",
+        ],
+        message: "Negative parallelism: '%s'. State each distinct claim directly.",
+        level: Severity::Error,
+        reads: Reads::Default,
+        examples: Examples {
+            positive: &["It is not just a linter — it is a workflow.", "This is not only faster but also safer."],
+            negative: &[
+                "This linter checks style and reports errors.",
+                "This value is not the user's setting. It is cleared on reset.",
+                "The pointer is not null. It is the head of the list.",
+            ],
+        },
+    },
+    matcher: &MATCHER,
+};
+
+static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
     kind: Kind::Existence,
-    level: Severity::Error,
-    reads: Reads::Default,
     ascii: false,
     ignore_case: true,
     tokens: &[
@@ -28,12 +43,4 @@ pub(super) const NEGATIVE_PARALLELISM: Definition = Definition {
     ],
     exceptions: &[],
     classes: &[],
-    examples: Examples {
-        positive: &["It is not just a linter — it is a workflow.", "This is not only faster but also safer."],
-        negative: &[
-            "This linter checks style and reports errors.",
-            "This value is not the user's setting. It is cleared on reset.",
-            "The pointer is not null. It is the head of the list.",
-        ],
-    },
-};
+});
