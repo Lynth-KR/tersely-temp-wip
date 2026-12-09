@@ -130,6 +130,8 @@ enum Part {
 struct Compiled {
     line_start: bool,
     parts: Vec<Part>,
+    /// The number of one-word slots that come before the first word.
+    lead: usize,
     entry: Entry,
 }
 
@@ -192,6 +194,7 @@ impl Built {
                 let head: Vec<&str> = compiled
                     .parts
                     .iter()
+                    .skip(compiled.lead)
                     .map_while(|part| if let Part::Lit(lit) = part { Some(lit.form.as_str()) } else { None })
                     .collect();
                 let head = head.join(" ");
@@ -312,15 +315,16 @@ impl Compiled {
                 ws = false;
             }
         }
-        if !matches!(parts.first(), Some(Part::Lit(_))) {
-            return Err(Error::config("a phrase starts with a word"));
+        let lead = parts.iter().take_while(|part| matches!(part, Part::Slot { .. })).count();
+        if !matches!(parts.get(lead), Some(Part::Lit(_))) {
+            return Err(Error::config("a phrase has a word after the slots that start it"));
         }
         for (index, part) in parts.iter().enumerate() {
             if matches!(part, Part::Lit(lit) if lit.prefix) && index + 1 != parts.len() {
                 return Err(Error::config("a word that starts so is the last part"));
             }
         }
-        Ok(Self { line_start, parts, entry })
+        Ok(Self { line_start, parts, lead, entry })
     }
 }
 
@@ -414,7 +418,7 @@ impl Search<'_> {
                 let found = tokens.get(token)?;
                 let form = self.words.form(token);
                 let fits = found.kind == TokenKind::Word && (!number || form.bytes().all(|byte| byte.is_ascii_digit()));
-                if !fits || found.ws_before != *ws || has(self.phrase.entry.not_in_slot, form) {
+                if !fits || (index > 0 && found.ws_before != *ws) || has(self.phrase.entry.not_in_slot, form) {
                     return None;
                 }
                 // A slot reads the word up to its apostrophe, and so a possessive ends the phrase.
@@ -482,11 +486,14 @@ impl Matcher for Phrases {
         // The first token and the end of each phrase that the text holds.
         let mut found: Vec<(usize, usize)> = Vec::new();
         for hit in automaton.find_overlapping_iter(&words.forms) {
-            let Some(first) = words.token_at(hit.start()) else {
+            let Some(head) = words.token_at(hit.start()) else {
                 continue;
             };
             for &index in &built.heads[hit.pattern().as_usize()] {
                 let phrase = &built.phrases[index];
+                let Some(first) = head.checked_sub(phrase.lead) else {
+                    continue;
+                };
                 if heading && phrase.entry.not_in_heading {
                     continue;
                 }
@@ -610,6 +617,15 @@ mod tests {
     }
 
     #[test]
+    fn a_phrase_can_start_with_a_slot_and_the_hit_starts_at_the_slot() {
+        assert_eq!(
+            plain(&["{#} ways", "{} years ago"], "5 ways x ways. A few years ago 12 years ago"),
+            ["5 ways", "few years ago", "12 years ago"]
+        );
+        assert_eq!(plain(&["{} years ago"], "years ago"), none());
+    }
+
+    #[test]
     fn a_gap_to_the_end_of_the_line_takes_the_longest_rest_of_the_line() {
         let hits = |text| {
             hits_in(
@@ -674,7 +690,7 @@ mod tests {
             Phrases::build(&PhraseSpec { boundary: Boundary::Ascii, plain, entries: &[] })
         };
         assert_eq!(build("a (b|c) {} d{0..1}").ok(), Some(2));
-        for wrong in ["{} a", "a {", "a {x}", "a {1..x}", "a *", "a* b", ""] {
+        for wrong in ["{}", "{} {0..1} a", "a {", "a {x}", "a {1..x}", "a *", "a* b", ""] {
             assert!(build(wrong).is_err(), "{wrong:?}");
         }
     }
