@@ -48,7 +48,7 @@ The level of a rule is its default severity.
 | `Assistant` | error | Chat-assistant voice, such as `I hope this helps` |
 | `Ceremony` | suggestion | Frames before the point, such as `Note that` and `Under the hood`. `Note that` and `Please note` count at the start of a sentence only |
 | `Cliches` | warning | Idioms that replace a fact, such as `bite the bullet` and `back to square one`. A phrase that `Vocabulary`, `Contractions` or another rule reports is not in the list |
-| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. A project adds its own to `token-ignores`. The name that opens a Go doc comment, when the declaration after it declares that name, is no finding |
+| `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. An exception exempts only itself, so `FreeType::load_glyph` is a finding of `load_glyph`. A project adds its own to `token-ignores`. The name that opens a Go doc comment, when the declaration after it declares that name, is no finding |
 | `Contractions` | error | Contractions, such as `don't`, `it's` and `we're`. A possessive `'s` is not a contraction |
 | `EmDash` | error | The em dash |
 | `EmptyQualifiers` | error | Adjectives that narrow nothing, such as `the appropriate handler`, `as needed` and `if applicable` |
