@@ -380,3 +380,92 @@ files = [
   "src/prose/rules/files/vocabulary.rs",
 ]
 text = "vale-llm-slop.txt"
+
+[[port]]
+name = "write-good (the check for repeated words)"
+version = "1.0.8"
+url = "https://github.com/btford/write-good"
+spdx = "MIT"
+copyright = ["2014-2019 Brian Ford"]
+upstream = ["lib/lexical-illusions.js"]
+files = ["src/prose/rules/files/repeated_word.rs"]
+text = "write-good.txt"
+
+[[port]]
+name = "too-wordy (a list package of write-good)"
+version = "0.3.6"
+url = "https://github.com/duereg/too-wordy"
+spdx = "MIT"
+copyright = ["2014 Matt Blair"]
+upstream = ["too-wordy.js"]
+files = ["src/prose/rules/files/wordiness.rs"]
+text = "too-wordy.txt"
+
+[[port]]
+name = "no-cliches (a list package of write-good)"
+version = "0.3.6"
+url = "https://github.com/duereg/no-cliches"
+spdx = "MIT"
+copyright = ["2021 Matt Blair"]
+upstream = ["cliches.js"]
+files = ["src/prose/rules/files/cliches.rs"]
+text = "no-cliches.txt"
+
+[[port]]
+name = "Microsoft (the Vale style)"
+version = "main branch, commit 7784d08b621cd061bd936ae8388cc1b195eaf658"
+url = "https://github.com/errata-ai/Microsoft"
+spdx = "MIT"
+copyright = ["2018-2019 Joseph Kato"]
+upstream = [
+  "Microsoft/Foreign.yml",
+  "Microsoft/Ordinal.yml",
+  "Microsoft/Vocab.yml",
+  "Microsoft/Wordiness.yml",
+]
+files = [
+  "src/prose/rules/files/latin.rs",
+  "src/prose/rules/files/ordinals.rs",
+  "src/prose/rules/files/product_centric.rs",
+  "src/prose/rules/files/wordiness.rs",
+]
+text = "microsoft-style.txt"
+
+[[port]]
+name = "Google (the Vale style)"
+version = "main branch, commit f4be470aa050f694013a85552a4e1227fb45a5c9"
+url = "https://github.com/errata-ai/Google"
+spdx = "MIT"
+copyright = ["2018-2019 Joseph Kato"]
+upstream = [
+  "Google/Ranges.yml",
+  "Google/Timeless.yml",
+  "Google/WordListCase.yml",
+]
+files = [
+  "src/prose/rules/files/latin.rs",
+  "src/prose/rules/files/ranges.rs",
+  "src/prose/rules/files/timeless.rs",
+]
+text = "google-style.txt"
+
+[[port]]
+name = "Vale at Red Hat (the Vale style)"
+version = "v688"
+url = "https://github.com/redhat-documentation/vale-at-red-hat"
+spdx = "MIT"
+copyright = ["2021 Rolfe Dlugy-Hegwer"]
+upstream = [
+  ".vale/styles/RedHat/DoNotUseTerms.yml",
+  ".vale/styles/RedHat/ProductCentricWriting.yml",
+  ".vale/styles/RedHat/RepeatedWords.yml",
+  ".vale/styles/RedHat/SimpleWords.yml",
+  ".vale/styles/RedHat/TermsErrors.yml",
+]
+files = [
+  "src/prose/rules/files/please.rs",
+  "src/prose/rules/files/product_centric.rs",
+  "src/prose/rules/files/repeated_word.rs",
+  "src/prose/rules/files/wordiness.rs",
+]
+text = "redhat-style.txt"

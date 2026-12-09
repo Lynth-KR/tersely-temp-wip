@@ -3089,6 +3089,225 @@ Security and Defence Industries Association of Europe). This project is not
 affiliated with or endorsed by ASD, and does not reproduce the ASD-STE100
 Dictionary. See docs/ste-dictionary.md.
 
+
+===============================================================================
+
+write-good (the check for repeated words) 1.0.8 (MIT)
+
+Source: https://github.com/btford/write-good
+Copyright: 2014-2019 Brian Ford
+Ported from:
+  - lib/lexical-illusions.js
+Tersely files:
+  - src/prose/rules/files/repeated_word.rs
+
+The MIT License (MIT)
+
+Copyright (c) 2014-2019 Brian Ford
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+===============================================================================
+
+too-wordy (a list package of write-good) 0.3.6 (MIT)
+
+Source: https://github.com/duereg/too-wordy
+Copyright: 2014 Matt Blair
+Ported from:
+  - too-wordy.js
+Tersely files:
+  - src/prose/rules/files/wordiness.rs
+
+The MIT License (MIT)
+
+Copyright (c) 2014 Matt Blair
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+===============================================================================
+
+no-cliches (a list package of write-good) 0.3.6 (MIT)
+
+Source: https://github.com/duereg/no-cliches
+Copyright: 2021 Matt Blair
+Ported from:
+  - cliches.js
+Tersely files:
+  - src/prose/rules/files/cliches.rs
+
+The MIT License (MIT)
+
+Copyright (c) 2021 Matt Blair
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+===============================================================================
+
+Microsoft (the Vale style) main branch, commit 7784d08b621cd061bd936ae8388cc1b195eaf658 (MIT)
+
+Source: https://github.com/errata-ai/Microsoft
+Copyright: 2018-2019 Joseph Kato
+Ported from:
+  - Microsoft/Foreign.yml
+  - Microsoft/Ordinal.yml
+  - Microsoft/Vocab.yml
+  - Microsoft/Wordiness.yml
+Tersely files:
+  - src/prose/rules/files/latin.rs
+  - src/prose/rules/files/ordinals.rs
+  - src/prose/rules/files/product_centric.rs
+  - src/prose/rules/files/wordiness.rs
+
+MIT License
+
+Copyright (c) 2018 - 2019 Joseph Kato
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+===============================================================================
+
+Google (the Vale style) main branch, commit f4be470aa050f694013a85552a4e1227fb45a5c9 (MIT)
+
+Source: https://github.com/errata-ai/Google
+Copyright: 2018-2019 Joseph Kato
+Ported from:
+  - Google/Ranges.yml
+  - Google/Timeless.yml
+  - Google/WordListCase.yml
+Tersely files:
+  - src/prose/rules/files/latin.rs
+  - src/prose/rules/files/ranges.rs
+  - src/prose/rules/files/timeless.rs
+
+MIT License
+
+Copyright (c) 2018 - 2019 Joseph Kato
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+===============================================================================
+
+Vale at Red Hat (the Vale style) v688 (MIT)
+
+Source: https://github.com/redhat-documentation/vale-at-red-hat
+Copyright: 2021 Rolfe Dlugy-Hegwer
+Ported from:
+  - .vale/styles/RedHat/DoNotUseTerms.yml
+  - .vale/styles/RedHat/ProductCentricWriting.yml
+  - .vale/styles/RedHat/RepeatedWords.yml
+  - .vale/styles/RedHat/SimpleWords.yml
+  - .vale/styles/RedHat/TermsErrors.yml
+Tersely files:
+  - src/prose/rules/files/please.rs
+  - src/prose/rules/files/product_centric.rs
+  - src/prose/rules/files/repeated_word.rs
+  - src/prose/rules/files/wordiness.rs
+
+MIT License
+
+Copyright (c) 2021 Rolfe Dlugy-Hegwer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ===============================================================================
 
 similar 3.2.1

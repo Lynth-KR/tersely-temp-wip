@@ -47,25 +47,34 @@ The level of a rule is its default severity.
 | `Anthropomorphism` | suggestion | Code with intentions, such as `wants to` and `knows about` |
 | `Assistant` | error | Chat-assistant voice, such as `I hope this helps` |
 | `Ceremony` | suggestion | Frames before the point, such as `Note that` and `Under the hood` |
+| `Cliches` | warning | Idioms that replace a fact, such as `bite the bullet` and `back to square one`. A phrase that `Vocabulary`, `Contractions` or another rule reports is not in the list |
 | `CodeName` | suggestion | A name of code outside backticks: a word with an underscore or a capital after a small letter, a `::` path or a call such as `run()`. The default `doc-valid-idents` of clippy, such as `GitHub`, `macOS`, `NaN` and `GiB`, are exceptions, and so are other product names. A project adds its own to `token-ignores`. The name that opens a Go doc comment, when the declaration after it declares that name, is no finding |
 | `Contractions` | error | Contractions, such as `don't`, `it's` and `we're`. A possessive `'s` is not a contraction |
 | `EmDash` | error | The em dash |
 | `EmptyQualifiers` | error | Adjectives that narrow nothing, such as `the appropriate handler` and `as needed` |
 | `Headers` | suggestion | Headings of a template, such as `Understanding ...` and `Key Takeaways` |
 | `Hedging` | suggestion | Hedges, such as `arguably` and `in most cases` |
+| `Latin` | suggestion | A Latin word or a short form that English writes in full: `viz.`, `ergo`, `a.k.a` and `approx.`. The rule reads the case, so the name `ERGO` is no finding |
 | `Metaphor` | error | Analogy in place of mechanism, such as `acts as a`, `think of this as` and `akin to` |
 | `NeedsRationale` | warning | The fixed line `THE IMPLEMENTATION BELOW IS NON-OBVIOUS AND NEEDS A COMMENT EXPLAINING THE RATIONALE.`, which `tersely-audit` puts above code whose reason no comment gives. The line stays until a comment gives the reason or the user tells an agent to delete it, so `tersely check --select NeedsRationale --min-severity warning` lists each line that remains. A line break between its words does not hide it, but a configuration that ignores the text or lowers the severity of the rule does |
 | `NegativeParallelism` | error | The pattern `It is not just X, it is Y` |
+| `Ordinals` | warning | `firstly`, `secondly` and `thirdly` |
 | `Overused` | suggestion | Words that generated text overuses, such as `robust`, `seamless` and `comprehensive` |
 | `PassiveVoice` | warning | A be-verb followed by a past participle, and a get-passive such as `gets run` |
 | `PhrasalVerbs` | error | Idiomatic phrasal verbs, such as `leave out` and `set up`. The comment of each of its tokens in the source names the verb to use |
+| `Please` | warning | `please` and `congratulations`. `Please note` is a finding of `Ceremony` |
+| `ProductCentric` | suggestion | A product that allows, enables, lets or permits a user, such as `allows you to` and `lets users` |
+| `Ranges` | warning | A range with `from` or `between` and a hyphen, such as `from 1-5`. A date such as `from 1904-01-01` is no range |
+| `RepeatedWord` | warning | A function word twice in a row, such as `the the` or `to` at the end of a line and `to` at the start of the next. `that that` is no finding |
 | `RestatesCode` | error | Comments that repeat the code, such as `This function returns` and `Loop through the` |
 | `SelfPraise` | error | Comments that rate the code, such as `for readability` and `gracefully` |
+| `Timeless` | suggestion | `currently`, `latest` and `soon`, which date the text. `as soon as` is no finding |
 | `Transitions` | suggestion | Stock connectives, such as `Moreover,` and `Ultimately,` |
 | `Terms` | warning | A name that `terms` of the configuration replaces with the term of the project. Without `terms`, the rule finds nothing |
 | `Tricolon` | suggestion | Three adverbs or three comparatives in a row |
 | `VagueReasons` | error | A reason without the reason, such as `for various reasons` and `this is by design` |
 | `Vocabulary` | error | Phrases that mark generated text, such as `delve`, `tapestry` and `in conclusion` |
+| `Wordiness` | suggestion | A phrase with a shorter form, such as `in order to` and `due to the fact that`. The list omits short phrases that are normal in technical text, such as `it is` and `type of` |
 
 ## How Tersely reads prose
 

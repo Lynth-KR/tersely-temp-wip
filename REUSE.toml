@@ -31,6 +31,50 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Grant Mercer", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
+# These rules take their words from the style guides and the word lists of other projects.
+# `tests/licenses/ports.toml` names the upstream of each.
+
+[[annotations]]
+path = [
+  "src/prose/rules/files/ordinals.rs",
+  "src/prose/rules/files/ranges.rs",
+  "src/prose/rules/files/timeless.rs",
+  "src/prose/rules/files/latin.rs",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2018-2019 Joseph Kato", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/prose/rules/files/please.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2021 Rolfe Dlugy-Hegwer", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/prose/rules/files/cliches.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2021 Matt Blair", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/prose/rules/files/repeated_word.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2014-2019 Brian Ford", "2021 Rolfe Dlugy-Hegwer", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/prose/rules/files/product_centric.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2018-2019 Joseph Kato", "2021 Rolfe Dlugy-Hegwer", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/prose/rules/files/wordiness.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2014 Matt Blair", "2018-2019 Joseph Kato", "2021 Rolfe Dlugy-Hegwer", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
 # These files port the code of the doc tools of other projects.
 # `tests/licenses/ports.toml` names the upstream of each.
 
@@ -290,4 +334,37 @@ SPDX-License-Identifier = "Apache-2.0"
 path = "tests/licenses/ports/vale-llm-slop.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Grant Mercer"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/write-good.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2014-2019 Brian Ford"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/too-wordy.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2014 Matt Blair"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/no-cliches.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2021 Matt Blair"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "tests/licenses/ports/microsoft-style.txt",
+  "tests/licenses/ports/google-style.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2018-2019 Joseph Kato"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/redhat-style.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2021 Rolfe Dlugy-Hegwer"]
 SPDX-License-Identifier = "MIT"

@@ -352,9 +352,9 @@ mod tests {
     }
 
     #[test]
-    fn the_files_define_the_twenty_three_rules_and_two_report_as_passive_voice() -> TestResult {
+    fn the_files_define_the_thirty_two_rules_and_two_report_as_passive_voice() -> TestResult {
         let all = DEFINITIONS;
-        assert_eq!(all.len(), 23);
+        assert_eq!(all.len(), 32);
         let names: Vec<&str> = all.iter().map(|definition| definition.name).collect();
         assert!(names.windows(2).all(|pair| pair[0] < pair[1]), "the files are not in the order of their names");
         let passive: Vec<&str> =

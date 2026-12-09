@@ -9,7 +9,8 @@ Tersely checks technical English for terse, unambiguous text in documents, code 
 The [principles](https://github.com/Lynth-KR/tersely/blob/main/docs/principles.md) say what a comment holds and why, and each part of Tersely serves them.
 Tersely has five parts:
 
-- The **rules of prose** in `src/prose/rules/files/` are 22 rules for phrasal verbs, passive voice, contractions, ambiguity, names of code, and the habits of generated text.
+- The **rules of prose** in `src/prose/rules/files/` are 31 rules.
+  They flag phrasal verbs, passive voice, contractions, ambiguity, names of code, wordy phrases and the habits of generated text.
 - **`tersely check`** is the linter.
   It checks the comments of code files and the Markdown files under one configuration.
   Each finding has a rule ID and a severity, and a directive can suppress it.
