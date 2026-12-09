@@ -14,7 +14,7 @@ mod roles;
 mod text;
 mod tokens;
 
-// Reading: from a file kind, its text and the options to what Tersely read, and from that to a view.
+// Reading: from a file kind, its text and the options to what a caller reads, and from that to a `ProseMap`.
 pub use comments::classify::blocks;
 pub use comments::doc_formats::{DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, RubyDocStyle, ScaladocStyle};
 pub use comments::extract::{comments_of, language_of, readable};
@@ -32,7 +32,7 @@ pub use text::Tags;
 
 // The model: what a reader makes and the rules read.
 pub use comments::classify::{Classified, NotProseReason};
-pub use document::{LineSpan, Piece, ProseList, Scope, Segment, Span, Tag, Unit, View, markdown_segment};
+pub use document::{LineSpan, Piece, ProseList, ProseMap, Scope, Segment, Span, Tag, Unit, markdown_segment};
 pub use prose::markdown::shape;
 
 // Comment syntax, for the fix and the rules that rewrite or measure a comment line.

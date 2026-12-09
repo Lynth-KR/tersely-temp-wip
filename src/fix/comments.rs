@@ -167,7 +167,7 @@ fn comment_reflow_runs(
 }
 
 /// Computes layout edits for comments and Python docstrings.
-/// It takes the source and the view of the check from `reuse`, or reads them again.
+/// It takes the source and the `ProseMap` of the check from `reuse`, or reads them again.
 pub(super) fn comment_edits(ctx: &ReflowContext<'_>, text: &str, reuse: Option<Reuse>) -> Vec<Edit> {
     let (source, view) = if let Some(Reuse::Code { source, view }) = reuse {
         (source, view)

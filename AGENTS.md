@@ -14,9 +14,9 @@
 - `src/extract/` reads a file into the comments and the prose that the other modules check.
   It refers to nothing outside itself, and a test in `src/extract/mod.rs` checks that.
   Its submodules are private, and `src/extract/mod.rs` lists what the other modules use, in four groups:
-  - Reading: `read_code` reads a source file, `read_document` a Markdown or reStructuredText file, and `read_segments` turns segments into a `View`.
+  - Reading: `read_code` reads a source file, `read_document` a Markdown or reStructuredText file, and `read_segments` turns segments into a `ProseMap`.
     `ReadOptions` holds the settings of a read, and `Config` builds it.
-  - The model that a read makes and the rules read: `View`, `Unit`, `Segment`, `Scope`, `Span` and `Classified`.
+  - The model that a read makes and the rules read: `ProseMap`, `Unit`, `Segment`, `Scope`, `Span` and `Classified`.
   - The syntax of a comment: `Comment`, `Language`, the marker of a docstring, and the expressions for the lead and the hard break of a line.
   - The tokens of the code of a file without its comments, which the check of changes reads.
   A new item that the other modules need goes into that list, and an item that only they use lives with them.

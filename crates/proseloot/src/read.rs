@@ -10,7 +10,7 @@ use super::comments::doc_formats::DocStyle;
 use super::comments::doc_formats::go::{go_doc_names, mark_example_output};
 use super::comments::extract::{Comment, Language, comments_of, language_of};
 use super::comments::ignores::blank_ignored;
-use super::document::{Segment, View};
+use super::document::{ProseMap, Segment};
 use super::ignores::IgnorePattern;
 use super::markdown::{is_markdown, is_rst, segment_of_file};
 use super::prose::markdown::Markdown;
@@ -96,8 +96,8 @@ fn document_segment<S: Borrow<str>>(lines: &[S], options: &ReadOptions<'_>) -> S
     segment_of_file(lines, options.block_patterns, options.token_patterns, options.tags)
 }
 
-/// Reads the `lines` of a Markdown file into its view.
-pub fn read_markdown<S: Borrow<str>>(lines: &[S], options: &ReadOptions<'_>) -> View {
+/// Reads the `lines` of a Markdown file into its `ProseMap`.
+pub fn read_markdown<S: Borrow<str>>(lines: &[S], options: &ReadOptions<'_>) -> ProseMap {
     read_segments(&MARKDOWN_FILE, &[document_segment(lines, options)])
 }
 

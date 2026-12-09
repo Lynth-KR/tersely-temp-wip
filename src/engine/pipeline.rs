@@ -17,7 +17,7 @@ use crate::paths::matches;
 use crate::prose::{Rules, findings};
 use crate::rules::needs_prose;
 use proseloot::{
-    CodeRead, DocumentRead, Format, Segment, View, comment_format, ensure_placeable, is_document, read_code,
+    CodeRead, DocumentRead, Format, ProseMap, Segment, comment_format, ensure_placeable, is_document, read_code,
     read_document, read_segments, readable,
 };
 
@@ -42,8 +42,8 @@ struct Candidate {
 
 /// This enum holds what the check of a file read, which the fix of the same file reuses.
 pub(crate) enum Reuse {
-    Code { source: CodeRead, view: View },
-    Markdown { view: View },
+    Code { source: CodeRead, view: ProseMap },
+    Markdown { view: ProseMap },
 }
 
 /// This struct holds the findings of a check.

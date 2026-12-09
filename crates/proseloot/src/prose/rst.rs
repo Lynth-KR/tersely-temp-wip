@@ -4,12 +4,12 @@
 //! The docstring reader decides which rows are prose, markup and code.
 //! The prose rows make segments, which the Markdown format reads as it reads a comment.
 //! A comment of the form `.. tersely: ...` is a directive.
-//! It is in `View::html`, as the HTML comment of Markdown is.
+//! It is in `ProseMap::html`, as the HTML comment of Markdown is.
 
 use crate::comments::classify::dedent_pieces;
 use crate::comments::doc_formats::docstring::Docstring;
 use crate::comments::doc_formats::{DocFormat, DocStyle, DocstringStyle, Role, Row};
-use crate::document::{Piece, Segment, View};
+use crate::document::{Piece, ProseMap, Segment};
 use crate::text::Tags;
 
 use super::markdown::Markdown;
@@ -20,7 +20,7 @@ use super::{Format, Source};
 pub(crate) struct Rst;
 
 impl Format for Rst {
-    fn read(&self, source: &Source, view: &mut View) {
+    fn read(&self, source: &Source, view: &mut ProseMap) {
         let mut rows = rows_of(source);
         let style = DocStyle { docstring: DocstringStyle::Sphinx, ..DocStyle::default() };
         Docstring.read(&mut rows, &Tags::default(), style);
@@ -45,7 +45,7 @@ fn rows_of(source: &Source) -> Vec<Row> {
 }
 
 /// Returns the segments that the prose rows of `rows` make, and puts each directive comment in `view`.
-fn segments_of(rows: &[Row], view: &mut View) -> Vec<Segment> {
+fn segments_of(rows: &[Row], view: &mut ProseMap) -> Vec<Segment> {
     let docstring = Docstring;
     let mut segments = Vec::new();
     let mut pieces: Vec<Piece> = Vec::new();
@@ -97,11 +97,11 @@ mod tests {
     use crate::document::markdown_segment;
     use crate::prose::read_segments;
 
-    fn read(text: &str) -> View {
+    fn read(text: &str) -> ProseMap {
         read_segments(&Rst, &[markdown_segment(text.split('\n'))])
     }
 
-    fn units(view: &View) -> Vec<(Scope, &str)> {
+    fn units(view: &ProseMap) -> Vec<(Scope, &str)> {
         view.units.iter().map(|unit| (unit.scope, unit.text.as_str())).collect()
     }
 

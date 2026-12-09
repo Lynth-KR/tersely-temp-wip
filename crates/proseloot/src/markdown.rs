@@ -8,7 +8,7 @@ use std::sync::{Arc, LazyLock};
 use regex::Regex;
 
 use crate::comments::extract::Comment;
-use crate::document::{Piece, RawLine, Segment, Unit, View, markdown_segment};
+use crate::document::{Piece, ProseMap, RawLine, Segment, Unit, markdown_segment};
 use crate::ignores::{IgnorePattern, blank, mask};
 use crate::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
@@ -41,7 +41,7 @@ pub fn is_markdown(path: &str) -> bool {
 /// Extracts `tersely:` directive comments from Markdown HTML blocks and inline HTML, and from the comments of
 /// reStructuredText.
 #[must_use]
-pub fn directive_comments(view: &View) -> BTreeMap<usize, Comment> {
+pub fn directive_comments(view: &ProseMap) -> BTreeMap<usize, Comment> {
     let mut found = BTreeMap::new();
     let re = &*DIRECTIVE_RE;
     for (&number, text) in &view.html {
@@ -65,7 +65,7 @@ pub fn directive_comments(view: &View) -> BTreeMap<usize, Comment> {
 
 /// Returns line numbers carrying an inline `tersely:` directive after prose text.
 #[must_use]
-pub fn inline_directive_lines(view: &View) -> HashSet<usize> {
+pub fn inline_directive_lines(view: &ProseMap) -> HashSet<usize> {
     let re = &*DIRECTIVE_RE;
     view.inline_html
         .iter()
@@ -156,7 +156,7 @@ pub fn lead_free<S: Borrow<str>>(units: &mut [Unit], lines: &[S]) {
 /// Removes inline `tersely:` directives from line ends so line width ignores trailing directives.
 /// The lines stay borrowed when no line has one.
 #[must_use]
-pub fn strip_inline_directives<'a>(view: &View, lines: &'a [String]) -> Cow<'a, [String]> {
+pub fn strip_inline_directives<'a>(view: &ProseMap, lines: &'a [String]) -> Cow<'a, [String]> {
     let kept = inline_directive_lines(view);
     if kept.is_empty() {
         return Cow::Borrowed(lines);
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn a_directive_comment_of_reststructuredtext_is_a_directive() {
-        let mut view = View::default();
+        let mut view = ProseMap::default();
         view.html.insert(3, ".. tersely: off[Modals] quotes a guide".to_string());
         view.html.insert(5, ".. other: off".to_string());
         let found = directive_comments(&view);

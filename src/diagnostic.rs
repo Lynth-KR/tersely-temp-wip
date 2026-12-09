@@ -36,7 +36,7 @@ pub(crate) enum RuleScope {
     Meta,
 }
 
-/// This enum tells whether a built-in rule needs a `View` of the prose.
+/// This enum tells whether a built-in rule needs a `ProseMap` of the prose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProseNeed {
     Never,

@@ -82,7 +82,7 @@ mod tests {
 
     use super::*;
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
-    use proseloot::{Classified, Place, RawLine, Scope, Span, Unit, View, places_of};
+    use proseloot::{Classified, Place, ProseMap, RawLine, Scope, Span, Unit, places_of};
 
     #[test]
     fn written_in_ascii_accepts_html_character_reference() {
@@ -101,7 +101,7 @@ mod tests {
         let places = places_of(text, 2).into_iter().map(|column| column.map(|column| Place::on(1, column))).collect();
         let mut unit = Unit::new(Scope::Paragraph, text.to_string(), places, vec![Span::new(0, text.len())]);
         Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: text.to_string(), first_offset: 2 });
-        let view = View { units: vec![unit], ..View::default() };
+        let view = ProseMap { units: vec![unit], ..ProseMap::default() };
         let lines = vec![format!("# {text}")];
         let comments = BTreeMap::new();
         let directives = BTreeSet::new();

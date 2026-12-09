@@ -3,13 +3,13 @@
 
 use crate::assets::CODE_NAME;
 use crate::diagnostic::Finding;
-use proseloot::{Unit, View, char_column};
+use proseloot::{ProseMap, Unit, char_column};
 
 use super::rules::{RuleMatch, Rules, one_line};
 
 /// Returns the findings of `rules` in the units of `view`, in the order of the units.
 /// `lines` holds the source lines, which turn the byte place of a match into a column.
-pub(crate) fn findings(view: &View, lines: &[String], rules: &Rules) -> Vec<Finding> {
+pub(crate) fn findings(view: &ProseMap, lines: &[String], rules: &Rules) -> Vec<Finding> {
     let mut found = Vec::new();
     for unit in &view.units {
         for matched in rules.check(&unit.text, unit.scope, &unit.sentences) {

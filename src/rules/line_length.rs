@@ -155,7 +155,7 @@ mod tests {
 
     use super::*;
     use crate::rules::{CommentContext, Input, RuleOptions, active_rules, run_rules};
-    use proseloot::{Classified, Comment, Language, View};
+    use proseloot::{Classified, Comment, Language, ProseMap};
 
     #[test]
     fn line_length_counts_unicode_columns() {
@@ -168,7 +168,7 @@ mod tests {
         );
         let directives = BTreeSet::new();
         let classified = Classified::default();
-        let view = View::default();
+        let view = ProseMap::default();
         let ctx = CheckContext {
             lines: &lines,
             view: &view,

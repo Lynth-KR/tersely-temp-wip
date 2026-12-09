@@ -10,7 +10,7 @@ pub(crate) mod rst;
 pub(crate) mod sentences;
 mod source;
 
-use crate::document::{Segment, View};
+use crate::document::{ProseMap, Segment};
 
 pub use source::Source;
 
@@ -21,7 +21,7 @@ static MARKDOWN_COMMENT: markdown::Markdown = markdown::Markdown::comment();
 /// A format also gives the lists and the spans of HTML.
 pub trait Format: Sync {
     /// Adds the prose of `source` to `view`.
-    fn read(&self, source: &Source, view: &mut View);
+    fn read(&self, source: &Source, view: &mut ProseMap);
 }
 
 /// Returns the format of the comments of source code, whose segments are Markdown without front matter.
@@ -30,12 +30,12 @@ pub fn comment_format() -> &'static dyn Format {
     &MARKDOWN_COMMENT
 }
 
-/// Reads `segments` with `format` and returns their view.
+/// Reads `segments` with `format` and returns their `ProseMap`.
 /// The units come in the order of their first source line.
 /// The first unit of a segment that holds sentences takes the tag of that segment.
 /// A unit that holds sentences gets them from `sentences`.
-pub fn read_segments(format: &dyn Format, segments: &[Segment]) -> View {
-    let mut view = View::default();
+pub fn read_segments(format: &dyn Format, segments: &[Segment]) -> ProseMap {
+    let mut view = ProseMap::default();
     for segment in segments {
         if segment.text().trim().is_empty() {
             continue;

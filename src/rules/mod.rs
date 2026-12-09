@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use crate::assets::TERMS;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
 use crate::prose::rules::{RULES, Rule as ProseRule, TERMS_DESCRIPTION, TERMS_KIND};
-use proseloot::{Classified, Comment, Language, View, char_column};
+use proseloot::{Classified, Comment, Language, ProseMap, char_column};
 
 mod aligned;
 mod ascii;
@@ -80,7 +80,7 @@ pub(crate) enum Input<'a> {
 /// A `CheckContext` is the immutable per-file input passed to each active `Rule`.
 pub(crate) struct CheckContext<'a> {
     pub(crate) lines: &'a [String],
-    pub(crate) view: &'a View,
+    pub(crate) view: &'a ProseMap,
     pub(crate) options: RuleOptions,
     pub(crate) input: Input<'a>,
 }
@@ -129,7 +129,7 @@ pub(crate) trait Rule: Sync {
     /// Returns whether this rule applies to all prose, code comments only, or meta directives.
     fn scope(&self) -> RuleScope;
 
-    /// Returns whether running this rule needs a `View` of the prose.
+    /// Returns whether running this rule needs a `ProseMap` of the prose.
     fn prose_need(&self) -> ProseNeed;
 
     /// Reports whether suppression directives can silence findings of this rule.
@@ -409,7 +409,7 @@ mod tests {
             vec![Span::new(0, 22)],
         );
         Arc::make_mut(&mut unit.raw).insert(1, RawLine { text: "This should fail; yes.".to_string(), first_offset: 2 });
-        let view = View { units: vec![unit], ..View::default() };
+        let view = ProseMap { units: vec![unit], ..ProseMap::default() };
         let lines = vec!["# This should fail; yes.".to_string()];
         let comments = BTreeMap::new();
         let directives = BTreeSet::new();
@@ -445,7 +445,7 @@ mod tests {
             vec![None; text.len()],
             vec![Span::new(0, first), Span::new(first + 1, text.len())],
         );
-        let view = View { units: vec![unit], ..View::default() };
+        let view = ProseMap { units: vec![unit], ..ProseMap::default() };
         let lines = vec![text.to_string()];
         let comments = BTreeMap::new();
         let directives = BTreeSet::new();

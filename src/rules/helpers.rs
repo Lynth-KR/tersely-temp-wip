@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::diagnostic::Finding;
 use crate::rules::{CheckContext, Rule};
-use proseloot::{NotProseReason, Unit, View};
+use proseloot::{NotProseReason, ProseMap, Unit};
 
 /// This pattern matches the marker of a line comment, such as `//` or `#`.
 pub(crate) static LINE_MARKER_RE: LazyLock<Regex> =
@@ -32,7 +32,7 @@ pub(crate) fn report_reason(
 }
 
 /// Returns each unit that holds sentences on at least one line, with its index.
-pub(crate) fn sentence_units(view: &View) -> impl Iterator<Item = (usize, &Unit)> {
+pub(crate) fn sentence_units(view: &ProseMap) -> impl Iterator<Item = (usize, &Unit)> {
     view.units.iter().enumerate().filter(|(_, unit)| unit.holds_sentences() && !unit.lines().is_empty())
 }
 

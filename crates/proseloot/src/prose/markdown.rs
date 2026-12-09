@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use comrak::nodes::{LineColumn, ListType, Node, NodeValue, TableAlignment};
 
-use crate::document::{Place, ProseList, Unit, View};
+use crate::document::{Place, ProseList, ProseMap, Unit};
 
 use super::{Format, Source, html};
 use crate::document::Scope;
@@ -47,7 +47,7 @@ impl Markdown {
 }
 
 impl Format for Markdown {
-    fn read(&self, source: &Source, view: &mut View) {
+    fn read(&self, source: &Source, view: &mut ProseMap) {
         let arena = comrak::Arena::new();
         let root = comrak::parse_document(&arena, &source.text, &self.options());
         let mut starts = vec![0];
@@ -85,7 +85,7 @@ struct Reader<'a> {
     source: &'a Source,
     /// The byte offset of the start of each line of the text.
     starts: Vec<usize>,
-    view: &'a mut View,
+    view: &'a mut ProseMap,
     /// The unit of each paragraph, by the address of its node, for the lists that follow and open with it.
     owner: HashMap<usize, usize>,
 }
@@ -479,12 +479,12 @@ mod tests {
     use crate::document::{Place, markdown_segment};
     use crate::prose::read_segments;
 
-    fn read(front_matter: bool, text: &str) -> View {
+    fn read(front_matter: bool, text: &str) -> ProseMap {
         let segment = markdown_segment(text.split('\n'));
         read_segments(&Markdown { front_matter }, &[segment])
     }
 
-    fn units(view: &View) -> Vec<(Scope, &str)> {
+    fn units(view: &ProseMap) -> Vec<(Scope, &str)> {
         view.units.iter().map(|unit| (unit.scope, unit.text.as_str())).collect()
     }
 

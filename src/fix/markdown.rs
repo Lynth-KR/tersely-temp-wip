@@ -136,7 +136,7 @@ fn sentence_splits(lines: &[&str], units: &[Unit], rows: &HashSet<usize>) -> Vec
 }
 
 /// Computes Markdown reflow and sentence-split edits.
-/// It takes the view of the check from `reuse`, or reads it again.
+/// It takes the `ProseMap` of the check from `reuse`, or reads it again.
 pub(super) fn markdown_edits<'a>(
     ctx: &ReflowContext<'_>,
     found: impl IntoIterator<Item = &'a Finding>,

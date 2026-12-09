@@ -336,23 +336,24 @@ impl Unit {
     }
 }
 
-/// This struct holds the blocks of one list, as indices into `View::units`.
+/// This struct holds the blocks of one list, as indices into `ProseMap::units`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProseList {
     pub lead: Option<usize>,
     pub items: Vec<usize>,
 }
 
-/// A view is the prose of a file as its format reads it.
+/// A prose map is the prose of one file as its format reads it: the units, each with its masked text, its scope, its
+/// sentences, and the source place of each byte.
 #[derive(Clone, Debug, Default)]
-pub struct View {
+pub struct ProseMap {
     pub units: Vec<Unit>,
     pub lists: Vec<ProseList>,
     pub html: BTreeMap<usize, String>,
     pub inline_html: BTreeMap<usize, Vec<String>>,
 }
 
-impl View {
+impl ProseMap {
     /// Sorts units by first source line while remapping list indices.
     pub(crate) fn sort_units(&mut self) {
         let mut keyed: Vec<(usize, usize, Unit)> = std::mem::take(&mut self.units)
@@ -435,10 +436,10 @@ mod tests {
 
     #[test]
     fn sort_units_orders_by_first_line_and_remaps_the_lists() {
-        let mut view = View {
+        let mut view = ProseMap {
             units: vec![unit_on(3, "c"), unit_on(1, "a"), unit_on(2, "b"), unit_on(1, "d")],
             lists: vec![ProseList { lead: Some(0), items: vec![2, 3] }, ProseList { lead: None, items: vec![1] }],
-            ..View::default()
+            ..ProseMap::default()
         };
         view.sort_units();
         let texts: Vec<&str> = view.units.iter().map(|unit| unit.text.as_str()).collect();
