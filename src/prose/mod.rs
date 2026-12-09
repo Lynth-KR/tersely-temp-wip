@@ -6,6 +6,7 @@
 //! A unit that a format makes holds no sentences yet: `read_segments` fills them.
 
 mod check;
+mod html;
 pub(crate) mod markdown;
 pub(crate) mod rst;
 pub(crate) mod rules;

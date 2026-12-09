@@ -563,3 +563,14 @@ fn markdown_gets_the_sentence_check_and_a_heading_is_no_sentence() -> TestResult
     assert_eq!(sentences, ["a.md:3:3:", "a.py:1:10:"], "{}", proc.stdout);
     Ok(())
 }
+
+#[test]
+fn the_text_of_an_html_block_is_prose_and_its_code_and_pre_are_not() -> TestResult {
+    let doc = "<table><tr><th>non-gradient SkShader</th></tr></table>\n\n<div>\n  <p>Do not leave out a step with \
+               <code>SkPath</code> &amp; SkPaint.</p>\n<pre>\nSkMatrix is here\n</pre>\n</div>\n";
+    let found: Vec<(usize, usize, String)> =
+        scan_all("a.md", doc, "")?.into_iter().map(|f| (f.line, f.column, f.rule)).collect();
+    let expected = [(1, 29, "CodeName"), (4, 13, "PhrasalVerbs"), (4, 61, "CodeName")];
+    assert_eq!(found, expected.map(|(line, column, rule)| (line, column, rule.to_string())));
+    Ok(())
+}
