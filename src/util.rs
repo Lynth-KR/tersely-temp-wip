@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Holds small helpers that the lint side shares.
+//! Holds small helpers that the modules of Tersely share.
 
 use std::sync::LazyLock;
 

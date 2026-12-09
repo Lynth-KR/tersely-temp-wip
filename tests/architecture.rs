@@ -79,7 +79,7 @@ fn proseloot_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("crates/proseloot/src")
 }
 
-/// Returns each Rust file of both crates with its full path, and its path relative to `src/` or, for `proseloot`, to the workspace.
+/// Returns each Rust file of both crates: its path relative to `src/` or to the workspace, and its full path.
 fn source_files() -> Result<Vec<(PathBuf, PathBuf)>, Box<dyn Error>> {
     let mut files = Vec::new();
     collect_rs_files(&src_root(), &mut files)?;

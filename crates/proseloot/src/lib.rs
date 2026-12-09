@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Proseloot reads a file into the prose of its comments, doc comments and documents, with the source place of each byte.
+//! Proseloot reads a file into the prose of its comments, doc comments and documents.
+//! Each byte of that prose keeps its source place.
 //! A caller reaches it only through the items that this file re-exports.
 
 mod comments;

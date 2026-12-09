@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Reads a file of source code, or a Markdown or reStructuredText document, into what the lint side checks.
+//! Reads a file of source code, or a Markdown or reStructuredText document.
+//! The result holds the comments and the prose that a caller checks.
 
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};

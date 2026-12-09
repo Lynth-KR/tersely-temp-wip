@@ -141,7 +141,7 @@ impl Config {
         }
     }
 
-    /// Returns the options that extraction reads a file with.
+    /// Returns the options that `proseloot` reads a file with.
     pub(crate) fn reading(&self) -> ReadOptions<'_> {
         ReadOptions {
             doc_style: self.doc_style(),

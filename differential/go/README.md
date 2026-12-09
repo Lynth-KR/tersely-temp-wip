@@ -2,7 +2,7 @@
 
 ## What it measures
 
-The role of each row of the doc comments of Go files, as `GoDoc` (`src/extract/comments/doc_formats/go.rs`) decides it, against the blocks of `go/doc/comment`.
+The role of each row of the doc comments of Go files, as `GoDoc` (`crates/proseloot/src/comments/doc_formats/go.rs`) decides it, against the blocks of `go/doc/comment`.
 Paragraphs, headings and lists are prose.
 Code blocks are code.
 Link definitions and directives are markup.

@@ -343,8 +343,8 @@ pub struct ProseList {
     pub items: Vec<usize>,
 }
 
-/// A prose map is the prose of one file as its format reads it: the units, each with its masked text, its scope, its
-/// sentences, and the source place of each byte.
+/// A prose map is the prose of one file as its format reads it.
+/// Each unit has its masked text, its scope, its sentences, and the source place of each byte.
 #[derive(Clone, Debug, Default)]
 pub struct ProseMap {
     pub units: Vec<Unit>,

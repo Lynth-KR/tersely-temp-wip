@@ -2,9 +2,9 @@
 
 ## What it measures
 
-The role of each row of the doc comments of Lua files, as the reader `LDoc` (`src/extract/comments/doc_formats/ldoc.rs`) decides it, against what LDoc renders.
+The role of each row of the doc comments of Lua files, as the reader `LDoc` (`crates/proseloot/src/comments/doc_formats/ldoc.rs`) decides it, against what LDoc renders.
 Each style meets the `format` of `config.ld` that it names.
-`lua-doc-style = "ldoc"` meets `plain`, and `"ldoc-markdown"` meets `markdown`, the `markdown` rock 0.34 (markdown.lua), which the reader ports (`src/extract/comments/doc_formats/ldoc/markdown_lua.rs`).
+`lua-doc-style = "ldoc"` meets `plain`, and `"ldoc-markdown"` meets `markdown`, the `markdown` rock 0.34 (markdown.lua), which the reader ports (`crates/proseloot/src/comments/doc_formats/ldoc/markdown_lua.rs`).
 `"ldoc-commonmark"` has no comparison, because LDoc renders `commonmark` with the `cmark` binding and the image lacks it.
 LDoc gives no column, so the comparison has no prose start.
 

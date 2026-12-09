@@ -215,7 +215,7 @@ fn and_terms(expression: &str) -> BTreeSet<&str> {
     expression.split(" AND ").map(str::trim).collect()
 }
 
-/// Returns the license of a package that holds the ports with a file for which `holds` says yes: MIT and each license of a port.
+/// Returns MIT and the license of each port that has a file for which `holds` says yes.
 fn license_terms(holds: impl Fn(&str) -> bool) -> TestResult<BTreeSet<String>> {
     let mut expected = BTreeSet::from(["MIT".to_string()]);
     for port in ports()? {

@@ -2,7 +2,7 @@
 
 ## What it measures
 
-The role of each row of the `/** */` doc comments of Java files, as `Javadoc` (`src/extract/comments/doc_formats/javadoc.rs`) decides it, against the doc trees of `javac`.
+The role of each row of the `/** */` doc comments of Java files, as `Javadoc` (`crates/proseloot/src/comments/doc_formats/javadoc.rs`) decides it, against the doc trees of `javac`.
 A description is prose, and so are a `{@literal}` text, the label of a link and the text of `{@summary}`.
 The markup of a tag, an HTML tag, an HTML comment and a table is markup.
 So is the value of `@see`, `@since`, `@author`, `@version`, `@hidden`, `@spec` and `@serial include`.
