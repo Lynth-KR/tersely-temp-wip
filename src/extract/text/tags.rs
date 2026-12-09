@@ -68,10 +68,10 @@ pub(crate) struct DocTag<'a> {
 }
 
 static TAG_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A\s*([@\\])([A-Za-z][\w-]*)(\[[^\]]*\])?(?:\s|\z)"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A\s*([@\\])([A-Za-z][\w-]*)(\[[^\]]*\])?(?:\s|\z)"));
 
 static ANNOTATION_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(r"\A((?:TODO|FIXME|XXX|HACK|OPTIMIZE|REVIEW|NOTE|BUG)(?:\([^)]*\))?:)(?:\s|\z)")
+    crate::extract::compile_regex(r"\A((?:TODO|FIXME|XXX|HACK|OPTIMIZE|REVIEW|NOTE|BUG)(?:\([^)]*\))?:)(?:\s|\z)")
 });
 
 /// Matches a doc tag such as `@param` or `\brief` at the start of `text`.

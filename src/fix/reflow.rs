@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::extract::document::{Span, Unit};
-use crate::extract::text::UNIT_RE;
+use crate::extract::{Span, Unit};
+use crate::util::UNIT_RE;
 
 /// A `Shape` holds the parts of the lines of a block:
 /// - what leads the first line

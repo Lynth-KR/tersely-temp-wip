@@ -139,7 +139,7 @@ impl Sentence<'_> {
     }
 
     /// Returns the end of `It is a` that opens the sentence after one that ends in a period, or `None`.
-    fn second_sentence(&self, next: Option<&crate::extract::document::Span>) -> Option<usize> {
+    fn second_sentence(&self, next: Option<&crate::extract::Span>) -> Option<usize> {
         let tokens = &self.words.tokens;
         let last = tokens.get(self.hi.checked_sub(1)?)?;
         let next = next?;
@@ -170,7 +170,7 @@ impl Matcher for NegativeParallelismMatcher {
         let words = unit.words();
         let spans = unit.sentences();
         let tokens = &words.tokens;
-        let range = |span: &crate::extract::document::Span| {
+        let range = |span: &crate::extract::Span| {
             (
                 tokens.partition_point(|token| token.start < span.start),
                 tokens.partition_point(|token| token.start < span.end),
@@ -224,8 +224,7 @@ impl Matcher for NegativeParallelismMatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::extract::document::Scope;
-    use crate::extract::prose::sentences::sentences;
+    use crate::extract::{Scope, sentences};
 
     /// Returns the text of each hit of the rule in `text`.
     fn found(text: &str) -> Vec<&str> {

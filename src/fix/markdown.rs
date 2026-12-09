@@ -6,11 +6,10 @@ use std::collections::HashSet;
 use crate::config::Config;
 use crate::diagnostic::Finding;
 use crate::engine::Reuse;
-use crate::extract::document::Unit;
-use crate::extract::markdown::{HARD_BREAK_RE, directive_comments, inline_directive_lines, lead_free, segment_of_file};
-use crate::extract::prose::markdown::Markdown;
-use crate::extract::prose::read_segments;
-use crate::extract::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE};
+use crate::extract::{
+    CONTINUATION_LEAD_RE, HARD_BREAK_RE, LINE_LEAD_RE, Unit, directive_comments, inline_directive_lines, lead_free,
+    read_markdown,
+};
 use crate::rules::ONE_SENTENCE_PER_LINE;
 use crate::suppress::suppressions;
 
@@ -143,13 +142,8 @@ pub(super) fn markdown_edits<'a>(
     found: impl IntoIterator<Item = &'a Finding>,
     reuse: Option<Reuse>,
 ) -> Vec<Edit> {
-    let mut view = if let Some(Reuse::Markdown { view }) = reuse {
-        view
-    } else {
-        let seg =
-            segment_of_file(ctx.lines, ctx.config.block_patterns(), ctx.config.token_patterns(), ctx.config.tags());
-        read_segments(&Markdown::file(), &[seg])
-    };
+    let mut view =
+        if let Some(Reuse::Markdown { view }) = reuse { view } else { read_markdown(ctx.lines, &ctx.config.reading()) };
     let mut reflowed = HashSet::new();
     let kept = inline_directive_lines(&view);
     let mut edits = Vec::new();

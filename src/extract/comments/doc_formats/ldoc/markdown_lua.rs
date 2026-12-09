@@ -184,19 +184,19 @@ const TAGS: [&str; 22] = [
 /// The pattern lists of `protect`, in its order.
 /// `.-` is a lazy `.*?` that takes a newline too, and `[^>]-` is a lazy `[^>]*?`.
 static PROTECT: LazyLock<[Vec<Regex>; 4]> = LazyLock::new(|| {
-    let each = |build: fn(&str) -> String| TAGS.iter().map(|tag| crate::compile_regex(&build(tag))).collect();
+    let each = |build: fn(&str) -> String| TAGS.iter().map(|tag| crate::extract::compile_regex(&build(tag))).collect();
     [
         // `block_pattern`: a block that begins and ends in the leftmost column.
         each(|tag| format!(r"(?s)\n<{tag}.*?\n</{tag}>[ \t]*\n")),
         // `line_pattern`: a block that begins and ends with a newline.
         each(|tag| format!(r"(?s)\n<{tag}.*?</{tag}>[ \t]*\n")),
-        vec![crate::compile_regex(r"\n<hr[^>]*?>[ \t]*\n")],
-        vec![crate::compile_regex(r"(?s)\n<!--.*?-->[ \t]*\n")],
+        vec![crate::extract::compile_regex(r"\n<hr[^>]*?>[ \t]*\n")],
+        vec![crate::extract::compile_regex(r"(?s)\n<!--.*?-->[ \t]*\n")],
     ]
 });
 
 /// An element `<pre>` in a protected block, which the page of LDoc shows as code.
-static PRE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?s)<pre[\s>].*?</pre>"));
+static PRE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"(?s)<pre[\s>].*?</pre>"));
 
 /// A line of `[^%s>]` in the definition patterns: a character that is no space and no `>`.
 const URL: &str = r"[^ \t\n\x0b\x0c\r>]+";
@@ -207,20 +207,20 @@ static DEFINITIONS: LazyLock<[Regex; 4]> = LazyLock::new(|| {
     let no_title = format!(r"\A:[ \t]*\n?[ \t]*<?{URL}>?[ \t]*");
     [
         // `def_title1`
-        crate::compile_regex(&format!(r#"{no_title}[ \t]+\n?[ \t]*["'(][^\n]+["')][ \t]*"#)),
+        crate::extract::compile_regex(&format!(r#"{no_title}[ \t]+\n?[ \t]*["'(][^\n]+["')][ \t]*"#)),
         // `def_title2`
-        crate::compile_regex(&format!(r#"{no_title}[ \t]*\n[ \t]*["'(][^\n]+["')][ \t]*"#)),
+        crate::extract::compile_regex(&format!(r#"{no_title}[ \t]*\n[ \t]*["'(][^\n]+["')][ \t]*"#)),
         // `def_title3`
-        crate::compile_regex(&format!(r#"{no_title}[ \t]*\n?[ \t]+["'(][^\n]+["')][ \t]*"#)),
-        crate::compile_regex(&no_title),
+        crate::extract::compile_regex(&format!(r#"{no_title}[ \t]*\n?[ \t]+["'(][^\n]+["')][ \t]*"#)),
+        crate::extract::compile_regex(&no_title),
     ]
 });
 
 /// The pattern `^ ? ? ?(%d+)%.[ \t]+(.+)` of `classify`.
-static NUMERIC_ITEM: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}[0-9]+\.[ \t]+(.+)"));
+static NUMERIC_ITEM: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A {0,3}[0-9]+\.[ \t]+(.+)"));
 
 /// The pattern `^ ? ? ?([%*%+%-])[ \t]+(.+)` of `classify`.
-static BULLET_ITEM: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A {0,3}[*+\-][ \t]+(.+)"));
+static BULLET_ITEM: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A {0,3}[*+\-][ \t]+(.+)"));
 
 /// The type of a line, as `classify` gives it.
 #[derive(Clone, Copy, PartialEq, Eq)]

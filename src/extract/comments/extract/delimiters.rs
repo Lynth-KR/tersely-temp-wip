@@ -7,7 +7,7 @@ use regex::Regex;
 
 use super::{BANNER_RUN, is_banner};
 
-static LUA_LONG_BRACKET_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A--\[(=*)\["));
+static LUA_LONG_BRACKET_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A--\[(=*)\["));
 
 pub(super) fn doc_block_marker(raw: &str) -> Option<&'static str> {
     if raw.starts_with("/*!") {

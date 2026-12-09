@@ -16,11 +16,13 @@ use super::{Comment, DOCSTRING};
 
 const RUST_OUTER_DOC: &[&str] = &["line_outer_doc_comment", "block_outer_doc_comment"];
 
-static DOCSTRING_QUOTES_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"[rRbBuU]?(?:"""|''')"#));
+static DOCSTRING_QUOTES_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(r#"[rRbBuU]?(?:"""|''')"#));
 
-static METADATA_START_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A# /// [a-zA-Z0-9-]+\z"));
+static METADATA_START_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(r"\A# /// [a-zA-Z0-9-]+\z"));
 
-static METADATA_LINE_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A#(?: .*)?\z"));
+static METADATA_LINE_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A#(?: .*)?\z"));
 
 struct TsThreadState {
     parser: Parser,

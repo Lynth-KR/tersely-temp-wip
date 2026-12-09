@@ -21,12 +21,13 @@ const DIRECTIVE_PAT: &str = concat!(
     r"|\bnoinspection\s+\w+|\bdeno-lint-ignore(?:-file)?(?:\s+[\w-]+)*|\bbiome-ignore\s+\S+",
 );
 
-static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(DIRECTIVE_PAT));
+static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(DIRECTIVE_PAT));
 
-static DIRECTIVE_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A(?:{DIRECTIVE_PAT})")));
+static DIRECTIVE_START_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A(?:{DIRECTIVE_PAT})")));
 
 static TOOL_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(
+    crate::extract::compile_regex(
         r"\A\s*(?:NOLINTEND\b|clang-format on\b|fmt:\s*on\b|eslint-enable\b|prettier-ignore-end\b|--8<--|#?(?:end)?region\b|pragma: no cover\b|[a-z0-9]+:[a-z0-9]|\+build\b|eslint-env\b|jscs:|:nodoc:|:yields:|@flow\b|-\*-.*-\*-|vim?:\s|cspell:|spell-checker:|line\s+\S+:\d+\s*\z|(?:export|extern)\s+\w+\s*\z|(?:globals?|exported|jshint|jslint)\s+[\w:, ]+\z|(?:falls?\s?through|fallthrough)\.?\s*\z)",
     )
 });

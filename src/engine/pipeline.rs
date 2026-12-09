@@ -13,15 +13,15 @@ use rayon::prelude::*;
 use crate::config::{Config, Resolver};
 use crate::diagnostic::{Finding, PathFinding, with_severity};
 use crate::error::Result;
-use crate::extract::comments::extract::{comments_of, readable};
-use crate::extract::document::{Segment, View, ensure_placeable};
-use crate::extract::markdown;
-use crate::extract::prose;
+use crate::extract::{
+    CodeRead, DocumentRead, Format, Segment, View, comment_format, ensure_placeable, is_document, read_code,
+    read_document, read_segments, readable,
+};
 use crate::paths::matches;
 use crate::prose::{Rules, findings};
 use crate::rules::needs_prose;
 
-use super::file::{Source, classify_source, document_format, markdown_findings, source_findings};
+use super::file::{markdown_findings, source_findings};
 
 // The chunks bound the files and the prose in memory, and the rules start before the whole group parses.
 const CHUNK_FILES: usize = 256;
@@ -42,7 +42,7 @@ struct Candidate {
 
 /// This enum holds what the check of a file read, which the fix of the same file reuses.
 pub(crate) enum Reuse {
-    Code { source: Source, view: View },
+    Code { source: CodeRead, view: View },
     Markdown { view: View },
 }
 
@@ -63,14 +63,14 @@ struct ParsedFile {
 
 enum Body {
     Code {
-        source: Source,
+        source: CodeRead,
         needs_prose: bool,
     },
     /// A Markdown file or a reStructuredText file, which `format` reads.
     Document {
         lines: Vec<String>,
         segment: Option<Segment>,
-        format: &'static dyn prose::Format,
+        format: &'static dyn Format,
     },
 }
 
@@ -95,7 +95,7 @@ fn prepare_candidates(
         .filter(|path| !matches(path, &settings.exclude))
         .filter_map(|path| {
             let kind = settings.kind(&path).into_owned();
-            let is_doc = markdown::is_document(&kind);
+            let is_doc = is_document(&kind);
             if !is_doc && !readable(&kind) {
                 return None;
             }
@@ -114,32 +114,20 @@ fn prepare_candidates(
 
 fn parse_in_memory(path: &str, kind: &str, text: &str, settings: &Config) -> Result<Option<ParsedFile>> {
     ensure_placeable(path, text.len())?;
-    let format = document_format(kind);
-    let needs = file_needs_prose(settings, format.is_some());
-    if let Some(format) = format {
-        let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let (segment, prose_bytes) = if needs {
-            let seg = markdown::segment_of_file(
-                &lines,
-                settings.block_patterns(),
-                settings.token_patterns(),
-                settings.tags(),
-            );
-            let bytes = segment_prose_bytes(&seg);
-            (Some(seg), bytes)
-        } else {
-            (None, 0)
-        };
+    let needs = file_needs_prose(settings, is_document(kind));
+    let options = settings.reading();
+    if let Some(document) = read_document(kind, text, &options, needs) {
+        let DocumentRead { lines, segment, format } = document;
+        let prose_bytes = segment.as_ref().map_or(0, segment_prose_bytes);
         return Ok(Some(ParsedFile {
             path: path.to_string(),
             prose_bytes,
             body: Body::Document { lines, segment, format },
         }));
     }
-    let Some(comments) = comments_of(kind, text) else {
+    let Some(source) = read_code(kind, text, &options) else {
         return Ok(None);
     };
-    let source = classify_source(kind, text, settings, comments);
     let prose_bytes = if needs { source.classified.segments.iter().map(segment_prose_bytes).sum() } else { 0 };
     Ok(Some(ParsedFile { path: path.to_string(), prose_bytes, body: Body::Code { source, needs_prose: needs } }))
 }
@@ -171,11 +159,11 @@ fn file_lines(file: &ParsedFile) -> &[String] {
 }
 
 /// Returns the segments of `file` that the format of the file reads, and that format.
-fn file_segments(file: &ParsedFile) -> (&[Segment], &'static dyn prose::Format) {
+fn file_segments(file: &ParsedFile) -> (&[Segment], &'static dyn Format) {
     match &file.body {
-        Body::Code { source, needs_prose: true } => (&source.classified.segments, prose::comment_format()),
+        Body::Code { source, needs_prose: true } => (&source.classified.segments, comment_format()),
         Body::Document { segment: Some(segment), format, .. } => (std::slice::from_ref(segment), *format),
-        Body::Code { needs_prose: false, .. } => (&[], prose::comment_format()),
+        Body::Code { needs_prose: false, .. } => (&[], comment_format()),
         Body::Document { segment: None, format, .. } => (&[], *format),
     }
 }
@@ -184,7 +172,7 @@ fn file_segments(file: &ParsedFile) -> (&[Segment], &'static dyn prose::Format) 
 /// With `keep`, a file that needs prose and has a layout finding also returns what the check read from it.
 fn check_one_file(file: ParsedFile, rules: &Rules, settings: &Config, keep: bool) -> Checked {
     let (segments, format) = file_segments(&file);
-    let mut view = prose::read_segments(format, segments);
+    let mut view = read_segments(format, segments);
     let file_alerts = findings(&view, file_lines(&file), rules);
     let ParsedFile { path, body, .. } = file;
     let (found, reuse) = match body {
@@ -247,7 +235,7 @@ pub(crate) fn check_text_for_fix(
         return Ok((Vec::new(), None));
     }
     let kind = settings.kind(path);
-    if !markdown::is_document(&kind) && !readable(&kind) {
+    if !is_document(&kind) && !readable(&kind) {
         return Ok((Vec::new(), None));
     }
     let Some(parsed) = parse_in_memory(path, &kind, text, settings)? else {

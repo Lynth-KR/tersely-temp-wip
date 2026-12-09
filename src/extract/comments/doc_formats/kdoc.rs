@@ -20,7 +20,7 @@ fn prose_tag_words(name: &str) -> Option<usize> {
 }
 
 static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(r"\[(?P<text>[^\[\]]+)\]\[[^\[\]]*\]|\[(?P<name>[A-Za-z_][\w.]*)\](?![(\[:])")
+    crate::extract::compile_fancy_regex(r"\[(?P<text>[^\[\]]+)\]\[[^\[\]]*\]|\[(?P<name>[A-Za-z_][\w.]*)\](?![(\[:])")
 });
 
 /// Marks Markdown code blocks and KDoc block tags across `rows`.

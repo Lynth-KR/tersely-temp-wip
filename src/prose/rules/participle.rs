@@ -118,8 +118,7 @@ mod tests {
     use super::super::RULES;
     use super::super::rule::Rule;
     use super::*;
-    use crate::extract::document::Scope;
-    use crate::extract::document::Span;
+    use crate::extract::{Scope, Span};
 
     #[expect(clippy::expect_used, reason = "a test names a rule that exists")]
     fn rule(name: &str) -> &'static Rule {

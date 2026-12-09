@@ -862,7 +862,7 @@ fn read_markdown_javadoc(rows: &mut [Row], tags: &Tags) {
 }
 
 static LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(
+    crate::extract::compile_fancy_regex(
         r"\[(?P<text>[^\[\]]+)\]\[[^\[\]]*\]|(?<![\w\]])\[(?P<name>[A-Za-z_$#][^\[\]\s]*)\](?![(\[:])",
     )
 });

@@ -4,10 +4,10 @@
 use std::collections::HashSet;
 
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::document::{Tag, Unit};
-use crate::extract::text::UNIT_RE;
+use crate::extract::{Tag, Unit};
 use crate::rules::helpers::sentence_units;
 use crate::rules::{CheckContext, Rule};
+use crate::util::UNIT_RE;
 
 /// This rule reports sentences that wrap early onto the next line even though the next word fits.
 pub(crate) struct LineBreak;

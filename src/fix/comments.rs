@@ -6,11 +6,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::engine::{Reuse, classify_source};
-use crate::extract::comments::extract::{Comment, DOCSTRING, comments_of, is_c_block};
-use crate::extract::document::Unit;
-use crate::extract::prose::{comment_format, read_segments};
-use crate::extract::text::{LIST_ITEM_RE, blank_spans, directive_find_ranges};
+use crate::engine::Reuse;
+use crate::extract::{
+    Comment, DOCSTRING, LIST_ITEM_RE, Unit, blank_spans, comment_format, directive_find_ranges, is_c_block, read_code,
+    read_segments,
+};
 use crate::rules::helpers::LINE_MARKER_RE;
 
 use super::reflow::{Block, Reflow, Shape, reflow_unit, single_owner_runs};
@@ -172,10 +172,9 @@ pub(super) fn comment_edits(ctx: &ReflowContext<'_>, text: &str, reuse: Option<R
     let (source, view) = if let Some(Reuse::Code { source, view }) = reuse {
         (source, view)
     } else {
-        let Some(comments) = comments_of(ctx.kind, text) else {
+        let Some(source) = read_code(ctx.kind, text, &ctx.config.reading()) else {
             return Vec::new();
         };
-        let source = classify_source(ctx.kind, text, ctx.config, comments);
         let view = read_segments(comment_format(), &source.classified.segments);
         (source, view)
     };

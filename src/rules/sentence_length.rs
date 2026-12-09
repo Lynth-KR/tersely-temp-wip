@@ -2,8 +2,9 @@
 //! This module implements the `SentenceLength` rule, which caps prose sentences at 25 words.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::document::{Span, sentence_words};
+use crate::extract::Span;
 use crate::rules::{CheckContext, Rule};
+use crate::util::sentence_words;
 
 const MAX_WORDS: usize = 25;
 

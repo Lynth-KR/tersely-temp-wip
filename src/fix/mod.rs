@@ -18,8 +18,8 @@ use crate::diagnostic::{Finding, PathFinding};
 use crate::diff::DiffAlgorithm;
 use crate::engine::{Reuse, Stdin, check_text_for_fix, run_for_fix};
 use crate::error::{Error, Result};
-use crate::extract::markdown::{is_markdown, is_rst};
-use crate::extract::text::{lines_with_starts, sorted_unique};
+use crate::extract::{is_markdown, is_rst};
+use crate::util::{lines_with_starts, sorted_unique};
 
 use comments::comment_edits;
 use markdown::markdown_edits;
@@ -249,10 +249,8 @@ pub(crate) fn format_diff(changed: &BTreeMap<String, Changed>, algorithm_of: imp
 mod tests {
     use super::*;
     use crate::diagnostic::Severity;
-    use crate::engine::{classify_source, document_format, markdown_findings, run_with_texts, source_findings};
-    use crate::extract::comments::extract::comments_of;
-    use crate::extract::markdown::segment_of_file;
-    use crate::extract::prose::{comment_format, read_segments};
+    use crate::engine::{markdown_findings, run_with_texts, source_findings};
+    use crate::extract::{comment_format, read_code, read_markdown, read_segments};
     use crate::prose::{Rules, findings};
     use std::error::Error;
 
@@ -277,8 +275,7 @@ mod tests {
     fn edits_of_reflows_comments_with_crlf_and_unicode() -> std::result::Result<(), Box<dyn Error>> {
         let text = "int x;\r\n// Café holds\r\n// one entry. It works.\r\n";
         let cfg = Config::default();
-        let comments = comments_of("a.cpp", text).ok_or("expected C++ comments")?;
-        let source = classify_source("a.cpp", text, &cfg, comments);
+        let source = read_code("a.cpp", text, &cfg.reading()).ok_or("expected C++ comments")?;
         let view = read_segments(comment_format(), &source.classified.segments);
         let alerts = findings(&view, &source.lines, &Rules::new(&cfg.terms)?);
         let found = source_findings(&source, &view, &cfg, alerts);
@@ -296,8 +293,7 @@ mod tests {
         let cfg = Config { terms, ..Config::default() };
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let rules = Rules::new(&cfg.terms)?;
-        let segment = segment_of_file(&lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
-        let mut view = read_segments(document_format("a.md").ok_or("no format")?, &[segment]);
+        let mut view = read_markdown(&lines, &cfg.reading());
         let alerts = findings(&view, &lines, &rules);
         let found = markdown_findings(&lines, &mut view, alerts, &cfg);
         let edits = edits_of("a.md", text, &found, &cfg, true);
@@ -305,8 +301,7 @@ mod tests {
         assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
 
         let second_lines: Vec<String> = after.lines().map(str::to_string).collect();
-        let second_segment = segment_of_file(&second_lines, cfg.block_patterns(), cfg.token_patterns(), cfg.tags());
-        let mut second_view = read_segments(document_format("a.md").ok_or("no format")?, &[second_segment]);
+        let mut second_view = read_markdown(&second_lines, &cfg.reading());
         let second_alerts = findings(&second_view, &second_lines, &rules);
         let second_found = markdown_findings(&second_lines, &mut second_view, second_alerts, &cfg);
         let second_edits = edits_of("a.md", &after, &second_found, &cfg, true);

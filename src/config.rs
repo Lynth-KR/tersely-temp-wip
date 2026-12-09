@@ -15,11 +15,10 @@ use serde::{Deserialize, Serialize};
 use crate::diagnostic::Severity;
 use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
-use crate::extract::comments::doc_formats::{
-    DocStyle, DocstringStyle, JsDocStyle, LuaDocStyle, RubyDocStyle, ScaladocStyle,
+use crate::extract::{
+    DocStyle, DocstringStyle, IgnorePattern, JsDocStyle, LuaDocStyle, ReadOptions, RubyDocStyle, ScaladocStyle, Tags,
+    compile_ignore_patterns,
 };
-use crate::extract::ignores::{IgnorePattern, compile_ignore_patterns};
-use crate::extract::text::Tags;
 use crate::git::git_root;
 use crate::paths::{clean_path, kind_path, matches, resolve_path};
 use crate::prose::rules::alias_map;
@@ -139,6 +138,16 @@ impl Config {
             scaladoc: self.scaladoc_style,
             js_doc: self.js_doc_style,
             ruby_doc: self.ruby_doc_style,
+        }
+    }
+
+    /// Returns the options that extraction reads a file with.
+    pub(crate) fn reading(&self) -> ReadOptions<'_> {
+        ReadOptions {
+            doc_style: self.doc_style(),
+            block_patterns: self.block_patterns(),
+            token_patterns: self.token_patterns(),
+            tags: self.tags(),
         }
     }
 
@@ -1051,7 +1060,7 @@ mod tests {
         };
         assert!(std::ptr::eq(config.tags(), config.tags()));
         assert!(std::ptr::eq(config.block_patterns(), config.block_patterns()));
-        assert_eq!(config.tags().kind_of("Guide:"), Some(crate::extract::text::TagKind::Line));
+        assert_eq!(config.tags().kind_of("Guide:"), Some(crate::extract::TagKind::Line));
         assert_eq!(config.block_patterns().len(), 1);
         assert!(config.token_patterns().is_empty());
         assert_eq!(

@@ -25,28 +25,28 @@ use crate::extract::text::{Tags, char_column};
 /// The token after it must not be an identifier, and `import` is none.
 /// `go/parser` (`consumeCommentGroup`) takes the comment as the lead comment of that token.
 static DECLARATION_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A(?:package|import|func|type|var|const)\b"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A(?:package|import|func|type|var|const)\b"));
 
 static DOC_LINK_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(
+    crate::extract::compile_fancy_regex(
         r"(?<![\w\])])\[\*?(?:[\w-]+/)*(?=[^\]]*[A-Z.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[])",
     )
 });
 
 /// This is `outputPrefix` of `go/doc/example.go`, with the class `[[:space:]]` spelled as its characters.
 static GO_OUTPUT_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"(?i)\A[ \t\n\x0b\x0c\r]*(?:unordered )?output:"));
+    LazyLock::new(|| crate::extract::compile_regex(r"(?i)\A[ \t\n\x0b\x0c\r]*(?:unordered )?output:"));
 
 /// This pattern matches a character of a Go identifier.
 /// Such a character is a letter (`L`), a decimal digit (`Nd`) or `_`, as the Go specification defines it.
-static IDENTIFIER_CHAR_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[\p{L}\p{Nd}_]\z"));
+static IDENTIFIER_CHAR_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A[\p{L}\p{Nd}_]\z"));
 
 /// These patterns are the tests `unicode.IsUpper`, `IsLetter` and `IsDigit` of `isOldHeading`.
 /// The function is in `go/doc/comment/parse.go`.
-static UPPER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\p{Lu}\z"));
-static LETTER_OR_DIGIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[\p{L}\p{Nd}]\z"));
-static LETTER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\p{L}\z"));
-static LOWER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\p{Ll}\z"));
+static UPPER_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\p{Lu}\z"));
+static LETTER_OR_DIGIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A[\p{L}\p{Nd}]\z"));
+static LETTER_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\p{L}\z"));
+static LOWER_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\p{Ll}\z"));
 
 fn matches_char(re: &Regex, ch: char) -> bool {
     re.is_match(ch.encode_utf8(&mut [0; 4]))

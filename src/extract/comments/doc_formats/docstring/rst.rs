@@ -22,20 +22,21 @@ use crate::extract::comments::doc_formats::{Role, Row};
 const SIMPLENAME: &str = r"(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*";
 
 /// This pattern is `Body.patterns['bullet']`.
-static BULLET_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A[-+*\u{2022}\u{2023}\u{2043}](?: +|\z)"));
+static BULLET_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(r"\A[-+*\u{2022}\u{2023}\u{2043}](?: +|\z)"));
 
 const ENUM: &str = r"(?:[0-9]+|[a-z]|[A-Z]|[ivxlcdm]+|[IVXLCDM]+|#)";
 
 /// This pattern is `Body.patterns['enumerator']`.
 static ENUMERATOR_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(&format!(
+    crate::extract::compile_regex(&format!(
         r"\A(?:(?P<parens>\((?P<p>{ENUM})\))|(?P<rparen>(?P<r>{ENUM})\))|(?P<period>(?P<d>{ENUM})\.))(?: +|\z)"
     ))
 });
 
 /// This pattern is `Body.patterns['field_marker']`.
 static FIELD_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"\A:(?![: ])(?:[^:\\]|\\.|:(?![ `]|\z))*(?<! ):(?: +|\z)"));
+    LazyLock::new(|| crate::extract::compile_fancy_regex(r"\A:(?![: ])(?:[^:\\]|\\.|:(?![ `]|\z))*(?<! ):(?: +|\z)"));
 
 /// This pattern is `Body.patterns['option_marker']`, built from the fragments of `Body.pats`.
 static OPTION_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -43,65 +44,67 @@ static OPTION_RE: LazyLock<Regex> = LazyLock::new(|| {
     let shortopt = format!(r"(?:-|\+)[a-zA-Z0-9](?: ?{optarg})?");
     let longopt = format!(r"(?:--|/)[a-zA-Z0-9][a-zA-Z0-9_-]*(?:[ =]{optarg})?");
     let option = format!("(?:{shortopt}|{longopt})");
-    crate::compile_regex(&format!(r"\A{option}(?:, {option})*(?:  +| ?\z)"))
+    crate::extract::compile_regex(&format!(r"\A{option}(?:, {option})*(?:  +| ?\z)"))
 });
 
 /// This pattern is `Body.patterns['doctest']`.
-static DOCTEST_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A>>>(?: +|\z)"));
+static DOCTEST_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A>>>(?: +|\z)"));
 
 /// This pattern is `Body.patterns['line_block']`.
-static LINE_BLOCK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\|(?: +|\z)"));
+static LINE_BLOCK_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\|(?: +|\z)"));
 
 /// This pattern is `Body.grid_table_top_pat`.
-static GRID_TOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\+-[-+]+-\+ *\z"));
+static GRID_TOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\+-[-+]+-\+ *\z"));
 
 /// This pattern is `Body.simple_table_top_pat`.
-static SIMPLE_TOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A=+(?: +=+)+ *\z"));
+static SIMPLE_TOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A=+(?: +=+)+ *\z"));
 
 /// This pattern is `Body.simple_table_border_pat`.
-static SIMPLE_BORDER_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A=+[ =]*\z"));
+static SIMPLE_BORDER_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A=+[ =]*\z"));
 
 /// This pattern is `Body.patterns['explicit_markup']`.
-static EXPLICIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\.(?: +|\z)"));
+static EXPLICIT_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\.\.(?: +|\z)"));
 
 /// This pattern is `Body.patterns['anonymous']`.
-static ANONYMOUS_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A__(?: +|\z)"));
+static ANONYMOUS_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A__(?: +|\z)"));
 
 /// This pattern is the footnote pattern of `Body.explicit.constructs`.
-static FOOTNOTE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"\A\.\.[ ]+\[(?:[0-9]+|\#|\#{SIMPLENAME}|\*)\](?: +|\z)")));
+static FOOTNOTE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::extract::compile_regex(&format!(r"\A\.\.[ ]+\[(?:[0-9]+|\#|\#{SIMPLENAME}|\*)\](?: +|\z)"))
+});
 
 /// This pattern is the citation pattern of `Body.explicit.constructs`.
 static CITATION_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"\A\.\.[ ]+\[{SIMPLENAME}\](?: +|\z)")));
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A\.\.[ ]+\[{SIMPLENAME}\](?: +|\z)")));
 
 /// This pattern is the start of the hyperlink target pattern of `Body.explicit.constructs`.
 /// The caller tests its look-ahead.
-static TARGET_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\.[ ]+_"));
+static TARGET_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\.\.[ ]+_"));
 
 /// This pattern is the start of the substitution pattern of `Body.explicit.constructs`.
 /// The caller tests its look-ahead.
-static SUBSTITUTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\.[ ]+\|"));
+static SUBSTITUTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\.\.[ ]+\|"));
 
 /// This pattern is the directive pattern of `Body.explicit.constructs`.
 static DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"\A\.\.[ ]+({SIMPLENAME})[ ]?::(?: +|\z)")));
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A\.\.[ ]+({SIMPLENAME})[ ]?::(?: +|\z)")));
 
 /// This pattern is `SubstitutionDef.patterns['embedded_directive']`.
-static EMBEDDED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A({SIMPLENAME})::(?: +|\z)")));
+static EMBEDDED_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A({SIMPLENAME})::(?: +|\z)")));
 
 /// This pattern is `Body.explicit.patterns.target`, and it matches the text after `.. _`.
 static TARGET_NAME_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(
+    crate::extract::compile_fancy_regex(
         r"\A(?:_|(?!_)(?P<quote>`?)(?![ `])(?P<name>.+?)(?<![ \n\\])(?P=quote))(?<!(?<!\\):)(?<![ \n\\]) ?:(?: +|\z)",
     )
 });
 
 /// This pattern matches the first word of the argument of `VersionChange` in `sphinx/domains/changeset.py`.
-static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\S+\s*"));
+static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\S+\s*"));
 
 static ROMAN_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A(M{0,4})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})\z"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A(M{0,4})(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})\z"));
 
 /// This parser reads lines and decides the rows that hold them.
 pub(super) struct Parser<'a, F> {

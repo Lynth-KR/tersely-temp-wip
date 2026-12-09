@@ -3,8 +3,7 @@
 
 use crate::assets::CODE_NAME;
 use crate::diagnostic::Finding;
-use crate::extract::document::{Unit, View};
-use crate::extract::text::char_column;
+use crate::extract::{Unit, View, char_column};
 
 use super::rules::{RuleMatch, Rules, one_line};
 
@@ -69,9 +68,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::extract::document::markdown_segment;
-    use crate::extract::prose::markdown::Markdown;
-    use crate::extract::prose::read_segments;
+    use crate::extract::{Markdown, markdown_segment, read_segments};
 
     fn check(text: &str) -> Vec<Finding> {
         let lines: Vec<String> = text.lines().map(str::to_string).collect();

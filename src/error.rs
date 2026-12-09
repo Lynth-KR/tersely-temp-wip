@@ -83,6 +83,14 @@ impl fmt::Display for Error {
     }
 }
 
+impl From<crate::extract::Error> for Error {
+    fn from(error: crate::extract::Error) -> Self {
+        match error {
+            crate::extract::Error::Io { path, source } => Self::Io { context: path, source },
+        }
+    }
+}
+
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -106,6 +114,14 @@ mod tests {
         let missing = Error::path_not_found("missing.py");
         assert_eq!(missing.to_string(), "missing.py does not exist");
         assert!(missing.source().is_none());
+
+        let from_extraction = Error::from(crate::extract::Error::Io {
+            path: "a.md".to_string(),
+            source: io::Error::new(io::ErrorKind::InvalidData, "too large"),
+        });
+        assert_eq!(from_extraction.to_string(), "a.md: too large");
+        assert!(matches!(&from_extraction, Error::Io { context, .. } if context == "a.md"));
+        assert!(from_extraction.source().is_some());
 
         for (err, expected) in [
             (Error::config("bad cfg"), "bad cfg"),

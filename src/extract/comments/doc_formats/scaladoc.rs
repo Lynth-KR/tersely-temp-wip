@@ -40,16 +40,17 @@ fn prose_tag_words(name: &str) -> Option<usize> {
 }
 
 static OPENER_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(r"(?i:(?P<wiki>\{\{\{)|(?P<pre><pre\b[^>]*>)|\{@(?:code|literal)(?![A-Za-z]))")
+    crate::extract::compile_fancy_regex(r"(?i:(?P<wiki>\{\{\{)|(?P<pre><pre\b[^>]*>)|\{@(?:code|literal)(?![A-Za-z]))")
 });
 
-static END_WIKI_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\}\}\}"));
+static END_WIKI_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\}\}\}"));
 
 static LINK_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\[\[(?P<name>[^\s\[\]]+)(?:\s+(?P<text>[^\[\]]*?))?\s*\]\]"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\[\[(?P<name>[^\s\[\]]+)(?:\s+(?P<text>[^\[\]]*?))?\s*\]\]"));
 
-static VARIABLE_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"(?<!\\)\$(?:\{(?P<braced>[A-Za-z_]\w*)\}|(?P<bare>[A-Za-z_]\w*))"));
+static VARIABLE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
+    crate::extract::compile_fancy_regex(r"(?<!\\)\$(?:\{(?P<braced>[A-Za-z_]\w*)\}|(?P<bare>[A-Za-z_]\w*))")
+});
 
 fn closer_of(found: &FancyCaptures<'_, str>) -> Closer {
     if found.name("wiki").is_some() {
@@ -106,7 +107,7 @@ const SAFE_TAGS: &[&str] = &[
 ];
 
 static HTML_TAG_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A\s*<(?P<close>/?)(?P<name>[A-Za-z][A-Za-z0-9]*)(?:\s[^>]*)?>"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A\s*<(?P<close>/?)(?P<name>[A-Za-z][A-Za-z0-9]*)(?:\s[^>]*)?>"));
 
 /// The state of a row after the tags that the cleaner replaces have left its start.
 struct Lead {
@@ -434,7 +435,7 @@ fn clean_scaladoc(text: &str, columns: &[Option<u32>], syntax: Syntax) -> Option
 }
 
 static WIKI_INLINE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(r"'''(?P<a>.+?)'''|''(?P<b>.+?)''|__(?P<c>.+?)__|,,(?P<d>.+?),,|\^(?P<e>[^^]+?)\^")
+    crate::extract::compile_regex(r"'''(?P<a>.+?)'''|''(?P<b>.+?)''|__(?P<c>.+?)__|,,(?P<d>.+?),,|\^(?P<e>[^^]+?)\^")
 });
 
 /// Removes the inline markup of the wiki syntax: bold, italic, underline, subscript and superscript.

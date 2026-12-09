@@ -7,11 +7,7 @@ use std::sync::LazyLock;
 
 use crate::assets::TERMS;
 use crate::diagnostic::{Finding, FixKind, ProseNeed, RuleDoc, RuleScope, Severity};
-use crate::extract::comments::classify::Classified;
-use crate::extract::comments::extract::Comment;
-use crate::extract::comments::extract::Language;
-use crate::extract::document::View;
-use crate::extract::text::char_column;
+use crate::extract::{Classified, Comment, Language, View, char_column};
 use crate::prose::rules::{RULES, Rule as ProseRule, TERMS_DESCRIPTION, TERMS_KIND};
 
 mod aligned;
@@ -369,7 +365,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::extract::document::{Place, RawLine, Scope, Span, Unit};
+    use crate::extract::{Place, RawLine, Scope, Span, Unit};
     use std::sync::Arc;
 
     #[test]

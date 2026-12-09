@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: MIT
 //! Library crate for the `tersely` prose and comment linter.
 
-// Layer 0 holds foundational finding and error types.
+// Layer 0 holds the finding type and the extraction layer.
+// Extraction reads files into prose and comments, and it refers to nothing outside `extract`.
 mod diagnostic;
+mod extract;
+
+// Layer 1 holds the error type, which wraps the error of extraction.
 mod error;
 
-// Layer 1 holds pure data, path, git, and diff primitives.
+// Layer 2 holds pure data, path, git, diff, and helper primitives.
 mod assets;
 mod diff;
 mod git;
 mod paths;
+mod util;
 
-// Layer 2 extracts and classifies source comments and reads prose; it refers to nothing outside `extract`.
-mod extract;
-
-// Layer 3 holds the rules of prose.
+// Layer 3 holds the rules of prose, which run on the units that extraction reads.
 mod prose;
 
 // Layer 4 defines the extensible rule trait and built-in rules.

@@ -67,13 +67,13 @@ const SPACE: &str = r"[ \t\r\n\x0B\x0C]";
 const NON_SPACE: &str = r"[^ \t\r\n\x0B\x0C]";
 
 fn anchored(pattern: &str) -> Regex {
-    crate::compile_regex(&format!(r"(?m)\A(?:{pattern})"))
+    crate::extract::compile_regex(&format!(r"(?m)\A(?:{pattern})"))
 }
 
 static SPACES_RE: LazyLock<Regex> = LazyLock::new(|| anchored(" +"));
 static NEWLINE_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r"\r?\n"));
 static HEADER_RE: LazyLock<Regex> = LazyLock::new(|| anchored(&format!("(=+)({SPACE}*)")));
-static HEADER_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?m)^\r?\n"));
+static HEADER_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"(?m)^\r?\n"));
 static ANY_RE: LazyLock<Regex> = LazyLock::new(|| anchored(".*"));
 static RULE_RE: LazyLock<Regex> = LazyLock::new(|| anchored(r"(-{3,}) *\r?$"));
 static BULLET_RE: LazyLock<Regex> = LazyLock::new(|| anchored(&format!(r"([*-]) +({NON_SPACE})")));

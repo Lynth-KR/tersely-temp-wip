@@ -223,8 +223,8 @@ fn head_offset(text: &str, head: Head) -> usize {
     found.map_or(text.len(), |found| back(from + found))
 }
 
-static CONSTRUCTOR_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?i)@construct(?:s|or)\b"));
-static CLASSDESC_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?i)@classdesc\b"));
+static CONSTRUCTOR_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"(?i)@construct(?:s|or)\b"));
+static CLASSDESC_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"(?i)@classdesc\b"));
 
 /// Returns what the text of `@class` is.
 /// `onTagged` of `class` in `definitions.js` reads the text as the description of the class when it has two words.

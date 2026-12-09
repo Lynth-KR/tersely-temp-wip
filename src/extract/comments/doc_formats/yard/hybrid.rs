@@ -27,7 +27,7 @@ tbody|td|tfoot|th|thead|title|tr|track|ul";
 /// Builds a regex for a line without its newline.
 /// The regexes of the original match a line with `^` and `$`.
 fn line_re(pattern: &str) -> Regex {
-    crate::compile_regex(&format!(r"\A(?:{pattern})\z"))
+    crate::extract::compile_regex(&format!(r"\A(?:{pattern})\z"))
 }
 
 // `RDOC_HEADING_RE`.
@@ -46,28 +46,31 @@ static TABLE_SEPARATOR_RE: LazyLock<Regex> =
 static LABEL_RE: LazyLock<Regex> =
     LazyLock::new(|| line_re(&format!(r"{SP}*([^ \t\r\n\x0B\x0C:][^:]*)::(?:[ \t]+(.*))?{SP}*")));
 // `parse_setext_heading` tests `/^\s{0,3}>/`, which counts characters and not columns.
-static QUOTE_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A{SP}{{0,3}}>")));
+static QUOTE_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A{SP}{{0,3}}>")));
 // `yard_indented_code_start?` reads the language line `!!!lang` of a block of code.
 static YARD_CODE_LANG_RE: LazyLock<Regex> = LazyLock::new(|| line_re(r"!!!([A-Za-z0-9_.+-]+)[ \t]*"));
 // The types of an HTML block in `html_block_type`.
-static HTML_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A{SP}{{0,3}}<")));
-static HTML_1_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"(?i)\A{SP}{{0,3}}<(?:script|pre|style|textarea)(?:{SP}|>|\z)")));
-static HTML_2_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A{SP}{{0,3}}<!--")));
-static HTML_3_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A{SP}{{0,3}}<\?")));
-static HTML_4_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A{SP}{{0,3}}<![A-Z]")));
-static HTML_5_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"\A{SP}{{0,3}}<!\[CDATA\[")));
-static HTML_6_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"(?i)\A{SP}{{0,3}}</?(?:{HTML_BLOCK_TAGS})(?:{SP}|/?>|\z)")));
+static HTML_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A{SP}{{0,3}}<")));
+static HTML_1_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::extract::compile_regex(&format!(r"(?i)\A{SP}{{0,3}}<(?:script|pre|style|textarea)(?:{SP}|>|\z)"))
+});
+static HTML_2_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A{SP}{{0,3}}<!--")));
+static HTML_3_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A{SP}{{0,3}}<\?")));
+static HTML_4_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A{SP}{{0,3}}<![A-Z]")));
+static HTML_5_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A{SP}{{0,3}}<!\[CDATA\[")));
+static HTML_6_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::extract::compile_regex(&format!(r"(?i)\A{SP}{{0,3}}</?(?:{HTML_BLOCK_TAGS})(?:{SP}|/?>|\z)"))
+});
 static HTML_7_RE: LazyLock<Regex> = LazyLock::new(|| {
     let attr =
         format!(r#"{SP}+[A-Za-z_:][A-Za-z0-9_:.-]*(?:{SP}*={SP}*(?:"[^"]*"|'[^']*'|[^ \t\r\n\x0B\x0C"'=<>`]+))?"#);
-    crate::compile_regex(&format!(
+    crate::extract::compile_regex(&format!(
         r"\A{SP}{{0,3}}(?:<[A-Za-z][A-Za-z0-9-]*(?:{attr})*{SP}*/?>|</[A-Za-z][A-Za-z0-9-]*{SP}*>){SP}*\z"
     ))
 });
 static HTML_END_1_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"(?i)</(?:script|pre|style|textarea){SP}*>")));
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"(?i)</(?:script|pre|style|textarea){SP}*>")));
 // `reference_definition_continuation?`.
 static REF_CONT_1_RE: LazyLock<Regex> = LazyLock::new(|| line_re(r"(?: {1,3}|\t)(.*)"));
 static REF_CONT_2_RE: LazyLock<Regex> = LazyLock::new(|| line_re(&format!(r"<[^>\n]*>{SP}*")));

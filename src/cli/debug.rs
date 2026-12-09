@@ -2,7 +2,6 @@
 //! This module implements the hidden subcommand `tersely debug`, which tests of the readers use.
 //! Its output can change in any release.
 
-use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -12,42 +11,17 @@ use serde::Serialize;
 use crate::cli::{CommandResult, ConfigArgs, ExitStatus};
 use crate::config::project_root;
 use crate::discovery::targets;
-use crate::engine::classify_source;
 use crate::error::Error;
-use crate::extract::comments::classify::read_rows;
-use crate::extract::comments::doc_formats::Role;
-use crate::extract::comments::extract::{comments_of, readable};
-use crate::extract::document::widen;
-use crate::extract::text::char_column;
+use crate::extract::{RoleRow, read_code, readable, role_rows};
 use crate::git::git_root;
 use crate::paths::{relative_posix, resolve_path};
 
 /// This struct is a line of the output of `tersely debug roles`: a row of a comment block.
 #[derive(Serialize)]
-struct RoleRow<'a> {
+struct RoleLine<'a> {
     path: &'a str,
-    /// This is the 1-based line number.
-    line: usize,
-    /// This is the index of the comment block in the file.
-    block: usize,
-    /// This is the name of the reader, or `comment` for a comment that no doc format reads.
-    format: &'static str,
-    role: Option<&'static str>,
-    /// This is the 1-based character column where the prose starts, or `null` for a row without prose.
-    start: Option<usize>,
-    source: &'a str,
-    /// This is the text that the reader gives.
-    text: &'a str,
-    /// This is the text of the row in the Markdown that the reader gets, or `null` when the row is not in it.
-    markdown: Option<&'a str>,
-}
-
-const fn role_name(role: Role) -> &'static str {
-    match role {
-        Role::Prose => "prose",
-        Role::Markup => "markup",
-        Role::Code => "code",
-    }
+    #[serde(flatten)]
+    row: &'a RoleRow,
 }
 
 /// Prints one JSON object for each row of each comment block of the files under `paths`.
@@ -74,47 +48,14 @@ pub fn cmd_debug_roles(paths: &[String], config: &ConfigArgs) -> CommandResult {
             continue;
         }
         let text = String::from_utf8_lossy(&data);
-        let Some(comments) = comments_of(&kind, &text) else {
+        let options = settings.reading();
+        let Some(source) = read_code(&kind, &text, &options) else {
             continue;
         };
-        let source = classify_source(&kind, &text, &settings, comments);
-        let rows = read_rows(
-            &source.lines,
-            &source.comments,
-            &source.directives,
-            settings.tags(),
-            source.language,
-            settings.doc_style(),
-        );
-        let markdown: HashMap<usize, &str> = source
-            .classified
-            .segments
-            .iter()
-            .flat_map(|segment| segment.pieces.iter())
-            .map(|piece| (piece.line, piece.text.as_str()))
-            .collect();
+        let rows = role_rows(&source, &options);
         let shown = relative_posix(&root.join(key), &cwd_resolved);
-        for read in &rows {
-            let row = &read.row;
-            let line = source.lines.get(row.number - 1).map_or("", String::as_str);
-            let start = match row.role {
-                Some(Role::Prose) if !row.blank() => {
-                    let (_, places) = row.apply_start();
-                    places.first().copied().flatten().map(|offset| char_column(line, widen(offset)))
-                }
-                _ => None,
-            };
-            let entry = RoleRow {
-                path: &shown,
-                line: row.number,
-                block: read.block,
-                format: read.format,
-                role: row.role.map(role_name),
-                start,
-                source: line,
-                text: &row.text,
-                markdown: markdown.get(&row.number).copied(),
-            };
+        for row in &rows {
+            let entry = RoleLine { path: &shown, row };
             let json = serde_json::to_string(&entry)
                 .map_err(|err| Error::config(format!("failed to format a row as JSON: {err}")))?;
             writeln!(out, "{json}").map_err(|err| Error::io("failed to write standard output", err))?;

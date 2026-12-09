@@ -9,12 +9,11 @@ use regex::Regex;
 use crate::config::Config;
 use crate::diagnostic::{PathFinding, with_severity};
 use crate::error::Result;
-use crate::extract::document::markdown_segment;
-use crate::extract::prose;
-use crate::extract::text::sorted_unique;
+use crate::extract::{comment_format, markdown_segment, read_segments};
 use crate::git::interpret_trailers;
 use crate::prose::{Rules, findings};
 use crate::rules::{CheckContext, Input, commit_msg_rules, run_rules};
+use crate::util::sorted_unique;
 
 const SCISSORS_LINE: &str = "# ------------------------ >8 ------------------------";
 
@@ -115,7 +114,7 @@ pub(crate) fn check_commit_message(file_key: &str, raw: &str, settings: &Config)
         return Ok(None);
     }
 
-    let view = prose::read_segments(prose::comment_format(), &[markdown_segment(&lines)]);
+    let view = read_segments(comment_format(), &[markdown_segment(&lines)]);
     let file_alerts = findings(&view, &lines, &Rules::new(&settings.terms)?);
     let empty_breaks = HashSet::new();
     let ctx = CheckContext {

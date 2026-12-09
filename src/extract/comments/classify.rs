@@ -39,11 +39,11 @@ pub(crate) struct Classified {
 }
 
 static CLOSING_CODE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A\s*(?:\}[\s;,)]*|#\s*(?:endif|else)\b.*)\z"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A\s*(?:\}[\s;,)]*|#\s*(?:endif|else)\b.*)\z"));
 
-static PINNED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\b[0-9a-f]{40}\s*\z"));
+static PINNED_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\b[0-9a-f]{40}\s*\z"));
 
-static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\Av?\d+(?:\.\d+)*\S*\z"));
+static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\Av?\d+(?:\.\d+)*\S*\z"));
 
 /// These are the source lines of a file, with the first line at or after each line that holds `*/`.
 struct SourceLines<'a> {

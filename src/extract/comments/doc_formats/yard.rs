@@ -67,7 +67,7 @@ impl Shape {
 }
 
 // `META_MATCH` in `docstring_parser.rb` has a `\w` that matches the ASCII word characters only.
-static META_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A@(!)?((?:[A-Za-z0-9_]\.?)+)"));
+static META_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A@(!)?((?:[A-Za-z0-9_]\.?)+)"));
 
 /// Matches `\s` and `\S` of Ruby, which are ASCII only.
 const SPACE: &str = r"[ \t\r\n\x0B\x0C]";
@@ -75,18 +75,18 @@ const NON_SPACE: &str = r"[^ \t\r\n\x0B\x0C]";
 
 // `detect_reference` in `docstring_parser.rb`.
 static REFERENCE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(&format!(r"\A\(see {NON_SPACE}+{SPACE}*\)(?:{SPACE}|\z)")));
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"\A\(see {NON_SPACE}+{SPACE}*\)(?:{SPACE}|\z)")));
 
 // `create_tag` in `docstring_parser.rb`.
 static REF_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(&format!(
+    crate::extract::compile_regex(&format!(
         r"\A{SPACE}*(?:{NON_SPACE}+{SPACE}+)?\({SPACE}*see{SPACE}+{NON_SPACE}+{SPACE}*\){SPACE}*\z"
     ))
 });
 
 // `ENCODING_LINE` and `FROZEN_STRING_LINE` in `source_parser.rb`, on the text of a comment line.
 static MAGIC_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(&format!(
+    crate::extract::compile_regex(&format!(
         r"(?i)coding{SPACE}*[:=]{{1,2}}{SPACE}*[a-z0-9_\-]|frozen[-_]string[-_]literal:{SPACE}+(?:true|false)"
     ))
 });
@@ -94,22 +94,24 @@ static MAGIC_RE: LazyLock<Regex> = LazyLock::new(|| {
 // `resolve_links_in_text` in `html_helper.rb` leaves `\{Name}` and `!{Name}` as text.
 // So does `{|` of a block parameter.
 static LINK_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\\!])\{(?![}|])([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
+    LazyLock::new(|| crate::extract::compile_fancy_regex(r"(?<![\\!])\{(?![}|])([^\s{}]+)(?:\s+([^{}]*?\S))?\}"));
 
 static CODE_PLUS_RE: LazyLock<FancyRegex> =
-    LazyLock::new(|| crate::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"));
+    LazyLock::new(|| crate::extract::compile_fancy_regex(r"(?<![\w+])\+(?=[^\s+])([^+\n]*?[^\s+]|[^\s+])\+(?![\w+])"));
 
 /// This regex matches a backtick span, and a backtick without a closing one opens a span to the end of the line.
 /// `UNIT_RE` in `text/mod.rs` reads a line the same way, so the text after a stray backtick stays as it is.
-static SPAN_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"`[^`]*`?"));
+static SPAN_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"`[^`]*`?"));
 
 static METHOD_NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(r"\A(?:[a-zA-Z_]\w*[!?=]?|\[\]=?|\*\*|[-+~]@?|[/%&|^`]|<[<=]?>?|>[>=]?|===?|=~|![~=]?)")
+    crate::extract::compile_regex(
+        r"\A(?:[a-zA-Z_]\w*[!?=]?|\[\]=?|\*\*|[-+~]@?|[/%&|^`]|<[<=]?>?|>[>=]?|===?|=~|![~=]?)",
+    )
 });
 
-static SINGLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A'.+?'"));
+static SINGLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A'.+?'"));
 
-static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A".+?""#));
+static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r#"\A".+?""#));
 
 // The handlers in `lib/yard/handlers/ruby` document these statements.
 // `MethodHandler` takes `def`, and `ClassHandler` and `ModuleHandler` take `class` and `module`.
@@ -118,30 +120,33 @@ static DOUBLE_QUOTED_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex
 // The handlers of `private`, `module_function` and `private_class_method` pass the docstring to the `def`.
 // They do it in `process_decorator`.
 static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(
+    crate::extract::compile_regex(
         r"\A\s*(?:(?:(?:private|protected|public|module_function|private_class_method|public_class_method)(?:\s+|\s*\())+def\b|(?:def|class|module|attr_reader|attr_writer|attr_accessor|attr|alias_method|alias)\b|(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*\s*=[^=~>]|@@\w+\s*=[^=~>])",
     )
 });
 
 // `ClassHandler` handles `class << self` and registers no docstring, and `AliasHandler` makes no object of a global.
-static SINGLETON_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*(?:class\s*<<|alias\s+\$)"));
+static SINGLETON_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(r"\A\s*(?:class\s*<<|alias\s+\$)"));
 
 // `DSLHandler` takes a call whose first argument names a method: `property :name`.
 // `IGNORE_METHODS` in `dsl_handler_methods.rb` lists the calls that other handlers take.
-static DSL_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r#"\A\s*[A-Za-z_@][\w:.@]*[?!]?(?:\s+|\s*\(\s*)(?::[A-Za-z_]|["'])"#));
+static DSL_RE: LazyLock<Regex> = LazyLock::new(|| {
+    crate::extract::compile_regex(r#"\A\s*[A-Za-z_@][\w:.@]*[?!]?(?:\s+|\s*\(\s*)(?::[A-Za-z_]|["'])"#)
+});
 
 static DSL_IGNORED_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(
+    crate::extract::compile_regex(
         r"\A\s*(?:alias|alias_method|autoload|attr|attr_accessor|attr_reader|attr_writer|extend|include|module_function|public|private|protected|private_constant|private_class_method|public_class_method|when|if|unless|elsif|while|until|case|return|raise|yield|require|require_relative|load|puts|print|p)\b",
     )
 });
 
 // `implicit_docstring?` in `dsl_handler_methods.rb`.
 static IMPLICIT_TAG_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A@!?(?:method|attribute|overload|visibility|scope|return)\b"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A@!?(?:method|attribute|overload|visibility|scope|return)\b"));
 
-static DIRECTIVE_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*#+ ?@!(?:\w\.?)+(?:\s|\z)"));
+static DIRECTIVE_LINE_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(r"\A\s*#+ ?@!(?:\w\.?)+(?:\s|\z)"));
 
 /// This struct holds where a list of types ends, and whether text comes before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -13,12 +13,12 @@ use crate::extract::ignores::{IgnorePattern, blank, mask};
 use crate::extract::text::{CONTINUATION_LEAD_RE, LINE_LEAD_RE, TagKind, Tags, label_of};
 
 static DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A\s*(?:<!--\s*(tersely:.*?)\s*-->|\.\.\s+(tersely:.*?))\s*\z"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A\s*(?:<!--\s*(tersely:.*?)\s*-->|\.\.\s+(tersely:.*?))\s*\z"));
 
-pub(crate) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?: {2,}|\\)\z"));
+pub(crate) static HARD_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"(?: {2,}|\\)\z"));
 
 static TRAILING_DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\s*<!--\s*tersely:.*?-->\s*\\?\s*\z"));
 
 /// Reports whether `path` matches a reStructuredText extension.
 pub(crate) fn is_rst(path: &str) -> bool {

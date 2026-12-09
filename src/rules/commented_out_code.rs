@@ -2,7 +2,7 @@
 //! This module implements the `CommentedOutCode` rule, which rejects commented-out source code.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::comments::classify::NotProseReason;
+use crate::extract::NotProseReason;
 use crate::rules::helpers::report_reason;
 use crate::rules::{CheckContext, Rule};
 

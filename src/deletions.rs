@@ -14,8 +14,7 @@ use similar::{DiffTag, capture_diff_slices};
 use crate::config::{CliOverrides, Config, Resolver};
 use crate::diff::DiffAlgorithm;
 use crate::error::{Error, Result};
-use crate::extract::comments::classify::blocks;
-use crate::extract::comments::extract::{comments_of, language_of};
+use crate::extract::{blocks, comments_of, language_of};
 use crate::git::{git, show_texts};
 
 /// One comment block of an old file that a new version modifies.

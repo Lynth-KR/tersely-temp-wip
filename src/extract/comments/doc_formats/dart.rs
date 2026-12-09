@@ -13,21 +13,24 @@ use crate::extract::comments::extract::Language;
 use crate::extract::text::Tags;
 
 static DIRECTIVE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r" *(?:\{@[A-Za-z][\w-]*(?:\s[^}]*)?\}|@nodoc\b) *"));
+    LazyLock::new(|| crate::extract::compile_regex(r" *(?:\{@[A-Za-z][\w-]*(?:\s[^}]*)?\}|@nodoc\b) *"));
 
 static REFERENCE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(r"(?<![\w\])])\[(?:(?:new|const) )?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[:])")
+    crate::extract::compile_fancy_regex(
+        r"(?<![\w\])])\[(?:(?:new|const) )?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\](?![\w(\[:])",
+    )
 });
 
 /// The `{@tool}` and `{@inject-html}` blocks of `documentation_comment.dart` of dartdoc start and end at these.
-pub(crate) static BODY_START_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\{@(?:tool|inject-html)\b"));
+pub(crate) static BODY_START_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(r"\{@(?:tool|inject-html)\b"));
 
 pub(crate) static BODY_END_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\{@end-(?:tool|inject-html)\}"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\{@end-(?:tool|inject-html)\}"));
 
 /// Matches a row that holds a `{@template}` or `{@endtemplate}` directive alone, which dartdoc strips from the text.
 pub(crate) static TEMPLATE_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A\s*\{@(?:template\b[^}]*|endtemplate)\}\s*\z"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A\s*\{@(?:template\b[^}]*|endtemplate)\}\s*\z"));
 
 /// Wraps each Dart code reference in backticks while keeping source column mappings aligned.
 fn clean_dart(text: &str, columns: &[Option<u32>]) -> Option<Edited> {

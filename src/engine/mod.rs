@@ -4,9 +4,6 @@
 mod file;
 mod pipeline;
 
-pub(crate) use file::classify_source;
-#[cfg(test)]
-pub(crate) use file::document_format;
 #[cfg(test)]
 pub(crate) use file::{markdown_findings, source_findings};
 #[cfg(test)]
@@ -22,10 +19,8 @@ mod tests {
     use crate::prose::rules::RULES;
     use crate::rules::BUILTIN_RULES;
 
-    use super::{Stdin, check_text, classify_source, run, run_with_texts};
-    use crate::extract::comments::extract::comments_of;
-    use crate::extract::document::Place;
-    use crate::extract::prose::{comment_format, read_segments};
+    use super::{Stdin, check_text, run, run_with_texts};
+    use crate::extract::{Place, comment_format, read_code, read_segments};
 
     #[test]
     fn builtin_rule_docs_trigger_on_bad_and_pass_on_good() -> Result<(), Box<dyn std::error::Error>> {
@@ -77,8 +72,7 @@ mod tests {
     fn three_backticks_in_a_line_open_a_code_span() -> Result<(), Box<dyn std::error::Error>> {
         let text = "# The ```cpp block, then the ```text block.\n";
         let config = Config::default();
-        let comments = comments_of("a.py", text).ok_or("expected Python comments")?;
-        let source = classify_source("a.py", text, &config, comments);
+        let source = read_code("a.py", text, &config.reading()).ok_or("expected Python comments")?;
         let view = read_segments(comment_format(), &source.classified.segments);
         let units: Vec<(&str, Option<Place>)> =
             view.units.iter().map(|unit| (unit.text.as_str(), unit.place(0))).collect();

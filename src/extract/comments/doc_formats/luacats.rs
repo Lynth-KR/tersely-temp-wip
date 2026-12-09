@@ -55,9 +55,9 @@ fn known(name: &str) -> bool {
 }
 
 /// The name that the reader of the project tags takes: `[A-Za-z_]\w*`, as `split_tag` takes it.
-static ANNOTATION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*@([A-Za-z_]\w*)"));
+static ANNOTATION_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\s*@([A-Za-z_]\w*)"));
 
-static ANNOTATION_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"---\s*@"));
+static ANNOTATION_LINE_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"---\s*@"));
 
 /// Decides the rows of the annotation at `index` and returns the rows that its parse consumed.
 /// The text after the consumed end of a row is the tail comment that `buildLuaDoc` keeps, so it is prose.

@@ -8,9 +8,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::Finding;
-use crate::extract::comments::extract::{Comment, DOCSTRING};
-use crate::extract::text::has_words;
+use crate::extract::Comment;
 use crate::rules::{Rule, Suppression, UnusedSuppression, is_suppressible};
+use crate::util::has_words;
 
 /// The word after `tersely:`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,8 +39,6 @@ impl DirectiveKind {
         Self::ALL.into_iter().find(|kind| kind.name() == word)
     }
 }
-
-static DIRECTIVE_START_REGEX: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*tersely:"));
 
 static DIRECTIVE_FORM_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     crate::compile_regex(r"\A\s*tersely:\s*(?P<kind>[A-Za-z-]+)\s*(?:\[(?P<rules>[^\]]*)\])?\s*(?P<reason>.*)")
@@ -79,16 +77,6 @@ impl Directive {
     pub(crate) fn applies(&self, rule: &str, line: usize) -> bool {
         self.rules.contains(rule) && self.cover.contains(line)
     }
-}
-
-/// Returns the sorted line numbers of comments that start with a `tersely:` directive.
-pub(crate) fn directive_lines(comments: &BTreeMap<usize, Comment>) -> BTreeSet<usize> {
-    let re = &*DIRECTIVE_START_REGEX;
-    comments
-        .iter()
-        .filter(|(_, comment)| !comment.code && comment.marker != DOCSTRING && re.is_match(&comment.text))
-        .map(|(&number, _)| number)
-        .collect()
 }
 
 /// A directive that passed the checks of its form.
@@ -267,17 +255,6 @@ mod tests {
     }
 
     #[test]
-    fn directive_lines_skips_code_and_docstrings() {
-        let mut comments = BTreeMap::new();
-        comments.insert(1, comment("tersely: ignore[Modals] quotes a guide", "#"));
-        comments.insert(2, comment("tersely: ignore[Modals] quotes a guide", DOCSTRING));
-        let mut code = comment("tersely: ignore[Modals] quotes a guide", "#");
-        code.code = true;
-        comments.insert(3, code);
-        assert_eq!(directive_lines(&comments), BTreeSet::from([1]));
-    }
-
-    #[test]
     fn suppressions_and_settle_handle_valid_and_invalid_directives() {
         let mut comments = BTreeMap::new();
         comments.insert(1, comment("tersely: ignore-next-line[Modals, Semicolon] quotes a style guide", "#"));
@@ -285,8 +262,7 @@ mod tests {
         comments.insert(5, comment("tersely: on", "#"));
         comments.insert(6, comment("tersely: on", "#"));
 
-        let lines = directive_lines(&comments);
-        let (directives, problems) = suppressions(&comments, lines);
+        let (directives, problems) = suppressions(&comments, comments.keys().copied());
         assert_eq!(problems.len(), 1);
         assert_eq!(problems[0].line, 6);
         assert_eq!(problems[0].rule, "Suppression");
@@ -308,7 +284,7 @@ mod tests {
             (1, comment("tersely: ignore-next-line[Modals] quotes an official guide", "#")),
             (5, comment("tersely: ignore-file[Semicolon] quotes an official guide", "#")),
         ]);
-        let (directives, problems) = suppressions(&comments, directive_lines(&comments));
+        let (directives, problems) = suppressions(&comments, comments.keys().copied());
         assert_eq!(problems, Vec::new());
         assert!(directives[0].applies("Modals", 2));
         assert!(!directives[0].applies("Modals", 1));
@@ -345,8 +321,7 @@ mod tests {
             (1, comment("tersely: off[Modals] quotes an official guide", "#")),
             (2, comment("tersely: ignore[Semicolon] quotes an official guide", "#")),
         ]);
-        let lines = directive_lines(&comments);
-        let (directives, problems) = suppressions(&comments, lines);
+        let (directives, problems) = suppressions(&comments, comments.keys().copied());
         assert_eq!(problems.len(), 1);
         assert!(problems[0].message.contains("no tersely: on"));
 

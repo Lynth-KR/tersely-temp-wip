@@ -183,8 +183,8 @@ pub(super) fn tag_name(text: &str) -> Option<String> {
     (first.kind == Kind::Name).then_some(first.text)
 }
 
-static HEAD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A-[ \t\x0b\x0c\r]*@"));
-static RESUME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A-[ \t\x0b\x0c\r]*\|"));
+static HEAD_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A-[ \t\x0b\x0c\r]*@"));
+static RESUME_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A-[ \t\x0b\x0c\r]*\|"));
 
 /// Returns the length of the head of an annotation in `text`.
 /// `text` is the comment text with its first dash, and `headPos` in `buildLuaDoc` matches it as `^%-%s*@`.

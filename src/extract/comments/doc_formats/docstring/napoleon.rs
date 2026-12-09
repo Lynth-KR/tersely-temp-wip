@@ -14,41 +14,44 @@ use regex::Regex;
 use super::line::{Line, flatten, indent_chars, is_space};
 
 /// `_directive_regex` in `napoleon/docstring.py`.
-static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\.\. \S+::"));
+static DIRECTIVE_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\.\. \S+::"));
 
 /// `_google_section_regex` in `napoleon/docstring.py`.
-static GOOGLE_SECTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:\s|\w)+:\s*\z"));
+static GOOGLE_SECTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A(?:\s|\w)+:\s*\z"));
 
 /// `_google_typed_arg_regex` in `napoleon/docstring.py`.
-static TYPED_ARG_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(.+?)\(\s*(.*[^\s]+)\s*\)"));
+static TYPED_ARG_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A(.+?)\(\s*(.*[^\s]+)\s*\)"));
 
 /// `_numpy_section_regex` in `napoleon/docstring.py`.
-static NUMPY_SECTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r#"\A[=\-`:'"~^_*+#<>]{2,}\s*\z"#));
+static NUMPY_SECTION_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(r#"\A[=\-`:'"~^_*+#<>]{2,}\s*\z"#));
 
 /// `_single_colon_regex` and `_xref_or_code_regex` in `napoleon/docstring.py` join in `colon_of`.
 static XREF_OR_CODE_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(
+    crate::extract::compile_fancy_regex(
         r"(?:(?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:`.+?`)|(?:``.+?``)|(?::meta .+:.*)|(?:`.+?\s*(?<!\x00)<.*?>`))",
     )
 });
 
 /// `_xref_regex` in `napoleon/docstring.py`.
 static XREF_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A(?:(?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:)?`.+?`)"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A(?:(?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:)?`.+?`)"));
 
 /// `_bullet_list_regex` in `napoleon/docstring.py`.
-static BULLET_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A(?:\*|\+|-)(?:\s+\S|\s*\z)"));
+static BULLET_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A(?:\*|\+|-)(?:\s+\S|\s*\z)"));
 
 /// `_enumerated_list_regex` in `napoleon/docstring.py`.
 static ENUMERATED_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(
+    crate::extract::compile_regex(
         r"\A(?:\((?:\d+|#|[ivxlcdm]+|[IVXLCDM]+|[a-zA-Z])\)|(?:\d+|#|[ivxlcdm]+|[IVXLCDM]+|[a-zA-Z])\.)(?:\s+\S|\s*\z)",
     )
 });
 
 /// This pattern is `GoogleDocstring._name_rgx`, which napoleon compiles with `re.VERBOSE`.
 static NAME_RE: LazyLock<Regex> = LazyLock::new(|| {
-    crate::compile_regex(r"\A\s*(?:(?::(?P<role>\S+):)?`(?P<name>~?[a-zA-Z0-9_.-]+)`|(?P<name2>~?[a-zA-Z0-9_.-]+))\s*")
+    crate::extract::compile_regex(
+        r"\A\s*(?:(?::(?P<role>\S+):)?`(?P<name>~?[a-zA-Z0-9_.-]+)`|(?P<name2>~?[a-zA-Z0-9_.-]+))\s*",
+    )
 });
 
 /// What the parse of a section of the docstring does, by the name of the section in `GoogleDocstring._sections`.

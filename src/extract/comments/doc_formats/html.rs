@@ -13,7 +13,7 @@ use crate::extract::comments::doc_formats::Edited;
 use crate::extract::comments::doc_formats::inline::{Edit, Line, close_brace, in_span};
 
 /// Matches the end tag of a `<pre>` element.
-pub(crate) static END_PRE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?i:</pre\s*>)"));
+pub(crate) static END_PRE_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"(?i:</pre\s*>)"));
 
 /// The kind of a piece of markup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -8,8 +8,7 @@ use std::sync::Arc;
 
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::extract::comments::extract::readable;
-use crate::extract::markdown;
+use crate::extract::{is_document, readable};
 use crate::git::git_files;
 use crate::paths::{kind_path, matches, relative_posix, resolve_path};
 
@@ -37,7 +36,7 @@ pub(crate) struct TargetDiscovery {
 /// Reports whether Tersely reads `path` as code comments or as a document after applying `extensions`.
 pub(crate) fn supported(path: &str, extensions: &BTreeMap<String, String>) -> bool {
     let kind = kind_path(path, extensions);
-    readable(&kind) || markdown::is_document(&kind)
+    readable(&kind) || is_document(&kind)
 }
 
 /// Reports whether `key` exists on disk under `root` and is readable and not excluded under `settings`.

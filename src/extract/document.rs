@@ -8,7 +8,7 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
-use crate::error::{Error, Result};
+use super::error::{Error, Result};
 
 /// A piece is one line of a document that a format reads, with the 0-based byte offset in the source line of each byte.
 /// Every byte of a character holds the offset of that character, so `columns.len() == text.len()`.
@@ -71,7 +71,10 @@ pub(crate) fn ensure_placeable(path: &str, len: usize) -> Result<()> {
     if u32::try_from(len).is_ok() {
         Ok(())
     } else {
-        Err(Error::io(path, io::Error::new(io::ErrorKind::InvalidData, "file is larger than 4 GiB")))
+        Err(Error::Io {
+            path: path.to_string(),
+            source: io::Error::new(io::ErrorKind::InvalidData, "file is larger than 4 GiB"),
+        })
     }
 }
 
@@ -137,11 +140,12 @@ pub(crate) struct LineSpan {
 /// These are the closing marks that can follow the stop of a sentence.
 const CLOSERS: &str = r#"["')\]`*_]*"#;
 
-static SENTENCE_STOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"[.!?:]{CLOSERS}\z")));
+static SENTENCE_STOP_RE: LazyLock<Regex> =
+    LazyLock::new(|| crate::extract::compile_regex(&format!(r"[.!?:]{CLOSERS}\z")));
 
-static LINE_STOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(&format!(r"[.!?]{CLOSERS}\z")));
+static LINE_STOP_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(&format!(r"[.!?]{CLOSERS}\z")));
 
-static URL_END_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"<?[a-z][a-z0-9+.-]*://\S+\z"));
+static URL_END_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"<?[a-z][a-z0-9+.-]*://\S+\z"));
 
 /// Returns the lines that `places` cover, in order of line number, from one pass over `text`.
 fn line_table(text: &str, places: &[Option<Place>]) -> Vec<LineSpan> {
@@ -388,32 +392,9 @@ pub(crate) fn markdown_segment<S: Into<String>>(lines: impl IntoIterator<Item = 
     Segment { pieces, tag: Tag::None }
 }
 
-pub(crate) fn sentence_words(text: &str) -> usize {
-    static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[\p{L}\p{N}_*]"));
-    let re = &*WORD_RE;
-    text.split_whitespace()
-        .filter(|word| {
-            // An ASCII word needs no Unicode regex, so a scan of its bytes is enough.
-            if word.is_ascii() {
-                word.bytes().any(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'*')
-            } else {
-                re.is_match(word)
-            }
-        })
-        .count()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sentence_words_counts_unicode_word_tokens() {
-        assert_eq!(sentence_words("one two * three."), 4);
-        assert_eq!(sentence_words("value is ½ plus ⁰ and ¹."), 7);
-        assert_eq!(sentence_words("foo া bar"), 2);
-        assert_eq!(sentence_words("--- !? ()"), 0);
-    }
 
     fn unit_on(line: u32, text: &str) -> Unit {
         let places =

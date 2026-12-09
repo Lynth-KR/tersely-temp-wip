@@ -88,26 +88,26 @@ fn shape_of(name: &str) -> Shape {
 /// Matches a tag at the start of a comment line, with its optional modifiers.
 /// This follows `luadoc_tag` and `luadoc_tag_mod_and_value` in `ldoc/parse.lua`: `^%s*@(%w+)` and the optional `[...]`.
 static TAG_RE: LazyLock<Regex> =
-    LazyLock::new(|| crate::compile_regex(r"\A[ \t\x0b\x0c\r]*@([A-Za-z0-9]+)(?:\[[^\]]*\])?"));
+    LazyLock::new(|| crate::extract::compile_regex(r"\A[ \t\x0b\x0c\r]*@([A-Za-z0-9]+)(?:\[[^\]]*\])?"));
 
 /// Finds the name of a param.
 /// This follows `Item:split_param` in `ldoc/doc.lua`, which matches `%s*([%w_%.:]+)(.*)` with no `^`, so it skips junk.
-static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[ \t\x0b\x0c\r]*[A-Za-z0-9_.:]+"));
+static NAME_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"[ \t\x0b\x0c\r]*[A-Za-z0-9_.:]+"));
 
 /// Finds the type before the name.
 /// This follows `Item.check_tag` in `ldoc/doc.lua`, which matches `(%S+)(.*)`.
-static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"\A\s*\S+"));
+static WORD_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"\A\s*\S+"));
 
 /// Finds a first line that LDoc does not take as a doc comment.
 /// This follows `Lang:start_comment` and `end_comment_` of `Lua:_init` in `ldoc/lang.lua`: `[^%-]%-%-+[^-]*\n$`.
-static END_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"[^-]--+[^-]*\n\z"));
+static END_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"[^-]--+[^-]*\n\z"));
 
 /// Finds the end of the summary.
 /// This follows `extract_tags` in `ldoc/parse.lua`, which matches `^(.-[%.?])(%s.+)`.
-static SUMMARY_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"(?s)\A(.*?[.?])\s."));
+static SUMMARY_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"(?s)\A(.*?[.?])\s."));
 
 /// Matches a reference as `resolve_inline_references` in `ldoc/markup.lua` does: `@{([^}]-)}`.
-static REFERENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r"@\{([^}]*)\}"));
+static REFERENCE_RE: LazyLock<Regex> = LazyLock::new(|| crate::extract::compile_regex(r"@\{([^}]*)\}"));
 
 fn skip_blank(text: &str) -> usize {
     text.len() - text.trim_start_matches([' ', '\t']).len()

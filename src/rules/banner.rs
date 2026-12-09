@@ -2,7 +2,7 @@
 //! This module implements the `Banner` rule, which flags decorative comment dividers.
 
 use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope};
-use crate::extract::comments::classify::NotProseReason;
+use crate::extract::NotProseReason;
 use crate::rules::helpers::report_reason;
 use crate::rules::{CheckContext, Rule};
 

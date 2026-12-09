@@ -14,6 +14,7 @@ const LAYERS: &[(&str, usize)] = &[
     ("diff", 2),
     ("git", 2),
     ("paths", 2),
+    ("util", 2),
     ("prose", 3),
     ("rules", 4),
     ("baseline", 5),

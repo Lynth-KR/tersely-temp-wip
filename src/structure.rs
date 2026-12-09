@@ -7,8 +7,7 @@ use std::path::Path;
 use crate::config::Resolver;
 use crate::diff::differences;
 use crate::error::{Error, Result};
-use crate::extract::markdown;
-use crate::extract::prose::markdown::shape;
+use crate::extract::{is_markdown, shape};
 use crate::git::{HeadChange, HeadChanges, TrackedChange, head_changes, show_texts};
 
 /// The finding reports this message when the structure of the Markdown changes.
@@ -33,7 +32,7 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String], resolver: &mut Re
     let mut modified: Vec<String> = Vec::new();
 
     for TrackedChange { path, status } in tracked {
-        if !markdown::is_markdown(&path) {
+        if !is_markdown(&path) {
             continue;
         }
         if let Some(message) = status.whole_file_message() {
@@ -42,7 +41,7 @@ pub(crate) fn structure_changes(root: &Path, paths: &[String], resolver: &mut Re
             modified.push(path);
         }
     }
-    out.extend(untracked.into_iter().filter(|path| markdown::is_markdown(path)).map(HeadChange::untracked));
+    out.extend(untracked.into_iter().filter(|path| is_markdown(path)).map(HeadChange::untracked));
 
     let names: Vec<&str> = modified.iter().map(String::as_str).collect();
     let mut pairs: Vec<Pair> = Vec::with_capacity(modified.len());

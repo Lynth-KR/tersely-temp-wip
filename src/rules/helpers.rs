@@ -6,8 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::diagnostic::Finding;
-use crate::extract::comments::classify::NotProseReason;
-use crate::extract::document::{Unit, View};
+use crate::extract::{NotProseReason, Unit, View};
 use crate::rules::{CheckContext, Rule};
 
 /// This pattern matches the marker of a line comment, such as `//` or `#`.

@@ -24,14 +24,16 @@ use line::{Line, expand_tabs, indent_chars};
 /// The role follows the start of the text or a character that opens an inline construct.
 /// The name is a `simplename`, and text follows the backquote.
 static ROLE_PREFIX_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(
+    crate::extract::compile_fancy_regex(
         r#"(?<![^\s"'(\[{<\-/:\u{2018}\u{201C}\u{00AB}]):(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*:(?=`[^`\s])"#,
     )
 });
 
 /// This pattern matches the role after a span in backquotes, as `Inliner.patterns.interpreted_or_phrase_ref` does.
 static ROLE_SUFFIX_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
-    crate::compile_fancy_regex(r#"(?<=[^\s`\\])`(:(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*:)(?=$|[\s.,:;!?)\]}>"'/\-])"#)
+    crate::extract::compile_fancy_regex(
+        r#"(?<=[^\s`\\])`(:(?:[^\W_])+(?:[-._+:](?:[^\W_])+)*:)(?=$|[\s.,:;!?)\]}>"'/\-])"#,
+    )
 });
 
 /// Removes `reStructuredText` roles of interpreted text while keeping `columns`.
