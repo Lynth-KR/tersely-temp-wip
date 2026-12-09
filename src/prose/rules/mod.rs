@@ -22,6 +22,7 @@
 mod class;
 mod engine;
 mod files;
+mod phrases;
 mod rule;
 mod terms;
 mod unit;
@@ -458,6 +459,18 @@ mod tests {
             rules.check(text, Scope::Paragraph, sentences).iter().filter(|m| m.rule == "Ambiguity").count()
         };
         assert_eq!(ambiguity(&whole(text)), ambiguity(&split));
+        Ok(())
+    }
+
+    #[test]
+    fn a_phrase_of_the_start_of_a_sentence_reads_the_sentences_and_not_the_capital() -> TestResult {
+        let rules = plain()?;
+        let text = "Fix the Moreover, option. moreover, it works.";
+        let rule_names = |sentences: &[Span]| -> Vec<&str> {
+            rules.check(text, Scope::Paragraph, sentences).iter().map(|m| m.rule).collect()
+        };
+        assert_eq!(rule_names(&whole(text)), Vec::<&str>::new());
+        assert_eq!(rule_names(&[Span::new(0, 24), Span::new(25, text.len())]), ["Transitions"]);
         Ok(())
     }
 

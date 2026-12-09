@@ -914,6 +914,7 @@ dependencies = [
 name = "tersely"
 version = "0.0.5"
 dependencies = [
+ "aho-corasick",
  "clap",
  "comrak",
  "fancy-regex",

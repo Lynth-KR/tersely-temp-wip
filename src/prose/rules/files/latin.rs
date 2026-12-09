@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -34,11 +34,13 @@ pub(super) static LATIN: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: false,
-    tokens: &[r"\b[Vv]iz\.", r"\b[Ee]rgo\b", r"\b[Aa]\.k\.a\b", r"\b[Aa]pprox\."],
-    exceptions: &[],
-    classes: &[],
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Ascii,
+    plain: &[],
+    entries: &[
+        Entry::new("(v|V)iz.").exact_case(),
+        Entry::new("(e|E)rgo").exact_case(),
+        Entry::new("(a|A).k.a").exact_case(),
+        Entry::new("(a|A)pprox.").exact_case(),
+    ],
 });

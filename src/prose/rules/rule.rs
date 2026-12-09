@@ -80,6 +80,11 @@ pub(crate) trait Matcher: Sync {
     fn as_regex(&self) -> Option<&super::engine::RegexMatcher> {
         None
     }
+    /// Returns the matcher as a phrase matcher, for the tests of the phrases.
+    #[cfg(test)]
+    fn as_phrases(&self) -> Option<&super::phrases::Phrases> {
+        None
+    }
 }
 
 /// One rule as its module in `files/` states it.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -24,17 +24,15 @@ pub(super) static TRANSITIONS: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: false,
-    tokens: &[
-        r"\b(?:Moreover|Furthermore|Additionally|Notably|Importantly|Consequently|Nevertheless|Nonetheless),",
-        r"\bAt\s+its\s+core,",
-        r"\bUltimately,",
-        r"\bThat\s+said,",
-        r"\bWith\s+that\s+in\s+mind,",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Ascii,
+    plain: &[],
+    entries: &[
+        Entry::new("(moreover|furthermore|additionally|notably|importantly|consequently|nevertheless|nonetheless),")
+            .at_sentence_start(),
+        Entry::new("at its core,").at_sentence_start(),
+        Entry::new("ultimately,").at_sentence_start(),
+        Entry::new("that said,").at_sentence_start(),
+        Entry::new("with that in mind,").at_sentence_start(),
     ],
-    exceptions: &[],
-    classes: &[],
 });

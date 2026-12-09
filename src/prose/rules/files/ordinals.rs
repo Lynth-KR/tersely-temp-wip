@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -24,11 +24,5 @@ pub(super) static ORDINALS: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[r"\b(?:first|second|third)ly\b"],
-    exceptions: &[],
-    classes: &[],
-});
+static MATCHER: Phrases =
+    Phrases::new(PhraseSpec { boundary: Boundary::Ascii, plain: &["(first|second|third)ly"], entries: &[] });

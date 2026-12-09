@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::{Kind, RegexMatcher, RegexSpec};
+use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
 use super::super::rule::{Examples, Meta, Reads, Rule};
 use crate::diagnostic::Severity;
 
@@ -28,19 +28,15 @@ pub(super) static EMPTY_QUALIFIERS: Rule = Rule {
     matcher: &MATCHER,
 };
 
-static MATCHER: RegexMatcher = RegexMatcher::new(RegexSpec {
-    kind: Kind::Existence,
-    ascii: true,
-    ignore_case: true,
-    tokens: &[
-        r"\bthe\s+(?:given|appropriate|relevant|necessary|proper|desired)\s+\w+",
-        r"\bany\s+necessary\s+\w+",
-        r"\bvarious\s+(?!reasons\b)\w+",
-        r"\bas\s+(?:appropriate|needed)\b",
-        r"\bif\s+applicable\b",
-        r"\bwhere\s+appropriate\b",
-        r"\bproperly\s+(?:configured|formatted|initialized|handled)\b",
+static MATCHER: Phrases = Phrases::new(PhraseSpec {
+    boundary: Boundary::Ascii,
+    plain: &[
+        "the (given|appropriate|relevant|necessary|proper|desired) {}",
+        "any necessary {}",
+        "as (appropriate|needed)",
+        "if applicable",
+        "where appropriate",
+        "properly (configured|formatted|initialized|handled)",
     ],
-    exceptions: &[],
-    classes: &[],
+    entries: &[Entry::new("various {}").not_in_slot(&["reasons"])],
 });
