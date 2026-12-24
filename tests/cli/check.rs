@@ -736,7 +736,7 @@ fn stdin_follows_configuration_for_its_filename() -> TestResult {
         let temp_dir = tempfile::tempdir()?;
         git_init(temp_dir.path())?;
         write_file(temp_dir.path(), ".tersely.toml", case.config)?;
-        let is_py = std::path::Path::new(case.file_name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("py"));
+        let is_py = Path::new(case.file_name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("py"));
         let text = if is_py { BAD_PY.to_string() } else { BAD_PY.replacen("# ", "// ", 1) };
         let run = run_check_stdin(temp_dir.path(), &["-", "--stdin-filename", case.file_name], &text)?;
         assert_eq!(run.code, i32::from(!case.expects_silent), "{} {}: {}", case.config, case.file_name, run.stderr);
