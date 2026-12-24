@@ -76,6 +76,17 @@ The hook `check` blocks a commit while an error remains in its files, and `check
 The Action shows each finding as an annotation of the pull request.
 To fail a check on warnings too, run `tersely check --max-warnings 0` in CI.
 
+Tersely checks neither the spelling nor the grammar.
+Use [typos](https://github.com/crate-ci/typos) for the spelling and [Harper](https://github.com/Automattic/harper) for the grammar.
+Add the hook of typos to `.pre-commit-config.yaml` too:
+
+```yaml
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.53.0
+    hooks:
+      - id: typos
+```
+
 ## 6. Give the rules to the agents
 
 Install the skills with `tersely init` (see [Skills](skills.md)).

@@ -11,10 +11,10 @@ The value is a version specifier, and by default a project accepts every version
 A specifier contains one or more comparisons that commas separate, with `==`, `!=`, `>=`, `<=`, `>` or `<`.
 
 ```toml
-required-version = ">=0.0.4"
+required-version = ">=0.0.5"
 ```
 
-`">=0.0.4,<0.1"` is a specifier with two comparisons, and the version must meet both.
+`">=0.0.5,<0.1"` is a specifier with two comparisons, and the version must meet both.
 
 ## `trailers`
 

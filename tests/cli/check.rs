@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::path::Path;
 
 use crate::harness::{
     TestResult, ceiling_dir, git_init, git_run, parse_findings, parse_json, path_as_str, run_check,
@@ -89,7 +90,8 @@ fn folder_yields_no_tracked_file_that_the_working_tree_lacks() -> TestResult {
 fn folder_yields_files_with_space_or_quote_in_name() -> TestResult {
     let temp_dir = tempfile::tempdir()?;
     git_init(temp_dir.path())?;
-    let names = ["a b.py", "a\"b.py"];
+    // Windows accepts no quotation mark in the name of a file.
+    let names: &[&str] = if cfg!(windows) { &["a b.py"] } else { &["a b.py", "a\"b.py"] };
     for name in names {
         write_file(temp_dir.path(), name, "x = 1\n")?;
     }
@@ -835,7 +837,7 @@ fn nested_configurations_extend_globs_and_flags() -> TestResult {
         .collect();
     assert_eq!(isolated_findings, [("sub/b.py".to_string(), "modals".to_string())]);
     let shown = parse_json(&run_check(temp_dir.path(), &["--show-settings", "sub/b.py"])?.stdout)?;
-    assert!(shown["file"].as_str().is_some_and(|path| path.ends_with("sub/.tersely.toml")), "{shown}");
+    assert!(shown["file"].as_str().is_some_and(|path| Path::new(path).ends_with("sub/.tersely.toml")), "{shown}");
     assert_eq!(shown["severity"], serde_json::json!({"modals": "suggestion"}));
 
     let bad_dir = tempfile::tempdir()?;
