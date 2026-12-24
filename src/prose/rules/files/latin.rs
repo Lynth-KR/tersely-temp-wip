@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static LATIN: Rule = Rule {
     meta: Meta {
-        name: "Latin",
+        name: "latin",
         reports_as: None,
-        description: "A Latin word or a short form that English spells out: viz., ergo, a.k.a and approx.",
-        notes: &[
-            "A reader who does not know the Latin word or the short form has to look it up, and the English word costs no more space.",
-            "Write `namely` for `viz.`, `so` or `therefore` for `ergo`, `also known as` for `a.k.a`, and `about` for `approx.`.",
-            "The rule reads the case, so the name `ERGO` of a project is no finding.",
-            "`e.g.` and `i.e.` are findings of `Ambiguity`, so this rule skips them.",
-        ],
+        description: "A Latin word or a short form that English writes in full: `viz.`, `ergo`, `a.k.a` and `approx.`.",
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports `viz.`, `ergo`, `a.k.a` and `approx.`.",
+                "It reads the case, so the name `ERGO` of a project is no finding.",
+                "`ambiguity` reports `e.g.` and `i.e.`, so this rule skips them.",
+            ],
+            reason: &["A reader who does not know the short form must search for its meaning."],
+            resolution: &[
+                "- For `viz.`, write `namely`.",
+                "- For `ergo`, write `so` or `therefore`.",
+                "- For `a.k.a`, write `also known as`.",
+                "- For `approx.`, write `about`.",
+            ],
+        },
         message: "Latin or short form: '%s'. Write it in English, such as 'namely', 'so', 'also known as' or 'about'.",
-        level: Severity::Suggestion,
-        reads: Reads::Default,
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &[
                 "The cache is full, viz. the buffer.",

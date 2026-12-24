@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static CEREMONY: Rule = Rule {
     meta: Meta {
-        name: "Ceremony",
+        name: "ceremony",
         reports_as: None,
-        description: "A frame before the point, such as Note that.",
-        notes: &[
-            "Throat-clearing before the actual point.",
-            "`Note that`, `Under the hood`, and `At a high level` each announce that an explanation is coming.",
-            "Such a phrase is not the explanation itself.",
-            "Cut the frame and keep the sentence, which survives every time.",
-            "`Note that` and `Please note` count at the start of a sentence only.",
-        ],
-        message: "Throat-clearing: '%s'. Cut the frame, keep the point.",
-        level: Severity::Suggestion,
-        reads: Reads::Default,
+        description: "A phrase that announces an explanation, such as `Note that`.",
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a phrase that announces an explanation, such as `Note that`, `Under the hood` and `At a high level`.",
+                "`Note that` and `Please note` count only at the start of a sentence.",
+            ],
+            reason: &["The announcement is not the explanation, and the sentence says the same without it."],
+            resolution: &["Delete the phrase, and retain the rest of the sentence."],
+        },
+        message: "Throat-clearing: '%s'. Delete the frame, and retain the point.",
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["Note that the cache clears on restart.", "Under the hood, the solver runs twice."],
             negative: &[

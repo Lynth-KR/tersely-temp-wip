@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static TRANSITIONS: Rule = Rule {
     meta: Meta {
-        name: "Transitions",
+        name: "transitions",
         reports_as: None,
-        description: "A stock connective, such as Moreover.",
-        notes: &[
-            "Formal connectives that generated prose uses at every paragraph boundary.",
-            "One of them is fine, but they cluster.",
-        ],
-        message: "Stock connective: '%s'. Cut it. If the sentences have a relation, such as a cause, name it with because or so.",
-        level: Severity::Suggestion,
-        reads: Reads::Default,
+        description: "A stock connective, such as `Moreover`.",
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a stock connective at the start of a sentence, such as `Moreover,`, `Ultimately,` or `That said,`.",
+            ],
+            reason: &[
+                "Generated text uses such connectives at almost every paragraph boundary.",
+                "One of them is normal, but many of them in one text are a sign of generated text.",
+            ],
+            resolution: &[
+                "- If the sentences have a relation, such as a cause or a contrast, join them with `because`, `so` or `but`.",
+                "- Otherwise delete the connective.",
+            ],
+        },
+        message: "Stock connective: '%s'. If the sentences have a relation, such as a cause or a contrast, join them with because, so or but. Otherwise delete the connective.",
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["Moreover, the cache persists across runs.", "That said, the parser rejects empty input."],
             negative: &["The cache persists across runs.", "The parser rejects empty input."],

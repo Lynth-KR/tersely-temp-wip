@@ -1,38 +1,34 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static METAPHOR: Rule = Rule {
     meta: Meta {
-        name: "Metaphor",
+        name: "metaphor",
         reports_as: None,
         description: "An analogy in place of a mechanism.",
-        notes: &[
-            "Metaphor in place of mechanism.",
-            "The failure this rule exists for:",
-            "```",
-            "Reads as the provenance for the firm grain-matched against the fund.",
-            "Load bearing against the user's request for firm context.",
-            "```",
-            "Every word is English, but none of them say what the code does.",
-            "An agent reaches for analogy when it summarizes rather than explains.",
-            "So these phrases cluster exactly where a comment is least useful.",
-            "To test a flagged line, delete it.",
-            "If the reader lost nothing, the line was decoration.",
-            "If the reader lost the reason, rewrite the line with the mechanism named.",
-            "`the ... story` skips `user`, `news`, `cover`, `short`, `back`, `front` and `success`, and `the shape of the` skips the nouns of data, such as `tensor`.",
-        ],
-        message: "Metaphor instead of mechanism: '%s'. Say what it does.",
-        level: Severity::Error,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a comparison or a figure of speech, such as `acts as a`, `think of this as`, `akin to` and `load-bearing`.",
+                "A literal use, such as `reads as a float` or `load-bearing wall`, is no finding.",
+            ],
+            reason: &["A comparison or a figure of speech does not say what the code does."],
+            resolution: &[
+                "- State in literal words what the thing is or does.",
+                "- If two things are alike, state how they are alike.",
+                "- If the sentence says nothing without the comparison, delete it.",
+            ],
+        },
+        message: "'%s' can be a figure of speech or an inexact comparison. State in literal words what the thing is or does, or how the two things are alike.",
+        severity: Severity::Error,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &[
                 "You can think of this queue as a ring.",
                 "This field acts as a lock.",
                 "The caching story is the same.",
-                "Match the shape of the problem.",
             ],
             negative: &[
                 "This queue stores items in a fixed-size ring.",
@@ -42,8 +38,6 @@ pub(super) static METAPHOR: Rule = Rule {
                 "Store a sentinel byte at the end.",
                 "Return the sentinel if the option has no default.",
                 "Write the user story in the tracker.",
-                "Check the shape of the tensor.",
-                "Record the data  provenance in the report.",
             ],
         },
     },
@@ -88,13 +82,6 @@ static MATCHER: Phrases = Phrases::new(PhraseSpec {
             "members",
             "structure",
             "capacity",
-        ]),
-        Entry::new("provenance")
-            .not_after(&["slsa", "build", "data", "artifact", "image", "package", "chain", "file", "git"]),
-        Entry::new("the shape of the").not_before(&[
-            "tensor", "array", "matrix", "input", "output", "data", "result", "results", "batch", "image", "buffer",
-            "vector", "list", "table", "response", "request", "payload", "message", "object", "record", "schema",
-            "signal",
         ]),
         Entry::new("the {} story").not_in_slot(&["user", "news", "cover", "short", "back", "front", "success"]),
     ],

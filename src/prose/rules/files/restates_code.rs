@@ -1,24 +1,32 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static RESTATES_CODE: Rule = Rule {
     meta: Meta {
-        name: "RestatesCode",
+        name: "restates-code",
         reports_as: None,
         description: "A comment that repeats the code.",
-        notes: &[
-            "Docstrings and comments that paraphrase the line below them.",
-            "A comment earns its place by saying something that the code cannot say.",
-            "For example, it says why the code takes this approach, what breaks otherwise, or which constraint forced the shape.",
-            "A comment that re-reads the signature in prose costs a line and pays nothing.",
-            "A phrase counts at the start of a sentence only.",
-        ],
-        message: "'%s' repeats the code. Rewrite the sentence to remove the repetition and keep each claim the reader needs.",
-        level: Severity::Error,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a phrase that usually repeats the code, such as `This function returns` or `Loop through the`.",
+                "The phrase counts only at the start of a sentence, and the rule does not compare it with the code.",
+            ],
+            reason: &[
+                "The reader sees the code or the signature, so the phrase adds no information.",
+                "A comment is worth its line only if it states what the code cannot state.",
+                "Examples are the reason for an approach, a failure without it, or a constraint.",
+            ],
+            resolution: &[
+                "- Remove the words that only repeat the code, and retain each claim that the reader needs.",
+                "- If the sentence contains no such claim, delete it.",
+            ],
+        },
+        message: "'%s' can repeat what the code shows. Remove the words that only repeat the code, and retain each claim that the reader needs. If the sentence contains no such claim, delete the sentence.",
+        severity: Severity::Error,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["This function returns the merged font.", "Iterate over all glyphs in the table."],
             negative: &[

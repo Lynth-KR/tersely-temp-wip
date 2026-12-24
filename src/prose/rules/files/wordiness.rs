@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static WORDINESS: Rule = Rule {
     meta: Meta {
-        name: "Wordiness",
+        name: "wordiness",
         reports_as: None,
         description: "A phrase of several words that a shorter form replaces.",
-        notes: &[
-            "A wordy phrase, such as `in order to` or `due to the fact that`, makes a reader read more words for the same fact.",
-            "Write the short form: `to` for `in order to`, and `because` for `due to the fact that`.",
-            "The level is `suggestion` on purpose, because a phrase of the list can be exactly right in a given sentence.",
-            "The list leaves out the short phrases that are normal in technical text, such as `it is`, `type of` and `all of`, and the phrases that another rule reports, such as `in most cases` (`Hedging`).",
-        ],
-        message: "Wordy: '%s'. Use the shorter form.",
-        level: Severity::Suggestion,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a phrase that a shorter form can replace, such as `in order to` or `due to the fact that`.",
+                "One of these phrases can be exactly right in a sentence, so the severity is `suggestion`.",
+                "The rule skips the short phrases that are normal in technical text, such as `it is` and `type of`.",
+                "It also skips the phrases that another rule reports, such as `in most cases` (`hedging`).",
+            ],
+            reason: &["A wordy phrase requires a reader to read more words for the same fact."],
+            resolution: &[
+                "- If a shorter form has the same meaning, use it, such as `to` for `in order to` and `because` for `due to the fact that`.",
+                "- Otherwise retain the phrase.",
+            ],
+        },
+        message: "'%s' can have a shorter form. If one has the same meaning, such as `to` for `in order to`, use it. Otherwise retain the phrase.",
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &[
                 "We did this in order to save time.",

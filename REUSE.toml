@@ -31,7 +31,7 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Grant Mercer", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
-# These rules take their words from the style guides and the word lists of other projects.
+# These rules and word lists derive their words from the style guides and the word lists of other projects.
 # `tests/licenses/ports.toml` names the upstream of each.
 
 [[annotations]]
@@ -75,116 +75,174 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2014 Matt Blair", "2018-2019 Joseph Kato", "2021 Rolfe Dlugy-Hegwer", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
+[[annotations]]
+path = ["src/prose/participles.txt", "src/prose/adverbs.txt", "src/prose/comparatives.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2024 Automattic Inc.", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
 # These files port the code of the doc tools of other projects.
 # `tests/licenses/ports.toml` names the upstream of each.
 
 [[annotations]]
 path = [
-  "crates/proseloot/src/comments/doc_formats/clang_comment/commands.rs",
-  "crates/proseloot/src/comments/doc_formats/clang_comment/lexer.rs",
-  "crates/proseloot/src/comments/doc_formats/clang_comment/parser.rs",
+  "src/parse/doc_comments/clang_lines.rs",
+  "src/parse/doc_comments/doxygen/commands.rs",
+  "src/parse/doc_comments/doxygen/lines.rs",
+  "src/parse/doc_comments/doxygen/parser.rs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["LLVM Project contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0 WITH LLVM-exception"
 
 [[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/rust.rs"
+path = [
+  "src/parse/extract/rust.rs",
+  "src/parse/doc_comments/rustdoc.rs",
+  "src/parse/doc_comments/rustdoc/links.rs",
+]
 precedence = "override"
 SPDX-FileCopyrightText = ["The Rust Project Contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND (MIT OR Apache-2.0)"
 
 [[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/go.rs"
+path = [
+  "src/parse/doc_comments/godoc.rs",
+  "src/parse/doc_comments/godoc/ast.rs",
+  "src/parse/doc_comments/godoc/parse.rs",
+  "src/parse/doc_comments/godoc/std_pkgs.rs",
+  "src/parse/doc_comments/godoc/testdata.rs",
+  "src/parse/extract/unquote.rs",
+]
 precedence = "override"
 SPDX-FileCopyrightText = ["2009 The Go Authors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND BSD-3-Clause"
 
+# These files contain tables of the Unicode Character Database, which Tersely names in `tests/licenses/ports.toml`.
+# `src/parse/doc_comments/godoc/unicode.rs` contains the tables of Go too, which are derived from the same data.
+
 [[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/csharp.rs"
+path = "src/parse/doc_comments/godoc/unicode.rs"
 precedence = "override"
-SPDX-FileCopyrightText = [".NET Foundation and Contributors", "2026 Lynth-KR"]
+SPDX-FileCopyrightText = ["2009 The Go Authors", "1991-2025 Unicode, Inc.", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND BSD-3-Clause AND Unicode-3.0"
+
+[[annotations]]
+path = [
+  "src/parse/extract/value/unicode_names/table.rs",
+  "src/parse/rst/unicode.rs",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["1991-2025 Unicode, Inc.", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND Unicode-3.0"
+
+[[annotations]]
+path = [
+  "src/parse/doc_comments/zigdoc.rs",
+  "src/parse/doc_comments/zigdoc/parser.rs",
+  "src/parse/doc_comments/zigdoc/tests.rs",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["Zig contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/jsdoc.rs"
+path = [
+  "src/parse/doc_comments/jsdoc.rs",
+  "src/parse/doc_comments/jsdoc/inline.rs",
+  "src/parse/doc_comments/jsdoc/tags.rs",
+  "src/parse/doc_comments/jsdoc/text.rs",
+]
 precedence = "override"
-SPDX-FileCopyrightText = ["2011-present Michael Mathews and the contributors to JSDoc", "Microsoft Corporation", "2026 Lynth-KR"]
+SPDX-FileCopyrightText = ["2011-present Michael Mathews and the contributors to JSDoc", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0"
 
 [[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/typedoc.rs"
+path = [
+  "src/parse/doc_comments/typedoc.rs",
+  "src/parse/doc_comments/typedoc/block_lexer.rs",
+  "src/parse/doc_comments/typedoc/names.rs",
+  "src/parse/doc_comments/typedoc/parser.rs",
+  "src/parse/doc_comments/typedoc/text.rs",
+]
 precedence = "override"
 SPDX-FileCopyrightText = ["TypeDoc contributors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0"
 
 [[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/swift.rs"
+path = [
+  "src/parse/doc_comments/docc.rs",
+  "src/parse/doc_comments/docc/callout.rs",
+  "src/parse/doc_comments/docc/block_directive_parser.rs",
+  "src/parse/doc_comments/docc/markdown.rs",
+  "src/parse/doc_comments/docc/text.rs",
+]
 precedence = "override"
 SPDX-FileCopyrightText = ["2014-2017 Apple Inc. and the Swift project authors", "2021-2025 Apple Inc. and the Swift project authors", "2021-2026 Apple Inc. and the Swift project authors", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND Apache-2.0 WITH Swift-exception"
 
 [[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/ldoc.rs"
-precedence = "override"
-SPDX-FileCopyrightText = ["2011 Steve Donovan", "2026 Lynth-KR"]
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
 path = [
-  "crates/proseloot/src/comments/doc_formats/luacats.rs",
-  "crates/proseloot/src/comments/doc_formats/luacats/parse.rs",
-]
-precedence = "override"
-SPDX-FileCopyrightText = ["2018 最萌小汐", "2026 Lynth-KR"]
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/scaladoc.rs"
-precedence = "override"
-SPDX-FileCopyrightText = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka", "2002-2025 EPFL", "2011-2025 Lightbend, Inc. dba Akka", "2026 Lynth-KR"]
-SPDX-License-Identifier = "MIT AND Apache-2.0"
-
-[[annotations]]
-path = [
-  "crates/proseloot/src/comments/doc_formats/docstring.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/directives.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/napoleon.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/rst.rs",
+  "src/parse/doc_comments/docstring/napoleon.rs",
+  "src/parse/extract/python.rs",
+  "src/parse/rst/directives.rs",
+  "src/parse/rst/fields.rs",
+  "src/parse/rst/roles.rs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2007-2026 by the Sphinx team", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT AND BSD-2-Clause"
 
 [[annotations]]
+path = ["src/parse/extract/griffe.rs"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2021, Timothée Mazzucotelli and contributors", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND ISC"
+
+[[annotations]]
+path = ["src/parse/doc_comments/docstring/griffe.rs"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2021, Timothée Mazzucotelli and contributors", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND ISC"
+
+[[annotations]]
+path = ["src/rules/markdown_dialect.rs"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2007, 2008 The Python Markdown Project", "2004, 2005, 2006 Yuri Takhteyev", "2004 Manfred Stienstra", "2014 - 2025 Isaac Muse", "RDoc contributors", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND BSD-3-Clause AND Ruby"
+
+# These files port docutils, which is in the public domain, so they add no license to that of Tersely.
+
+[[annotations]]
 path = [
-  "crates/proseloot/src/comments/doc_formats/yard.rs",
-  "crates/proseloot/src/comments/doc_formats/yard/hybrid.rs",
+  "src/parse/rst.rs",
+  "src/parse/rst/explicit.rs",
+  "src/parse/rst/inliner.rs",
+  "src/parse/rst/punctuation_chars.rs",
+  "src/parse/rst/roman_numerals.rs",
+  "src/parse/rst/statemachine.rs",
+  "src/parse/rst/states.rs",
+  "src/parse/rst/tables.rs",
+  "src/parse/pytext.rs",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "src/parse/doc_comments/yard.rs",
+  "src/parse/doc_comments/yard/commonmark.rs",
+  "src/parse/doc_comments/yard/docstring_parser.rs",
+  "src/parse/doc_comments/yard/default_factory.rs",
+  "src/parse/extract/ruby.rs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2007-2026 Loren Segal", "2026 Lynth-KR"]
 SPDX-License-Identifier = "MIT"
 
-[[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/yard/rdoc.rs"
-precedence = "override"
-SPDX-FileCopyrightText = ["RDoc contributors", "2026 Lynth-KR"]
-SPDX-License-Identifier = "MIT AND Ruby"
-
-[[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/dart.rs"
-precedence = "override"
-SPDX-FileCopyrightText = ["2014 the Dart project authors", "2026 Lynth-KR"]
-SPDX-License-Identifier = "MIT AND BSD-3-Clause"
-
 # The license texts of the upstream are not Tersely's work.
 # `tests/licenses/ports.toml` names the license and the copyright of each.
-
-[[annotations]]
-path = "tests/licenses/ports/llvm.txt"
-precedence = "override"
-SPDX-FileCopyrightText = ["LLVM Project contributors"]
-SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
 [[annotations]]
 path = "tests/licenses/ports/rust.txt"
@@ -193,16 +251,97 @@ SPDX-FileCopyrightText = ["The Rust Project Contributors"]
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
+path = [
+  "src/parse/doc_comments/kdoc.rs",
+  "src/parse/doc_comments/kdoc/lexer.rs",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2010-2024 JetBrains s.r.o and respective authors and developers", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+[[annotations]]
+path = "src/parse/doc_comments/dartdoc.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2014, the Dart project authors", "2013, the Dart project authors", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND BSD-3-Clause"
+
+[[annotations]]
+path = "src/parse/doc_comments/dartdoc/names.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2013, the Dart project authors", "2019, the Dart project authors", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND BSD-3-Clause"
+
+[[annotations]]
+path = ["tests/licenses/ports/kotlin.txt", "tests/licenses/ports/kotlin.notice.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2010-2024 JetBrains s.r.o and respective authors and developers"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "src/parse/doc_comments/luacats/parser.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2018 最萌小汐", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/parse/doc_comments/phpdoc/docblock.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2010 Mike van Riel", "2015 phpDocumentor", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/parse/doc_comments/phpdoc/values.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2016 Ondřej Mirtes", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["tests/licenses/ports/reflection-docblock.txt", "tests/licenses/ports/type-resolver.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2010 Mike van Riel"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/reflection-common.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2015 phpDocumentor"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/phpdoc-parser.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2016 Ondřej Mirtes"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/luals.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2018 最萌小汐"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/dartdoc.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2014, the Dart project authors"]
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tests/licenses/ports/dart-analyzer.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2013, the Dart project authors"]
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tests/licenses/ports/dart-fe-analyzer-shared.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2019, the Dart project authors"]
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
 path = "tests/licenses/ports/go.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2009 The Go Authors"]
 SPDX-License-Identifier = "BSD-3-Clause"
-
-[[annotations]]
-path = "tests/licenses/ports/roslyn.txt"
-precedence = "override"
-SPDX-FileCopyrightText = [".NET Foundation and Contributors"]
-SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = "tests/licenses/ports/jsdoc.txt"
@@ -211,16 +350,16 @@ SPDX-FileCopyrightText = ["2011-present Michael Mathews and the contributors to 
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = "tests/licenses/ports/tsdoc.txt"
-precedence = "override"
-SPDX-FileCopyrightText = ["Microsoft Corporation"]
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
 path = "tests/licenses/ports/typedoc.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["TypeDoc contributors"]
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "tests/licenses/ports/llvm.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["LLVM Project contributors"]
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
 [[annotations]]
 path = "tests/licenses/ports/swift.txt"
@@ -247,52 +386,34 @@ SPDX-FileCopyrightText = ["2021-2026 Apple Inc. and the Swift project authors"]
 SPDX-License-Identifier = "Apache-2.0 WITH Swift-exception"
 
 [[annotations]]
-path = "tests/licenses/ports/ldoc.txt"
-precedence = "override"
-SPDX-FileCopyrightText = ["2011 Steve Donovan"]
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = "crates/proseloot/src/comments/doc_formats/ldoc/markdown_lua.rs"
-precedence = "override"
-SPDX-FileCopyrightText = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers", "2026 Lynth-KR"]
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = "tests/licenses/ports/markdown-lua.txt"
-precedence = "override"
-SPDX-FileCopyrightText = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers"]
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = "tests/licenses/ports/luals.txt"
-precedence = "override"
-SPDX-FileCopyrightText = ["2018 最萌小汐"]
-SPDX-License-Identifier = "MIT"
-
-[[annotations]]
-path = [
-  "tests/licenses/ports/scala3.txt",
-  "tests/licenses/ports/scala3.notice.txt",
-]
-precedence = "override"
-SPDX-FileCopyrightText = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka"]
-SPDX-License-Identifier = "Apache-2.0"
-
-[[annotations]]
-path = [
-  "tests/licenses/ports/scala2.txt",
-  "tests/licenses/ports/scala2.notice.txt",
-]
-precedence = "override"
-SPDX-FileCopyrightText = ["2002-2025 EPFL", "2011-2025 Lightbend, Inc. dba Akka"]
-SPDX-License-Identifier = "Apache-2.0"
-
-[[annotations]]
 path = "tests/licenses/ports/sphinx.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2007-2026 by the Sphinx team"]
 SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
+path = "tests/licenses/ports/rdoc.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["RDoc contributors"]
+SPDX-License-Identifier = "Ruby"
+
+[[annotations]]
+path = "tests/licenses/ports/griffe.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2021, Timothée Mazzucotelli and contributors"]
+SPDX-License-Identifier = "ISC"
+
+[[annotations]]
+path = "tests/licenses/ports/python-markdown.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2007, 2008 The Python Markdown Project", "2004, 2005, 2006 Yuri Takhteyev", "2004 Manfred Stienstra"]
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tests/licenses/ports/pymdown-extensions.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2014 - 2025 Isaac Muse"]
+SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = "tests/licenses/ports/docutils.txt"
@@ -307,22 +428,28 @@ SPDX-FileCopyrightText = ["2007-2026 Loren Segal"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "tests/licenses/ports/rdoc.txt"
+path = [
+  "src/parse/doc_comments/pshelp.rs",
+  "src/parse/doc_comments/pshelp/tests.rs",
+  "src/parse/extract/powershell.rs",
+  "src/parse/extract/powershell/help_comments_parser.rs",
+  "src/parse/extract/powershell/tests.rs",
+]
 precedence = "override"
-SPDX-FileCopyrightText = ["RDoc contributors"]
-SPDX-License-Identifier = "Ruby"
+SPDX-FileCopyrightText = ["Microsoft Corporation", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "tests/licenses/ports/dartdoc.txt"
+path = "tests/licenses/ports/powershell.txt"
 precedence = "override"
-SPDX-FileCopyrightText = ["2014 the Dart project authors"]
-SPDX-License-Identifier = "BSD-3-Clause"
+SPDX-FileCopyrightText = ["Microsoft Corporation"]
+SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = ["src/prose/participles.txt", "src/prose/adverbs.txt", "src/prose/comparatives.txt"]
+path = "tests/licenses/ports/zig.txt"
 precedence = "override"
-SPDX-FileCopyrightText = ["2024 Automattic Inc.", "2026 Lynth-KR"]
-SPDX-License-Identifier = "MIT AND Apache-2.0"
+SPDX-FileCopyrightText = ["Zig contributors"]
+SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = "tests/licenses/ports/harper.txt"
@@ -367,4 +494,110 @@ SPDX-License-Identifier = "MIT"
 path = "tests/licenses/ports/redhat-style.txt"
 precedence = "override"
 SPDX-FileCopyrightText = ["2021 Rolfe Dlugy-Hegwer"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/unicode.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["1991-2025 Unicode, Inc."]
+SPDX-License-Identifier = "Unicode-3.0"
+
+# The tool `tools/judge/merge.py` writes the annotations from here to its line of end.
+# The lines of `tests/judge/lines/` are comments of other projects, each under the license that names its file.
+# The header of each line names its project, its commit or version, its path and its line.
+
+[[annotations]]
+path = "tests/judge/lines/Apache-2.0.tsv"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors of com.google.guava:guava", "The authors of github.com/Kotlin/kotlinx.coroutines", "The authors of github.com/TypeStrong/typedoc", "The authors of github.com/Vonage/vonage-dotnet-sdk", "The authors of github.com/apple/swift-collections", "The authors of github.com/jax-ml/jax", "The authors of github.com/microsoft/TypeScript", "The authors of github.com/scala/scala", "The authors of github.com/square/okio", "The authors of github.com/swiftlang/swift-testing", "The authors of github.com/tigerbeetle/tigerbeetle", "The authors of org.apache.commons:commons-lang3"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "tests/judge/lines/BSD-3-Clause.tsv"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors of github.com/flutter/flutter", "The authors of github.com/golang/go", "The authors of github.com/google/skia", "The authors of github.com/numpy/numpy"]
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tests/judge/lines/MIT-OR-Apache-2.0.tsv"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors of github.com/rust-lang/rust", "The authors of github.com/serde-rs/serde"]
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+[[annotations]]
+path = "tests/judge/lines/MIT.tsv"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors of codeberg.org/ziglang/zig", "The authors of github.com/Alamofire/Alamofire", "The authors of github.com/AutoMapper/AutoMapper", "The authors of github.com/DefinitelyTyped/DefinitelyTyped", "The authors of github.com/date-fns/date-fns", "The authors of github.com/dotnet/efcore", "The authors of github.com/errata-ai/vale", "The authors of github.com/eslint/eslint", "The authors of github.com/fmtlib/fmt", "The authors of github.com/gabime/spdlog", "The authors of github.com/lsegal/yard", "The authors of github.com/lunarmodules/Penlight", "The authors of github.com/microsoft/rushstack", "The authors of github.com/microsoft/vscode", "The authors of github.com/mono/SkiaSharp", "The authors of github.com/mrdoob/three.js", "The authors of github.com/tokio-rs/tokio", "The authors of github.com/typelevel/cats", "The authors of github.com/webpack/webpack", "The authors of github.com/ziglang/zig"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/judge/lines/Zlib.tsv"
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors of github.com/glfw/glfw"]
+SPDX-License-Identifier = "Zlib"
+# The tool `tools/judge/merge.py` writes the annotations up to here.
+
+[[annotations]]
+path = [
+  "src/parse/doc_comments/scaladoc.rs",
+  "src/parse/doc_comments/scaladoc/cleaner.rs",
+  "src/parse/doc_comments/scaladoc/macros.rs",
+  "src/parse/doc_comments/scaladoc/preparser.rs",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+[[annotations]]
+path = "src/parse/doc_comments/scaladoc/wiki.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka", "2015-2016 Atlassian Pty Ltd", "2016-2018 Vladimir Schneider", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND Apache-2.0 AND BSD-2-Clause"
+
+[[annotations]]
+path = ["tests/licenses/ports/scala3.txt", "tests/licenses/ports/scala3.notice.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "tests/licenses/ports/flexmark.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2015-2016 Atlassian Pty Ltd", "2016-2018 Vladimir Schneider"]
+SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
+path = "src/parse/extract/svelte.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["2016-2026 Svelte Contributors", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/svelte.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2016-2026 Svelte Contributors"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/project/vim.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["The Vim Project", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT AND Vim"
+
+[[annotations]]
+path = "tests/licenses/ports/vim.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["The Vim Project"]
+SPDX-License-Identifier = "Vim"
+
+[[annotations]]
+path = "src/project/vscode.rs"
+precedence = "override"
+SPDX-FileCopyrightText = ["Microsoft Corporation", "2026 Lynth-KR"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/licenses/ports/vscode.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["Microsoft Corporation"]
 SPDX-License-Identifier = "MIT"

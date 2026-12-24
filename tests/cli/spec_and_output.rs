@@ -1,120 +1,157 @@
 // SPDX-License-Identifier: MIT
-//! Tests the unified prose specification, formats, options, and CLI surface.
+//! This file tests the unified prose spec, formats, options, and CLI surface.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 
-use crate::common::{
-    COMMENT_FILE, MARKDOWN_FILE, PASSIVE, PHRASAL, ParsedFinding, TestResult, git_init, parse_findings, parse_json,
-    run_check, write_files,
+use crate::harness::{
+    COMMENT_FILE, CliRun, MARKDOWN_FILE, PHRASAL, PLEASE, ParsedFinding, TestResult, git_init, parse_findings,
+    parse_json, run_check, write_files,
 };
 
-fn check_repo(files: &[(&str, &str)], args: &[&str]) -> TestResult<crate::common::CliRun> {
-    let tmp = tempfile::tempdir()?;
-    git_init(tmp.path())?;
-    write_files(tmp.path(), files)?;
-    let proc = run_check(tmp.path(), args)?;
-    let out_file = tmp.path().join("out.txt");
-    if out_file.is_file() {
-        let mut combined = proc.stdout;
-        combined.push_str(&fs::read_to_string(out_file)?);
-        return Ok(crate::common::CliRun { code: proc.code, stdout: combined, stderr: proc.stderr });
+fn check_repo(files: &[(&str, &str)], args: &[&str]) -> TestResult<CliRun> {
+    let temp_dir = tempfile::tempdir()?;
+    git_init(temp_dir.path())?;
+    write_files(temp_dir.path(), files)?;
+    let run = run_check(temp_dir.path(), args)?;
+    let output_file = temp_dir.path().join("out.txt");
+    if output_file.is_file() {
+        let mut combined = run.stdout;
+        combined.push_str(&fs::read_to_string(output_file)?);
+        return Ok(CliRun { code: run.code, stdout: combined, stderr: run.stderr });
     }
-    Ok(proc)
+    Ok(run)
 }
 
-fn check_both(args: &[&str]) -> TestResult<crate::common::CliRun> {
+fn check_both(args: &[&str]) -> TestResult<CliRun> {
     check_repo(&[("a.py", COMMENT_FILE), ("a.md", MARKDOWN_FILE)], args)
 }
 
-fn by_path<'a>(items: &'a [ParsedFinding], path: &str) -> Vec<&'a ParsedFinding> {
-    items.iter().filter(|f| f.path == path).collect()
+fn findings_for_path<'a>(items: &'a [ParsedFinding], path: &str) -> Vec<&'a ParsedFinding> {
+    items.iter().filter(|finding| finding.path == path).collect()
 }
 
 fn code_name_matches(files: &[(&str, &str)]) -> TestResult<Vec<(String, String)>> {
-    let proc = check_repo(files, &["--min-severity", "suggestion"])?;
-    parse_findings(&proc.stdout)?
+    let run = check_repo(files, &["--min-severity", "suggestion"])?;
+    parse_findings(&run.stdout)?
         .into_iter()
-        .filter(|f| f.rule == "CodeName")
-        .map(|f| {
-            let quoted = f.message.split('\'').nth(1).ok_or_else(|| format!("missing quoted name: {}", f.message))?;
-            Ok((f.path, quoted.to_string()))
+        .filter(|finding| finding.rule == "code-name")
+        .map(|finding| {
+            let quoted = finding
+                .message
+                .split('\'')
+                .nth(1)
+                .ok_or_else(|| format!("missing quoted name: {}", finding.message))?;
+            Ok((finding.path, quoted.to_string()))
         })
         .collect()
 }
 
 #[test]
 fn same_rule_has_identical_output_and_column_offset_in_comment_and_markdown() -> TestResult {
-    let proc = check_both(&[])?;
-    assert_eq!(proc.code, 1, "{}", proc.stderr);
-    let items = parse_findings(&proc.stdout)?;
+    let run = check_both(&[])?;
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    let items = parse_findings(&run.stdout)?;
     for path in ["a.py", "a.md"] {
-        let found = by_path(&items, path);
-        let pairs: Vec<_> = found.iter().map(|f| (f.severity.as_str(), f.rule.as_str(), f.message.as_str())).collect();
-        assert_eq!(pairs, [("error", "PhrasalVerbs", PHRASAL), ("warning", "PassiveVoice", PASSIVE)]);
-        let expected_lines = if path == "a.py" { [1, 2] } else { [1, 3] };
-        assert_eq!(found.iter().map(|f| f.line).collect::<Vec<_>>(), expected_lines);
+        let path_findings = findings_for_path(&items, path);
+        let details: Vec<_> = path_findings
+            .iter()
+            .map(|finding| (finding.severity.as_str(), finding.rule.as_str(), finding.message.as_str()))
+            .collect();
+        assert_eq!(details, [("error", "phrasal-verbs", PHRASAL), ("warning", "please", PLEASE)]);
+        let expected_line_numbers = if path == "a.py" { [1, 2] } else { [1, 3] };
+        assert_eq!(path_findings.iter().map(|finding| finding.line_number).collect::<Vec<_>>(), expected_line_numbers);
     }
-    let comment = by_path(&items, "a.py")[0];
-    let markdown = by_path(&items, "a.md")[0];
+    let comment = findings_for_path(&items, "a.py")[0];
+    let markdown = findings_for_path(&items, "a.md")[0];
     assert_eq!(comment.column, markdown.column + 2);
     Ok(())
 }
 
 #[test]
 fn severity_ignore_per_file_ignores_and_exclude_match_between_comment_and_markdown() -> TestResult {
-    let sev_cfg = "severity = {PhrasalVerbs = \"warning\", PassiveVoice = \"error\"}\n";
-    let proc = check_repo(&[("a.py", COMMENT_FILE), ("a.md", MARKDOWN_FILE), (".tersely.toml", sev_cfg)], &[])?;
-    assert_eq!(proc.code, 1, "{}", proc.stderr);
-    let items = parse_findings(&proc.stdout)?;
-    for path in ["a.py", "a.md"] {
-        let got: Vec<_> = by_path(&items, path).iter().map(|f| (f.severity.as_str(), f.rule.as_str())).collect();
-        assert_eq!(got, [("warning", "PhrasalVerbs"), ("error", "PassiveVoice")]);
+    struct ConfigFilterCase<'a> {
+        config: &'a str,
+        expected_py: &'a [&'a str],
+        expected_md: &'a [&'a str],
     }
 
-    let warn_only = check_repo(
+    let severity_config = "severity = {phrasal-verbs = \"warning\", please = \"error\"}\n";
+    let run = check_repo(&[("a.py", COMMENT_FILE), ("a.md", MARKDOWN_FILE), (".tersely.toml", severity_config)], &[])?;
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    let items = parse_findings(&run.stdout)?;
+    for path in ["a.py", "a.md"] {
+        let reported: Vec<_> = findings_for_path(&items, path)
+            .iter()
+            .map(|finding| (finding.severity.as_str(), finding.rule.as_str()))
+            .collect();
+        assert_eq!(reported, [("warning", "phrasal-verbs"), ("error", "please")]);
+    }
+
+    let warning_only_run = check_repo(
         &[
             ("a.py", COMMENT_FILE),
             ("a.md", MARKDOWN_FILE),
             (
                 ".tersely.toml",
-                "severity = {PhrasalVerbs = \"warning\"}\n[per-file-severity]\n\"*\" = { PassiveVoice = \"suggestion\" }\n",
+                "severity = {phrasal-verbs = \"warning\"}\n[per-file-severity]\n\"*\" = { please = \"suggestion\" }\n",
             ),
         ],
         &[],
     )?;
-    assert_eq!(warn_only.code, 0, "{}", warn_only.stderr);
+    assert_eq!(warning_only_run.code, 0, "{}", warning_only_run.stderr);
     assert_eq!(
-        parse_findings(&warn_only.stdout)?.into_iter().map(|f| f.severity).collect::<BTreeSet<_>>(),
+        parse_findings(&warning_only_run.stdout)?.into_iter().map(|finding| finding.severity).collect::<BTreeSet<_>>(),
         BTreeSet::from(["warning".to_string()])
     );
 
     let cases = [
-        ("severity = {PhrasalVerbs = \"suggestion\"}\n", vec!["PassiveVoice"], vec!["PassiveVoice"]),
-        (
-            "[per-file-severity]\n\"*.md\" = { PhrasalVerbs = \"suggestion\" }\n",
-            vec!["PhrasalVerbs", "PassiveVoice"],
-            vec!["PassiveVoice"],
-        ),
-        (
-            "[per-file-severity]\n\"a.*\" = { PhrasalVerbs = \"suggestion\", PassiveVoice = \"suggestion\" }\n",
-            vec![],
-            vec![],
-        ),
-        ("exclude = [\"*.md\"]\n", vec!["PhrasalVerbs", "PassiveVoice"], vec![]),
+        ConfigFilterCase {
+            config: "severity = {phrasal-verbs = \"suggestion\"}\n",
+            expected_py: &["please"],
+            expected_md: &["please"],
+        },
+        ConfigFilterCase {
+            config: "[per-file-severity]\n\"*.md\" = { phrasal-verbs = \"suggestion\" }\n",
+            expected_py: &["phrasal-verbs", "please"],
+            expected_md: &["please"],
+        },
+        ConfigFilterCase {
+            config: "[per-file-severity]\n\"a.*\" = { phrasal-verbs = \"suggestion\", please = \"suggestion\" }\n",
+            expected_py: &[],
+            expected_md: &[],
+        },
+        ConfigFilterCase {
+            config: "exclude = [\"*.md\"]\n",
+            expected_py: &["phrasal-verbs", "please"],
+            expected_md: &[],
+        },
     ];
-    for (cfg, exp_py, exp_md) in cases {
-        let out = check_repo(&[("a.py", COMMENT_FILE), ("a.md", MARKDOWN_FILE), (".tersely.toml", cfg)], &[])?;
-        let found = parse_findings(&out.stdout)?;
-        let got_py: Vec<_> = by_path(&found, "a.py").iter().map(|f| f.rule.as_str()).collect();
-        let got_md: Vec<_> = by_path(&found, "a.md").iter().map(|f| f.rule.as_str()).collect();
-        assert_eq!(got_py, exp_py, "{cfg}");
-        assert_eq!(got_md, exp_md, "{cfg}");
+    for case in cases {
+        let case_run =
+            check_repo(&[("a.py", COMMENT_FILE), ("a.md", MARKDOWN_FILE), (".tersely.toml", case.config)], &[])?;
+        let findings = parse_findings(&case_run.stdout)?;
+        let py_rules: Vec<_> =
+            findings_for_path(&findings, "a.py").iter().map(|finding| finding.rule.as_str()).collect();
+        let md_rules: Vec<_> =
+            findings_for_path(&findings, "a.md").iter().map(|finding| finding.rule.as_str()).collect();
+        assert_eq!(py_rules, case.expected_py, "{}", case.config);
+        assert_eq!(md_rules, case.expected_md, "{}", case.config);
     }
 
-    let cli_excl = check_both(&["--exclude", "a.*"])?;
-    assert_eq!((cli_excl.code, cli_excl.stdout.as_str()), (0, ""));
+    let cli_excluded_run = check_both(&["--exclude", "a.*"])?;
+    assert_eq!((cli_excluded_run.code, cli_excluded_run.stdout.as_str()), (0, ""));
+    Ok(())
+}
+
+#[test]
+fn code_name_treats_a_link_of_dart_as_code() -> TestResult {
+    let files = [
+        ("a.dart", "/// Calls [ServeMux.handle] and [ErrAbortHandler].\nvoid name() {}\n"),
+        (".tersely.toml", "[doc-formats]\ndart = \"dartdoc\"\n"),
+    ];
+    assert_eq!(code_name_matches(&files)?, []);
     Ok(())
 }
 
@@ -124,21 +161,22 @@ fn code_name_handles_backticks_links_paths_generics_go_opening_labels_and_token_
         ("a.py", "x = 1\n# Call ordered_neighbour first, not `ordered_row`.\n"),
         ("a.md", "Call ordered_neighbour first, not `ordered_row`.\n"),
     ];
-    let basic_proc = check_repo(&basic, &["--min-severity", "suggestion"])?;
-    let basic_names: Vec<_> = parse_findings(&basic_proc.stdout)?
+    let basic_run = check_repo(&basic, &["--min-severity", "suggestion"])?;
+    let basic_names: Vec<_> = parse_findings(&basic_run.stdout)?
         .into_iter()
-        .filter(|f| f.rule == "CodeName")
-        .map(|f| (f.path, f.line, f.severity))
+        .filter(|finding| finding.rule == "code-name")
+        .map(|finding| (finding.path, finding.line_number, finding.severity))
         .collect();
     assert_eq!(
         basic_names,
         [("a.md".to_string(), 1, "suggestion".to_string()), ("a.py".to_string(), 2, "suggestion".to_string())]
     );
 
+    // `go/doc` links a name in brackets, so the configuration names the format of Go.
     let links = [
         ("a.go", "// Name calls [ServeMux.Handle] and [ErrAbortHandler].\nfunc Name() {}\n"),
-        ("a.dart", "/// Calls [ServeMux.handle] and [ErrAbortHandler].\nvoid name() {}\n"),
         ("a.py", "x = 1\n# Calls [ServeMux.handle] and [ErrAbortHandler].\n"),
+        (".tersely.toml", "[doc-formats]\ngo = \"godoc\"\n"),
     ];
     assert_eq!(
         code_name_matches(&links)?,
@@ -148,14 +186,14 @@ fn code_name_handles_backticks_links_paths_generics_go_opening_labels_and_token_
     let names = ["index_set::set_builder", "cPeriod{two}", "getValues(IloNumArray, IloNumVarArray)", "primaryKey()"];
     let mut md_text = String::new();
     let mut py_text = "x = 1\n".to_string();
-    for n in names {
-        writeln!(&mut md_text, "Use {n} here.")?;
-        writeln!(&mut py_text, "# Use {n} here.")?;
+    for name in names {
+        writeln!(&mut md_text, "Use {name} here.")?;
+        writeln!(&mut py_text, "# Use {name} here.")?;
     }
     let expected: Vec<_> = names
         .iter()
-        .map(|n| ("a.md".to_string(), (*n).to_string()))
-        .chain(names.iter().map(|n| ("a.py".to_string(), (*n).to_string())))
+        .map(|name| ("a.md".to_string(), (*name).to_string()))
+        .chain(names.iter().map(|name| ("a.py".to_string(), (*name).to_string())))
         .collect();
     assert_eq!(code_name_matches(&[("a.py", &py_text), ("a.md", &md_text)])?, expected);
 
@@ -169,69 +207,67 @@ fn code_name_handles_backticks_links_paths_generics_go_opening_labels_and_token_
         ]
     );
 
-    let go_src = "package a\n\n// isMask tells whether a token is a mask.\nfunc isMask() bool { return true }\n\n// A TerselyDoc is a document.\ntype TerselyDoc struct{}\n\n// Call isMask first.\nvar x = 1\n";
-    assert_eq!(code_name_matches(&[("a.go", go_src)])?, [("a.go".to_string(), "isMask".to_string())]);
+    let go_source = "package a\n\n// isMask tells whether a token is a mask.\nfunc isMask() bool { return true }\n\n// A TerselyDoc is a document.\ntype TerselyDoc struct{}\n\n// Call IsMask first.\nvar x = 1\n";
+    let go_config = (".tersely.toml", "[doc-formats]\ngo = \"godoc\"\n");
+    assert_eq!(code_name_matches(&[("a.go", go_source), go_config])?, [("a.go".to_string(), "IsMask".to_string())]);
 
     let labels = "namespace dreamor_case {\nint x = 1;\n}  // namespace dreamor_case\n#endif  // DREAMOR_CASE_x\n";
     assert_eq!(code_name_matches(&[("a.cpp", labels)])?, Vec::<(String, String)>::new());
 
-    let ti_on = [("a.py", "x = 1\n# Call MyLib first.\n"), ("a.md", "Call MyLib first.\n")];
-    assert_eq!(code_name_matches(&ti_on)?.len(), 2);
-    let ti_off = [ti_on[0], ti_on[1], (".tersely.toml", "token-ignores = ['\\bMyLib\\b']\n")];
-    assert_eq!(code_name_matches(&ti_off)?, Vec::<(String, String)>::new());
+    let without_ignore = [("a.py", "x = 1\n# Call MyLib first.\n"), ("a.md", "Call MyLib first.\n")];
+    assert_eq!(code_name_matches(&without_ignore)?.len(), 2);
+    let with_ignore = [without_ignore[0], without_ignore[1], (".tersely.toml", "token-ignores = ['\\bMyLib\\b']\n")];
+    assert_eq!(code_name_matches(&with_ignore)?, Vec::<(String, String)>::new());
     Ok(())
 }
 
 #[test]
 fn get_passive_and_project_terms_act_the_same_in_comment_and_markdown() -> TestResult {
     let passive_files = [("a.py", "x = 1\n# The test gets run twice.\n"), ("a.md", "The test gets run twice.\n")];
-    let passive_found: Vec<_> =
-        parse_findings(&check_repo(&passive_files, &[])?.stdout)?.into_iter().map(|f| (f.path, f.rule)).collect();
+    let raised = [passive_files[0], passive_files[1], (".tersely.toml", "severity = {passive-voice = \"warning\"}\n")];
+    let passive_findings: Vec<_> = parse_findings(&check_repo(&raised, &[])?.stdout)?
+        .into_iter()
+        .map(|finding| (finding.path, finding.rule))
+        .collect();
     assert_eq!(
-        passive_found,
-        [("a.md".to_string(), "PassiveVoice".to_string()), ("a.py".to_string(), "PassiveVoice".to_string())]
+        passive_findings,
+        [("a.md".to_string(), "passive-voice".to_string()), ("a.py".to_string(), "passive-voice".to_string())]
     );
-    assert_eq!(
-        parse_findings(
-            &check_repo(
-                &[
-                    passive_files[0],
-                    passive_files[1],
-                    (".tersely.toml", "severity = {PassiveVoice = \"suggestion\"}\n")
-                ],
-                &[]
-            )?
-            .stdout
-        )?,
-        Vec::new()
-    );
+    assert_eq!(parse_findings(&check_repo(&passive_files, &[])?.stdout)?, Vec::new());
 
-    let terms_cfg = "[terms]\nrow = [\"record\", \"entry\"]\n";
+    let terms_config = "[terms]\nrow = [\"record\", \"entry\"]\n";
     let terms_files = [
-        (".tersely.toml", terms_cfg),
+        (".tersely.toml", terms_config),
         ("a.py", "x = 1\n# Each record is a recording of an `entry`.\n"),
         ("a.md", "Each Record is a recording of an `entry`.\n"),
     ];
-    let terms_found: Vec<_> = parse_findings(&check_repo(&terms_files, &[])?.stdout)?
+    let terms_findings: Vec<_> = parse_findings(&check_repo(&terms_files, &[])?.stdout)?
         .into_iter()
-        .map(|f| (f.path, f.severity, f.rule, f.message.starts_with("Use the term of the project, 'row', in place of")))
+        .map(|finding| {
+            (
+                finding.path,
+                finding.severity,
+                finding.rule,
+                finding.message.starts_with("Use the term of the project, 'row', in place of"),
+            )
+        })
         .collect();
     assert_eq!(
-        terms_found,
+        terms_findings,
         [
-            ("a.md".to_string(), "warning".to_string(), "Terms".to_string(), true),
-            ("a.py".to_string(), "warning".to_string(), "Terms".to_string(), true)
+            ("a.md".to_string(), "warning".to_string(), "terms".to_string(), true),
+            ("a.py".to_string(), "warning".to_string(), "terms".to_string(), true)
         ]
     );
-    let ignored = check_repo(
+    let ignored_run = check_repo(
         &[
-            (".tersely.toml", "severity = {Terms = \"suggestion\"}\n[terms]\nrow = [\"record\", \"entry\"]\n"),
+            (".tersely.toml", "severity = {terms = \"suggestion\"}\n[terms]\nrow = [\"record\", \"entry\"]\n"),
             terms_files[1],
             terms_files[2],
         ],
         &[],
     )?;
-    assert_eq!(parse_findings(&ignored.stdout)?, Vec::new());
+    assert_eq!(parse_findings(&ignored_run.stdout)?, Vec::new());
     Ok(())
 }
 
@@ -239,51 +275,60 @@ fn get_passive_and_project_terms_act_the_same_in_comment_and_markdown() -> TestR
 fn select_ignore_directives_and_tags_act_the_same_in_comment_and_markdown() -> TestResult {
     let reason = "the sample quotes a phrase";
     let a_py =
-        format!("x = 1\n# tersely: ignore-file[PhrasalVerbs] {reason}\n# Do not leave out a step.\n# Go; now.\n");
-    let a_md = format!("<!-- tersely: ignore-file[PhrasalVerbs] {reason} -->\n\nDo not leave out a step.\n");
-    let b_py = format!("x = 1\n# tersely: ignore-next-line[Modals] {reason}\n# Do it now.\n");
-    let b_md = format!("<!-- tersely: ignore-next-line[Modals] {reason} -->\nDo it now.\n");
+        format!("x = 1\n# tersely-ignore-file[phrasal-verbs]: {reason}.\n# Do not leave out a step.\n# Go; now.\n");
+    let a_md = format!("<!-- tersely-ignore-file[phrasal-verbs]: {reason}. -->\n\nDo not leave out a step.\n");
+    let b_py = format!("x = 1\n# tersely-ignore-next-line[modals]: {reason}.\n# Do it now.\n");
+    let b_md = format!("<!-- tersely-ignore-next-line[modals]: {reason}. -->\nDo it now.\n");
     let files = [("a.py", a_py.as_str()), ("a.md", a_md.as_str()), ("b.py", b_py.as_str()), ("b.md", b_md.as_str())];
 
-    let rules_of = |args: &[&str]| -> TestResult<Vec<(String, String)>> {
-        Ok(parse_findings(&check_repo(&files, args)?.stdout)?.into_iter().map(|f| (f.path, f.rule)).collect())
+    let paths_and_rules = |args: &[&str]| -> TestResult<Vec<(String, String)>> {
+        Ok(parse_findings(&check_repo(&files, args)?.stdout)?
+            .into_iter()
+            .map(|finding| (finding.path, finding.rule))
+            .collect())
     };
     assert_eq!(
-        rules_of(&[])?,
+        paths_and_rules(&[])?,
         [
-            ("a.py".to_string(), "Semicolon".to_string()),
-            ("b.md".to_string(), "UnusedSuppression".to_string()),
-            ("b.py".to_string(), "UnusedSuppression".to_string()),
+            ("a.py".to_string(), "semicolon".to_string()),
+            ("b.md".to_string(), "unused-suppression".to_string()),
+            ("b.py".to_string(), "unused-suppression".to_string()),
         ]
     );
-    assert_eq!(rules_of(&["--select", "PhrasalVerbs"])?, Vec::<(String, String)>::new());
-    assert_eq!(rules_of(&["--select", "PhrasalVerbs,UnusedSuppression"])?, Vec::<(String, String)>::new());
+    assert_eq!(paths_and_rules(&["--select", "phrasal-verbs"])?, Vec::<(String, String)>::new());
+    assert_eq!(paths_and_rules(&["--select", "phrasal-verbs,unused-suppression"])?, Vec::<(String, String)>::new());
     assert_eq!(
-        rules_of(&["--select", "Modals,UnusedSuppression"])?,
-        [("b.md".to_string(), "UnusedSuppression".to_string()), ("b.py".to_string(), "UnusedSuppression".to_string())]
+        paths_and_rules(&["--select", "modals,unused-suppression"])?,
+        [
+            ("b.md".to_string(), "unused-suppression".to_string()),
+            ("b.py".to_string(), "unused-suppression".to_string())
+        ]
     );
-    let ignoring = rules_of(&["--ignore-directives"])?;
-    assert!(ignoring.contains(&("a.md".to_string(), "PhrasalVerbs".to_string())));
-    assert!(ignoring.contains(&("a.py".to_string(), "PhrasalVerbs".to_string())));
-    assert!(!ignoring.contains(&("b.py".to_string(), "UnusedSuppression".to_string())));
+    let ignoring = paths_and_rules(&["--ignore-directives"])?;
+    assert!(ignoring.contains(&("a.md".to_string(), "phrasal-verbs".to_string())));
+    assert!(ignoring.contains(&("a.py".to_string(), "phrasal-verbs".to_string())));
+    assert!(!ignoring.contains(&("b.py".to_string(), "unused-suppression".to_string())));
     assert_eq!(check_repo(&files, &["--select", "NoSuchRule"])?.code, 2);
 
-    let fenced = "Text.\n\n```markdown\n<!-- tersely: ignore-next-line[Modals] -->\nYou should restart.\n```\n";
+    let fenced = "Text.\n\n```markdown\n<!-- tersely-ignore-next-line[modals]: -->\nYou should restart.\n```\n";
     assert_eq!(
         parse_findings(&check_repo(&[("a.md", fenced)], &["--min-severity", "suggestion"])?.stdout)?,
         Vec::new()
     );
 
-    let py_dir = format!(
-        "# tersely: ignore-next-line[PhrasalVerbs] {reason}\n# Do not leave out a step.\n# tersely: off[PhrasalVerbs] {reason}\n# Do not leave out a step.\n# tersely: on\n# Do not leave out a step.\n"
+    let py_directive = format!(
+        "# tersely-ignore-next-line[phrasal-verbs]: {reason}.\n# Do not leave out a step.\n# tersely-off[phrasal-verbs]: {reason}.\n# Do not leave out a step.\n# tersely-on\n# Do not leave out a step.\n"
     );
-    let md_dir = format!(
-        "<!-- tersely: ignore-next-line[PhrasalVerbs] {reason} -->\nDo not leave out a step.\n\n<!-- tersely: off[PhrasalVerbs] {reason} -->\n\nDo not leave out a step.\n\n<!-- tersely: on -->\n\nDo not leave out a step.\n"
+    let md_directive = format!(
+        "<!-- tersely-ignore-next-line[phrasal-verbs]: {reason}. -->\nDo not leave out a step.\n\n<!-- tersely-off[phrasal-verbs]: {reason}. -->\n\nDo not leave out a step.\n\n<!-- tersely-on -->\n\nDo not leave out a step.\n"
     );
-    let dir_out = check_repo(&[("a.py", &py_dir), ("a.md", &md_dir)], &[])?;
-    assert_eq!(dir_out.code, 1, "{}", dir_out.stderr);
+    let directive_run = check_repo(&[("a.py", &py_directive), ("a.md", &md_directive)], &[])?;
+    assert_eq!(directive_run.code, 1, "{}", directive_run.stderr);
     assert_eq!(
-        parse_findings(&dir_out.stdout)?.into_iter().map(|f| (f.path, f.line)).collect::<Vec<_>>(),
+        parse_findings(&directive_run.stdout)?
+            .into_iter()
+            .map(|finding| (finding.path, finding.line_number))
+            .collect::<Vec<_>>(),
         [("a.md".to_string(), 10), ("a.py".to_string(), 6)]
     );
     Ok(())
@@ -293,54 +338,65 @@ fn select_ignore_directives_and_tags_act_the_same_in_comment_and_markdown() -> T
 fn inline_invalid_directive_ignores_tags_structural_and_thresholds() -> TestResult {
     let reason = "the line quotes a style guide";
     let inline_md = format!(
-        "The first line is plain.\nYou should restart the server. <!-- tersely: ignore[Modals] {reason} -->\nYou should also clear the cache.\n\n- One item is plain.\n  You should check it. <!-- tersely: ignore[Modals] {reason} -->\n- Use `<!-- tersely: ignore[Modals] in code -->` with care, and you should not.\n"
+        "The first line is plain.\nYou should restart the server. <!-- tersely-ignore[modals]: {reason}. -->\nYou should also clear the cache.\n\n- One item is plain.\n  You should check it. <!-- tersely-ignore[modals]: {reason}. -->\n- Use `<!-- tersely-ignore[modals]: in code. -->` with care, and you should not.\n"
     );
-    let inline_out = check_repo(&[("a.md", &inline_md)], &[])?;
-    assert_eq!(inline_out.code, 1, "{}", inline_out.stderr);
+    let inline_run = check_repo(&[("a.md", &inline_md)], &[])?;
+    assert_eq!(inline_run.code, 1, "{}", inline_run.stderr);
     assert_eq!(
-        parse_findings(&inline_out.stdout)?.into_iter().map(|f| (f.line, f.rule)).collect::<Vec<_>>(),
-        [(3, "Modals".to_string()), (7, "Modals".to_string())]
+        parse_findings(&inline_run.stdout)?
+            .into_iter()
+            .map(|finding| (finding.line_number, finding.rule))
+            .collect::<Vec<_>>(),
+        [(3, "modals".to_string()), (7, "modals".to_string())]
     );
 
-    let invalid = check_repo(
-        &[("a.py", "# tersely: ignore[PhrasalVerbs]\n"), ("a.md", "<!-- tersely: ignore[PhrasalVerbs] -->\n")],
+    let invalid_run = check_repo(
+        &[("a.py", "# tersely-ignore[phrasal-verbs]\n"), ("a.md", "<!-- tersely-ignore[phrasal-verbs]: -->\n")],
         &[],
     )?;
-    assert_eq!(invalid.code, 1, "{}", invalid.stderr);
-    let inv_items: Vec<_> =
-        parse_findings(&invalid.stdout)?.into_iter().map(|f| (f.path, f.line, f.severity, f.rule)).collect();
+    assert_eq!(invalid_run.code, 1, "{}", invalid_run.stderr);
+    let invalid_findings: Vec<_> = parse_findings(&invalid_run.stdout)?
+        .into_iter()
+        .map(|finding| (finding.path, finding.line_number, finding.severity, finding.rule))
+        .collect();
     assert_eq!(
-        inv_items,
+        invalid_findings,
         [
-            ("a.md".to_string(), 1, "error".to_string(), "Suppression".to_string()),
-            ("a.py".to_string(), 1, "error".to_string(), "Suppression".to_string()),
+            ("a.md".to_string(), 1, "error".to_string(), "suppression".to_string()),
+            ("a.py".to_string(), 1, "error".to_string(), "suppression".to_string()),
         ]
     );
 
-    let bi = check_repo(
+    let block_ignore_run = check_repo(
         &[
             ("a.md", "Keep this.\n\nDo not leave out the license text.\n\nDo not leave out a step.\n"),
             (".tersely.toml", "block-ignores = ['Do not leave out the license text\\.']\n"),
         ],
         &[],
     )?;
-    assert_eq!(parse_findings(&bi.stdout)?.into_iter().map(|f| f.line).collect::<Vec<_>>(), [5]);
-    let ti = check_repo(
+    assert_eq!(
+        parse_findings(&block_ignore_run.stdout)?.into_iter().map(|finding| finding.line_number).collect::<Vec<_>>(),
+        [5]
+    );
+    let token_ignore_run = check_repo(
         &[
             ("a.md", "Keep this.\n\nDo not leave out the license text.\n\nDo not leave out a step.\n"),
             (".tersely.toml", "token-ignores = ['leave out']\n"),
         ],
         &[],
     )?;
-    assert_eq!(ti.stdout, "");
+    assert_eq!(token_ignore_run.stdout, "");
 
     let prose = ["cause: The set has no such column.", "Guide: guide/model.md", "", "Cause: not a label"];
     let tag_md = format!("{}\n", prose.join("\n"));
     let tag_py = format!(
         "{}x = 1\n",
-        prose.iter().map(|l| if l.is_empty() { "\n".to_string() } else { format!("# {l}\n") }).collect::<String>()
+        prose
+            .iter()
+            .map(|line| if line.is_empty() { "\n".to_string() } else { format!("# {line}\n") })
+            .collect::<String>()
     );
-    let tag_out = check_repo(
+    let tag_run = check_repo(
         &[
             ("a.md", &tag_md),
             ("a.py", &tag_py),
@@ -348,10 +404,13 @@ fn inline_invalid_directive_ignores_tags_structural_and_thresholds() -> TestResu
         ],
         &["--min-severity", "suggestion"],
     )?;
-    let tag_items = parse_findings(&tag_out.stdout)?;
+    let tag_items = parse_findings(&tag_run.stdout)?;
     for path in ["a.md", "a.py"] {
-        let got: Vec<_> = by_path(&tag_items, path).iter().map(|f| (f.line, f.rule.as_str())).collect();
-        assert_eq!(got, [(4, "Fragment"), (4, "Sentence")]);
+        let reported: Vec<_> = findings_for_path(&tag_items, path)
+            .iter()
+            .map(|finding| (finding.line_number, finding.rule.as_str()))
+            .collect();
+        assert_eq!(reported, [(4, "fragment"), (4, "sentence")]);
     }
     Ok(())
 }
@@ -360,64 +419,81 @@ fn inline_invalid_directive_ignores_tags_structural_and_thresholds() -> TestResu
 fn structural_checks_skip_markdown_and_min_severity_levels() -> TestResult {
     let md_struct = format!("# A heading\n\n{} Ok.\n\n=====\n\n    fn main() {{\n", ["ab"; 40].join(" "));
     let py_struct = format!("# {}\n", ["ab"; 70].join(" "));
-    let struct_out = check_repo(&[("a.md", &md_struct), ("a.py", &py_struct)], &[])?;
-    let pairs: BTreeSet<_> = parse_findings(&struct_out.stdout)?.into_iter().map(|f| (f.path, f.rule)).collect();
-    assert!(pairs.contains(&("a.py".to_string(), "LineLength".to_string())));
-    for structural in ["LineLength", "Banner", "CommentedOutCode", "LineBreak"] {
+    let structural_run = check_repo(&[("a.md", &md_struct), ("a.py", &py_struct)], &[])?;
+    let pairs: BTreeSet<_> =
+        parse_findings(&structural_run.stdout)?.into_iter().map(|finding| (finding.path, finding.rule)).collect();
+    assert!(pairs.contains(&("a.py".to_string(), "line-length".to_string())));
+    for structural in ["line-length", "banner", "code-like-comment", "ambiguous-sentence-boundary"] {
         assert!(!pairs.contains(&("a.md".to_string(), structural.to_string())), "{pairs:?}");
     }
 
-    let err = check_both(&["--min-severity", "error"])?;
-    assert_eq!(err.code, 1);
+    let error_run = check_both(&["--min-severity", "error"])?;
+    assert_eq!(error_run.code, 1);
     assert_eq!(
-        parse_findings(&err.stdout)?.into_iter().map(|f| (f.severity, f.rule)).collect::<BTreeSet<_>>(),
-        BTreeSet::from([("error".to_string(), "PhrasalVerbs".to_string())])
+        parse_findings(&error_run.stdout)?
+            .into_iter()
+            .map(|finding| (finding.severity, finding.rule))
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([("error".to_string(), "phrasal-verbs".to_string())])
     );
-    let warn = check_both(&["--min-severity", "warning"])?;
+    let warning_run = check_both(&["--min-severity", "warning"])?;
     assert_eq!(
-        parse_findings(&warn.stdout)?.into_iter().map(|f| f.severity).collect::<BTreeSet<_>>(),
+        parse_findings(&warning_run.stdout)?.into_iter().map(|finding| finding.severity).collect::<BTreeSet<_>>(),
         BTreeSet::from(["error".to_string(), "warning".to_string()])
     );
-    let sug = check_both(&["--min-severity", "suggestion"])?;
+    let suggestion_run = check_both(&["--min-severity", "suggestion"])?;
     assert_eq!(
-        parse_findings(&sug.stdout)?.into_iter().map(|f| f.severity).collect::<BTreeSet<_>>(),
+        parse_findings(&suggestion_run.stdout)?.into_iter().map(|finding| finding.severity).collect::<BTreeSet<_>>(),
         BTreeSet::from(["error".to_string(), "suggestion".to_string(), "warning".to_string()])
     );
-    let cfg_min = check_repo(
+    let config_min_run = check_repo(
         &[("a.py", COMMENT_FILE), ("a.md", MARKDOWN_FILE), (".tersely.toml", "min-severity = \"error\"\n")],
         &[],
     )?;
     assert_eq!(
-        parse_findings(&cfg_min.stdout)?.into_iter().map(|f| f.severity).collect::<BTreeSet<_>>(),
+        parse_findings(&config_min_run.stdout)?.into_iter().map(|finding| finding.severity).collect::<BTreeSet<_>>(),
         BTreeSet::from(["error".to_string()])
     );
 
-    let warn_only = [("a.py", "# The file is read by the loader.\n"), ("a.md", "The file is read by the loader.\n")];
-    for (args, shown) in
+    let warn_only = [("a.py", "# Please run the loader.\n"), ("a.md", "Please run the loader.\n")];
+    for (args, expected_severities) in
         [(&[][..], BTreeSet::from(["warning".to_string()])), (&["--min-severity", "error"][..], BTreeSet::new())]
     {
-        let out = check_repo(&warn_only, args)?;
-        assert_eq!(out.code, 0, "{}", out.stderr);
-        assert_eq!(parse_findings(&out.stdout)?.into_iter().map(|f| f.severity).collect::<BTreeSet<_>>(), shown);
+        let run = check_repo(&warn_only, args)?;
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        assert_eq!(
+            parse_findings(&run.stdout)?.into_iter().map(|finding| finding.severity).collect::<BTreeSet<_>>(),
+            expected_severities
+        );
     }
 
-    let sug_only = [("a.py", "# This is robust.\n"), ("a.md", "This is robust.\n")];
-    assert_eq!(check_repo(&sug_only, &[])?.stdout, "");
-    let shown = check_repo(&sug_only, &["--min-severity", "suggestion"])?;
-    assert_eq!(shown.code, 0);
+    let suggestion_only = [("a.py", "# This is robust.\n"), ("a.md", "This is robust.\n")];
+    assert_eq!(check_repo(&suggestion_only, &[])?.stdout, "");
+    let shown_run = check_repo(&suggestion_only, &["--min-severity", "suggestion"])?;
+    assert_eq!(shown_run.code, 0);
     assert_eq!(
-        parse_findings(&shown.stdout)?.into_iter().map(|f| (f.severity, f.rule)).collect::<Vec<_>>(),
-        vec![("suggestion".to_string(), "Overused".to_string()); 2]
+        parse_findings(&shown_run.stdout)?
+            .into_iter()
+            .map(|finding| (finding.severity, finding.rule))
+            .collect::<Vec<_>>(),
+        vec![("suggestion".to_string(), "overused".to_string()); 2]
     );
-    for (level, status) in [("warning", 0), ("error", 1)] {
-        let out = check_repo(
-            &[sug_only[0], sug_only[1], (".tersely.toml", &format!("severity = {{Overused = \"{level}\"}}\n"))],
+    for (level, expected_code) in [("warning", 0), ("error", 1)] {
+        let run = check_repo(
+            &[
+                suggestion_only[0],
+                suggestion_only[1],
+                (".tersely.toml", &format!("severity = {{overused = \"{level}\"}}\n")),
+            ],
             &[],
         )?;
-        assert_eq!(out.code, status, "{}", out.stderr);
+        assert_eq!(run.code, expected_code, "{}", run.stderr);
         assert_eq!(
-            parse_findings(&out.stdout)?.into_iter().map(|f| (f.severity, f.rule)).collect::<Vec<_>>(),
-            vec![(level.to_string(), "Overused".to_string()); 2]
+            parse_findings(&run.stdout)?
+                .into_iter()
+                .map(|finding| (finding.severity, finding.rule))
+                .collect::<Vec<_>>(),
+            vec![(level.to_string(), "overused".to_string()); 2]
         );
     }
     Ok(())
@@ -426,154 +502,230 @@ fn structural_checks_skip_markdown_and_min_severity_levels() -> TestResult {
 #[test]
 fn json_github_grouped_and_sarif_formats() -> TestResult {
     let files = [("a.py", "# Do not leave out a step.\n"), ("a.md", "Do not leave out a step.\n")];
-    let json_proc = check_repo(&files, &["--format", "json"])?;
-    assert_eq!(json_proc.code, 1, "{}", json_proc.stderr);
+    let json_run = check_repo(&files, &["--format", "json"])?;
+    assert_eq!(json_run.code, 1, "{}", json_run.stderr);
     assert_eq!(
-        parse_json(&json_proc.stdout)?,
+        parse_json(&json_run.stdout)?,
         serde_json::json!([
-            {"path": "a.md", "line": 1, "column": 8, "severity": "error", "rule": "PhrasalVerbs", "message": PHRASAL},
-            {"path": "a.py", "line": 1, "column": 10, "severity": "error", "rule": "PhrasalVerbs", "message": PHRASAL},
+            {"path": "a.md", "line": 1, "column": 8, "severity": "error", "rule": "phrasal-verbs", "message": PHRASAL},
+            {"path": "a.py", "line": 1, "column": 10, "severity": "error", "rule": "phrasal-verbs", "message": PHRASAL},
         ])
     );
     let clean_json = check_repo(&[("a.py", "x = 1\n"), ("a.md", "Fine.\n")], &["--format", "json"])?;
     assert_eq!((clean_json.code, parse_json(&clean_json.stdout)?), (0, serde_json::json!([])));
 
-    let gh_files = [("a.py", "# Do not leave out a step.\n"), ("a.md", "The file is read by the loader.\n")];
-    let gh = check_repo(&gh_files, &["--format", "github"])?;
-    assert_eq!(gh.code, 1, "{}", gh.stderr);
+    let github_files = [("a.py", "# Do not leave out a step.\n"), ("a.md", "Please run the loader.\n")];
+    let github_run = check_repo(&github_files, &["--format", "github"])?;
+    assert_eq!(github_run.code, 1, "{}", github_run.stderr);
     assert_eq!(
-        gh.stdout.lines().collect::<Vec<_>>(),
+        github_run.stdout.lines().collect::<Vec<_>>(),
         [
-            format!("::warning file=a.md,line=1,col=10,title=tersely PassiveVoice::{PASSIVE}"),
-            format!("::error file=a.py,line=1,col=10,title=tersely PhrasalVerbs::{PHRASAL}"),
+            format!("::warning file=a.md,line=1,col=1,title=tersely please::{PLEASE}"),
+            format!("::error file=a.py,line=1,col=10,title=tersely phrasal-verbs::{PHRASAL}"),
         ]
     );
     let notice = check_repo(&[("a.md", "This is robust.\n")], &["--format", "github", "--min-severity", "suggestion"])?;
     assert!(notice.stdout.starts_with("::notice file=a.md,line=1,col=9,"), "{}", notice.stdout);
 
-    let sarif_out = check_repo(&[("a.py", "x = 1\n# One; two.\n")], &["--format", "sarif"])?;
-    let sarif = parse_json(&sarif_out.stdout)?;
-    let run = &sarif["runs"][0];
-    assert_eq!((sarif["version"].as_str(), run["tool"]["driver"]["name"].as_str()), (Some("2.1.0"), Some("tersely")));
-    assert_eq!(run["tool"]["driver"]["rules"][0]["id"], "Semicolon");
-    let result = &run["results"][0];
-    assert_eq!((result["ruleId"].as_str(), result["level"].as_str()), (Some("Semicolon"), Some("error")));
-    let loc = &result["locations"][0]["physicalLocation"];
-    assert_eq!((loc["artifactLocation"]["uri"].as_str(), loc["region"]["startLine"].as_u64()), (Some("a.py"), Some(2)));
+    let sarif_run = check_repo(&[("a.py", "x = 1\n# One; two.\n")], &["--format", "sarif"])?;
+    let sarif = parse_json(&sarif_run.stdout)?;
+    let sarif_entry = &sarif["runs"][0];
+    assert_eq!(
+        (sarif["version"].as_str(), sarif_entry["tool"]["driver"]["name"].as_str()),
+        (Some("2.1.0"), Some("tersely"))
+    );
+    assert_eq!(sarif_entry["tool"]["driver"]["rules"][0]["id"], "semicolon");
+    let result = &sarif_entry["results"][0];
+    assert_eq!((result["ruleId"].as_str(), result["level"].as_str()), (Some("semicolon"), Some("error")));
+    let location = &result["locations"][0]["physicalLocation"];
+    assert_eq!(
+        (location["artifactLocation"]["uri"].as_str(), location["region"]["startLine"].as_u64()),
+        (Some("a.py"), Some(2))
+    );
     Ok(())
 }
 
 #[test]
 fn grouped_format_preserves_findings_notes_and_exit_status() -> TestResult {
     let repeated = [
-        ("a.py", "x = 1\ny = 2  # the count\n# It would grow.\nw = 4  # the count\n"),
-        ("b.py", "x = 1\n# the count\n"),
+        ("a.py", "x = 1\ny = 2  # The count\n# It would grow.\nw = 4  # The count\n"),
+        ("b.py", "x = 1\n# The count\n"),
     ];
-    let grouped = check_repo(&repeated, &["--isolated", "--format", "grouped"])?;
-    assert_eq!(grouped.code, 1);
-    assert!(grouped.stdout.contains("  [1] Sentence:"), "{}", grouped.stdout);
-    let b_section = grouped.stdout.split("\nb.py\n").nth(1).ok_or("missing b.py section")?;
+    let grouped_run = check_repo(&repeated, &["--isolated", "--format", "grouped"])?;
+    assert_eq!(grouped_run.code, 1);
+    assert!(grouped_run.stdout.contains("  [1] sentence:"), "{}", grouped_run.stdout);
+    let b_section = grouped_run.stdout.split("\nb.py\n").nth(1).ok_or("missing b.py section")?;
     assert!(!b_section.contains("[1]"), "{b_section}");
 
     let single =
-        check_repo(&[("a.py", "x = 1\n# the count\ny = 2  # the count\n# It would grow.\n")], &["--isolated"])?;
-    let single_grp = check_repo(
-        &[("a.py", "x = 1\n# the count\ny = 2  # the count\n# It would grow.\n")],
+        check_repo(&[("a.py", "x = 1\n# The count\ny = 2  # The count\n# It would grow.\n")], &["--isolated"])?;
+    let single_grouped = check_repo(
+        &[("a.py", "x = 1\n# The count\ny = 2  # The count\n# It would grow.\n")],
         &["--isolated", "--format", "grouped"],
     )?;
-    assert_eq!((single_grp.code, single.code), (1, 1), "{}", single.stderr);
-    let text_places: Vec<_> = parse_findings(&single.stdout)?.into_iter().map(|f| (f.line, f.column)).collect();
-    let grp_places: Vec<_> = single_grp
+    assert_eq!((single_grouped.code, single.code), (1, 1), "{}", single.stderr);
+    let text_places: Vec<_> =
+        parse_findings(&single.stdout)?.into_iter().map(|finding| (finding.line_number, finding.column)).collect();
+    let grouped_places: Vec<_> = single_grouped
         .stdout
         .lines()
         .filter_map(|line| {
             let trimmed = line.strip_prefix("  ")?;
-            let (row, col) = trimmed.split_whitespace().next()?.split_once(':')?;
-            Some((row.parse::<usize>().ok()?, col.parse::<usize>().ok()?))
+            let (line_number_text, column_text) = trimmed.split_whitespace().next()?.split_once(':')?;
+            Some((line_number_text.parse::<usize>().ok()?, column_text.parse::<usize>().ok()?))
         })
         .collect();
-    assert_eq!(grp_places, text_places);
+    assert_eq!(grouped_places, text_places);
 
-    let clean = check_repo(&[("a.py", "x = 1\n")], &["--format", "grouped"])?;
-    assert_eq!((clean.code, clean.stdout.as_str()), (0, ""));
+    let clean_run = check_repo(&[("a.py", "x = 1\n")], &["--format", "grouped"])?;
+    assert_eq!((clean_run.code, clean_run.stdout.as_str()), (0, ""));
     Ok(())
 }
 
 #[test]
-fn config_isolated_show_settings_show_files_and_extensions() -> TestResult {
+fn config_isolated_show_settings_show_files_and_associations() -> TestResult {
     let files = [
-        (".tersely.toml", "severity = {Semicolon = \"suggestion\"}\n"),
-        ("other.toml", "severity = {Modals = \"suggestion\"}\n"),
+        (".tersely.toml", "severity = {semicolon = \"suggestion\"}\n"),
+        ("other.toml", "severity = {modals = \"suggestion\"}\n"),
         ("a.py", "x = 1\n# This may be one; two.\n"),
     ];
-    let rules_of = |args: &[&str]| -> TestResult<Vec<String>> {
-        Ok(parse_findings(&check_repo(&files, args)?.stdout)?.into_iter().map(|f| f.rule).collect())
+    let rules_for = |args: &[&str]| -> TestResult<Vec<String>> {
+        Ok(parse_findings(&check_repo(&files, args)?.stdout)?.into_iter().map(|finding| finding.rule).collect())
     };
-    assert_eq!(rules_of(&[])?, ["Modals"]);
-    assert_eq!(rules_of(&["--config", "other.toml"])?, ["Semicolon"]);
-    let mut iso = rules_of(&["--isolated"])?;
-    iso.sort();
-    assert_eq!(iso, ["Modals", "Semicolon"]);
+    assert_eq!(rules_for(&[])?, ["modals"]);
+    assert_eq!(rules_for(&["--config", "other.toml"])?, ["semicolon"]);
+    let mut isolated_rules = rules_for(&["--isolated"])?;
+    isolated_rules.sort();
+    assert_eq!(isolated_rules, ["modals", "semicolon"]);
     assert_eq!(check_repo(&files, &["--config", "none.toml"])?.code, 2);
 
     let show_files = [
-        (".tersely.toml", "severity = {Semicolon = \"suggestion\"}\n"),
+        (".tersely.toml", "severity = {semicolon = \"suggestion\"}\n"),
         ("a.py", "x = 1\n# This may be one; two.\n"),
         ("b.md", "Text.\n"),
     ];
     let shown = parse_json(&check_repo(&show_files, &["--show-settings"])?.stdout)?;
-    assert!(shown["file"].as_str().is_some_and(|p| p.ends_with(".tersely.toml")), "{shown}");
-    assert_eq!(shown["severity"], serde_json::json!({"Semicolon": "suggestion"}));
+    assert!(shown["file"].as_str().is_some_and(|path| path.ends_with(".tersely.toml")), "{shown}");
+    assert_eq!(shown["severity"], serde_json::json!({"semicolon": "suggestion"}));
     assert!(shown.get("select").is_none() && shown.get("ignore").is_none() && shown.get("per-file-ignores").is_none());
-    let listed = check_repo(&show_files, &["--show-files"])?;
-    assert_eq!((listed.code, listed.stdout.as_str()), (0, ".tersely.toml\na.py\nb.md\n"));
+    let listed_run = check_repo(&show_files, &["--show-files"])?;
+    assert_eq!((listed_run.code, listed_run.stdout.as_str()), (0, ".tersely.toml\na.py\nb.md\n"));
 
-    let ext_files = [
-        (".tersely.toml", "extensions = { inc = \"cpp\", mdx = \"md\" }\n"),
+    let association_files = [
+        (
+            ".tersely.toml",
+            "[associations]\n\"*.inc\" = \"cpp\"\n\"*.md.ko\" = \"markdown\"\n\"*.py.ko\" = \"python\"\n",
+        ),
         ("a.inc", "/* A block. */\nint x;\n"),
-        ("b.mdx", "You should go.\n"),
+        ("b.md.ko", "You should go.\n"),
+        ("c.py.ko", "x = 1  # You should go.\n"),
     ];
-    let ext_found: Vec<_> =
-        parse_findings(&check_repo(&ext_files, &[])?.stdout)?.into_iter().map(|f| (f.path, f.rule)).collect();
+    let association_findings: Vec<_> = parse_findings(&check_repo(&association_files, &[])?.stdout)?
+        .into_iter()
+        .map(|finding| (finding.path, finding.rule))
+        .collect();
     assert_eq!(
-        ext_found,
-        [("a.inc".to_string(), "CppLineComment".to_string()), ("b.mdx".to_string(), "Modals".to_string())]
+        association_findings,
+        [
+            ("a.inc".to_string(), "cpp-line-comment".to_string()),
+            ("b.md.ko".to_string(), "modals".to_string()),
+            ("c.py.ko".to_string(), "modals".to_string()),
+        ]
     );
+    let bad = [(".tersely.toml", "[associations]\n\"*.inc\" = \"c++\"\n"), association_files[1], association_files[2]];
+    let bad_run = check_repo(&bad, &[])?;
+    assert_eq!(bad_run.code, 2);
+    assert!(bad_run.stderr.contains(".tersely.toml") && bad_run.stderr.contains("*.inc"), "{}", bad_run.stderr);
     assert_eq!(
-        check_repo(&[(".tersely.toml", "extensions = { inc = \"c++\" }\n"), ext_files[1], ext_files[2]], &[])?.code,
+        check_repo(&[(".tersely.toml", "[associations]\n\"*.md.ko\" = \"md\"\n"), association_files[2]], &[])?.code,
         2
     );
+    assert_eq!(
+        check_repo(&[(".tersely.toml", "extensions = { inc = \"cpp\" }\n"), association_files[1]], &[])?.code,
+        2
+    );
+    // A glob of a configuration in a folder matches the path from that folder.
+    // So it matches no file outside that folder.
+    let nested = [
+        ("docs/.tersely.toml", "[associations]\n\"*.ko\" = \"markdown\"\n"),
+        ("docs/a.ko", "You should go.\n"),
+        ("b.ko", "You should go.\n"),
+    ];
+    let nested_paths: Vec<_> =
+        parse_findings(&check_repo(&nested, &[])?.stdout)?.into_iter().map(|finding| finding.path).collect();
+    assert_eq!(nested_paths, ["docs/a.ko"]);
+
+    // `.vscode/settings.json` sets language associations, and Tersely `associations` override them.
+    // With `--isolated`, Tersely ignores `.vscode/settings.json`.
+    let vscode_files = [
+        (
+            ".vscode/settings.json",
+            "{\n  // Treat headers as C++.\n  \"files.associations\": { \"*.h\": \"cpp\", }\n}\n",
+        ),
+        ("other.toml", "[associations]\n\"*.h\" = \"c\"\n"),
+        ("a.h", "/* Header note. */\nint x;\n"),
+    ];
+    let vscode_rules: Vec<_> =
+        parse_findings(&check_repo(&vscode_files, &[])?.stdout)?.into_iter().map(|finding| finding.rule).collect();
+    assert_eq!(vscode_rules, ["cpp-line-comment"]);
+    let config_override_run = check_repo(&vscode_files, &["--config", "other.toml"])?;
+    assert_eq!(
+        (config_override_run.code, config_override_run.stdout.as_str()),
+        (0, ""),
+        "{}",
+        config_override_run.stderr
+    );
+    let isolated_vscode_run = check_repo(&vscode_files, &["--isolated"])?;
+    assert_eq!(
+        (isolated_vscode_run.code, isolated_vscode_run.stdout.as_str()),
+        (0, ""),
+        "{}",
+        isolated_vscode_run.stderr
+    );
+
+    // A broken `.vscode/settings.json` produces one warning on stderr and does not stop the check.
+    let broken_vscode = [
+        (".vscode/settings.json", "{ broken"),
+        ("a.py", "x = 1\n# You should go.\n"),
+        ("b.py", "y = 2\n# You should go.\n"),
+    ];
+    let broken_run = check_repo(&broken_vscode, &[])?;
+    assert_eq!(broken_run.code, 1);
+    assert_eq!(broken_run.stderr.matches("warning:").count(), 1, "{}", broken_run.stderr);
     Ok(())
 }
 
 #[test]
 fn required_version_statistics_output_file_and_exit_flags() -> TestResult {
     let version = env!("CARGO_PKG_VERSION");
-    let ok_ver =
+    let matching_version_run =
         check_repo(&[("a.py", "x = 1\n"), (".tersely.toml", &format!("required-version = \"=={version}\"\n"))], &[])?;
-    assert_eq!(ok_ver.code, 0, "{}", ok_ver.stderr);
-    let gt99 = check_repo(&[("a.py", "x = 1\n"), (".tersely.toml", "required-version = \">=99\"\n")], &[])?;
-    assert_eq!(gt99.code, 2);
-    assert!(gt99.stderr.contains("asks for Tersely >=99"), "{}", gt99.stderr);
-    let tilde1 = check_repo(&[("a.py", "x = 1\n"), (".tersely.toml", "required-version = \"~=1\"\n")], &[])?;
-    assert_eq!(tilde1.code, 2);
+    assert_eq!(matching_version_run.code, 0, "{}", matching_version_run.stderr);
+    let too_high_version_run =
+        check_repo(&[("a.py", "x = 1\n"), (".tersely.toml", "required-version = \">=99\"\n")], &[])?;
+    assert_eq!(too_high_version_run.code, 2);
+    assert!(too_high_version_run.stderr.contains("asks for Tersely >=99"), "{}", too_high_version_run.stderr);
+    let tilde_version_run = check_repo(&[("a.py", "x = 1\n"), (".tersely.toml", "required-version = \"~=1\"\n")], &[])?;
+    assert_eq!(tilde_version_run.code, 2);
 
-    let stat_files = [("a.py", "x = 1\n# One; two.\n# Three; four.\n# This may be.\n")];
+    let statistics_files = [("a.py", "x = 1\n# One; two.\n# Three; four.\n# This may be.\n")];
     assert_eq!(
-        check_repo(&stat_files, &["--statistics"])?.stdout,
-        "     2  error       Semicolon\n     1  error       Modals\n"
+        check_repo(&statistics_files, &["--statistics"])?.stdout,
+        "     2  error       semicolon\n     1  error       modals\n"
     );
-    let stat_json = parse_json(&check_repo(&stat_files, &["--statistics", "--format", "json"])?.stdout)?;
-    assert_eq!(stat_json[0], serde_json::json!({"rule": "Semicolon", "severity": "error", "count": 2}));
+    let statistics_json = parse_json(&check_repo(&statistics_files, &["--statistics", "--format", "json"])?.stdout)?;
+    assert_eq!(statistics_json[0], serde_json::json!({"rule": "semicolon", "severity": "error", "count": 2}));
 
-    let out_file = check_repo(&[("a.py", "x = 1\n# One; two.\n")], &["--output-file", "out.txt"])?;
-    assert_eq!(out_file.code, 1);
-    assert!(out_file.stdout.contains("[Semicolon]"), "{}", out_file.stdout);
+    let output_file_run = check_repo(&[("a.py", "x = 1\n# One; two.\n")], &["--output-file", "out.txt"])?;
+    assert_eq!(output_file_run.code, 1);
+    assert!(output_file_run.stdout.contains("[semicolon]"), "{}", output_file_run.stdout);
 
-    let warn_only = [("a.py", "x = 1\n# The file is read by the loader.\n")];
+    let warn_only = [("a.py", "x = 1\n# Please run the loader.\n")];
     assert_eq!(check_repo(&warn_only, &[])?.code, 0);
     assert_eq!(check_repo(&warn_only, &["--max-warnings", "0"])?.code, 1);
     assert_eq!(check_repo(&warn_only, &["--max-warnings", "1"])?.code, 0);
+    let hidden_warning_run = check_repo(&warn_only, &["--min-severity", "error", "--max-warnings", "0"])?;
+    assert_eq!((hidden_warning_run.code, hidden_warning_run.stdout.as_str()), (1, ""));
     assert_eq!(check_repo(&[("a.py", "x = 1\n# One; two.\n")], &["--exit-zero"])?.code, 0);
     Ok(())
 }

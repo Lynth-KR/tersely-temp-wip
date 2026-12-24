@@ -1,35 +1,39 @@
 // SPDX-License-Identifier: MIT
-//! Word classes: the sets of words that a `pattern` rule can ask a named group to belong to.
+//! The word classes are the sets of words that `AuxiliaryParticiple`, `tricolon` and `germanic-verb` read.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use crate::error::{Error, Result};
+use crate::outcome::error::{Error, Result};
 
-use super::engine::Class;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WordClassKind {
+    /// The words of this class are the past forms and the past participles of English.
+    Participle,
+}
 
-/// A set of words that a matcher reads.
+/// A word class is a set of words that a matcher reads.
 pub(super) trait WordClass: Sync {
     /// Reports whether `word` belongs to the class, in any case.
     fn contains(&self, word: &str) -> bool;
 
     /// Reports whether `word` belongs to the class where the matcher of `context` reads it.
     ///
-    /// A class that the corrections of one context change reads them here.
+    /// A class that the corrections of one context change reads those corrections here.
     fn contains_after(&self, word: &str, context: &str) -> bool {
         let _ = context;
         self.contains(word)
     }
 }
 
-/// The past forms and the past participles of English.
+/// The words of this class are the past forms and the past participles of English.
 ///
-/// `participles.txt` holds the words that the dictionary of Harper marks, and `participle-corrections.txt` holds the
-/// corrections of Tersely to it.
+/// `participles.txt` contains the words that the dictionary of Harper marks.
+/// `participle-corrections.txt` contains the corrections of Tersely to `participles.txt`.
 /// A correction is for every reading of the class, or for the words that follow one context, such as a be-verb.
 pub(super) struct Participles {
     words: HashSet<String>,
-    /// The words that are no participle in a context, by the name of the context.
+    /// Each key is the name of a context, and its set contains the words that are not participles in that context.
     not_after: HashMap<String, HashSet<String>>,
 }
 
@@ -75,12 +79,12 @@ impl WordClass for Participles {
     }
 }
 
-/// Returns the lines of `text` that hold a word or a correction, without the comments and the empty lines.
+/// Returns the lines of `text` that contain a word or a correction, without the comments and the empty lines.
 fn content_lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with("//"))
 }
 
-/// A sorted list of lowercase words, which a file of `src/prose/` holds.
+/// A `WordList` is a sorted list of lowercase words, which a file of `src/prose/` contains.
 pub(super) struct WordList {
     words: Vec<&'static str>,
 }
@@ -94,26 +98,30 @@ impl WordList {
 
 impl WordClass for WordList {
     fn contains(&self, word: &str) -> bool {
-        let found = |word: &str| self.words.binary_search(&word).is_ok();
-        if word.bytes().any(|byte| byte.is_ascii_uppercase()) { found(&word.to_lowercase()) } else { found(word) }
+        let has_word = |word: &str| self.words.binary_search(&word).is_ok();
+        // The list contains lowercase words, so a word without a capital needs no lowercase copy in a new `String`.
+        if word.bytes().any(|byte| byte.is_ascii_uppercase()) { has_word(&word.to_lowercase()) } else { has_word(word) }
     }
 }
 
-/// The adverbs of the dictionary of Harper.
+/// This list contains the adverbs of the dictionary of Harper.
 pub(super) static ADVERBS: LazyLock<WordList> = LazyLock::new(|| WordList::parse(include_str!("../adverbs.txt")));
 
-/// The adjectives of the dictionary of Harper that are of the comparative degree.
+/// This list contains the adjectives of the dictionary of Harper that are of the comparative degree.
 pub(super) static COMPARATIVES: LazyLock<WordList> =
     LazyLock::new(|| WordList::parse(include_str!("../comparatives.txt")));
+
+/// This list contains the forms of the basic verbs of Germanic origin that `germanic-verb` reports.
+pub(super) static GERMANIC_VERBS: LazyLock<WordList> =
+    LazyLock::new(|| WordList::parse(include_str!("../germanic-verbs.txt")));
 
 static PARTICIPLES: LazyLock<Result<Participles>> = LazyLock::new(|| {
     Participles::parse(include_str!("../participles.txt"), include_str!("../participle-corrections.txt"))
 });
 
-/// Returns the set of words of `class`.
-pub(super) fn words_of(class: Class) -> Result<&'static dyn WordClass> {
+pub(super) fn words_of(class: WordClassKind) -> Result<&'static dyn WordClass> {
     match class {
-        Class::Participle => PARTICIPLES
+        WordClassKind::Participle => PARTICIPLES
             .as_ref()
             .map(|words| -> &'static dyn WordClass { words })
             .map_err(|err| Error::config(err.to_string())),
@@ -154,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn the_embedded_class_holds_the_words_of_harper_and_the_corrections() -> Result<()> {
+    fn the_embedded_class_contains_the_words_of_harper_and_the_corrections() -> Result<()> {
         let class = embedded()?;
         for word in ["encoded", "initialized", "written", "set", "split", "frozen", "hidden", "matched", "woken"] {
             assert!(class.contains(word), "{word} is no participle");
@@ -174,13 +182,14 @@ mod tests {
         assert!(list.iter().all(|word| word.chars().all(char::is_lowercase)), "a word is not lowercase letters");
         let set: HashSet<&str> = list.iter().copied().collect();
         for line in content_lines(include_str!("../participle-corrections.txt")) {
-            let (add, word) = (line.starts_with('+'), line[1..].split(" @").next().unwrap_or_default());
-            assert_eq!(set.contains(word), !add, "the correction {line} changes nothing");
+            let is_addition = line.starts_with('+');
+            let word = line[1..].split(" @").next().unwrap_or_default();
+            assert_eq!(set.contains(word), !is_addition, "the correction {line} changes nothing");
         }
     }
 
     #[test]
-    fn the_word_lists_are_sorted_lowercase_words_that_hold_what_harper_marks() {
+    fn the_word_lists_are_sorted_lowercase_words_that_contain_what_harper_marks() {
         for (list, text) in
             [(&*ADVERBS, include_str!("../adverbs.txt")), (&*COMPARATIVES, include_str!("../comparatives.txt"))]
         {
@@ -192,5 +201,15 @@ mod tests {
         }
         assert!(ADVERBS.contains("Quickly") && ADVERBS.contains("reliably") && !ADVERBS.contains("family"));
         assert!(COMPARATIVES.contains("faster") && COMPARATIVES.contains("BIGGER") && !COMPARATIVES.contains("writer"));
+    }
+
+    #[test]
+    fn the_germanic_verbs_are_sorted_lowercase_words() {
+        let words: Vec<&str> = content_lines(include_str!("../germanic-verbs.txt")).collect();
+        assert!(words.windows(2).all(|pair| pair[0] < pair[1]), "the list is not sorted and unique");
+        assert!(words.iter().all(|word| word.chars().all(|ch| ch.is_ascii_lowercase())));
+        assert!(
+            GERMANIC_VERBS.contains("holds") && !GERMANIC_VERBS.contains("given") && !GERMANIC_VERBS.contains("read")
+        );
     }
 }

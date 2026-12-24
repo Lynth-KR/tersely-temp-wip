@@ -49,6 +49,7 @@ fn collect_markdown_files(root: &Path, current: &Path, found: &mut Vec<(String, 
     Ok(())
 }
 
+#[expect(clippy::let_underscore_must_use, reason = "a write to a String cannot fail")]
 fn write_embedded_ai(ai_dir: &Path, out_dir: &Path) -> io::Result<()> {
     let mut files = Vec::new();
     collect_markdown_files(ai_dir, ai_dir, &mut files)?;

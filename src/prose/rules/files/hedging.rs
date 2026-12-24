@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static HEDGING: Rule = Rule {
     meta: Meta {
-        name: "Hedging",
+        name: "hedging",
         reports_as: None,
-        description: "A hedge, such as arguably.",
-        notes: &["Hedges that let a sentence assert nothing while sounding careful."],
-        message: "Hedge: '%s'. If the code shows when the claim holds, state that condition. If the claim always holds, cut the hedge. Otherwise keep it, because it says how often the claim holds.",
-        level: Severity::Suggestion,
-        reads: Reads::Default,
+        description: "A hedge, such as `arguably`.",
+        explanation: Explanation {
+            coverage: &["The rule reports a hedge, such as `arguably`, `generally speaking` or `in most cases`."],
+            reason: &["A hedge sounds careful, but it does not say when the claim is true."],
+            resolution: &[
+                "- If the code shows when the claim is true, state that condition.",
+                "- If the claim is always true, delete the hedge.",
+                "- Otherwise retain the hedge, because it states how often the claim is true.",
+            ],
+        },
+        message: "Hedge: '%s'. If the code shows when the claim is true, state that condition. If the claim is always true, delete the hedge. Otherwise retain it, because it states how often the claim is true.",
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["Generally speaking, this path is faster.", "Ideally, the buffer stays small."],
             negative: &["This path runs in constant time.", "Keep the buffer under 4 KB."],

@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+
+# `tersely init` and `tests/sync.rs` replace each line such as `{{include:need}}` in `ai/` with the text of that file.
+# The line is not prose, and the generated copies that the rules check contain the text in its place.
+block-ignores = ['(?m)^\{\{[\w:/-]+\}\}$']
+# These are proper names, not code, as `doc-valid-idents` in `clippy.toml` says for `doc_markdown`.
+# The list contains each name of `doc-valid-idents` that `code-name` does not exempt already, and then the other names.
+token-ignores = [
+  '\b(?:DocC|EmmyLua|JSDoc|KDoc|LDoc|LuaCATS|LuaLS|TSDoc|TypeDoc|reST)\b',
+  '\b(?:reStructuredText|ClangFormat|EditorConfig|PHP_CodeSniffer|vLLM)\b',
+]
+# Rust marks the reason of an `unsafe` block with the label `SAFETY:`.
+paragraph-tags = ["SAFETY:"]
+# These names of tools start in small letters, also at the start of a sentence.
+lowercase-words = [
+  "autodoc", "clang", "clang-format", "cmark", "cmark-gfm", "comrak", "commonmark-java", "docfx", "docutils",
+  "eslint-plugin-svelte", "git", "go", "go1", "html5gum", "javadoc", "jsdoc", "markdown-it", "mkdocstrings", "napoleon",
+  "pulldown-cmark", "rust-analyzer", "rustc", "rustdoc", "rustup", "swift-cmark", "swift-docc", "swift-markdown", "tree-sitter",
+  "tree-sitter-powershell", "tree-sitter-scss", "tree-sitter-swift", "tree-sitter-yaml", "unicodedata", "vsce",
+]
+
+# The Python tools of the repository write their docstrings in the style of Google.
+[doc-formats]
+python = "google"
+rust = "rustdoc"
+go = "godoc"
+javascript = "jsdoc"
+
+[terms]
+finding = ["diagnostic", "diagnostics"]
+"suppressions file" = ["baseline", "baselines", "bulk suppression table", "suppressions table"]
+"rule ID" = ["rule identifier", "rule identifiers"]
+fix = ["auto-fix", "auto-fixes", "automated fix", "automated fixes"]
+identifier = ["VS Code ID", "VS Code IDs"]
+"code block" = ["block of code", "blocks of code"]
+"character reference" = ["entity", "entities"]
+"verbatim line command" = ["command of a line", "commands of a line"]
+"help block" = ["block of help", "blocks of help"]
+"HTML grammar" = ["HTML reader", "HTML readers"]
+whitespace = ["white space", "white-space"]
+blank = ["spaces and tabs"]
+star = ["asterisk", "asterisks"]
+"unknown tag" = ["custom tag", "custom tags", "user-defined tag", "user-defined tags"]
+spec = ["specification", "specifications"]
+"doc comment" = ["documentation comment", "documentation comments"]
+"block quote" = ["quote", "quotes"]
+"place of prose" = ["prose area", "prose areas"]
+marker = ["mark of a quote", "marks of a quote", "mark of a list", "marks of a list"]
+"Markdown grammar" = ["shared Markdown reader"]
+"main description" = ["body and the tags", "summary and the block tags"]
+content = ["body of a tag", "body of an inline tag", "body of each of these tags", "body of the inline tag", "body of such a tag", "data of each of these tags", "data of each tag", "data of an unknown tag", "data of a tag", "data of the tag", "text of such a tag", "text of each tag", "text of each of these tags", "text of an unknown tag", "text of an inline tag", "text of the tag", "body of an element", "body of each of these elements"]
+extraction = ["comment finder", "comment finders", "extractor", "extractors"]
+closer = ["its close", "closing delimiter", "closing delimiters"]
+"comment annotation" = ["note of work", "notes of work"]
+"bullet list" = ["bulleted list", "bulleted lists"]
+lowercase = ["lower case"]
+uppercase = ["upper case"]
+backtick = ["ticks"]
+segment = ["run of rows", "runs of rows"]

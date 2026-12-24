@@ -1,6 +1,6 @@
 # Contributing to Tersely
 
-Tersely takes issues and pull requests on GitHub.
+Tersely accepts issues and pull requests on GitHub.
 
 ## Sign off your commits
 
@@ -21,9 +21,14 @@ To sign off the commits that you already made, run `git rebase --signoff main`, 
 Tersely builds with Rust.
 `rust-toolchain.toml` names the version of Rust.
 
-Edit `ai/`, not the generated copies in `.claude/`.
+Edit `ai/`, not the generated copies in `.claude/` and `.agents/`.
 Then write the copies with `UPDATE_GENERATED=1 cargo test --test sync`.
-The test also writes the version and the agents of `.claude-plugin/plugin.json`.
+
+Edit the explanation of a rule in its code, not the pages in `docs/rules/`.
+Then write the pages with `UPDATE_GENERATED=1 cargo test --lib rules::page`.
+
+Edit the doc comments of the arguments of clap, not `docs/reference/commands.md`.
+Then write that page with `UPDATE_GENERATED=1 cargo test --bin tersely`.
 
 A change to the dependencies also changes `THIRD-PARTY-LICENSES.txt`.
 Write it with `UPDATE_GENERATED=1 cargo test --test licenses -- --ignored`, which needs `cargo-about`.

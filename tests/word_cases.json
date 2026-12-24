@@ -1,5 +1,5 @@
 {
-  "Modals": {
+  "modals": {
     "positive": [
       "The caller should validate the input.",
       "This step may fail on missing files."
@@ -10,7 +10,7 @@
       "Released in May 2026."
     ]
   },
-  "Semicolon": {
+  "semicolon": {
     "positive": [
       "Build the engine; then run the tests."
     ],
@@ -18,7 +18,7 @@
       "Build the engine, then run the tests."
     ]
   },
-  "British": {
+  "british": {
     "positive": [
       "Normalize the colour and behaviour.",
       "The centre of the glyph is cached.",
@@ -31,7 +31,7 @@
       "Call neighbourCount or ColourMap first."
     ]
   },
-  "SentenceLength": {
+  "sentence-length": {
     "positive": [
       "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six."
     ],

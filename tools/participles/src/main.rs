@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! Writes the word sets of the Harper dictionary that Tersely reads to `src/prose/`.
+//! This tool writes the word sets of the Harper dictionary that Tersely reads to `src/prose/`.
 //!
 //! Run `cargo run --release --manifest-path tools/participles/Cargo.toml -- src/prose` in the root of Tersely.
-//! `participles.txt` holds the words that Harper marks as a past form (`PAST`) or a past participle
+//! `participles.txt` contains the words that Harper marks as a past form (`PAST`) or a past participle
 //! (`PAST_PARTICIPLE`).
 //! It omits each word that starts with `un` and that Harper marks as an adjective, such as `undefined`.
 //! After a be-verb such a word names a state, not an action.
-//! `adverbs.txt` holds the words that Harper marks as adverbs, and `comparatives.txt` the adjectives that Harper marks
-//! as comparative, such as `faster`.
-//! Each list holds only lowercase words of letters, one for each line, sorted, after the lines of its header.
+//! `adverbs.txt` contains the words that Harper marks as adverbs.
+//! `comparatives.txt` contains the adjectives that Harper marks as comparative, such as `faster`.
+//! Each list contains only lowercase words of letters, one for each line, sorted, after the lines of its header.
 
 use std::collections::BTreeSet;
 use std::env;
@@ -19,7 +19,7 @@ use std::process::ExitCode;
 use harper_core::DictWordMetadata;
 use harper_core::spell::{Dictionary, FstDictionary};
 
-/// The lines that each list starts with, which the reader of the list skips.
+/// These lines start each list, and the reader of the list skips them.
 /// `{what}` is the phrase that names the words of the list, and `{how}` says how Tersely chose them.
 const HEADER: &str = "// SPDX-License-Identifier: MIT AND Apache-2.0
 // {what} of the dictionary of Harper 3.2.0 (Apache-2.0, Automattic Inc.).
@@ -27,7 +27,7 @@ const HEADER: &str = "// SPDX-License-Identifier: MIT AND Apache-2.0
 // `tools/participles` writes this file.
 ";
 
-/// One list: its file, the words that it keeps, and the test that picks them.
+/// Each list has a file, the words that it contains, and the test that selects them.
 struct List {
     file: &'static str,
     what: &'static str,

@@ -1,24 +1,37 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::Class;
+use super::super::class::WordClassKind;
 use super::super::participle::{AuxiliaryParticiple, AuxiliarySpec};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static PASSIVE_VOICE: Rule = Rule {
     meta: Meta {
-        name: "PassiveVoice",
+        name: "passive-voice",
         reports_as: None,
         description: "A be-verb followed by a past participle.",
-        notes: &[
-            "ASD-STE100: use the active voice in procedures, and prefer it in descriptive text.",
-            "The rule matches a be-verb followed by a past participle, or by one word and a past participle.",
-            "The participle is a word of the set of past participles (`src/prose/participles.txt`, with the corrections of `participle-corrections.txt`).",
-            "It excludes determiners between the be-verb and the participle, and pure participial adjectives.",
-        ],
-        message: "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise keep it.",
-        level: Severity::Warning,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a be-verb with a past participle, such as `is drawn` or `is not deleted`.",
+                "One word can be between the two, but not a determiner, as in `is a named set`.",
+                "A participle that is only an adjective, such as `undefined`, is no finding.",
+            ],
+            reason: &[
+                "The passive voice does not say who does the action.",
+                "ASD-STE100 (Simplified Technical English), Issue 9, asks for the active voice (rule 3.6).",
+                "In descriptive text, it accepts a passive where the agent is unknown.",
+                "A passive is also correct where the actor does not matter, so the severity is `suggestion`.",
+            ],
+            resolution: &[
+                "- If the code shows the actor and the actor matters, name it in the active voice.",
+                "- Otherwise retain the passive.",
+            ],
+        },
+        message: "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise retain the passive.",
+        // A passive is correct where the actor is unknown or irrelevant, and no matcher can distinguish that case.
+        // As a warning, the rule forced writers to name actors that the sentence does not need.
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &[
                 "The glyph is drawn by FreeType.",
@@ -44,7 +57,7 @@ pub(super) static PASSIVE_VOICE: Rule = Rule {
 static MATCHER: AuxiliaryParticiple = AuxiliaryParticiple::new(AuxiliarySpec {
     auxiliaries: &["am", "is", "are", "was", "were", "be", "been", "being"],
     max_gap: 1,
-    gap_not: &["a", "an", "the", "this", "that", "its", "our", "their", "each", "every", "no", "any"],
-    class: Class::Participle,
+    excluded_gap_words: &["a", "an", "the", "this", "that", "its", "our", "their", "each", "every", "no", "any"],
+    class: WordClassKind::Participle,
     context: "be",
 });

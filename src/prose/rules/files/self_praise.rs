@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static SELF_PRAISE: Rule = Rule {
     meta: Meta {
-        name: "SelfPraise",
+        name: "self-praise",
         reports_as: None,
         description: "A comment that rates the code.",
-        notes: &[
-            "Comments that rate the code instead of explaining it.",
-            "Phrases such as `This ensures correctness`, `for better readability`, and `handles this gracefully` assert a virtue.",
-            "The reader cannot check this virtue, and the compiler does not enforce it.",
-            "Instead, say what breaks without the line.",
-            "`Best Practices` in a heading is a finding of `Headers`, so this rule skips it there.",
-        ],
-        message: "Self-praise: '%s'. Delete the praise, or state what breaks without it if the code shows it.",
-        level: Severity::Error,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a phrase that rates the code, such as `for better readability`, `gracefully` and `This ensures that`.",
+                "`headers` reports `Best Practices` in a heading, so this rule skips it there.",
+            ],
+            reason: &["A reader cannot check a rating against the code, and no compiler enforces it."],
+            resolution: &[
+                "- State what the code does or prevents.",
+                "- State why the choice is right.",
+                "- If the text already states it, delete the phrase.",
+            ],
+        },
+        message: "'%s' names no behavior that a reader can check. State what the code does or prevents, or why the choice is right, if the code shows it. If the text already states it, delete the phrase.",
+        severity: Severity::Error,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["Split this helper for better readability.", "Handle missing keys gracefully."],
             negative: &["Return an error when a key is missing.", "## Best Practices"],

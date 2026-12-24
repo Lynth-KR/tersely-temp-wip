@@ -1,0 +1,16 @@
+# 489	art	plain	github.com/glfw/glfw@3.4:src/win32_time.c	33
+>	                      GLFW platform API                      //////
+
+# 1194	table	plain	github.com/glfw/glfw@3.4:examples/boing.c	7
+.	Title:   GLBoing
+.	Desc:    Tribute to Amiga Boing.
+.	Author:  Jim Brooks  <gfx@jimbrooks.org>
+.	         Original Amiga authors were R.J. Mical and Dale Luck.
+.	         GLFW conversion by Marcus Geelnard
+>	Notes:   - 360' = 2*PI [radian]
+
+# 2047	table	doc	github.com/glfw/glfw@3.4:include/GLFW/glfw3.h	5557
+>	Name                  | Value
+
+# 2049	art	plain	github.com/glfw/glfw@3.4:src/init.c	144
+>	                      GLFW internal API                      //////

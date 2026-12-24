@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Tests the findings of the Doxygen, Javadoc, KDoc and Scaladoc doc comments end to end.
+//! This file tests the findings of the Doxygen, Javadoc, KDoc and Scaladoc doc comments end to end.
 
-use crate::common::{TestResult, git_init, parse_findings, run_check, write_file};
+use crate::harness::{DOC_FORMATS, TestResult, git_init, parse_findings, run_check, write_file};
 
-/// Returns a doc comment of a style: `///`, `//!`, `/**` or `/*!`.
+/// Returns a doc comment in one of the styles `///`, `//!`, `/**` or `/*!`.
 fn block(style: &str, lines: &[&str]) -> String {
     if style == "///" || style == "//!" {
         return lines.iter().map(|line| format!("{style} {line}").trim_end().to_string() + "\n").collect();
@@ -12,35 +12,37 @@ fn block(style: &str, lines: &[&str]) -> String {
     format!("{style}\n{body} */\n")
 }
 
-/// The built-in rules, which check the structure of the comments and need no rule of prose.
-const STRUCTURAL_RULES: &str = "Aligned,Ascii,Banner,British,CommentedOutCode,CppLineComment,ExceptionReason,Fragment,\
-    LineBreak,LineLength,Modals,OneSentencePerLine,Semicolon,Sentence,SentenceLength,Terms,UnusedSuppression";
+/// The tests of this file select these built-in rules and `terms`.
+const STRUCTURAL_RULES: &str = "\
+    aligned,ambiguous-sentence-boundary,ascii,banner,british,code-like-comment,cpp-line-comment,\
+    exception-reason,fragment,line-length,modals,one-sentence-per-line,semicolon,sentence,sentence-length,terms,unused-suppression";
 
-/// Checks the file `name` with all severities and the built-in rules, and returns its `(line, rule)` pairs.
-fn rules_of(name: &str, text: &str) -> TestResult<Vec<(usize, String)>> {
-    let tmp = tempfile::tempdir()?;
-    git_init(tmp.path())?;
-    write_file(tmp.path(), name, text)?;
-    let proc = run_check(tmp.path(), &["--min-severity", "suggestion", "--select", STRUCTURAL_RULES, name])?;
-    assert!(proc.code <= 1, "{}", proc.stderr);
-    Ok(parse_findings(&proc.stdout)?.into_iter().map(|f| (f.line, f.rule)).collect())
+/// Checks the file `name` with all severities and `STRUCTURAL_RULES`, and returns its `(line_number, rule)` pairs.
+fn check_line_numbers_and_rules(name: &str, text: &str) -> TestResult<Vec<(usize, String)>> {
+    let temp_dir = tempfile::tempdir()?;
+    git_init(temp_dir.path())?;
+    write_file(temp_dir.path(), name, text)?;
+    write_file(temp_dir.path(), ".tersely.toml", &DOC_FORMATS)?;
+    let run = run_check(temp_dir.path(), &["--min-severity", "suggestion", "--select", STRUCTURAL_RULES, name])?;
+    assert!(run.code <= 1, "{}", run.stderr);
+    Ok(parse_findings(&run.stdout)?.into_iter().map(|finding| (finding.line_number, finding.rule)).collect())
 }
 
 mod doxygen_tests {
-    use super::{TestResult, block, rules_of};
+    use super::{TestResult, block, check_line_numbers_and_rules};
 
     #[test]
     fn the_brief_description_is_checked_as_any_other_text() -> TestResult {
         for command in ["@brief", "\\brief", "@short", "@note"] {
             let text =
                 block("///", &["@file a.hpp", &format!("{command} comparison: less than or equal.")]) + "int f();\n";
-            assert_eq!(rules_of("a.hpp", &text)?, [(2, "Fragment".to_string())], "{command}");
+            assert_eq!(check_line_numbers_and_rules("a.hpp", &text)?, [(2, "fragment".to_string())], "{command}");
         }
         Ok(())
     }
 
     #[test]
-    fn a_doc_comment_with_the_commands_gives_no_finding() -> TestResult {
+    fn a_doc_comment_with_the_commands_produces_no_finding() -> TestResult {
         let text = block(
             "///",
             &[
@@ -60,16 +62,16 @@ mod doxygen_tests {
                 "@see Other.",
             ],
         );
-        assert_eq!(rules_of("a.hpp", &(text + "int read();\n"))?, []);
+        assert_eq!(check_line_numbers_and_rules("a.hpp", &(text + "int read();\n"))?, []);
         Ok(())
     }
 }
 
 mod javadoc_tests {
-    use super::{TestResult, block, rules_of};
+    use super::{TestResult, block, check_line_numbers_and_rules};
 
     #[test]
-    fn a_doc_comment_with_the_tags_gives_no_finding() -> TestResult {
+    fn a_doc_comment_with_the_tags_produces_no_finding() -> TestResult {
         let text = block(
             "/**",
             &[
@@ -89,16 +91,16 @@ mod javadoc_tests {
                 "@since 1.5",
             ],
         );
-        assert_eq!(rules_of("A.java", &(text + "int f() {}\n"))?, []);
+        assert_eq!(check_line_numbers_and_rules("A.java", &(text + "int f() {}\n"))?, []);
         Ok(())
     }
 }
 
 mod kdoc_tests {
-    use super::{TestResult, block, rules_of};
+    use super::{TestResult, block, check_line_numbers_and_rules};
 
     #[test]
-    fn a_doc_comment_with_the_tags_gives_no_finding() -> TestResult {
+    fn a_doc_comment_with_the_tags_produces_no_finding() -> TestResult {
         let text = block(
             "/**",
             &[
@@ -117,23 +119,23 @@ mod kdoc_tests {
                 "@since 1.2",
             ],
         );
-        assert_eq!(rules_of("a.kt", &(text + "fun read() {}\n"))?, []);
+        assert_eq!(check_line_numbers_and_rules("a.kt", &(text + "fun read() {}\n"))?, []);
         Ok(())
     }
 }
 
 mod java_markdown_tests {
-    use super::{TestResult, block, rules_of};
+    use super::{TestResult, block, check_line_numbers_and_rules};
 
     #[test]
     fn the_name_of_a_parameter_is_no_finding() -> TestResult {
         let text = block("///", &["Does a thing.", "", "@param maxAge the age of the entry.", "@return the thing."]);
-        assert_eq!(rules_of("A.java", &(text + "int f(int maxAge) {}\n"))?, []);
+        assert_eq!(check_line_numbers_and_rules("A.java", &(text + "int f(int maxAge) {}\n"))?, []);
         Ok(())
     }
 
     #[test]
-    fn a_doc_comment_with_the_tags_gives_no_finding() -> TestResult {
+    fn a_doc_comment_with_the_tags_produces_no_finding() -> TestResult {
         let text = block(
             "///",
             &[
@@ -152,23 +154,23 @@ mod java_markdown_tests {
                 "@since 1.5",
             ],
         );
-        assert_eq!(rules_of("A.java", &(text + "int f() {}\n"))?, []);
+        assert_eq!(check_line_numbers_and_rules("A.java", &(text + "int f() {}\n"))?, []);
         Ok(())
     }
 }
 
 mod scaladoc_tests {
-    use super::{TestResult, block, rules_of};
+    use super::{TestResult, block, check_line_numbers_and_rules};
 
     #[test]
     fn the_name_of_a_parameter_is_no_finding() -> TestResult {
         let text = block("/**", &["Does a thing.", "", "@param maxAge the age of the entry.", "@return the thing."]);
-        assert_eq!(rules_of("A.scala", &(text + "def f(maxAge: Int): Int = 1\n"))?, []);
+        assert_eq!(check_line_numbers_and_rules("A.scala", &(text + "def f(maxAge: Int): Int = 1\n"))?, []);
         Ok(())
     }
 
     #[test]
-    fn a_doc_comment_with_the_tags_gives_no_finding() -> TestResult {
+    fn a_doc_comment_with_the_tags_produces_no_finding() -> TestResult {
         let text = block(
             "/**",
             &[
@@ -187,7 +189,8 @@ mod scaladoc_tests {
                 "@define coll map",
             ],
         );
-        assert_eq!(rules_of("A.scala", &(text + "def f() = 1\n"))?, []);
+        // The definition of `@define` is prose, and `map` has no stop.
+        assert_eq!(check_line_numbers_and_rules("A.scala", &(text + "def f() = 1\n"))?, [(14, "sentence".to_string())]);
         Ok(())
     }
 }

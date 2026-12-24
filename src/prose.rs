@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The rules of prose run on the units that `proseloot` reads.
+//! The rules of prose run on the units that the parse layer reads.
 
 mod check;
 pub(crate) mod rules;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The rules of prose, one module for each.
+//! Each rule of prose has one module here.
 
 mod ambiguity;
 mod anthropomorphism;
@@ -10,6 +10,7 @@ mod code_name;
 mod contractions;
 mod em_dash;
 mod empty_qualifiers;
+mod germanic_verb;
 mod headers;
 mod hedging;
 mod latin;
@@ -36,7 +37,10 @@ mod wordiness;
 
 use super::rule::Rule;
 
-/// The rules of prose in the order of their names.
+/// This constant names the rule for a name of code without a mark for code.
+pub(super) const CODE_NAME_ID: &str = code_name::CODE_NAME.meta.name;
+
+/// This list contains the rules of prose in the order of their names.
 pub(crate) static ALL: &[&Rule] = &[
     &ambiguity::AMBIGUITY,
     &anthropomorphism::ANTHROPOMORPHISM,
@@ -47,6 +51,7 @@ pub(crate) static ALL: &[&Rule] = &[
     &contractions::CONTRACTIONS,
     &em_dash::EM_DASH,
     &empty_qualifiers::EMPTY_QUALIFIERS,
+    &germanic_verb::GERMANIC_VERB,
     &headers::HEADERS,
     &hedging::HEDGING,
     &latin::LATIN,

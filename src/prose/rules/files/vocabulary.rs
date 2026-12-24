@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static VOCABULARY: Rule = Rule {
     meta: Meta {
-        name: "Vocabulary",
+        name: "vocabulary",
         reports_as: None,
         description: "A phrase that marks generated text.",
-        notes: &[
-            "A phrase matches the words, so a line break between two of them is no obstacle.",
-            "Markdown prose is usually hard-wrapped, and a phrase can straddle a line break.",
-            "The gap of `in today's ... world` is up to six words, and the gap of `whether you're a ... or a` is up to eight.",
-        ],
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a phrase that marks generated text, such as `delve`, `tapestry` or `in conclusion`.",
+                "The words of a phrase can be on different lines.",
+            ],
+            reason: &["Such a phrase marks the text as generated, and a plain word states the same fact."],
+            resolution: &[
+                "- Use the plain word that says what it means.",
+                "- Delete the phrase if the sentence has the same meaning without it.",
+            ],
+        },
         message: "Stock word: '%s'. Use the plain word that says what it means, or cut it.",
-        level: Severity::Error,
-        reads: Reads::Default,
+        severity: Severity::Error,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &[
                 "Let's dive in and unlock the power of fonts.",

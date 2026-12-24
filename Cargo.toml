@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 [workspace]
-members = [".", "crates/proseloot"]
-default-members = [".", "crates/proseloot"]
+members = ["."]
 
 [workspace.dependencies]
 clap = { version = "=4.6.10", features = ["derive"] }
@@ -13,7 +12,7 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.157"
 
 # tree-sitter-scss 1.0.0 passes a flag of gcc to every C compiler, and cl.exe of MSVC rejects it.
-# The upstream commit 9ab738d (PR 2) gives MSVC its own flag, and no release on crates.io holds it yet.
+# The upstream commit 9ab738d (PR 2) passes a separate flag to MSVC, and no release on crates.io contains it yet.
 # It differs from the tag v1.0.0 only in the build script.
 [patch.crates-io]
 tree-sitter-scss = { git = "https://github.com/tree-sitter-grammars/tree-sitter-scss", rev = "9ab738d22bb248771d42e8678d1a307d14990df1" }
@@ -23,17 +22,17 @@ name = "tersely"
 version = "0.0.5"
 edition = "2024"
 rust-version = "1.99"
-license = "MIT AND Apache-2.0"
+license = "MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Ruby AND Apache-2.0 WITH Swift-exception AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0) AND Unicode-3.0 AND Vim"
 publish = false
 build = "build.rs"
-# The source distribution holds what `build.rs` and the sources read, so pip can build Tersely where no wheel fits.
+# The source distribution contains the files that `build.rs` and the sources read.
+# So pip can build Tersely where no wheel fits.
 include = [
   "/Cargo.toml",
   "/Cargo.lock",
   "/build.rs",
   "/rust-toolchain.toml",
   "/src",
-  "/crates",
   "/ai",
   "/README.md",
   "/LICENSE",
@@ -54,49 +53,112 @@ path = "src/main.rs"
 aho-corasick = "=1.1.5"
 clap = { workspace = true }
 fancy-regex = { workspace = true }
+html5gum = "=0.9.2"
+jsonc-parser = { version = "=0.34.2", features = ["preserve_order"] }
 lsp-server = "=0.10.0"
 lsp-types = "=0.97.0"
-# Tersely reads files through the library, without the command `proseloot` and its feature `cli`.
-proseloot = { path = "crates/proseloot", default-features = false }
+# The lexer of rustc, which rust-analyzer publishes.
+# The reader of Rust comments extracts the comments and the doc attributes of an item from its tokens.
+# The source of 0.174.0 is that of `compiler/rustc_lexer` in rustc 1.99.1.
+# Later versions need the newer Unicode tables of a newer rustc.
+ra-ap-rustc_lexer = "=0.174.0"
+comrak = { version = "=1.4.0", default-features = false }
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+# rustdoc 1.99.1 reads Markdown with this version, so the reader of rustdoc reads with it.
+pulldown-cmark-0113 = { package = "pulldown-cmark", version = "=0.11.3", default-features = false }
 rayon = { workspace = true }
 regex = { workspace = true }
+roxmltree = "=0.21.2"
+sentencex = { version = "=0.1.37", default-features = false }
 serde = { workspace = true }
 serde_json = { workspace = true }
 similar = "=3.2.1"
 tempfile = "=3.27.0"
 toml = { version = "=0.9.12", features = ["preserve_order"] }
+tree-sitter = "=0.27.2"
+tree-sitter-bash = "=0.25.1"
+tree-sitter-c = "=0.24.2"
+tree-sitter-c-sharp = "=0.24.0"
+tree-sitter-cmake = "=0.7.6"
+tree-sitter-cpp = "=0.23.4"
+tree-sitter-css = "=0.25.0"
+tree-sitter-dart = "=0.3.0"
+# The crate tree-sitter-dockerfile 0.2.0 depends on tree-sitter 0.20, and this fork of it accepts any later version.
+tree-sitter-dockerfile-updated = "=0.2.0"
+tree-sitter-go = "=0.25.0"
+tree-sitter-java = "=0.23.5"
+tree-sitter-javascript = "=0.25.0"
+tree-sitter-julia = "=0.23.1"
+# The last release of the grammar on crates.io, 0.3.8, requires tree-sitter below 0.23.
+# The upstream commit d6af96d depends on `tree-sitter-language`.
+# It parses each Kotlin file of the corpus without an error.
+# `tree-sitter-kotlin-ng` 1.1.0 loses the comments after a primary constructor whose modifiers start a line.
+tree-sitter-kotlin = { git = "https://github.com/fwcd/tree-sitter-kotlin", rev = "d6af96d2e23ef0a8ff5ab512864378cf08fba311" }
+tree-sitter-lua = "=0.5.0"
+tree-sitter-objc = "=3.0.2"
+tree-sitter-php = "=0.25.2"
+tree-sitter-powershell = "=0.26.6"
+tree-sitter-python = "=0.25.0"
+tree-sitter-ruby = "=0.23.1"
+tree-sitter-rust = "=0.24.2"
+tree-sitter-scala = "=0.26.14"
+tree-sitter-scss = "=1.0.0"
+tree-sitter-sequel = "=0.3.13"
+tree-sitter-svelte-ng = "=1.0.2"
+tree-sitter-swift = "=0.7.4"
+tree-sitter-toml-ng = "=0.7.0"
+tree-sitter-typescript = "=0.23.2"
+tree-sitter-yaml = "=0.7.2"
+tree-sitter-zig = "=1.1.2"
+tree-sitter-zsh = "=0.64.3"
 url = "=2.5.9"
 
 [dev-dependencies]
-proseloot = { path = "crates/proseloot", default-features = false, features = ["testing"] }
+# `tests/architecture.rs` reads the paths and the test code of the sources with these crates.
+# The feature `span-locations` provides the line and the column of a token.
+proc-macro2 = { version = "=1.0.107", default-features = false, features = ["span-locations"] }
+quote = { version = "=1.0.47", default-features = false }
+syn = { version = "=3.0.10", default-features = false, features = ["full", "parsing", "printing", "visit"] }
 
 [lints]
 workspace = true
 
-# These lints align the Rust code with strict static checks.
 # Every warning is an error (`cargo clippy --all-targets --locked -- -D warnings`).
 # An exception is an `#[expect(lint, reason = "...")]` on the item, never an allow.
 [workspace.lints.rust]
-# The crates deny the lint, and an `#[expect]` attribute marks an exception where it is.
 unsafe_code = "deny"
 unreachable_pub = "warn"
 unused_qualifications = "warn"
+# A path names its lifetime, such as `Trimmed<'_>`, so a reader sees that it borrows.
+rust_2018_idioms = { level = "warn", priority = -1 }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
-# Neither crate goes to a registry, and no outside code calls their items.
+# Neither crate is published to a registry, and no outside code calls their items.
 # Whoever works on them reads the items.
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
-# A path that user input reaches does not panic.
+# A path that user input reaches calls no `unwrap`, `expect`, `panic` or `unreachable`.
 # Errors are values (`Result` and `?`).
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
+unreachable = "warn"
 todo = "warn"
+unimplemented = "warn"
+# An assertion states what failed.
+missing_assert_message = "warn"
+# `indexing_slicing` and `string_slice` remain disabled, as `cppcoreguidelines-pro-bounds-*` are in C++.
+# More than 1,700 places index or slice, so an index or a slice out of bounds can still panic.
+# A `let _` discards no `Result` without an `#[expect]` that states why.
+let_underscore_must_use = "warn"
+# A `match` on an enum of Tersely names each variant.
+# When a new variant appears, the compiler reports each `match` that must handle it.
+wildcard_enum_match_arm = "warn"
 # A module lives in `name.rs` beside its folder `name/`, so no editor shows several tabs named `mod.rs`.
 mod_module_files = "warn"
-unimplemented = "warn"
+# A public item does not repeat the name of its module.
+module_name_repetitions = "warn"
 dbg_macro = "warn"
 # Conversions state what they do (`From`, `TryFrom`, `checked_add_signed`).
 as_conversions = "warn"

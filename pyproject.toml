@@ -3,7 +3,7 @@ name = "tersely"
 dynamic = ["version"]
 description = "Terse, unambiguous English for technical docs and code comments: prose rules, tree-sitter comment linter, and agent skills."
 readme = "README.md"
-license = "MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND Apache-2.0 WITH Swift-exception AND BSD-2-Clause AND BSD-3-Clause AND Ruby AND (MIT OR Apache-2.0)"
+license = "MIT AND Apache-2.0 AND Apache-2.0 WITH Swift-exception AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Ruby AND (MIT OR Apache-2.0) AND Unicode-3.0 AND Vim"
 license-files = ["LICENSE", "NOTICE", "LICENSES/*", "THIRD-PARTY-LICENSES.txt"]
 requires-python = ">=3.8"
 authors = [
@@ -29,21 +29,11 @@ requires = ["maturin>=1.16,<2"]
 build-backend = "maturin"
 
 [tool.maturin]
-# The wheel holds the one binary of Tersely, as the wheels of ruff hold theirs.
+# The wheel contains the one binary of Tersely, as the wheels of ruff contain theirs.
 bindings = "bin"
 
-[tool.tersely]
-# `tersely init` and `tests/sync.rs` replace each line such as `{{include:need}}` in `ai/` with the text of that file.
-# The line is not prose, and the generated copies that the rules check hold the text in its place.
-block-ignores = ['(?m)^\{\{[\w:/-]+\}\}$']
-# Rust marks the reason of an `unsafe` block with the label `SAFETY:`.
-paragraph-tags = ["SAFETY:"]
-
-[tool.tersely.terms]
-finding = ["diagnostic", "diagnostics"]
-
 [tool.ruff]
-# Ruff checks only the harnesses of `differential/`, with its default rules.
-include = ["differential/**/*.py"]
+# Ruff checks the tools of `tools/judge/` and `tools/rename/`, with its default rules.
+include = ["tools/judge/**/*.py", "tools/rename/**/*.py"]
 target-version = "py313"
 line-length = 120

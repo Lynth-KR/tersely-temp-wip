@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static OVERUSED: Rule = Rule {
     meta: Meta {
-        name: "Overused",
+        name: "overused",
         reports_as: None,
         description: "A word that generated text overuses.",
-        notes: &[
-            "Words that are legitimate English but wildly overrepresented in generated prose.",
-            "The level is `suggestion` on purpose, because one of these words can be exactly right in a given sentence.",
-            "The signal is density, not any single hit.",
-            "`seamlessly` is a finding of `SelfPraise`, so this rule skips it.",
-        ],
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a word that generated text overuses, such as `robust`, `comprehensive` or `leverage`.",
+                "One of these words can be exactly right in a sentence, so the severity is `suggestion`.",
+                "`self-praise` reports `seamlessly`, so this rule skips it.",
+            ],
+            reason: &[
+                "The word is correct English, but generated text uses it far more often than other text.",
+                "One finding means little, and many findings in one text mean more.",
+            ],
+            resolution: &[
+                "- Use a plain word that says what it means, such as `use` for `utilize`.",
+                "- Delete the word if the sentence has the same meaning without it.",
+                "- If the word is the exact term, retain it.",
+            ],
+        },
         message: "Overused word: '%s'. Use a plain word that says what it means, or cut it.",
-        level: Severity::Suggestion,
-        reads: Reads::Default,
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["Leverage a robust pipeline to streamline builds."],
             negative: &[

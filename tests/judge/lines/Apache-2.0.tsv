@@ -1,0 +1,3253 @@
+# 3	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Seq.scala	821
+.	 @param   that the `Iterable` whose size is compared with this $coll's length.
+.	 @return  A value `x` where
+.	 {{{
+.	      x <  0       if this.length <  that.size
+.	      x == 0       if this.length == that.size
+.	      x >  0       if this.length >  that.size
+>	 }}}
+.	The method as implemented here does not call `length` or `size` directly; its running time
+.	is `O(this.length min that.size)` instead of `O(this.length + that.size)`.
+.	The method should be overridden if computing `size` is cheap and `knownSize` returns `-1`.
+
+# 10	data	plain	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/EnumUtils.java	9
+>	     http://www.apache.org/licenses/LICENSE-2.0
+
+# 14	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Tuple22.scala	32
+.	@constructor  Create a new tuple with 22 elements. Note that it is more idiomatic to create a Tuple22 via `(t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22)`
+.	@param  _1   Element 1 of this Tuple22
+.	@param  _2   Element 2 of this Tuple22
+.	@param  _3   Element 3 of this Tuple22
+.	@param  _4   Element 4 of this Tuple22
+.	@param  _5   Element 5 of this Tuple22
+.	@param  _6   Element 6 of this Tuple22
+.	@param  _7   Element 7 of this Tuple22
+.	@param  _8   Element 8 of this Tuple22
+.	@param  _9   Element 9 of this Tuple22
+.	@param  _10   Element 10 of this Tuple22
+.	@param  _11   Element 11 of this Tuple22
+>	@param  _12   Element 12 of this Tuple22
+.	@param  _13   Element 13 of this Tuple22
+.	@param  _14   Element 14 of this Tuple22
+.	@param  _15   Element 15 of this Tuple22
+.	@param  _16   Element 16 of this Tuple22
+.	@param  _17   Element 17 of this Tuple22
+.	@param  _18   Element 18 of this Tuple22
+.	@param  _19   Element 19 of this Tuple22
+.	@param  _20   Element 20 of this Tuple22
+.	@param  _21   Element 21 of this Tuple22
+.	@param  _22   Element 22 of this Tuple22
+
+# 29	data	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/CompactHashSet.java	181
+.	<pre>
+.	hash  = aaaaaaaa
+.	mask  = 00000fff
+.	next  = 00000bbb
+.	entry = aaaaabbb
+>	</pre>
+
+# 30	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/io/Files.java	418
+.	@return the newly-created directory
+.	@throws IllegalStateException if the directory could not be created, such as if the system does
+>	    not support creating temporary directories securely
+.	@deprecated For Android users, see the <a
+.	    href="https://developer.android.com/training/data-storage" target="_blank">Data and File
+.	    Storage overview</a> to select an appropriate temporary directory (perhaps {@code
+.	    context.getCacheDir()}), and create your own directory under that. (For example, you might
+.	    use {@code new File(context.getCacheDir(), "directoryname").mkdir()}, or, if you need an
+.	    arbitrary number of temporary directories, you might have to generate multiple directory
+.	    names in a loop until {@code mkdir()} returns {@code true}.) For JRE users, prefer {@link
+.	    java.nio.file.Files#createTempDirectory}, transforming it to a {@link File} using {@link
+.	    java.nio.file.Path#toFile() toFile()} if needed. To restrict permissions as this method
+.	    does, pass {@code
+.	    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))} to your
+.	    call to {@code createTempDirectory}.
+
+# 53	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/StringUtils.java	7000
+.	<pre>
+.	StringUtils.replaceOnceIgnoreCase(null, *, *)        = null
+.	StringUtils.replaceOnceIgnoreCase("", *, *)          = ""
+.	StringUtils.replaceOnceIgnoreCase("any", null, *)    = "any"
+.	StringUtils.replaceOnceIgnoreCase("any", *, null)    = "any"
+>	StringUtils.replaceOnceIgnoreCase("any", "", *)      = "any"
+.	StringUtils.replaceOnceIgnoreCase("aba", "a", null)  = "aba"
+.	StringUtils.replaceOnceIgnoreCase("aba", "a", "")    = "ba"
+.	StringUtils.replaceOnceIgnoreCase("aba", "a", "z")   = "zba"
+.	StringUtils.replaceOnceIgnoreCase("FoOFoofoo", "foo", "") = "Foofoo"
+.	</pre>
+
+# 62	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/graph/Traverser.java	151
+.	{@snippet :
+.	   a     b      c
+.	  / \   / \     |
+.	 /   \ /   \    |
+.	d     e     f   g
+.	      |
+.	      |
+.	      h
+>	}
+
+# 78	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/exception/ContextedRuntimeException.java	163
+>	@param label  a textual label associated with information, {@code null} not recommended
+.	@param value  information needed to understand exception, may be {@code null}
+.	@return {@code this}, for method chaining, not {@code null}
+
+# 80	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/signatureHelp.ts	585
+>	   foo(   /*comment */     a, b, c      /*comment*/     )
+.	       |                                               |
+
+# 82	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/PartialFunction.scala	76
+.	 // The method orElse allows chaining another PartialFunction
+>	 // to handle input outside the declared domain.
+.	 val numbers = sample.map(eveningNews.orElse(oddlyEnough))
+
+# 83	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/io/Closer.java	104
+>	@return the given {@code closeable}
+
+# 89	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/StringOps.scala	481
+.	 @param  from     the index of the first replaced char
+>	 @param  other    the replacement collection
+.	 @param  replaced the number of chars to drop in the original string
+.	 @return          a new collection consisting of all chars of this string
+.	                  except that `replaced` chars starting from `from` are replaced
+.	                  by `other`.
+
+# 93	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/LocaleUtils.java	306
+.	<pre>
+.	  LocaleUtils.toLocale("")           = new Locale("", "")
+>	  LocaleUtils.toLocale("en")         = new Locale("en", "")
+.	  LocaleUtils.toLocale("en_GB")      = new Locale("en", "GB")
+.	  LocaleUtils.toLocale("en-GB")      = new Locale("en", "GB")
+.	  LocaleUtils.toLocale("en_001")     = new Locale("en", "001")
+.	  LocaleUtils.toLocale("en_GB_xxx")  = new Locale("en", "GB", "xxx")   (#)
+.	</pre>
+
+# 105	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/jdk/Accumulator.scala	162
+>	  scala> val intAcc2 = List(1,2,3).to(Accumulator)
+.	  intAcc2: scala.jdk.IntAccumulator = IntAccumulator(1, 2, 3)
+
+# 128	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/graph/ImmutableNetwork.java	147
+.	{@snippet :
+.	static final ImmutableNetwork<City, Train> TRAIN_NETWORK =
+.	    NetworkBuilder.undirected()
+.	        .allowsParallelEdges(true)
+.	        .<City, Train>immutable()
+.	        .addEdge(PARIS, BRUSSELS, Thalys.trainNumber("1111"))
+.	        .addEdge(PARIS, BRUSSELS, RegionalTrain.trainNumber("2222"))
+.	        .addEdge(LONDON, PARIS, Eurostar.trainNumber("3333"))
+.	        .addEdge(LONDON, BRUSSELS, Eurostar.trainNumber("4444"))
+.	        .addNode(REYKJAVIK)
+>	        .build();
+.	}
+
+# 130	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/EnumUtils.java	166
+.	@param enumClass the class of the enum we are working with, not {@code null}
+>	@param values    the values we want to convert, not {@code null}, neither containing {@code null}
+.	@param <E>       the type of the enumeration
+.	@return a long[] whose values provide a binary representation of the given set of enum values
+.	        with the least significant digits rightmost.
+.	@throws NullPointerException if {@code enumClass} or {@code values} is {@code null}
+.	@throws IllegalArgumentException if {@code enumClass} is not an enum class, or if any {@code values} {@code null}
+.	@since 3.2
+
+# 146	table	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/scipy/linalg.py	2846
+.	Build the matrix with full-grid masked assignments so static shapes are
+.	preserved under jit and vectorize. The pentadiagonal layout is:
+.	  c[0, 0]               = -a[1]            (first column top)
+.	  c[1, 0]               = 1                (first column second row)
+.	  c[i,   i+1]           = -a[i+2]          (super-diag, even i, i+1 < n)
+.	  c[i,   i+2]           = 1                (second super, even i, i+2 < n)
+>	  c[i,   i-1]           = -a[i+1]          (sub-diag, even i >= 2, < n)
+.	  c[i,   i-2]           = 1                (second sub, odd i >= 3, < n)
+
+# 167	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/ContiguousSet.java	110
+>	Returns a nonempty contiguous set containing all {@code long} values from {@code lower}
+.	(inclusive) to {@code upper} (inclusive). (These are the same values contained in {@code
+.	Range.closed(lower, upper)}.)
+
+# 172	table	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/lax/erf.py	1261
+.	  float32 (degree 8):
+.	    _ERFINV32_P1: `w in [0, 3.5)`,         `out = x * P1(w - 1.75)`
+.	                                           (rel err 1.55e-8, ~0.26 ULP)
+>	    _ERFINV32_P2: `w in [3.5, 18.0625)`,   `out = sgn(x) * (sqrt(w) + P2(sqrt(w) - 3.0))`
+.	                                           (rel err 2.64e-8, ~0.44 ULP)
+.	    _ERFINV32_P3: `w in [18.0625, 102.6]`, `out = sgn(x) * (sqrt(w) + P3(sqrt(w) - 7.0))`
+.	                                           (rel err 3.37e-8, ~0.56 ULP)
+
+# 173	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/StringUtils.java	5666
+.	<pre>
+.	StringUtils.overlay(null, *, *, *)            = null
+.	StringUtils.overlay("", "abc", 0, 0)          = "abc"
+.	StringUtils.overlay("abcdef", null, 2, 4)     = "abef"
+.	StringUtils.overlay("abcdef", "", 2, 4)       = "abef"
+>	StringUtils.overlay("abcdef", "", 4, 2)       = "abef"
+.	StringUtils.overlay("abcdef", "zzzz", 2, 4)   = "abzzzzef"
+.	StringUtils.overlay("abcdef", "zzzz", 4, 2)   = "abzzzzef"
+.	StringUtils.overlay("abcdef", "zzzz", -1, 4)  = "zzzzef"
+.	StringUtils.overlay("abcdef", "zzzz", 2, 8)   = "abzzzz"
+.	StringUtils.overlay("abcdef", "zzzz", -2, -3) = "zzzzabcdef"
+.	StringUtils.overlay("abcdef", "zzzz", 8, 10)  = "abcdefzzzz"
+.	</pre>
+
+# 187	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/math/Ordering.scala	410
+.	 {{{
+.	 List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).sorted      // List(-Infinity, 0.0, 1.0, NaN)
+.	 List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).min         // -Infinity
+.	 implicitly[Ordering[Float]].lt(0.0F, 0.0F / 0.0F)       // true
+>	 {
+.	   import Ordering.Float.IeeeOrdering
+.	   List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).sorted    // List(-Infinity, 0.0, 1.0, NaN)
+.	   List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).min       // NaN
+.	   implicitly[Ordering[Float]].lt(0.0F, 0.0F / 0.0F)     // false
+.	 }
+.	 }}}
+
+# 192	table	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/io/Position.scala	31
+.	the undefined position is 0:   `encode(0,0) == 0`
+>	encodings are non-negative :   `encode(line,column) >= 0`
+.	position order is preserved:
+.	{{{
+.	(line1 <= line2) || (line1 == line2 && column1 <= column2)
+.	}}}
+.	implies
+.	{{{
+.	encode(line1,column1) <= encode(line2,column2)
+.	}}}
+
+# 206	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/util/control/Exception.scala	342
+.	Returns a partially constructed `Catch` object, which you must give
+.	an exception handler function as an argument to `by`.
+.	@example
+.	{{{
+>	  handling(classOf[MalformedURLException], classOf[NullPointerException]) by (_.printStackTrace)
+.	}}}
+.	 @group dsl
+
+# 208	art	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/graph/Traverser.java	163
+.	{@snippet :
+.	   a     b
+.	  / \   / \
+.	 /   \ /   \
+.	c     d     e
+>	       \   /
+.	        \ /
+.	         f
+.	}
+
+# 215	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Option.scala	59
+.	 {{{
+.	 val name: Option[String] = request.getParameter("name")
+>	 val upper = name.map(_.trim).filter(_.length != 0).map(_.toUpperCase)
+.	 println(upper.getOrElse(""))
+.	 }}}
+
+# 217	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/ImmutableSortedMap.java	1288
+.	@throws UnsupportedOperationException always
+.	@deprecated <b>Pass keys of type {@code Comparable} to use {@link
+.	    ImmutableSortedMap#of(Comparable, Object, Comparable, Object, Comparable, Object,
+>	    Comparable, Object)}.</b>
+
+# 231	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/immutable/IntMap.scala	442
+.	@tparam S      The type of values in `that`.
+.	@tparam R      The type of values in the resulting `LongMap`.
+.	@param that    The map to intersect with.
+.	@param f       The combining function.
+>	@return        Intersection of `this` and `that`, with values for identical keys produced by function `f`.
+
+# 234	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/CharUtils.java	294
+.	<pre>
+.	  CharUtils.toChar(null, 'X') = 'X'
+.	  CharUtils.toChar("", 'X')   = 'X'
+>	  CharUtils.toChar("A", 'X')  = 'A'
+.	  CharUtils.toChar("BA", 'X') = 'B'
+.	</pre>
+
+# 238	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/exception/ExceptionContext.java	46
+.	@param label  the label of the item to add, {@code null} not recommended
+>	@param value  the value of item to add, may be {@code null}
+.	@return {@code this}, for method chaining, not {@code null}
+
+# 247	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/Buffer.scala	79
+.	@param idx    the index where the new elements is inserted.
+.	@param elem   the element to insert.
+.	@throws   IndexOutOfBoundsException if the index `idx` is not in the valid range
+>	          `0 <= idx <= length`.
+
+# 248	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/experimental/jax2tf/tests/jax2tf_test.py	668
+.	compare_with_overrides(g_jax, {},
+.	  bool_passthrough=np.zeros(state["bool_passthrough"].shape, dtype=dtypes.float0),
+.	  bool_unused=np.zeros(state["bool_unused"].shape, dtype=dtypes.float0),
+.	  bool_used=np.zeros(state["bool_used"].shape, dtype=dtypes.float0),
+.	  float_passthrough=np.ones_like(state["float_passthrough"]),
+.	  float_unused=np.zeros_like(state["float_unused"]),
+.	  float_used=np.ones_like(state["float_used"]) * np.array(2., dtype=state["float_used"].dtype),
+>	  int_passthrough=np.zeros(state["int_passthrough"].shape, dtype=dtypes.float0),
+.	  int_unused=np.zeros(state["int_unused"].shape, dtype=dtypes.float0),
+.	  int_used=np.zeros(state["int_used"].shape, dtype=dtypes.float0))
+
+# 255	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ObjectUtils.java	605
+>	@param object1  the first object, may be {@code null}
+.	@param object2  the second object, may be {@code null}
+.	@return {@code true} if the values of both objects are the same
+.	@deprecated this method has been replaced by {@code java.util.Objects.equals(Object, Object)} in Java 7 and will
+.	be removed from future releases.
+
+# 257	art	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/experimental/pallas/ops/gpu/blackwell_ragged_dot_mgpu.py	176
+.	group_info contains start/size info relative to the logical
+.	tiling (tile_m) but because for collective matmuls we use 2 CTAs per
+.	logical block, but we need to compute the start/size relative to the
+.	current block.
+.	For example, for the following parameters:
+.	    block_tile_m=64 (tile_m=128)
+.	    group_info.start_within_block=60
+.	    group_info.actual_size=37
+.	The requested copy will be split across both blocks
+.	Memory:         | Block 0  |  Block 1 |
+>	                |--- 64 ---|--- 64 ---|
+.	Copy:                    |-- 37 --|
+.	Where block 0 copies rows 60-64 (4 rows total) and block 1 copies
+.	the remaining rows 64-97 (33 rows total).
+
+# 268	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Option.scala	260
+.	This is equivalent to:
+.	{{{
+.	option match {
+.	  case Some(x) => f(x)
+.	  case None    => ifEmpty
+.	}
+.	}}}
+.	This is also equivalent to:
+.	{{{
+.	option.map(f).getOrElse(ifEmpty)
+.	}}}
+.	 @param  ifEmpty the expression to evaluate if empty.
+>	 @param  f       the function to apply if nonempty.
+
+# 274	prose	plain	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/ImmutableMultiset.java	606
+>	TODO(cpovirk): @Weak?
+
+# 282	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/AbstractScheduledService.java	761
+.	<p>This is guaranteed to be called immediately after the task has completed an iteration and
+.	on the same thread as the previous execution of {@link
+>	AbstractScheduledService#runOneIteration}.
+
+# 289	art	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/lsm/manifest_level.zig	612
+.	Example: 4 B-tables, a_table overlaps B2 and B3:
+.	       Level A:               |= a_table ===|
+.	       Level B:  |=B0=| |=B1=| |==B2==| |==B3==|  |=B4=|
+.	                 ├───────────┤              :
+>	                 b_lower_count = 2          :
+.	                 (B0, B1 end before         :
+.	                  a_table starts)           :
+.	                 ├──────────────────────────┤
+.	                 b_upper_count = 4
+.	                 (B0, B1, B2, B3 start before a_table ends)
+.	                 overlap = 4 - 2 = 2  (B2, B3)
+
+# 293	table	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/PartialFunction.scala	95
+.	 @note Optional [[Function]]s, [[PartialFunction]]s and extractor objects
+.	       can be converted to each other as shown in the following table.
+>	 &nbsp;
+.	| How to convert ... | to a [[PartialFunction]] | to an optional [[Function]] | to an extractor |
+.	| :---:  | ---  | --- | --- |
+.	| from a [[PartialFunction]] | [[Predef.identity]] | [[lift]] | [[Predef.identity]] |
+.	| from optional [[Function]] | [[Function1.UnliftOps#unlift]] or [[Function.unlift]] | [[Predef.identity]] | [[Function1.UnliftOps#unlift]] |
+.	| from an extractor | `{ case extractor(x) => x }` | `extractor.unapply(_)` | [[Predef.identity]] |
+.	 &nbsp;
+
+# 305	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/stream/Streams.java	140
+.	@param estimatedSize the estimated size of this spliterator if known, otherwise {@code Long.MAX_VALUE}.
+.	@param additionalCharacteristics properties of this spliterator's source or elements. If {@code SIZED} is reported then this spliterator will
+>	       additionally report {@code SUBSIZED}.
+.	@param enumeration The Enumeration to wrap.
+
+# 313	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/util/matching/Regex.scala	427
+.	@param source The text to match against.
+.	@return       A [[scala.Option]] of [[scala.util.matching.Regex.Match]] of the first matching string in the text.
+>	@example      {{{("""[a-z]""".r findFirstMatchIn "A simple example.") map (_.start) // returns Some(2), the index of the first match in the text}}}
+
+# 324	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/util/Either.scala	787
+.	{{{
+.	Right(12).right.filter(_ > 10) // Some(Right(12))
+>	Right(7).right.filter(_ > 10)  // None
+.	Left(12).right.filter(_ > 10)  // None
+.	}}}
+
+# 330	data	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/StrTokenizer.java	50
+.	Tokenizes a string based on delimiters (separators)
+.	and supporting quoting and ignored character concepts.
+.	<p>
+.	This class can split a String into many smaller strings. It aims
+.	to do a similar job to {@link java.util.StringTokenizer StringTokenizer},
+.	however it offers much more control and flexibility including implementing
+.	the {@link ListIterator} interface. By default, it is set up
+.	like {@link StringTokenizer}.
+.	</p>
+.	<p>
+.	The input String is split into a number of <em>tokens</em>.
+.	Each token is separated from the next String by a <em>delimiter</em>.
+.	One or more delimiter characters must be specified.
+.	</p>
+.	<p>
+.	Each token may be surrounded by quotes.
+.	The <em>quote</em> matcher specifies the quote character(s).
+.	A quote may be escaped within a quoted section by duplicating itself.
+.	</p>
+>	<p>
+.	Between each token and the delimiter are potentially characters that need trimming.
+.	The <em>trimmer</em> matcher specifies these characters.
+.	One usage might be to trim whitespace characters.
+.	</p>
+.	<p>
+.	At any point outside the quotes there might potentially be invalid characters.
+.	The <em>ignored</em> matcher specifies these characters to be removed.
+.	One usage might be to remove new line characters.
+.	</p>
+.	<p>
+.	Empty tokens may be removed or returned as null.
+.	</p>
+.	<pre>
+.	"a,b,c"         - Three tokens "a","b","c"   (comma delimiter)
+.	" a, b , c "    - Three tokens "a","b","c"   (default CSV processing trims whitespace)
+.	"a, ", b ,", c" - Three tokens "a, " , " b ", ", c" (quoted text untouched)
+.	</pre>
+
+# 341	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ThreadUtils.java	331
+.	@param threadGroupName The thread group name
+.	@return the thread groups with the specified group name or an empty collection if no such thread group exists. The collection returned is always unmodifiable.
+.	@throws NullPointerException if group name is null
+.	@throws  SecurityException
+>	         if the current thread cannot access the system thread group
+
+# 344	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ObjectUtils.java	698
+.	<pre>
+.	ObjectUtils.getIfNull(null, () -&gt; null)     = null
+.	ObjectUtils.getIfNull(null, null)              = null
+.	ObjectUtils.getIfNull(null, () -&gt; "")       = ""
+.	ObjectUtils.getIfNull(null, () -&gt; "zz")     = "zz"
+>	ObjectUtils.getIfNull("abc", *)                = "abc"
+.	ObjectUtils.getIfNull(Boolean.TRUE, *)         = Boolean.TRUE
+.	</pre>
+
+# 347	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/Striped.java	283
+>	ReadWriteLock implementation whose read and write locks retain a reference back to this lock.
+.	Otherwise, a reference to just the read lock or just the write lock would not suffice to ensure
+.	the {@code ReadWriteLock} is retained.
+
+# 352	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/ToStringBuilder.java	166
+.	@param <T> the type of the object
+.	@param object  the Object to be output
+.	@param style  the style of the {@code toString} to create, may be {@code null}
+.	@param outputTransients  whether to include transient fields
+>	@param reflectUpToClass  the superclass to reflect up to (inclusive), may be {@code null}
+.	@return the String result
+.	@see ReflectionToStringBuilder#toString(Object,ToStringStyle,boolean,boolean,Class)
+.	@since 2.0
+
+# 357	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/AppendableJoiner.java	46
+.	<pre>{@code
+.	// A reuseable instance
+.	private static final AppendableJoiner<Object> JOINER = AppendableJoiner.builder()
+.	    .setPrefix("[")
+.	    .setSuffix("]")
+>	    .setDelimiter(", ")
+.	    .get();
+.	}
+.	...
+.	// Builds straight into a StringBuilder:
+.	StringBuilder sbuilder = new StringBuilder("1");
+.	JOINER.join(sbuilder, "A", "B");
+.	sbuilder.append("2");
+.	JOINER.join(sbuilder, "C", "D");
+.	sbuilder.append("3");
+.	// Returns "1[A, B]2[C, D]3"
+.	return sbuilder.toString();
+.	}</pre>
+.	<p>
+.	To provide a custom Object element to {@link CharSequence} converter, call {@link Builder#setElementAppender(FailableBiConsumer)}, for example:
+.	</p>
+
+# 382	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/ClosingFuture.java	750
+.	// Result.writeRowsToOutputStreamFuture() returns a ListenableFuture that resolves to the
+.	// number of written rows. openOutputFile() returns a FileOutputStream (which implements
+.	// Closeable).
+.	ClosingFuture<Integer> rowsFuture2 =
+>	    queryFuture.transformAsync(
+.	        (closer, result) -> {
+.	          FileOutputStream fos = closer.eventuallyClose(openOutputFile(), closingExecutor);
+.	          return ClosingFuture.from(result.writeRowsToOutputStreamFuture(fos));
+.	     },
+.	     executor);
+
+# 384	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/RegExUtils.java	316
+.	<pre>{@code
+.	StringUtils.replaceAll(null, *, *)       = null
+.	StringUtils.replaceAll("any", (String) null, *)   = "any"
+.	StringUtils.replaceAll("any", *, null)   = "any"
+.	StringUtils.replaceAll("", "", "zzz")    = "zzz"
+.	StringUtils.replaceAll("", ".*", "zzz")  = "zzz"
+.	StringUtils.replaceAll("", ".+", "zzz")  = ""
+.	StringUtils.replaceAll("abc", "", "ZZ")  = "ZZaZZbZZcZZ"
+.	StringUtils.replaceAll("<__>\n<__>", "<.*>", "z")      = "z\nz"
+>	StringUtils.replaceAll("<__>\n<__>", "(?s)<.*>", "z")  = "z"
+.	StringUtils.replaceAll("ABCabc123", "[a-z]", "_")       = "ABC___123"
+.	StringUtils.replaceAll("ABCabc123", "[^A-Z0-9]+", "_")  = "ABC_123"
+.	StringUtils.replaceAll("ABCabc123", "[^A-Z0-9]+", "")   = "ABC123"
+.	StringUtils.replaceAll("Lorem ipsum  dolor   sit", "( +)([a-z]+)", "_$2")  = "Lorem_ipsum_dolor_sit"
+.	}</pre>
+
+# 397	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/IterableOnce.scala	1077
+.	 @param   num  an implicit parameter defining a set of numeric operations
+.	               which includes the `+` operator to be used in forming the sum.
+>	 @tparam  B    the result type of the `+` operator.
+.	 @return       the sum of all elements of this $coll with respect to the `+` operator in `num`.
+
+# 403	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/exception/ContextedRuntimeException.java	246
+.	@param label  a textual label associated with information, {@code null} not recommended
+.	@param value  information needed to understand exception, may be {@code null}
+>	@return {@code this}, for method chaining, not {@code null}
+
+# 408	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/EqualsBuilder.java	578
+>	@param lhs  the left-hand side {@code float}
+.	@param rhs  the right-hand side {@code float}
+.	@return {@code this} instance.
+
+# 417	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/immutable/TreeMap.scala	41
+.	 // Make a TreeMap via the companion object factory
+.	 val weekdays = TreeMap(
+.	   2 -> "Monday",
+.	   3 -> "Tuesday",
+>	   4 -> "Wednesday",
+.	   5 -> "Thursday",
+.	   6 -> "Friday"
+.	 )
+.	 // TreeMap(2 -> Monday, 3 -> Tuesday, 4 -> Wednesday, 5 -> Thursday, 6 -> Friday)
+
+# 422	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/SerializationException.java	58
+.	@param msg    The error message.
+>	@param cause  The {@link Exception} or {@link Error}
+.	 that caused this exception to be thrown.
+
+# 428	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/stringCompletions.ts	539
+.	Get all apparent property names
+.	i.e. interface Foo {
+.	         foo: string;
+>	         bar: string;
+.	     }
+.	     let x: Foo["/*completion position*/"]
+
+# 430	art	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/lsm/manifest_level.zig	617
+.	Example: 4 B-tables, a_table overlaps B2 and B3:
+.	       Level A:               |= a_table ===|
+.	       Level B:  |=B0=| |=B1=| |==B2==| |==B3==|  |=B4=|
+.	                 ├───────────┤              :
+.	                 b_lower_count = 2          :
+.	                 (B0, B1 end before         :
+.	                  a_table starts)           :
+.	                 ├──────────────────────────┤
+.	                 b_upper_count = 4
+>	                 (B0, B1, B2, B3 start before a_table ends)
+.	                 overlap = 4 - 2 = 2  (B2, B3)
+
+# 431	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/math/Fraction.java	607
+>	@return the fraction as a {@code double}
+
+# 435	prose	plain	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/NotImplementedError.scala	7
+.	Licensed under Apache License 2.0
+>	(http://www.apache.org/licenses/LICENSE-2.0).
+
+# 438	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/factory/emitHelpers.ts	1108
+.	The __generator helper understands a limited set of instructions:
+.	 0: next(value?)     - Start or resume the generator with the specified value.
+.	 1: throw(error)     - Resume the generator with an exception. If the generator is
+.	                       suspended inside of one or more protected regions, evaluates
+.	                       any intervening finally blocks between the current label and
+.	                       the nearest catch block or function boundary. If uncaught, the
+.	                       exception is thrown to the caller.
+.	 2: return(value?)   - Resume the generator as if with a return. If the generator is
+.	                       suspended inside of one or more protected regions, evaluates any
+.	                       intervening finally blocks.
+.	 3: break(label)     - Jump to the specified label. If the label is outside of the
+.	                       current protected region, evaluates any intervening finally
+.	                       blocks.
+.	 4: yield(value?)    - Yield execution to the caller with an optional value. When
+.	                       resumed, the generator will continue at the next label.
+.	 5: yield*(value)    - Delegates evaluation to the supplied iterator. When
+.	                       delegation completes, the generator will continue at the next
+.	                       label.
+.	 6: catch(error)     - Handles an exception thrown from within the generator body. If
+.	                       the current label is inside of one or more protected regions,
+.	                       evaluates any intervening finally blocks between the current
+>	                       label and the nearest catch block or function boundary. If
+.	                       uncaught, the exception is thrown to the caller.
+.	 7: endfinally       - Ends a finally block, resuming the last instruction prior to
+.	                       entering a finally block.
+
+# 451	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/utilities.ts	1440
+.	class ... /**/extends [|name|] ...
+.	class ... /**/implements [|name|] ...
+.	class ... /**/implements name1, name2 ...
+>	interface ... /**/extends [|name|] ...
+.	interface ... /**/extends name1, name2 ...
+
+# 457	code	plain	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/immutable/RedBlackTree.scala	614
+.	   private[RedBlackTree] def mutableRed: Tree[A, B] = {
+.	     if (isRed) this
+>	     else if (mutable) {
+.	       _count = initialRedCount
+.	       this
+.	     }
+.	     else new Tree(_key, _value, _left, _right, initialRedCount)
+.	   }
+
+# 462	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/DiffBuilder.java	485
+.	@param fieldName the field name
+>	@param lhs       the left-hand side {@code long[]}
+.	@param rhs       the right-hand side {@code long[]}
+.	@return {@code this} instance.
+.	@throws NullPointerException if field name is {@code null}
+
+# 465	art	doc	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/selects/Select.kt	322
+.	                                                +-----------+                 +-----------+
+.	                                                | CANCELLED |                 | COMPLETED |
+.	                                                +-----------+                 +-----------+
+.	                                                      ^                             ^
+.	    INITIAL STATE                                     |                             | this `select`
+.	    ------------+                                     |  cancelled                  | is completed
+.	                 \                                    |                             |
+.	                  +=============+     move to     +------+    successful   +------------+
+.	               +--|  STATE_REG  |---------------> | cont |-----------------| ClauseData |
+.	               |  +=============+  WAITING phase  +------+  trySelect(..)  +------------+
+.	               |    ^     |                                                       ^
+.	               |    |     |    some clause has been selected during registration  |
+.	        add a  |    |     +-------------------------------------------------------+
+.	  clause to be |    |                                                             |
+.	 re-registered |    | re-register                   some clause has been selected |
+.	               |    | clauses                     during registration while there |
+.	               v    |                            are clauses to be re-registered; |
+.	         +------------------+                                   ignore the latter |
+.	      +--| List<ClauseData> |-----------------------------------------------------+
+>	      |  +------------------+
+.	      |            ^
+.	      |            |  add one more clause
+.	      |            |  for re-registration
+.	      +------------+
+
+# 467	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/BitField.java	64
+.	   // Prints value of red, green and blue
+.	   System.out.println(red.getValue(paintInstruction));     // prints 35
+>	   System.out.println(green.getValue(paintInstruction));   // prints 100
+.	   System.out.println(blue.getValue(paintInstruction));    // prints 255
+
+# 479	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/Map.scala	55
+>	@param d     default value used for non-present keys
+.	@return      a wrapper of the map with a default value
+
+# 493	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Short.scala	473
+.	@param  x   the java.lang.Short to be unboxed.
+.	@throws     ClassCastException  if the argument is not a java.lang.Short
+>	@return     the Short resulting from calling shortValue() on `x`
+
+# 504	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/DiffBuilder.java	242
+.	@param left              {@code this} object
+>	@param right             the object to diff against
+.	@param style             the style to use when outputting the objects, {@code null} uses the default
+.	@param testObjectsEquals If true, this will test if lhs and rhs are the same or equal. All of the append(fieldName, lhs, rhs) methods will abort without
+.	                         creating a field {@link Diff} if the trivially equal test is enabled and returns true. The result of this test is never changed
+.	                         throughout the life of this {@link DiffBuilder}.
+.	@throws NullPointerException if {@code lhs} or {@code rhs} is {@code null}
+.	@since 3.4
+.	@deprecated Use {@link Builder}.
+
+# 506	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/html/ParametricNullness.java	51
+.	<ul>
+.	  <li>methods whose return type is a type variable but which can never return {@code null},
+.	      typically because the type forbids nullable type arguments: For example, {@code
+.	      ImmutableList.get} returns {@code E}, but that value is never {@code null}. (Accordingly,
+.	      {@code ImmutableList} is declared to forbid {@code ImmutableList<@Nullable String>}.)
+.	  <li>methods whose return type is a type variable but which can return {@code null} regardless
+.	      of the type argument supplied by the user of the class: For example, {@code
+.	      ImmutableMap.get} returns {@code @Nullable E} because the method can return {@code null}
+>	      even on an {@code ImmutableMap<K, @NonNull String>}.
+.	</ul>
+
+# 508	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/generators.ts	205
+.	                               | case 0:
+.	                               |     state.trys = [];
+.	                               | ...
+.	 .try TRY, CATCH, FINALLY, END |
+.	 .mark TRY                     | case TRY:
+.	                               |     state.trys.push([TRY, CATCH, FINALLY, END]);
+.	 .nop                          |
+>	     a();                      |     a();
+.	 .br END                       |     return [3 /*break*/, END];
+.	 .catch (e)                    |
+.	 .mark CATCH                   | case CATCH:
+.	                               |     e = state.sent();
+.	     b();                      |     b();
+.	 .br END                       |     return [3 /*break*/, END];
+.	 .finally                      |
+.	 .mark FINALLY                 | case FINALLY:
+.	     c();                      |     c();
+.	 .endfinally                   |     return [7 /*endfinally*/];
+.	 .endtry                       |
+.	 .mark END                     | case END:
+
+# 511	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Product7.scala	36
+.	@param n number of the projection to be returned
+.	@return  same as `._(n+1)`, for example `productElement(0)` is the same as `._1`.
+>	@throws  IndexOutOfBoundsException if the `n` is out of range(n < 0 || n >= 7).
+
+# 519	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/FormattableUtils.java	72
+.	@param seq  the string to handle, not null
+.	@param formatter  the destination formatter, not null
+.	@param flags  the flags for formatting, see {@link Formattable}
+.	@param width  the width of the output, see {@link Formattable}
+>	@param precision  the precision of the output, see {@link Formattable}
+.	@param padChar  the pad character to use
+.	@return the {@code formatter} instance, not null
+
+# 521	prose	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/experimental/mosaic/gpu/tcgen05.py	749
+>	TODO: support larger K values on newer hardware
+
+# 539	prose	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/pallas/mosaic/tpu_info.py	3
+>	Licensed under the Apache License, Version 2.0 (the "License");
+.	you may not use this file except in compliance with the License.
+.	You may obtain a copy of the License at
+
+# 546	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/legacyDecorators.ts	625
+.	  __decorate([
+.	      dec,
+.	      __param(0, dec2),
+.	      __metadata("design:type", Function),
+>	      __metadata("design:paramtypes", [Object]),
+.	      __metadata("design:returntype", void 0)
+.	  ], C.prototype, "method", null);
+
+# 555	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/concurrent/Future.scala	688
+.	@tparam T        the type of the result
+.	@param body      the asynchronous computation
+.	@param executor  the execution context on which the future is run
+>	@return          the `Future` holding the result of the computation
+
+# 569	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/net/HostAndPort.java	43
+.	<pre>
+.	HostAndPort hp = HostAndPort.fromString("[2001:db8::1]")
+.	    .withDefaultPort(80)
+.	    .requireBracketsForIPv6();
+.	hp.getHost();   // returns "2001:db8::1"
+.	hp.getPort();   // returns 80
+>	hp.toString();  // returns "[2001:db8::1]:80"
+.	</pre>
+
+# 576	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/program.ts	4989
+>	Any directory inside declaration dir
+
+# 582	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/SortedSet.scala	140
+.	@param   that  The iterable providing the second half of each result pair
+>	@tparam  B     the type of the second half of the returned pairs
+.	@return        a new $coll containing pairs consisting of corresponding elements of this $coll and `that`.
+.	               The length of the returned collection is the minimum of the lengths of this $coll and `that`.
+
+# 608	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/deprecations.py	45
+.	Note that type checkers such as Pyrefly will not know about the deprecated
+.	names. If it is desirable that a deprecated name is known to the type checker,
+.	add:
+.	import typing
+.	if typing.TYPE_CHECKING:
+.	  from jax._src.interpreters.pxla import (
+>	    Mesh as Mesh,
+.	  )
+.	del typing
+
+# 609	art	plain	github.com/apple/swift-collections@1fafba0208bc3daf47ecd707fc41d2f40c4337e7:Sources/SortedCollections/BTree/_Node.UnsafeHandle+Deletion.swift	464
+.	Move the right child's elements into the left child
+.	       ┌─┐
+.	       │5│
+.	     ┌─┴─┴─┐
+.	     │     │
+.	   ┌─┼─┐ ┌─┼─┐
+.	   │1│3│ │7│9│
+>	   └─┴─┘ └─┴─┘
+.	           │
+.	           ▼
+.	   ┌─┬─┬─┬─┬─┐
+.	   │1│3│5│7│9│
+.	   └─┴─┴─┴─┴─┘
+
+# 624	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/StrBuilder.java	1262
+.	@param separator  the separator to use
+>	@param loopIndex  the loop index
+.	@return this, to enable chaining
+.	@since 2.3
+
+# 633	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Multimap.java	91
+.	<ul>
+>	  <li>{@link #asMap}, mentioned above
+.	  <li>{@link #keys}, {@link #keySet}, {@link #values}, {@link #entries}, which are similar to the
+.	      corresponding view collections of {@link Map}
+.	  <li>and, notably, even the collection returned by {@link #get get(key)} is an active view of
+.	      the values corresponding to {@code key}
+.	</ul>
+
+# 636	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Maps.java	431
+.	@param comparator the comparator to sort the keys with
+>	@return a new, empty {@code TreeMap}
+
+# 650	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/base/Verify.java	48
+.	<ul>
+.	  <li>If checking whether the <i>caller</i> has violated your method or constructor's contract
+.	      (such as by passing an invalid argument), use the utilities of the {@link Preconditions}
+.	      class instead.
+.	  <li>If checking an <i>impossible</i> condition (which <i>cannot</i> happen unless your own
+>	      class or its <i>trusted</i> dependencies is badly broken), this is what ordinary Java
+.	      assertions are for. Note that assertions are not enabled by default; they are essentially
+.	      considered "compiled comments."
+.	  <li>An explicit {@code if/throw} (as illustrated below) is always acceptable; we still
+.	      recommend using our {@link VerifyException} exception type. Throwing a plain {@link
+.	      RuntimeException} is frowned upon.
+.	  <li>Use of {@link java.util.Objects#requireNonNull(Object)} is generally discouraged, since
+.	      {@link #verifyNotNull(Object)} and {@link Preconditions#checkNotNull(Object)} perform the
+.	      same function with more clarity.
+.	</ul>
+
+# 652	data	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ClassUtils.java	42
+.	<p>
+.	This class handles invalid {@code null} inputs as best it can. Each method documents its behavior in more detail.
+>	</p>
+
+# 664	table	plain	github.com/TypeStrong/typedoc@34d843be0953fc81de0fde14bea8db72d0bbccc6:src/lib/utils-common/declarationReference.ts	344
+.	The TSDoc specification permits the first four branches of Meaning. TypeDoc adds the UserLabel
+.	branch so that the @label tag can be used with this form of declaration references.
+.	Meaning:
+.	    `:` MeaningKeyword                            // Indicates the meaning of a symbol (i.e. ':class')
+.	    `:` MeaningKeyword `(` DecimalDigits `)`      // Indicates an overloaded meaning (i.e. ':function(1)')
+.	    `:` `(` DecimalDigits `)`                     // Shorthand for an overloaded meaning (i.e. `:(1)`)
+.	    `:` DecimalDigits                             // Shorthand for an overloaded meaning (i.e. ':1')
+>	    `:` UserLabel                                 // Indicates a user defined label via {@label CUSTOM_LABEL}
+
+# 682	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/annotation/switch.scala	25
+.	An annotation to be applied to a match expression.  If present,
+.	 the compiler will verify that the match has been compiled to a
+.	 [[https://docs.oracle.com/javase/specs/jvms/se7/html/jvms-3.html#jvms-3.10 tableswitch or lookupswitch]]
+.	 and issue a warning if it instead compiles into a series of conditional expressions.
+.	 Example usage:
+.	{{{
+.	  val Constant = 'Q'
+.	  def tokenMe(ch: Char) = (ch: @switch) match {
+.	    case ' ' | '\t' | '\n'  => 1
+.	    case 'A' | 'Z' | '$'    => 2
+>	    case '5' | Constant     => 3  // a non-literal may prevent switch generation: this would not compile
+.	    case _                  => 4
+.	  }
+.	}}}
+
+# 701	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/TimeLimiter.java	142
+.	@param callable the Callable to execute
+.	@param timeoutDuration with timeoutUnit, the maximum length of time to wait
+.	@param timeoutUnit with timeoutDuration, the maximum length of time to wait
+.	@return the result returned by the Callable
+.	@throws TimeoutException if the time limit is reached
+.	@throws InterruptedException if the current thread was interrupted during execution
+.	@throws ExecutionException if {@code callable} throws a checked exception
+>	@throws UncheckedExecutionException if {@code callable} throws a {@code RuntimeException}
+.	@throws ExecutionError if {@code callable} throws an {@code Error}
+.	@since 22.0
+
+# 711	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/RegExUtils.java	459
+.	<pre>{@code
+.	StringUtils.replacePattern(null, *, *)       = null
+.	StringUtils.replacePattern("any", (String) null, *)   = "any"
+.	StringUtils.replacePattern("any", *, null)   = "any"
+.	StringUtils.replacePattern("", "", "zzz")    = "zzz"
+.	StringUtils.replacePattern("", ".*", "zzz")  = "zzz"
+.	StringUtils.replacePattern("", ".+", "zzz")  = ""
+.	StringUtils.replacePattern("<__>\n<__>", "<.*>", "z")       = "z"
+>	StringUtils.replacePattern("ABCabc123", "[a-z]", "_")       = "ABC___123"
+.	StringUtils.replacePattern("ABCabc123", "[^A-Z0-9]+", "_")  = "ABC_123"
+.	StringUtils.replacePattern("ABCabc123", "[^A-Z0-9]+", "")   = "ABC123"
+.	StringUtils.replacePattern("Lorem ipsum  dolor   sit", "( +)([a-z]+)", "_$2")  = "Lorem_ipsum_dolor_sit"
+.	}</pre>
+
+# 718	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/reflect/ClassPath.java	656
+.	Returns the absolute uri of the Class-Path entry value as specified in <a
+>	href="http://docs.oracle.com/javase/8/docs/technotes/guides/jar/jar.html#Main_Attributes">JAR
+.	File Specification</a>. Even though the specification only talks about relative urls, absolute
+.	urls are actually supported too (for example, in Maven surefire plugin).
+
+# 727	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/math/IEEE754rUtils.java	245
+.	@param a  value 1
+.	@param b  value 2
+>	@param c  value 3
+.	@return  the smallest of the values
+
+# 728	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/types.ts	6086
+>	Containers (other than the parent) which this symbol is aliased in
+
+# 729	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/graph/Graph.java	306
+>	<p>Unlike the other {@code EndpointPair}-accepting methods, this method does not throw if the
+.	endpoints are unordered and the graph is directed; it simply returns {@code false}. This is for
+.	consistency with the behavior of {@link Collection#contains(Object)} (which does not generally
+.	throw if the object cannot be present in the collection), and the desire to have this method's
+.	behavior be compatible with {@code edges().contains(endpoints)}.
+
+# 736	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Char.scala	473
+.	@param  x   the java.lang.Character to be unboxed.
+.	@throws     ClassCastException  if the argument is not a java.lang.Character
+>	@return     the Char resulting from calling charValue() on `x`
+
+# 749	table	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/experimental/mosaic/gpu/fragmented_array.py	1530
+.	Consider lanes 0 and 1, because the situation is symmetric for
+.	each pair. If we feed reg[lane] and exchanged[lane] (which is
+.	really the same as reg of the other lane) to prmt, we can index
+.	the elements of the result using the following indices:
+>	    reg[0]:   0 1 2 3       reg[1]:  8 9 10 11
+.	    prmt[0]:  0 1 2 3                4 5  6  7
+.	    prmt[1]:  4 5 6 7                0 1  2  3
+.	The expected outputs and their respective permutations are:
+.	    out[0]:   0 1 8 9       out[1]:  2 3 10 11
+.	    prmt[0]:  0 1 4 5       prmt[1]: 6 7  2  3
+.	Note that the patterns still need to be flipped, since we listed
+.	bytes with LSB on the left, which is the opposite of how the
+.	numeric constants are spelled in Python (LSB on the right).
+
+# 758	code	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/clients/python/samples/walkthrough/main.py	9
+.	To enable debug logging, via Python's built in logging module:
+>	import logging
+.	logging.basicConfig(level=logging.DEBUG)
+.	tb.configure_logging(debug=True)
+.	endsection:imports
+
+# 762	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/generators.ts	1255
+.	[intermediate]
+.	 .local _a, _b, _c
+.	     _b = (_a = a.b).bind;
+.	     _c = [1];
+.	 .yield resumeLabel
+.	 .mark resumeLabel
+>	     new (_b.apply(_a, _c.concat([%sent%, 2])));
+
+# 774	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/GwtFluentFutureCatchingSpecialization.java	24
+.	Hidden superclass of {@link FluentFuture} that provides us a place to declare special GWT
+.	versions of the {@link FluentFuture#catching(Class, com.google.common.base.Function)
+>	FluentFuture.catching} family of methods. Those versions have slightly different signatures.
+
+# 775	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/PartialFunction.scala	57
+.	 // It's more usual to write the PartialFunction as a block of case clauses
+.	 // called an "anonymous pattern-matching function". Since the collect method
+.	 // expects a PartialFunction, one is synthesized from the case clauses.
+>	 def evenly = sample.collect { case x if isEven(x) => s"\$x is even" }
+
+# 778	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Iterable.scala	75
+.	@return   a string representation of this collection. By default this
+>	          string consists of the `className` of this $coll, followed
+.	          by all elements separated by commas and enclosed in parentheses.
+
+# 787	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/esDecorators.ts	1013
+.	produces:
+.	 (() => {
+.	     let _classDecorators = [...];
+.	     let _classDescriptor;
+.	     let _classExtraInitializers = [];
+.	     let _classThis;
+.	     ...
+.	     var C = class {
+.	         static {
+.	             __esDecorate(null, _classDescriptor = { value: this }, _classDecorators, ...);
+.	             // `C` is initialized here
+.	             C = _classThis = _classDescriptor.value;
+.	         }
+.	         static x = 1;
+.	         static y = C.x; // `C` will already be defined here.
+.	         static { ... }
+.	     };
+>	     return C;
+.	 })();
+
+# 791	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Int.scala	263
+.	Returns the bitwise AND of this value and `x`.
+.	@example {{{
+.	(0xf0 & 0xaa) == 0xa0
+.	// in binary:   11110000
+>	//            & 10101010
+.	//              --------
+.	//              10100000
+.	}}}
+
+# 800	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/codefixes/importFixes.ts	1014
+>	Don't bother providing an action to add a new import if we can add to an existing one.
+
+# 811	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/math/NumberUtils.java	1042
+.	@param a  value 1
+>	@param b  value 2
+.	@param c  value 3
+.	@return  the largest of the values
+
+# 827	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/utilities.ts	7107
+.	Number of spaces we want to be writing
+.	eg: Assume writer indent
+.	module m {
+.	        /* starts at character 9 this is line 1
+.	   * starts at character pos 4 line                        --1  = 8 - 8 + 3
+.	  More left indented comment */                            --2  = 8 - 8 + 2
+>	    class c { }
+.	}
+.	module m {
+.	    /* this is line 1 -- Assume current writer indent 8
+.	     * line                                                --3 = 8 - 4 + 5
+.	           More right indented comment */                  --4 = 8 - 4 + 11
+.	    class c { }
+.	}
+
+# 831	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/StringOps.scala	1561
+.	 @see [[scala.math.Ordering]]
+.	 @param   f the transformation function mapping elements
+.	          to some other domain `B`.
+.	 @param   ord the ordering assumed on domain `B`.
+.	 @tparam  B the target type of the transformation `f`, and the type where
+.	          the ordering `ord` is defined.
+.	 @return  a string consisting of the chars of this string
+.	          sorted according to the ordering where `x < y` if
+>	          `ord.lt(f(x), f(y))`.
+.	 @note    $unicodeunaware
+
+# 832	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/BooleanUtils.java	1116
+.	<pre>
+.	  BooleanUtils.toStringYesNo(true)   = "yes"
+>	  BooleanUtils.toStringYesNo(false)  = "no"
+.	</pre>
+
+# 837	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/parser.ts	8624
+.	import { type } from "mod";          - isTypeOnly: false,   name: type
+>	import { type as } from "mod";       - isTypeOnly: true,    name: as
+.	import { type as as } from "mod";    - isTypeOnly: false,   name: as,    propertyName: type
+.	import { type as as as } from "mod"; - isTypeOnly: true,    name: as,    propertyName: as
+
+# 841	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/EnumUtils.java	234
+.	@param <E>         the type of the enumeration
+.	@param enumClass   the class of the enum to query, not null
+>	@param enumName    the enum name, null returns null
+.	@return the enum, null if not found
+.	@since 3.8
+
+# 845	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Queues.java	439
+.	{@snippet :
+.	Queue<E> queue = Queues.synchronizedQueue(MinMaxPriorityQueue.<E>create());
+.	...
+.	queue.add(element);  // Needn't be in synchronized block
+>	...
+.	synchronized (queue) {  // Must synchronize on queue!
+.	  Iterator<E> i = queue.iterator(); // Must be in synchronized block
+.	  while (i.hasNext()) {
+.	    foo(i.next());
+.	  }
+.	}
+.	}
+
+# 847	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/utilities.ts	7791
+.	Try strictly parsing first, then fall back to our (slower)
+.	parser that is resilient to comments/trailing commas.
+>	package.json files should never have these, but we
+.	have no way to communicate these issues in the first place.
+
+# 861	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/Validate.java	724
+.	@param <T> the array type
+.	@param array  the array to check, validated not null by this method
+.	@param message  the {@link String#format(String, Object...)} exception message if invalid, not null
+.	@param values  the optional values for the formatted exception message, null array not recommended
+.	@return the validated array (never {@code null} method for chaining)
+>	@throws NullPointerException if the array is {@code null}
+.	@throws IllegalArgumentException if an element is {@code null}
+.	@see #noNullElements(Object[])
+
+# 874	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/concurrent/BatchingExecutor.scala	67
+.	{{{
+.	 final override def submitAsync(runnable: Runnable): Unit =
+>	   super[SuperClass].execute(runnable) // To prevent reentrancy into `execute`
+
+# 885	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/math/Equiv.scala	141
+.	@define floatEquiv Because the behaviour of `Float`s specified by IEEE is
+>	                   not consistent with behaviors required of an equivalence
+.	                   relation for `NaN` (it is not reflexive), there are two
+.	                   equivalences defined for `Float`: `StrictEquiv`, which
+.	                   is reflexive, and `IeeeEquiv`, which is consistent
+.	                   with IEEE spec and floating point operations defined in
+.	                   [[scala.math]].
+
+# 893	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/exception/ExceptionContext.java	45
+>	@param label  the label of the item to add, {@code null} not recommended
+.	@param value  the value of item to add, may be {@code null}
+.	@return {@code this}, for method chaining, not {@code null}
+
+# 912	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/cache/CacheLoader.java	45
+.	{@snippet :
+.	CacheLoader<Key, Graph> loader = new CacheLoader<Key, Graph>() {
+.	  public Graph load(Key key) throws AnyException {
+.	    return createExpensiveGraph(key);
+.	  }
+.	};
+>	LoadingCache<Key, Graph> cache = CacheBuilder.newBuilder().build(loader);
+.	}
+
+# 927	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/HashCodeBuilder.java	269
+.	@param initialNonZeroOddNumber
+.	           a non-zero, odd number used as the initial value. This will be the returned
+>	           value if no fields are found to include in the hash code
+.	@param multiplierNonZeroOddNumber
+.	           a non-zero, odd number used as the multiplier
+.	@param object
+.	           the Object to create a {@code hashCode} for
+.	@param testTransients
+.	           whether to include transient fields
+.	@return int hash code
+.	@throws NullPointerException
+.	            if the Object is {@code null}
+.	@throws IllegalArgumentException
+.	            if the number is zero or even
+
+# 933	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/ref/WeakReference.scala	18
+.	A wrapper class for java.lang.ref.WeakReference
+.	The new functionality is (1) results are Option values, instead of using null.
+>	(2) There is an extractor that maps the weak reference itself into an option.
+
+# 954	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/util/matching/Regex.scala	420
+.	Return an optional first match of this `Regex` in the given character sequence,
+>	or None if it does not exist.
+
+# 958	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/noinline.scala	31
+>	 def t1 = f1(1)              // inlined if possible
+.	 def t2 = f2(1)              // not inlined
+.	 def t3 = f3(1)              // may be inlined (the inliner heuristics can select the callsite)
+.	 def t4 = f1(1): @noinline   // not inlined (override at callsite)
+.	 def t5 = f2(1): @inline     // inlined if possible (override at callsite)
+.	 def t6 = f3(1): @inline     // inlined if possible
+.	 def t7 = f3(1): @noinline   // not inlined
+.	}
+.	}}}
+
+# 959	art	plain	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/JobSupport.kt	57
+.	   +---------+       +---------+                          }
+.	   | EMPTY_N | ----> | EMPTY_A | ----+                    } Empty states
+.	   +---------+       +---------+     |                    }
+.	        |  |           |     ^       |    +----------+
+.	        |  |           |     |       +--> |  FINAL_* |
+.	        |  |           V     |       |    +----------+
+.	        |  |         +---------+     |                    }
+.	        |  |         | SINGLE  | ----+                    } JobNode states
+.	        |  |         +---------+     |                    }
+.	        |  |              |          |                    }
+>	        |  |              V          |                    }
+.	        |  |         +---------+     |                    }
+.	        |  +-------> | SINGLE+ | ----+                    }
+.	        |            +---------+     |                    }
+.	        |                 |          |
+.	        V                 V          |
+.	   +---------+       +---------+     |                    }
+.	   | LIST_N  | ----> | LIST_A  | ----+                    } [Inactive]NodeList states
+.	   +---------+       +---------+     |                    }
+.	      |   |             |   |        |
+.	      |   |    +--------+   |        |
+.	      |   |    |            V        |
+.	      |   |    |    +------------+   |   +------------+   }
+.	      |   +-------> | COMPLETING | --+-- | CANCELLING |   } Finishing states
+.	      |        |    +------------+       +------------+   }
+.	      |        |         |                    ^
+.	      |        |         |                    |
+.	      +--------+---------+--------------------+
+
+# 963	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/ArrayOps.scala	1123
+.	@return   A new array containing pairs consisting of all elements of this array paired with their index.
+>	          Indices start at `0`.
+
+# 974	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/WordUtils.java	379
+.	<pre>
+>	WordUtils.uncapitalize(null, *)            = null
+.	WordUtils.uncapitalize("", *)              = ""
+.	WordUtils.uncapitalize(*, null)            = *
+.	WordUtils.uncapitalize(*, new char[0])     = *
+.	WordUtils.uncapitalize("I AM.FINE", {'.'}) = "i AM.fINE"
+.	</pre>
+
+# 980	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/CharUtils.java	388
+.	<pre>
+.	  CharUtils.toIntValue('3')  = 3
+>	  CharUtils.toIntValue(null) throws IllegalArgumentException
+.	  CharUtils.toIntValue('A')  throws IllegalArgumentException
+.	</pre>
+
+# 984	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/BooleanUtils.java	724
+.	<pre>
+.	  // N.B. case is not significant
+.	  BooleanUtils.toBooleanObject(null)    = null
+.	  BooleanUtils.toBooleanObject("true")  = Boolean.TRUE
+.	  BooleanUtils.toBooleanObject("T")     = Boolean.TRUE // i.e. T[RUE]
+.	  BooleanUtils.toBooleanObject("false") = Boolean.FALSE
+.	  BooleanUtils.toBooleanObject("f")     = Boolean.FALSE // i.e. f[alse]
+.	  BooleanUtils.toBooleanObject("No")    = Boolean.FALSE
+.	  BooleanUtils.toBooleanObject("n")     = Boolean.FALSE // i.e. n[o]
+.	  BooleanUtils.toBooleanObject("on")    = Boolean.TRUE
+.	  BooleanUtils.toBooleanObject("ON")    = Boolean.TRUE
+.	  BooleanUtils.toBooleanObject("off")   = Boolean.FALSE
+.	  BooleanUtils.toBooleanObject("oFf")   = Boolean.FALSE
+.	  BooleanUtils.toBooleanObject("yes")   = Boolean.TRUE
+.	  BooleanUtils.toBooleanObject("Y")     = Boolean.TRUE // i.e. Y[ES]
+>	  BooleanUtils.toBooleanObject("1")     = Boolean.TRUE
+.	  BooleanUtils.toBooleanObject("0")     = Boolean.FALSE
+.	  BooleanUtils.toBooleanObject("blue")  = null
+.	  BooleanUtils.toBooleanObject("true ") = null // trailing space (too long)
+.	  BooleanUtils.toBooleanObject("ono")   = null // does not match on or no
+.	</pre>
+
+# 1007	data	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/nn/__init__.py	7
+>	    https://www.apache.org/licenses/LICENSE-2.0
+
+# 1008	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Queues.java	288
+.	@param q the blocking queue to be drained
+.	@param buffer where to add the transferred elements
+.	@param numElements the number of elements to be waited for
+.	@param timeout how long to wait before giving up
+.	@return the number of elements transferred
+>	@throws InterruptedException if interrupted while waiting
+.	@since 28.0 (but only since 33.4.0 in the Android flavor)
+
+# 1009	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/deprecations.py	35
+>	from jax._src.deprecations import deprecation_getattr as _deprecation_getattr
+.	__getattr__ = _deprecation_getattr(__name__, _deprecations)
+.	del _deprecation_getattr
+
+# 1010	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/codefixes/convertToAsyncFunction.ts	703
+>	function f() {                       | async function f() {
+.	    return foo().then(res => {       |     const res = await foo();
+.	      if (res.ok) {                  |     if (res.ok) {
+.	        return 1;                    |         return 1;
+.	      }                              |     }
+.	      else {                         |     else {
+.	        if (res.buffer.length > 5) { |         if (res.buffer.length > 5) {
+.	          return 2;                  |             return 2;
+.	        }                            |         }
+.	        else {                       |         else {
+.	            return 3;                |             return 3;
+.	        }                            |         }
+.	      }                              |     }
+.	    });                              | }
+.	}                                    |
+
+# 1024	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/reflect/ClassManifestDeprecatedApis.scala	191
+.	ClassManifest for the class type `clazz`, where `clazz` is
+.	a top-level or static class.
+.	@note This no-prefix, no-arguments case is separate because we
+.	      it's called from ScalaRunTime.boxArray itself. If we
+>	      pass varargs as arrays into this, we get an infinitely recursive call
+.	      to boxArray. (Besides, having a separate case is more efficient)
+
+# 1032	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Seq.scala	771
+.	 @see [[scala.math.Ordering]]
+.	 @param   f the transformation function mapping elements
+.	          to some other domain `B`.
+.	 @param   ord the ordering assumed on domain `B`.
+.	 @tparam  B the target type of the transformation `f`, and the type where
+>	          the ordering `ord` is defined.
+.	 @return  a $coll consisting of the elements of this $coll
+.	          sorted according to the ordering where `x < y` if
+.	          `ord.lt(f(x), f(y))`.
+
+# 1038	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/codefixes/convertToAsyncFunction.ts	705
+.	function f() {                       | async function f() {
+.	    return foo().then(res => {       |     const res = await foo();
+>	      if (res.ok) {                  |     if (res.ok) {
+.	        return 1;                    |         return 1;
+.	      }                              |     }
+.	      else {                         |     else {
+.	        if (res.buffer.length > 5) { |         if (res.buffer.length > 5) {
+.	          return 2;                  |             return 2;
+.	        }                            |         }
+.	        else {                       |         else {
+.	            return 3;                |             return 3;
+.	        }                            |         }
+.	      }                              |     }
+.	    });                              | }
+.	}                                    |
+
+# 1046	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/IterableOnce.scala	895
+.	@param    op      A binary operator.
+.	@tparam   B       The result type of the binary operator, a supertype of `A`.
+>	@return           The result of applying `op` to all elements of this $coll, going
+.	                  right to left.
+.	@throws UnsupportedOperationException if this $coll is empty.
+
+# 1049	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Short.scala	456
+>	Transform a value type into a boxed reference type.
+
+# 1052	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Array.scala	672
+.	@param    i   the index
+.	@return       the element at the given index
+>	@throws       ArrayIndexOutOfBoundsException if `i < 0` or `length <= i`
+
+# 1064	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/concurrent/BackgroundInitializer.java	51
+.	<pre>
+.	MyBackgroundInitializer initializer = new MyBackgroundInitializer();
+>	initializer.start();
+.	// Now do some other things. Initialization runs in a parallel thread
+.	...
+.	// Wait for the end of initialization and access the result object
+.	Object result = initializer.get();
+.	</pre>
+
+# 1070	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/generators.ts	1827
+.	[source]
+.	     switch (x) {
+.	         case a:
+.	             /*caseStatements*/
+.	         case b:
+>	             /*caseStatements*/
+.	         default:
+.	             /*defaultStatements*/
+.	     }
+
+# 1073	prose	doc	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/flow/operators/Delay.kt	245
+>	Returns a flow that emits only the latest value emitted by the original flow during the given sampling [period][periodMillis].
+
+# 1093	prose	doc	github.com/swiftlang/swift-testing@ba0861fb203553caf2e21dd0479d2c0169307021:Sources/_TestingInternals/ExecutablePath.cpp	20
+.	At process start (before `main()` is called), capture the current working
+>	directory.
+
+# 1103	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ArrayUtils.java	9150
+>	@param array  a {@link Float} array, may be {@code null}
+.	@param valueForNull  the value to insert if {@code null} found
+.	@return a {@code float} array, {@code null} if null array input
+
+# 1112	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Factory.scala	174
+.	Produces a four-dimensional $coll containing the results of some element computation a number of times.
+.	@param   n1  the number of elements in the 1st dimension
+>	@param   n2  the number of elements in the 2nd dimension
+.	@param   n3  the number of elements in the 3rd dimension
+.	@param   n4  the number of elements in the 4th dimension
+.	@param   elem the element computation
+.	@return  A $coll that contains the results of `n1 x n2 x n3 x n4` evaluations of `elem`.
+
+# 1114	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/inline.scala	38
+.	 def t1 = f1(1)              // inlined if possible
+.	 def t2 = f2(1)              // not inlined
+.	 def t3 = f3(1)              // may be inlined (the inliner heuristics can select the callsite)
+.	 def t4 = f1(1): @noinline   // not inlined (override at callsite)
+>	 def t5 = f2(1): @inline     // inlined if possible (override at callsite)
+.	 def t6 = f3(1): @inline     // inlined if possible
+.	 def t7 = f3(1): @noinline   // not inlined
+.	}
+.	}}}
+
+# 1128	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/StrBuilder.java	2951
+.	@param startIndex  the start index, inclusive, must be valid
+.	@param endIndex  the end index, exclusive, must be valid except that
+>	 if too large it is treated as end of string
+.	@return a new array that holds part of the contents of the builder
+.	@throws IndexOutOfBoundsException if startIndex is invalid,
+.	 or if endIndex is invalid (but endIndex greater than size is valid)
+
+# 1136	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/primitives/Longs.java	147
+.	@param array the array to search for the sequence {@code target}
+>	@param target the array to search for as a sub-sequence of {@code array}
+
+# 1141	code	doc	github.com/square/okio@9403a094ac98d5a6ba8bad4ec3301399796fad67:okio/src/commonMain/kotlin/okio/Utf8.kt	51
+.	<table border="1" cellspacing="0" cellpadding="3" summary="">
+.	<tr>
+.	<th></th>
+.	<th>[ByteString]</th>
+.	<th>[Buffer], [BufferedSink], [BufferedSource]</th>
+.	</tr>
+.	<tr>
+.	<td>Encode a string</td>
+.	<td>[ByteString.encodeUtf8]</td>
+.	<td>[BufferedSink.writeUtf8]</td>
+.	</tr>
+.	<tr>
+.	<td>Encode a code point</td>
+.	<td></td>
+.	<td>[BufferedSink.writeUtf8CodePoint]</td>
+.	</tr>
+.	<tr>
+.	<td>Decode a string</td>
+.	<td>[ByteString.utf8]</td>
+.	<td>[BufferedSource.readUtf8], [BufferedSource.readUtf8]</td>
+.	</tr>
+.	<tr>
+.	<td>Decode a code point</td>
+.	<td></td>
+.	<td>[BufferedSource.readUtf8CodePoint]</td>
+.	</tr>
+.	<tr>
+.	<td>Decode until the next `\r\n` or `\n`</td>
+.	<td></td>
+.	<td>[BufferedSource.readUtf8LineStrict],
+>	[BufferedSource.readUtf8LineStrict]</td>
+.	</tr>
+.	<tr>
+.	<td>Decode until the next `\r\n`, `\n`, or `EOF`</td>
+.	<td></td>
+.	<td>[BufferedSource.readUtf8Line]</td>
+.	</tr>
+.	<tr>
+.	<td>Measure the bytes in a UTF-8 string</td>
+.	<td colspan="2">[Utf8.size], [Utf8.size]</td>
+.	</tr>
+.	</table>
+
+# 1147	art	plain	github.com/square/okio@9403a094ac98d5a6ba8bad4ec3301399796fad67:okio/src/jvmMain/kotlin/okio/AsyncTimeout.kt	285
+.	                                      .-------------.
+.	                                      |             |
+.	           .------------ exit() ------|  CANCELED   |
+.	           |                          |             |
+.	           |                          '-------------'
+>	           |                                 ^
+.	           |                                 |  cancel()
+.	           v                                 |
+.	    .-------------.                   .-------------.
+.	    |             |---- enter() ----->|             |
+.	    |    IDLE     |                   |  IN QUEUE   |
+.	    |             |<---- exit() ------|             |
+.	    '-------------'                   '-------------'
+.	           ^                                 |
+.	           |                                 |  time out
+.	           |                                 v
+.	           |                          .-------------.
+.	           |                          |             |
+.	           '------------ exit() ------|  TIMED OUT  |
+.	                                      |             |
+.	                                      '-------------'
+
+# 1148	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/annotation/switch.scala	23
+.	An annotation to be applied to a match expression.  If present,
+.	 the compiler will verify that the match has been compiled to a
+.	 [[https://docs.oracle.com/javase/specs/jvms/se7/html/jvms-3.html#jvms-3.10 tableswitch or lookupswitch]]
+.	 and issue a warning if it instead compiles into a series of conditional expressions.
+.	 Example usage:
+.	{{{
+.	  val Constant = 'Q'
+.	  def tokenMe(ch: Char) = (ch: @switch) match {
+>	    case ' ' | '\t' | '\n'  => 1
+.	    case 'A' | 'Z' | '$'    => 2
+.	    case '5' | Constant     => 3  // a non-literal may prevent switch generation: this would not compile
+.	    case _                  => 4
+.	  }
+.	}}}
+
+# 1153	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/parser.ts	8431
+>	import id
+
+# 1195	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/math/LongMath.java	808
+>	@throws IllegalArgumentException if {@code n < 0}, {@code k < 0}, or {@code k > n}
+
+# 1205	art	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/experimental/pallas/ops/gpu/ragged_dot_mgpu.py	213
+>	 4  |                       Store 1 row                       |
+
+# 1216	art	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/SmoothRateLimiter.java	154
+.	<pre>
+.	         ^ throttling
+.	         |
+.	   cold  +                  /
+.	interval |                 /.
+.	         |                / .
+.	         |               /  .   ← "warmup period" is the area of the trapezoid between
+.	         |              /   .     thresholdPermits and maxPermits
+>	         |             /    .
+.	         |            /     .
+.	         |           /      .
+.	  stable +----------/  WARM .
+.	interval |          .   UP  .
+.	         |          . PERIOD.
+.	         |          .       .
+.	       0 +----------+-------+--------------→ storedPermits
+.	         0 thresholdPermits maxPermits
+.	</pre>
+
+# 1218	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/CharSequenceUtils.java	352
+.	@param cs  the specified subsequence, null returns null
+.	@param start  the start index, inclusive, valid
+.	@return a new subsequence, may be null
+.	@throws IndexOutOfBoundsException if {@code start} is negative or if
+>	 {@code start} is greater than {@code length()}
+
+# 1228	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Char.scala	297
+.	Returns the bitwise AND of this value and `x`.
+.	@example {{{
+.	(0xf0 & 0xaa) == 0xa0
+.	// in binary:   11110000
+.	//            & 10101010
+>	//              --------
+.	//              10100000
+.	}}}
+
+# 1229	code	plain	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/runtime/AbstractPartialFunction.scala	31
+.	this method must be overridden for better performance,
+.	for backwards compatibility, fall back to the one inherited from PartialFunction
+.	this assumes the old-school partial functions override the apply method, though
+>	override def applyOrElse[A1 <: T1, B1 >: R](x: A1, default: A1 => B1): B1 = ???
+
+# 1232	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/factory/emitHelpers.ts	1105
+.	The __generator helper understands a limited set of instructions:
+.	 0: next(value?)     - Start or resume the generator with the specified value.
+.	 1: throw(error)     - Resume the generator with an exception. If the generator is
+.	                       suspended inside of one or more protected regions, evaluates
+.	                       any intervening finally blocks between the current label and
+.	                       the nearest catch block or function boundary. If uncaught, the
+.	                       exception is thrown to the caller.
+.	 2: return(value?)   - Resume the generator as if with a return. If the generator is
+.	                       suspended inside of one or more protected regions, evaluates any
+.	                       intervening finally blocks.
+.	 3: break(label)     - Jump to the specified label. If the label is outside of the
+.	                       current protected region, evaluates any intervening finally
+.	                       blocks.
+.	 4: yield(value?)    - Yield execution to the caller with an optional value. When
+.	                       resumed, the generator will continue at the next label.
+.	 5: yield*(value)    - Delegates evaluation to the supplied iterator. When
+.	                       delegation completes, the generator will continue at the next
+.	                       label.
+>	 6: catch(error)     - Handles an exception thrown from within the generator body. If
+.	                       the current label is inside of one or more protected regions,
+.	                       evaluates any intervening finally blocks between the current
+.	                       label and the nearest catch block or function boundary. If
+.	                       uncaught, the exception is thrown to the caller.
+.	 7: endfinally       - Ends a finally block, resuming the last instruction prior to
+.	                       entering a finally block.
+
+# 1234	art	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/moduleSpecifiers.ts	664
+.	     packages/a/
+.	       package.json
+>	       index.ts --------
+.	     packages/b/        | (path crosses package.json)
+.	       package.json     |
+.	       component.ts <---
+
+# 1237	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/base/Converter.java	46
+.	<ol>
+.	  <li>{@code stringConverter().convert("1.00")} returns the {@code Double} value {@code 1.0}
+>	  <li>{@code stringConverter().reverse().convert(1.0)} returns the string {@code "1.0"} --
+.	      <i>not</i> the same string ({@code "1.00"}) we started with
+.	</ol>
+
+# 1239	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Array.scala	388
+.	@param   n1  the number of elements in the 1st dimension
+.	@param   n2  the number of elements in the 2nd dimension
+>	@param   elem the element computation
+
+# 1249	data	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ArrayUtils.java	876
+.	@param array1  the first array whose elements are added to the new array.
+.	@param array2  the second array whose elements are added to the new array.
+.	@return The new byte[] array or {@code null}.
+>	@since 2.1
+
+# 1262	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/time/FastDateFormat.java	196
+.	@param dateStyle  date style: FULL, LONG, MEDIUM, or SHORT
+.	@param timeStyle  time style: FULL, LONG, MEDIUM, or SHORT
+.	@param locale  optional locale, overrides system locale
+.	@return a localized standard date/time formatter
+.	@throws IllegalArgumentException if the Locale has no date/time
+>	 pattern defined
+.	@since 2.1
+
+# 1265	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/deprecations.py	42
+.	Note that type checkers such as Pyrefly will not know about the deprecated
+.	names. If it is desirable that a deprecated name is known to the type checker,
+.	add:
+>	import typing
+.	if typing.TYPE_CHECKING:
+.	  from jax._src.interpreters.pxla import (
+.	    Mesh as Mesh,
+.	  )
+.	del typing
+
+# 1266	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/Buffer.scala	89
+.	@param idx     the index where a new element will be inserted.
+>	@param elems   the iterable object providing all elements to insert.
+.	@throws IndexOutOfBoundsException if `idx` is out of bounds.
+
+# 1267	art	plain	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/flow/SharedFlow.kt	338
+.	             buffered values
+.	        /-----------------------\
+.	                     replayCache      queued emitters
+.	                     /----------\/----------------------\
+.	    +---+---+---+---+---+---+---+---+---+---+---+---+---+---+---+---+
+.	    |   | 1 | 2 | 3 | 4 | 5 | 6 | E | E | E | E | E | E |   |   |   |
+.	    +---+---+---+---+---+---+---+---+---+---+---+---+---+---+---+---+
+.	          ^           ^           ^                      ^
+.	          |           |           |                      |
+.	         head         |      head + bufferSize     head + totalSize
+.	          |           |           |
+.	index of the slowest  |    index of the fastest
+.	 possible collector   |     possible collector
+>	          |           |
+.	          |     replayIndex == new collector's index
+.	          \---------------------- /
+.	     range of possible minCollectorIndex
+
+# 1277	data	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/math/ParametricNullness.java	52
+.	<ul>
+.	  <li>methods whose return type is a type variable but which can never return {@code null},
+.	      typically because the type forbids nullable type arguments: For example, {@code
+.	      ImmutableList.get} returns {@code E}, but that value is never {@code null}. (Accordingly,
+.	      {@code ImmutableList} is declared to forbid {@code ImmutableList<@Nullable String>}.)
+.	  <li>methods whose return type is a type variable but which can return {@code null} regardless
+.	      of the type argument supplied by the user of the class: For example, {@code
+.	      ImmutableMap.get} returns {@code @Nullable E} because the method can return {@code null}
+.	      even on an {@code ImmutableMap<K, @NonNull String>}.
+>	</ul>
+
+# 1284	code	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/testing/vortex/java_driver/src/main/java/Main.java	141
+>	`debits_posted`
+
+# 1289	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/util/ChainingOps.scala	36
+.	 @param f      the function to apply to the value.
+>	 @tparam U     the result type of the function `f`.
+.	 @return       the original value `self`.
+
+# 1291	prose	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/pallas/mosaic_gpu/interpret/jaxpr_interpret.py	863
+>	Skip `eqn.primitive.bind` since `eqn.primitive` only produces
+.	floating-point values. It is safe to populate `out` with avals
+.	since mapping `env.write_many` over `out` (in `self.interpret`) below
+.	only relies on the shape and dtype (for writing `Placeholder`s).
+
+# 1298	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/tuple/Triple.java	42
+>	Serialization version
+
+# 1303	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/StringUtils.java	730
+.	<pre>
+.	StringUtils.chomp(null, *)         = null
+.	StringUtils.chomp("", *)           = ""
+>	StringUtils.chomp("foobar", "bar") = "foo"
+.	StringUtils.chomp("foobar", "baz") = "foobar"
+.	StringUtils.chomp("foo", "foo")    = ""
+.	StringUtils.chomp("foo ", "foo")   = "foo "
+.	StringUtils.chomp(" foo", "foo")   = " "
+.	StringUtils.chomp("foo", "foooo")  = "foo"
+.	StringUtils.chomp("foo", "")       = "foo"
+.	StringUtils.chomp("foo", null)     = "foo"
+.	</pre>
+
+# 1304	art	plain	github.com/apple/swift-collections@1fafba0208bc3daf47ecd707fc41d2f40c4337e7:Sources/DequeModule/Deque/Deque._UnsafeHandle.swift	786
+.	  0) ....ABCD.̲.̲.̲EFGH..   EF.̲.̲.̲GH........ABCD   .̲.̲.̲E..........ABCD.̲.̲   .̲.̲.̲EF........ABCD .̲.̲.̲DE.......ABC
+>	  1) ....ABCDE̲F̲G̲H.....   EFG̲H̲.̲..........ABCD   .̲.̲.̲...........ABCDE̲.̲   E̲F̲.̲..........ABCD D̲E̲.̲.........ABC
+
+# 1308	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/legacyDecorators.ts	249
+.	 @dec                            | let C = class C {
+.	 class C {                       | }
+>	 }                               | C = __decorate([dec], C);
+
+# 1315	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Long.scala	306
+.	Returns the bitwise AND of this value and `x`.
+.	@example {{{
+.	(0xf0 & 0xaa) == 0xa0
+.	// in binary:   11110000
+.	//            & 10101010
+.	//              --------
+>	//              10100000
+.	}}}
+
+# 1317	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/math/BigIntegerMath.java	64
+>	@throws IllegalArgumentException if {@code x <= 0}
+.	@since 20.0
+
+# 1333	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/Seq.scala	51
+.	@param idx      the index of the element to replace.
+>	@param elem     the new value.
+.	@throws   IndexOutOfBoundsException if the index is not valid.
+
+# 1348	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/time/FastDatePrinter.java	508
+>	@param colon add colon between HH and MM in the output if {@code true}
+
+# 1349	art	plain	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/sync/Semaphore.kt	106
+.	  +------+ `acquire` suspends   +------+   `release` tries    +--------+                    // if `cont.tryResume(..)` succeeds, then
+.	  | NULL | -------------------> | cont | -------------------> | PERMIT | (cont RETRIEVED)   // the corresponding `acquire` operation gets
+.	  +------+                      +------+   to resume `cont`   +--------+                    // a permit and the `release` one completes.
+.	     |                             |
+>	     |                             | `acquire` request is cancelled and the continuation is
+.	     | `release` comes             | replaced with a special `CANCEL` token to avoid memory leaks
+.	     | to the slot before          V
+.	     | `acquire` and puts    +-----------+   `release` has    +--------+
+.	     | a permit into the     | CANCELLED | -----------------> | PERMIT | (RElEASE FAILED)
+.	     | slot, waiting for     +-----------+        failed      +--------+
+.	     | `acquire` after
+.	     | that.
+.	     |
+.	     |           `acquire` gets   +-------+
+.	     |        +-----------------> | TAKEN | (ELIMINATION HAPPENED)
+.	     V        |    the permit     +-------+
+.	 +--------+   |
+.	 | PERMIT | -<
+.	 +--------+  |
+.	             |  `release` has waited a bounded time,   +--------+
+.	             +---------------------------------------> | BROKEN | (BOTH RELEASE AND ACQUIRE FAILED)
+.	                    but `acquire` has not come         +--------+
+
+# 1353	prose	plain	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/runtime/StructuralCallSite.scala	6
+>	Licensed under Apache License 2.0
+.	(http://www.apache.org/licenses/LICENSE-2.0).
+
+# 1356	art	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/SmoothRateLimiter.java	153
+.	<pre>
+.	         ^ throttling
+.	         |
+.	   cold  +                  /
+.	interval |                 /.
+.	         |                / .
+.	         |               /  .   ← "warmup period" is the area of the trapezoid between
+>	         |              /   .     thresholdPermits and maxPermits
+.	         |             /    .
+.	         |            /     .
+.	         |           /      .
+.	  stable +----------/  WARM .
+.	interval |          .   UP  .
+.	         |          . PERIOD.
+.	         |          .       .
+.	       0 +----------+-------+--------------→ storedPermits
+.	         0 thresholdPermits maxPermits
+.	</pre>
+
+# 1357	code	plain	github.com/Vonage/vonage-dotnet-sdk@3b916a54f9bd8870d203d63925cde707f4a0b64f:Vonage/PemParse.cs	260
+.	try
+.	{
+.	   //should have b64 encrypted RSA key now
+.	   binkey = Convert.FromBase64String(encryptedstr);
+.	}
+.	catch (FormatException)
+.	{
+.	   // bad b64 data.
+>	   return null;
+.	}
+
+# 1360	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/reflect/ParametricNullness.java	66
+.	<p>This annotation is a temporary hack. We will remove it after <a
+>	href="https://github.com/google/guava/issues/6126#issuecomment-1203145963">tools no longer need
+.	it</a>.
+
+# 1361	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/math/NumberUtils.java	1517
+.	<pre>
+>	  NumberUtils.toInt(null, 1) = 1
+.	  NumberUtils.toInt("", 1)   = 1
+.	  NumberUtils.toInt("1", 0)  = 1
+.	</pre>
+
+# 1372	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/math/LongMath.java	257
+.	Returns {@code b} to the {@code k}th power. Even if the result overflows, it will be equal to
+.	{@code BigInteger.valueOf(b).pow(k).longValue()}. This implementation runs in {@code O(log k)}
+>	time.
+
+# 1375	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Byte.scala	229
+.	Returns the bitwise OR of this value and `x`.
+.	@example {{{
+.	(0xf0 | 0xaa) == 0xfa
+.	// in binary:   11110000
+>	//            | 10101010
+.	//              --------
+.	//              11111010
+.	}}}
+
+# 1407	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/checker.ts	50501
+.	Gets the property symbol corresponding to the property in destructuring assignment
+.	'property1' from
+>	    for ( { property1: a } of elems) {
+.	    }
+.	'property1' at location 'a' from:
+.	    [a] = [ property1, property2 ]
+
+# 1415	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/primitives/Shorts.java	84
+.	@param value any value in the range of the {@code short} type
+.	@return the {@code short} value that equals {@code value}
+.	@throws IllegalArgumentException if {@code value} is greater than {@link Short#MAX_VALUE} or
+>	    less than {@link Short#MIN_VALUE}
+
+# 1424	table	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Range.java	62
+.	<table>
+.	<caption>Range Types</caption>
+.	<tr><th>Notation        <th>Definition               <th>Factory method
+.	<tr><td>{@code (a..b)}  <td>{@code {x | a < x < b}}  <td>{@link Range#open open}
+.	<tr><td>{@code [a..b]}  <td>{@code {x | a <= x <= b}}<td>{@link Range#closed closed}
+.	<tr><td>{@code (a..b]}  <td>{@code {x | a < x <= b}} <td>{@link Range#openClosed openClosed}
+.	<tr><td>{@code [a..b)}  <td>{@code {x | a <= x < b}} <td>{@link Range#closedOpen closedOpen}
+.	<tr><td>{@code (a..+∞)} <td>{@code {x | x > a}}      <td>{@link Range#greaterThan greaterThan}
+>	<tr><td>{@code [a..+∞)} <td>{@code {x | x >= a}}     <td>{@link Range#atLeast atLeast}
+.	<tr><td>{@code (-∞..b)} <td>{@code {x | x < b}}      <td>{@link Range#lessThan lessThan}
+.	<tr><td>{@code (-∞..b]} <td>{@code {x | x <= b}}     <td>{@link Range#atMost atMost}
+.	<tr><td>{@code (-∞..+∞)}<td>{@code {x}}              <td>{@link Range#all all}
+.	</table>
+
+# 1436	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ClassUtils.java	944
+.	@param cls the class to get the short name for.
+.	@return the class name without the package name or an empty string. If the class is an inner class then the returned
+>	        value will contain the outer class or classes separated with {@code .} (dot) character.
+
+# 1443	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/base/Verify.java	440
+>	@since 23.1 (varargs overload since 17.0)
+
+# 1445	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/EqualsBuilder.java	256
+>	@param lhs  {@code this} object
+.	@param rhs  the other object
+.	@param testTransients  whether to include transient fields
+.	@param reflectUpToClass  the superclass to reflect up to (inclusive),
+.	 may be {@code null}
+.	@param excludeFields  array of field names to exclude from testing
+.	@return {@code true} if the two Objects have tested equals.
+
+# 2004	art	plain	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/sync/Semaphore.kt	102
+>	  +------+ `acquire` suspends   +------+   `release` tries    +--------+                    // if `cont.tryResume(..)` succeeds, then
+.	  | NULL | -------------------> | cont | -------------------> | PERMIT | (cont RETRIEVED)   // the corresponding `acquire` operation gets
+.	  +------+                      +------+   to resume `cont`   +--------+                    // a permit and the `release` one completes.
+.	     |                             |
+.	     |                             | `acquire` request is cancelled and the continuation is
+.	     | `release` comes             | replaced with a special `CANCEL` token to avoid memory leaks
+.	     | to the slot before          V
+.	     | `acquire` and puts    +-----------+   `release` has    +--------+
+.	     | a permit into the     | CANCELLED | -----------------> | PERMIT | (RElEASE FAILED)
+.	     | slot, waiting for     +-----------+        failed      +--------+
+.	     | `acquire` after
+.	     | that.
+.	     |
+.	     |           `acquire` gets   +-------+
+.	     |        +-----------------> | TAKEN | (ELIMINATION HAPPENED)
+.	     V        |    the permit     +-------+
+.	 +--------+   |
+.	 | PERMIT | -<
+.	 +--------+  |
+.	             |  `release` has waited a bounded time,   +--------+
+.	             +---------------------------------------> | BROKEN | (BOTH RELEASE AND ACQUIRE FAILED)
+.	                    but `acquire` has not come         +--------+
+
+# 2005	table	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/jdk/javaapi/CollectionConverters.scala	65
+.	{{{
+.	  scala.collection.Seq         => java.util.List
+.	  scala.collection.mutable.Seq => java.util.List
+.	  scala.collection.Set         => java.util.Set
+>	  scala.collection.Map         => java.util.Map
+.	}}}
+
+# 2016	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/CompareToBuilder.java	108
+.	@param lhs  left-hand side object
+.	@param rhs  right-hand side object
+.	@param clazz  {@link Class} that defines fields to be compared
+.	@param builder  {@link CompareToBuilder} to append to
+.	@param useTransients  whether to compare transient fields
+>	@param excludeFields  fields to exclude
+
+# 2017	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/numpy/ufuncs.py	4202
+.	Step 3: Evaluate Q(t) via lax.polynomial:
+>	  sinc_sin = 1 + t * Q(t)         ~= sin(pi * r) / (pi * r)  (for n == 0)
+.	  num      = r + r * (t * Q(t))   ~= sin(pi * r) / pi        (for n != 0)
+
+# 2025	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/WordUtils.java	531
+.	@param str  the String to be word wrapped, may be null
+>	@param wrapLength  the column to wrap the words at, less than 1 is treated as 1
+.	@param newLineStr  the string to insert for a new line,
+.	 {@code null} uses the system property line separator
+.	@param wrapLongWords  true if long words (such as URLs) should be wrapped
+.	@return a line with newlines inserted, {@code null} if null input
+
+# 2027	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Product21.scala	35
+.	@param n number of the projection to be returned
+>	@return  same as `._(n+1)`, for example `productElement(0)` is the same as `._1`.
+.	@throws  IndexOutOfBoundsException if the `n` is out of range(n < 0 || n >= 21).
+
+# 2034	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/StringContext.scala	91
+.	@param `args` The arguments to be inserted into the resulting string.
+.	@throws IllegalArgumentException
+.	        if the number of `parts` in the enclosing `StringContext` does not exceed
+.	        the number of arguments `arg` by exactly 1.
+.	@throws StringContext.InvalidEscapeException
+.	        if a `parts` string contains a backslash (`\`) character
+.	        that does not start a valid escape sequence.
+.	@note   The Scala compiler may replace a call to this method with an equivalent, but more efficient,
+>	        use of a StringBuilder.
+
+# 2036	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/RegExUtils.java	374
+.	@param text  text to search and replace in, may be null
+.	@param regex  the regular expression pattern to which this string is to be matched
+.	@param replacement  the string to be substituted for the first match
+>	@return  the text with the first replacement processed,
+.	             {@code null} if null String input
+
+# 2040	table	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/StrTokenizer.java	64
+.	Tokenizes a string based on delimiters (separators)
+.	and supporting quoting and ignored character concepts.
+.	<p>
+.	This class can split a String into many smaller strings. It aims
+.	to do a similar job to {@link java.util.StringTokenizer StringTokenizer},
+.	however it offers much more control and flexibility including implementing
+.	the {@link ListIterator} interface. By default, it is set up
+.	like {@link StringTokenizer}.
+.	</p>
+.	<p>
+.	The input String is split into a number of <em>tokens</em>.
+.	Each token is separated from the next String by a <em>delimiter</em>.
+.	One or more delimiter characters must be specified.
+.	</p>
+.	<p>
+.	Each token may be surrounded by quotes.
+.	The <em>quote</em> matcher specifies the quote character(s).
+.	A quote may be escaped within a quoted section by duplicating itself.
+.	</p>
+.	<p>
+.	Between each token and the delimiter are potentially characters that need trimming.
+.	The <em>trimmer</em> matcher specifies these characters.
+.	One usage might be to trim whitespace characters.
+.	</p>
+.	<p>
+.	At any point outside the quotes there might potentially be invalid characters.
+.	The <em>ignored</em> matcher specifies these characters to be removed.
+.	One usage might be to remove new line characters.
+.	</p>
+.	<p>
+.	Empty tokens may be removed or returned as null.
+.	</p>
+.	<pre>
+>	"a,b,c"         - Three tokens "a","b","c"   (comma delimiter)
+.	" a, b , c "    - Three tokens "a","b","c"   (default CSV processing trims whitespace)
+.	"a, ", b ,", c" - Three tokens "a, " , " b ", ", c" (quoted text untouched)
+.	</pre>
+
+# 2043	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/StrSubstitutor.java	189
+.	@param <V> the type of the values in the map
+.	@param source  the source text containing the variables to substitute, null returns null
+.	@param valueMap  the map with the values, may be null
+>	@param prefix  the prefix of variables, not null
+.	@param suffix  the suffix of variables, not null
+.	@return the result of the replace operation
+.	@throws IllegalArgumentException if the prefix or suffix is null
+
+# 2044	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/namedEvaluation.ts	335
+.	14.3.3.3 RS: KeyedBindingInitialization
+.	  SingleNameBinding : BindingIdentifier Initializer?
+.	    ...
+.	    4. If |Initializer| is present and _v_ is *undefined*, then
+>	       a. If IsAnonymousFunctionDefinition(|Initializer|) is *true*, then
+.	          i. Set _v_ to ? NamedEvaluation of |Initializer| with argument _bindingId_.
+.	    ...
+
+# 2045	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/codefixes/convertFunctionToEs6Class.ts	167
+>	a: function() {}
+
+# 2051	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Int.scala	37
+.	Returns the bitwise negation of this value.
+>	@example {{{
+.	~5 == -6
+.	// in binary: ~00000101 ==
+.	//             11111010
+.	}}}
+
+# 2052	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/escape/Escaper.java	81
+.	@param string the literal string to be escaped
+>	@return the escaped form of {@code string}
+.	@throws NullPointerException if {@code string} is null
+.	@throws IllegalArgumentException if {@code string} contains badly formed UTF-16 or cannot be
+.	    escaped for any other reason
+
+# 2060	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/lax/lgamma.py	676
+.	Degree-20 Sollya fpminimax polynomial for (ln(1 + f) - (f - f^2/2 + f^3/3)) / f^4
+.	on f = m - 1 in [sqrt(2)/2 - 1, sqrt(2) - 1], stored in ascending powers of f.
+.	Generated with Sollya:
+.	  prec = 300!;
+.	  p = fpminimax(log1p(x),
+.	      [|4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24|],
+.	      [|D...|], [sqrt(2)/2 - 1; sqrt(2) - 1], relative, floating,
+>	      x - 0.5 * x^2 + (1/3) * x^3);
+.	  for i from 4 to 24 do print(double(coeff(p, i)));
+
+# 2067	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/MapMakerInternalMap.java	231
+>	<p>This method is intended to only be used by the internal implementation of {@link Interners},
+.	since a map of dummy values is the exact use case there.
+
+# 2070	prose	plain	github.com/apple/swift-collections@1fafba0208bc3daf47ecd707fc41d2f40c4337e7:Sources/OrderedCollections/OrderedSet/OrderedSet+Partial SetAlgebra union.swift	3
+>	This source file is part of the Swift Collections open source project
+
+# 2071	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/BooleanUtils.java	955
+.	@param bool  the to convert
+.	@param trueValue  the value to return if {@code true}, may be {@code null}
+>	@param falseValue  the value to return if {@code false}, may be {@code null}
+.	@return the appropriate value
+
+# 2075	art	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/graph/Traverser.java	305
+.	{@snippet :
+.	b ---- a ---- d
+>	|      |
+.	|      |
+.	e ---- c ---- f
+.	}
+
+# 2076	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Dynamic.scala	28
+.	{{{
+.	foo.method("blah")      ~~> foo.applyDynamic("method")("blah")
+.	foo.method(x = "blah")  ~~> foo.applyDynamicNamed("method")(("x", "blah"))
+.	foo.method(x = 1, 2)    ~~> foo.applyDynamicNamed("method")(("x", 1), ("", 2))
+.	foo.field           ~~> foo.selectDynamic("field")
+>	foo.varia = 10      ~~> foo.updateDynamic("varia")(10)
+.	foo.arr(10) = 13    ~~> foo.selectDynamic("arr").update(10, 13)
+.	foo.arr(10)         ~~> foo.applyDynamic("arr")(10)
+.	}}}
+
+# 2078	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/semver.ts	254
+.	partial      ::= xr ( '.' xr ( '.' xr qualifier ? )? )?
+.	xr           ::= 'x' | 'X' | '*' | nr
+>	nr           ::= '0' | ['1'-'9'] ( ['0'-'9'] ) *
+.	qualifier    ::= ( '-' pre )? ( '+' build )?
+.	pre          ::= parts
+.	build        ::= parts
+.	parts        ::= part ( '.' part ) *
+.	part         ::= nr | [-0-9A-Za-z]+
+
+# 2080	data	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/SystemUtils.java	696
+>	@see SystemProperties#getPathSeparator()
+.	@deprecated Use {@link File#pathSeparator}, since it is guaranteed to be a
+.	            string containing a single character and it does not require a privilege check.
+.	@since Java 1.1
+
+# 2084	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/time/DurationFormatUtils.java	35
+.	Duration formatting utilities and constants. The following table describes the tokens
+.	used in the pattern language for formatting.
+.	<table border="1">
+>	 <caption>Pattern Tokens</caption>
+.	 <tr><th>character</th><th>duration element</th></tr>
+.	 <tr><td>y</td><td>years</td></tr>
+.	 <tr><td>M</td><td>months</td></tr>
+.	 <tr><td>d</td><td>days</td></tr>
+.	 <tr><td>H</td><td>hours</td></tr>
+.	 <tr><td>m</td><td>minutes</td></tr>
+.	 <tr><td>s</td><td>seconds</td></tr>
+.	 <tr><td>S</td><td>milliseconds</td></tr>
+.	 <tr><td>'text'</td><td>arbitrary text content</td></tr>
+.	</table>
+
+# 2089	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Long.scala	470
+.	@param  x   the java.lang.Long to be unboxed.
+.	@throws     ClassCastException  if the argument is not a java.lang.Long
+>	@return     the Long resulting from calling longValue() on `x`
+
+# 2094	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/tpu/linalg/eigh.py	484
+.	If N > termination_size  We use the following schedule:
+.	  1. N_0 = N,
+.	  2. N_i = _round_up(int(N_{i-1} / 1.98), 32), 0 < i < k
+>	  3. N_k = termination_size
+.	the rule for N_i is to avoid falling into the original large bucket
+.	when not splitting exactly at the half-way point during the recursion.
+
+# 2097	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/factory/emitHelpers.ts	1099
+.	The __generator helper understands a limited set of instructions:
+.	 0: next(value?)     - Start or resume the generator with the specified value.
+.	 1: throw(error)     - Resume the generator with an exception. If the generator is
+.	                       suspended inside of one or more protected regions, evaluates
+.	                       any intervening finally blocks between the current label and
+.	                       the nearest catch block or function boundary. If uncaught, the
+.	                       exception is thrown to the caller.
+.	 2: return(value?)   - Resume the generator as if with a return. If the generator is
+.	                       suspended inside of one or more protected regions, evaluates any
+.	                       intervening finally blocks.
+.	 3: break(label)     - Jump to the specified label. If the label is outside of the
+.	                       current protected region, evaluates any intervening finally
+>	                       blocks.
+.	 4: yield(value?)    - Yield execution to the caller with an optional value. When
+.	                       resumed, the generator will continue at the next label.
+.	 5: yield*(value)    - Delegates evaluation to the supplied iterator. When
+.	                       delegation completes, the generator will continue at the next
+.	                       label.
+.	 6: catch(error)     - Handles an exception thrown from within the generator body. If
+.	                       the current label is inside of one or more protected regions,
+.	                       evaluates any intervening finally blocks between the current
+.	                       label and the nearest catch block or function boundary. If
+.	                       uncaught, the exception is thrown to the caller.
+.	 7: endfinally       - Ends a finally block, resuming the last instruction prior to
+.	                       entering a finally block.
+
+# 2099	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/CharSetUtils.java	114
+.	<pre>
+>	CharSetUtils.delete(null, *)        = null
+.	CharSetUtils.delete("", *)          = ""
+.	CharSetUtils.delete(*, null)        = *
+.	CharSetUtils.delete(*, "")          = *
+.	CharSetUtils.delete("hello", "hl")  = "eo"
+.	CharSetUtils.delete("hello", "le")  = "ho"
+.	</pre>
+
+# 2103	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/Range.java	329
+.	<pre>{@code
+.	Range<Integer> range = Range.between(16, 64);
+.	range.fit(-9) -->  16
+.	range.fit(0)  -->  16
+.	range.fit(15) -->  16
+.	range.fit(16) -->  16
+.	range.fit(17) -->  17
+.	...
+.	range.fit(63) -->  63
+.	range.fit(64) -->  64
+>	range.fit(99) -->  64
+.	}</pre>
+.	@param element the element to check for, not null
+.	@return the minimum, the element, or the maximum depending on the element's location relative to the range
+.	@throws NullPointerException if {@code element} is {@code null}
+.	@since 3.10
+
+# 2107	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Iterator.scala	91
+.	@throws NoSuchElementException if there is no next element.
+.	@return the next element.
+.	@note   Reuse: Advances the iterator, which may exhaust the elements. It is valid to
+>	        make additional calls on the iterator.
+
+# 2110	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/exception/ExceptionUtils.java	880
+.	@param throwable
+.	           The throwable to rethrow.
+.	@param <T> The type of the return value.
+.	@return Never actually returns, this generic type matches any type
+>	        which the calling site requires. "Returning" the results of this
+.	        method, as done in the propagateExample above, will satisfy the
+.	        Java compiler requirement that all code paths return a value.
+.	@since 3.5
+.	@see #wrapAndThrow(Throwable)
+
+# 2111	art	plain	github.com/apple/swift-collections@1fafba0208bc3daf47ecd707fc41d2f40c4337e7:Sources/SortedCollections/BTree/_BTree.Builder.swift	291
+.	    ┌───┐
+.	    │ B │ ◄─ previousSapling
+.	   ┌┴───┴┐
+.	   │     │
+>	 ┌─┴─┐ ┌─┴─┐      ┌───┐
+.	 │ A │ │ C │      │ E │ ◄─ sapling
+.	 └───┘ └───┘      └───┘
+
+# 2123	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ThreadUtils.java	231
+.	@param threadId The thread id
+.	@param threadGroup The thread group
+.	@return The thread which belongs to a specified thread group and the thread's id match the specified id.
+.	{@code null} is returned if no such thread exists
+>	@throws NullPointerException if {@code threadGroup == null}
+.	@throws IllegalArgumentException if the specified id is zero or negative
+.	@throws  SecurityException
+.	         if the current thread cannot access the system thread group
+
+# 2124	art	plain	github.com/apple/swift-collections@1fafba0208bc3daf47ecd707fc41d2f40c4337e7:Sources/DequeModule/_UnsafeDequeHandle.swift	1177
+>	  0) ....ABCD.̲.̲.̲EFGH..   EF.̲.̲.̲GH........ABCD   .̲.̲.̲E..........ABCD.̲.̲   .̲.̲.̲EF........ABCD .̲.̲.̲DE.......ABC
+.	  1) ....ABCDE̲F̲G̲H.....   EFG̲H̲.̲..........ABCD   .̲.̲.̲...........ABCDE̲.̲   E̲F̲.̲..........ABCD D̲E̲.̲.........ABC
+
+# 2125	art	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/experimental/pallas/ops/gpu/blackwell_ragged_dot_mgpu.py	177
+.	group_info contains start/size info relative to the logical
+.	tiling (tile_m) but because for collective matmuls we use 2 CTAs per
+.	logical block, but we need to compute the start/size relative to the
+.	current block.
+.	For example, for the following parameters:
+.	    block_tile_m=64 (tile_m=128)
+.	    group_info.start_within_block=60
+.	    group_info.actual_size=37
+.	The requested copy will be split across both blocks
+.	Memory:         | Block 0  |  Block 1 |
+.	                |--- 64 ---|--- 64 ---|
+>	Copy:                    |-- 37 --|
+.	Where block 0 copies rows 60-64 (4 rows total) and block 1 copies
+.	the remaining rows 64-97 (33 rows total).
+
+# 2130	prose	plain	github.com/swiftlang/swift-testing@ba0861fb203553caf2e21dd0479d2c0169307021:Sources/Testing/Support/Versions.swift	197
+.	The compiler did not supply its version. This is currently expected on
+>	non-Darwin targets in particular. Substitute the stdlib version (which
+.	should generally be aligned on non-Darwin targets.)
+
+# 2131	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/math/BigDecimal.scala	688
+.	 @param end    the end value of the range (exclusive)
+>	 @return       the partially constructed NumericRange
+
+# 2136	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/math/BigInt.scala	72
+.	@param  signum    signum of the number (-1 for negative, 0 for zero, 1
+>	                  for positive).
+.	@param  magnitude big-endian binary representation of the magnitude of
+.	                  the number.
+
+# 2138	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/EqualsBuilder.java	257
+.	@param lhs  {@code this} object
+>	@param rhs  the other object
+.	@param testTransients  whether to include transient fields
+.	@param reflectUpToClass  the superclass to reflect up to (inclusive),
+.	 may be {@code null}
+.	@param excludeFields  array of field names to exclude from testing
+.	@return {@code true} if the two Objects have tested equals.
+
+# 2154	table	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/vsr/journal.zig	2314
+.	   R>1   replica_count > 1  or  standby
+>	   R=1   replica_count = 1 and !standby
+.	    ok   valid checksum ∧ valid cluster ∧ valid slot ∧ valid command
+.	   nil   operation == reserved
+.	    ✓∑   header.checksum == prepare.checksum
+.	   op⌈   prepare.op is maximum of all prepare.ops
+.	   op>₁  prepare.op > op_prepare_max
+.	   op>₂  header.op > op_prepare_max
+.	   op=   header.op == prepare.op
+.	   op<   header.op  < prepare.op
+.	  view   header.view == prepare.view
+
+# 2162	art	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/lsm/manifest_level.zig	615
+.	Example: 4 B-tables, a_table overlaps B2 and B3:
+.	       Level A:               |= a_table ===|
+.	       Level B:  |=B0=| |=B1=| |==B2==| |==B3==|  |=B4=|
+.	                 ├───────────┤              :
+.	                 b_lower_count = 2          :
+.	                 (B0, B1 end before         :
+.	                  a_table starts)           :
+>	                 ├──────────────────────────┤
+.	                 b_upper_count = 4
+.	                 (B0, B1, B2, B3 start before a_table ends)
+.	                 overlap = 4 - 2 = 2  (B2, B3)
+
+# 2169	table	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/language.scala	30
+.	The language features are:
+.	 - [[dynamics            `dynamics`]]            enables defining calls rewriting using the [[scala.Dynamic `Dynamic`]] trait
+.	 - [[existentials        `existentials`]]        enables writing existential types
+.	 - [[higherKinds         `higherKinds`]]         enables writing higher-kinded types
+.	 - [[implicitConversions `implicitConversions`]] enables defining implicit methods and members
+>	 - [[postfixOps          `postfixOps`]]          enables postfix operators (not recommended)
+.	 - [[reflectiveCalls     `reflectiveCalls`]]     enables using structural types
+.	 - [[experimental        `experimental`]]        contains newer features that have not yet been tested in production
+
+# 2171	art	plain	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/sync/Semaphore.kt	119
+.	  +------+ `acquire` suspends   +------+   `release` tries    +--------+                    // if `cont.tryResume(..)` succeeds, then
+.	  | NULL | -------------------> | cont | -------------------> | PERMIT | (cont RETRIEVED)   // the corresponding `acquire` operation gets
+.	  +------+                      +------+   to resume `cont`   +--------+                    // a permit and the `release` one completes.
+.	     |                             |
+.	     |                             | `acquire` request is cancelled and the continuation is
+.	     | `release` comes             | replaced with a special `CANCEL` token to avoid memory leaks
+.	     | to the slot before          V
+.	     | `acquire` and puts    +-----------+   `release` has    +--------+
+.	     | a permit into the     | CANCELLED | -----------------> | PERMIT | (RElEASE FAILED)
+.	     | slot, waiting for     +-----------+        failed      +--------+
+.	     | `acquire` after
+.	     | that.
+.	     |
+.	     |           `acquire` gets   +-------+
+.	     |        +-----------------> | TAKEN | (ELIMINATION HAPPENED)
+.	     V        |    the permit     +-------+
+.	 +--------+   |
+>	 | PERMIT | -<
+.	 +--------+  |
+.	             |  `release` has waited a bounded time,   +--------+
+.	             +---------------------------------------> | BROKEN | (BOTH RELEASE AND ACQUIRE FAILED)
+.	                    but `acquire` has not come         +--------+
+
+# 2182	prose	doc	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/clients/java/src/main/java/com/tigerbeetle/TransferBatch.java	369
+.	@param leastSignificant a {@code long} representing the first 8 bytes of the 128-bit value.
+.	@throws IllegalStateException if not at a {@link #isValidPosition valid position}.
+>	@throws IllegalStateException if a {@link #isReadOnly() read-only} batch.
+.	@see <a href="https://docs.tigerbeetle.com/reference/transfer#user_data_128">user_data_128</a>
+
+# 2184	data	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/WordUtils.java	528
+.	<table border="1">
+.	 <caption>Examples</caption>
+.	 <tr>
+.	  <th>input</th>
+.	  <th>wrapLength</th>
+.	  <th>newLineString</th>
+.	  <th>wrapLongWords</th>
+.	  <th>result</th>
+.	 </tr>
+.	 <tr>
+.	  <td>null</td>
+.	  <td>*</td>
+.	  <td>*</td>
+.	  <td>true/false</td>
+.	  <td>null</td>
+.	 </tr>
+.	 <tr>
+.	  <td>""</td>
+.	  <td>*</td>
+.	  <td>*</td>
+.	  <td>true/false</td>
+.	  <td>""</td>
+.	 </tr>
+.	 <tr>
+.	  <td>"Here is one line of text that is going to be wrapped after 20 columns."</td>
+.	  <td>20</td>
+.	  <td>"\n"</td>
+.	  <td>true/false</td>
+.	  <td>"Here is one line of\ntext that is going\nto be wrapped after\n20 columns."</td>
+.	 </tr>
+.	 <tr>
+.	  <td>"Here is one line of text that is going to be wrapped after 20 columns."</td>
+.	  <td>20</td>
+.	  <td>"&lt;br /&gt;"</td>
+.	  <td>true/false</td>
+.	  <td>"Here is one line of&lt;br /&gt;text that is going&lt;br /&gt;to be wrapped after&lt;br /&gt;20 columns."</td>
+.	 </tr>
+.	 <tr>
+.	  <td>"Here is one line of text that is going to be wrapped after 20 columns."</td>
+.	  <td>20</td>
+.	  <td>null</td>
+.	  <td>true/false</td>
+.	  <td>"Here is one line of" + systemNewLine + "text that is going" + systemNewLine + "to be wrapped after" + systemNewLine + "20 columns."</td>
+.	 </tr>
+.	 <tr>
+.	  <td>"Click here to jump to the commons website - https://commons.apache.org"</td>
+.	  <td>20</td>
+.	  <td>"\n"</td>
+.	  <td>false</td>
+.	  <td>"Click here to jump\nto the commons\nwebsite -\nhttps://commons.apache.org"</td>
+.	 </tr>
+.	 <tr>
+.	  <td>"Click here to jump to the commons website - https://commons.apache.org"</td>
+.	  <td>20</td>
+.	  <td>"\n"</td>
+.	  <td>true</td>
+.	  <td>"Click here to jump\nto the commons\nwebsite -\nhttps://commons.apach\ne.org"</td>
+.	 </tr>
+>	</table>
+
+# 2189	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/SortedMap.scala	172
+.	@param pf     the partial function which filters and maps the $coll.
+>	@return       a new $coll resulting from applying the given partial function
+.	              `pf` to each element on which it is defined and collecting the results.
+.	              The order of the elements is preserved.
+
+# 2190	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/esnext.ts	150
+.	 import { x } from "mod";        // <-- preserved
+.	 const x = expr1;                // <-- preserved
+.	 var y, z;                       // <-- hoisted
+.	 export function f() {           // <-- hoisted
+>	   console.log(z);
+.	 }
+.	 const env_1 = { stack: [], error: void 0, hasError: false };
+.	 try {
+.	   y = __addDisposableResource(env_1, expr2, false);
+.	   z = expr3;
+.	 }
+.	 catch (e_1) {
+.	   env_1.error = e_1;
+.	   env_1.hasError = true;
+.	 }
+.	 finally {
+.	   __disposeResource(env_1);
+.	 }
+
+# 2191	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/moduleSpecifiers.ts	956
+.	dist/haha.d.ts      <- dist/haha, dist/haha.js                     <- "@app/*": ["./dist/*.d.ts"] <- @app/haha        || (none)
+.	dist/haha.d.ts      <- dist/haha, dist/haha.js                     <- "@app/*": ["./dist/*"]      <- (none)           || @app/haha, @app/haha.js
+>	dist/foo/index.d.ts <- dist/foo, dist/foo/index, dist/foo/index.js <- "@app/*": ["./dist/*.d.ts"] <- @app/foo/index   || (none)
+.	dist/foo/index.d.ts <- dist/foo, dist/foo/index, dist/foo/index.js <- "@app/*": ["./dist/*"]      <- (none)           || @app/foo, @app/foo/index, @app/foo/index.js
+.	dist/wow.js.js      <- dist/wow.js, dist/wow.js.js                 <- "@app/*": ["./dist/*.js"]   <- @app/wow.js      || @app/wow, @app/wow.js
+
+# 2194	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/CharUtils.java	144
+.	<pre>
+.	  CharUtils.isAsciiAlphanumeric('a')  = true
+.	  CharUtils.isAsciiAlphanumeric('A')  = true
+.	  CharUtils.isAsciiAlphanumeric('3')  = true
+>	  CharUtils.isAsciiAlphanumeric('-')  = false
+.	  CharUtils.isAsciiAlphanumeric('\n') = false
+.	  CharUtils.isAsciiAlphanumeric('&copy;') = false
+.	</pre>
+
+# 2204	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/namedEvaluation.ts	296
+.	14.3.1.2 RS: Evaluation
+>	  LexicalBinding : BindingIdentifier Initializer
+.	    ...
+.	    3. If IsAnonymousFunctionDefinition(|Initializer|) is *true*, then
+.	       a. Let _value_ be ? NamedEvaluation of |Initializer| with argument _bindingId_.
+.	    ...
+
+# 2214	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/reflect/ConstructorUtils.java	270
+.	Tests whether the specified class is generally accessible, i.e. is
+.	declared in an entirely {@code public} manner.
+.	@param type to check
+.	@return {@code true} if {@code type} and any enclosing classes are
+>	        {@code public}.
+
+# 2218	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:Herebyfile.mjs	700
+.	task("runtests").flags = {
+.	    "-t --tests=<regex>": "Pattern for tests to run.",
+.	    "   --failed": "Runs tests listed in '.failed-tests'.",
+.	    "   --coverage": "Generate test coverage using c8",
+.	    "-r --reporter=<reporter>": "The mocha reporter to use.",
+.	    "-i --break": "Runs tests in inspector mode (NodeJS 8 and later)",
+.	    "   --keepFailed": "Keep tests in .failed-tests even if they pass",
+.	    "   --light": "Run tests in light mode (fewer verifications, but tests run faster)",
+.	    "   --dirty": "Run tests without first cleaning test output directories",
+.	    "   --stackTraceLimit=<limit>": "Sets the maximum number of stack frames to display. Use 'full' to show all frames.",
+.	    "   --no-color": "Disables color",
+.	    "   --timeout=<ms>": "Overrides the default test timeout.",
+.	    "   --built": "Compile using the built version of the compiler.",
+.	    "   --shards": "Total number of shards running tests (default: 1)",
+.	    "   --shardId": "1-based ID of this shard (default: 1)",
+>	};
+
+# 2223	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Float.scala	235
+>	@param  x   the Float to be boxed
+.	@return     a java.lang.Float offering `x` as its underlying value.
+
+# 2234	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/Builder.scala	83
+.	@param size  the hint how many elements will be added.
+.	@param boundingColl  the bounding collection. If it is
+>	                     an IndexedSeqLike, then sizes larger
+.	                     than collection's size are reduced.
+
+# 2240	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/inline.scala	47
+.	{{{
+>	def t1 = f1(1) + f1(1): @noinline   // equivalent to (f1(1) + f1(1)): @noinline
+.	def t2 = f1(1) + (f1(1): @noinline) // the second call to f1 is not inlined
+.	}}}
+
+# 2244	art	plain	com.google.guava:guava:33.4.8-jre:sources:com/google/common/util/concurrent/InterruptibleTask.java	144
+.	       \   ^__^
+.	        \  (oo)\_______
+.	           (__)\       )\/\
+.	               ||----w |
+>	               ||     ||
+.	We need to clear the interrupted bit prior to calling park and maintain it in case we
+.	wake up spuriously.
+
+# 2256	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/ArrayOps.scala	734
+>	@param p       the predicate used to test elements.
+.	@return        an option value containing the first element in the array
+.	               that satisfies `p`, or `None` if none exists.
+
+# 2262	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/DelayedInit.scala	25
+.	Example:
+.	{{{
+.	  trait Helper extends DelayedInit {
+>	    def delayedInit(body: => Unit) = {
+.	      println("dummy text, printed before initialization of C")
+.	      body // evaluates the initialization code of C
+.	    }
+.	  }
+
+# 2265	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/cache/LoadingCache.java	64
+.	@throws ExecutionException if a checked exception was thrown while loading the value. ({@code
+.	    ExecutionException} is thrown <a
+>	    href="https://github.com/google/guava/wiki/CachesExplained#interruption">even if
+.	    computation was interrupted by an {@code InterruptedException}</a>.)
+.	@throws UncheckedExecutionException if an unchecked exception was thrown while loading the
+.	    value
+.	@throws ExecutionError if an error was thrown while loading the value
+
+# 2266	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/math/Ordering.scala	409
+.	 {{{
+.	 List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).sorted      // List(-Infinity, 0.0, 1.0, NaN)
+.	 List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).min         // -Infinity
+>	 implicitly[Ordering[Float]].lt(0.0F, 0.0F / 0.0F)       // true
+.	 {
+.	   import Ordering.Float.IeeeOrdering
+.	   List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).sorted    // List(-Infinity, 0.0, 1.0, NaN)
+.	   List(0.0F, 1.0F, 0.0F / 0.0F, -1.0F / 0.0F).min       // NaN
+.	   implicitly[Ordering[Float]].lt(0.0F, 0.0F / 0.0F)     // false
+.	 }
+.	 }}}
+
+# 2269	prose	plain	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Maps.java	3231
+.	It's less code to extend AbstractNavigableMap and forward the filtering logic to
+>	FilteredEntryMap than to extend FilteredEntrySortedMap and reimplement all the NavigableMap
+.	methods.
+
+# 2279	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/util/Try.scala	125
+>	 @param p   the predicate used to test elements.
+.	 @return    an object of class `WithFilter`, which supports
+.	            `map`, `flatMap`, `foreach`, and `withFilter` operations.
+.	            All these operations apply to those elements of this Try
+.	            which satisfy the predicate `p`.
+
+# 2280	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/text/StrSubstitutor.java	136
+.	Substitutes variables within a string by values.
+.	<p>
+.	This class takes a piece of text and substitutes all the variables within it.
+.	The default definition of a variable is {@code ${variableName}}.
+.	The prefix and suffix can be changed via constructors and set methods.
+.	</p>
+.	<p>
+.	Variable values are typically resolved from a map, but could also be resolved
+.	from system properties, or by supplying a custom variable resolver.
+.	</p>
+.	<p>
+.	The simplest example is to use this class to replace Java System properties. For example:
+.	</p>
+.	<pre>
+.	StrSubstitutor.replaceSystemProperties(
+.	     "You are running with java.version = ${java.version} and os.name = ${os.name}.");
+.	</pre>
+.	<p>
+.	Typical usage of this class follows the following pattern: First an instance is created
+.	and initialized with the map that contains the values for the available variables.
+.	If a prefix and/or suffix for variables should be used other than the default ones,
+.	the appropriate settings can be performed. After that the {@code replace()}
+.	method can be called passing in the source text for interpolation. In the returned
+.	text all variable references (as long as their values are known) will be resolved.
+.	The following example demonstrates this:
+.	</p>
+.	<pre>
+.	Map valuesMap = HashMap();
+.	valuesMap.put(&quot;animal&quot;, &quot;quick brown fox&quot;);
+.	valuesMap.put(&quot;target&quot;, &quot;lazy dog&quot;);
+.	String templateString = &quot;The ${animal} jumps over the ${target}.&quot;;
+.	StrSubstitutor sub = new StrSubstitutor(valuesMap);
+.	String resolvedString = sub.replace(templateString);
+.	</pre>
+.	yielding:
+.	<pre>
+.	     The quick brown fox jumps over the lazy dog.
+.	</pre>
+.	<p>
+.	Also, this class allows to set a default value for unresolved variables.
+.	The default value for a variable can be appended to the variable name after the variable
+.	default value delimiter. The default value of the variable default value delimiter is ':-',
+.	as in bash and other *nix shells, as those are arguably where the default ${} delimiter set originated.
+.	The variable default value delimiter can be manually set by calling {@link #setValueDelimiterMatcher(StrMatcher)},
+.	{@link #setValueDelimiter(char)} or {@link #setValueDelimiter(String)}.
+.	The following shows an example with variable default value settings:
+.	</p>
+.	<pre>
+.	Map valuesMap = HashMap();
+.	valuesMap.put(&quot;animal&quot;, &quot;quick brown fox&quot;);
+.	valuesMap.put(&quot;target&quot;, &quot;lazy dog&quot;);
+.	String templateString = &quot;The ${animal} jumps over the ${target}. ${undefined.number:-1234567890}.&quot;;
+.	StrSubstitutor sub = new StrSubstitutor(valuesMap);
+.	String resolvedString = sub.replace(templateString);
+.	</pre>
+.	<p>
+.	yielding:
+.	</p>
+.	<pre>
+.	     The quick brown fox jumps over the lazy dog. 1234567890.
+.	</pre>
+.	<p>
+.	In addition to this usage pattern there are some static convenience methods that
+.	cover the most common use cases. These methods can be used without the need of
+.	manually creating an instance. However if multiple replace operations are to be
+.	performed, creating and reusing an instance of this class will be more efficient.
+.	</p>
+.	<p>
+.	Variable replacement works in a recursive way. Thus, if a variable value contains
+.	a variable then that variable will also be replaced. Cyclic replacements are
+.	detected and will cause an exception to be thrown.
+.	</p>
+.	<p>
+.	Sometimes the interpolation's result must contain a variable prefix. As an example
+.	take the following source text:
+.	</p>
+.	<pre>
+.	  The variable ${${name}} must be used.
+.	</pre>
+.	<p>
+.	Here only the variable's name referred to in the text should be replaced resulting
+.	in the text (assuming that the value of the {@code name} variable is {@code x}):
+.	</p>
+.	<pre>
+.	  The variable ${x} must be used.
+.	</pre>
+.	<p>
+.	To achieve this effect there are two possibilities: Either set a different prefix
+.	and suffix for variables which do not conflict with the result text you want to
+.	produce. The other possibility is to use the escape character, by default '$'.
+.	If this character is placed before a variable reference, this reference is ignored
+.	and won't be replaced. For example:
+.	</p>
+.	<pre>
+.	  The variable $${${name}} must be used.
+.	</pre>
+.	<p>
+.	In some complex scenarios you might even want to perform substitution in the
+.	names of variables, for instance:
+.	</p>
+.	<pre>
+.	${jre-${java.specification.version}}
+.	</pre>
+.	<p>
+.	{@link StrSubstitutor} supports this recursive substitution in variable
+.	names, but it has to be enabled explicitly by setting the
+>	{@link #setEnableSubstitutionInVariables(boolean) enableSubstitutionInVariables}
+.	property to <b>true</b>.
+.	</p>
+.	<p>
+.	This class is <b>not</b> thread safe.
+.	</p>
+
+# 2284	art	plain	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/immutable/RedBlackTree.scala	84
+.	                     RED
+>	   black(nl.L)      nl.KV      black
+.	                         nl.R    KV   R
+
+# 2287	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/StringBuilder.scala	249
+.	@param  start  The beginning index, inclusive.
+.	@param  end    The ending index, exclusive.
+.	@return        This StringBuilder.
+>	@throws StringIndexOutOfBoundsException   if start < 0 || start > end
+
+# 2296	prose	doc	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/selects/Select.kt	813
+.	Processes the internal result provided via either
+>	[SelectInstance.selectInRegistrationPhase] or
+.	[SelectInstance.trySelect] and returns an argument
+.	for the user-specified [block].
+
+# 2303	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/jdk/OptionConverters.scala	40
+.	{{{
+.	  import scala.jdk.OptionConverters._
+.	  val a = Option("example").toJava      // Creates java.util.Optional[String] containing "example"
+.	  val b = (None: Option[String]).toJava // Creates an empty java.util.Optional[String]
+.	  val c = a.toScala                     // Back to Option("example")
+.	  val d = b.toScala                     // Back to None typed as Option[String]
+.	  val e = Option(2.7).toJava            // java.util.Optional[Double] containing boxed 2.7
+>	  val f = Option(2.7).toJavaPrimitive   // java.util.OptionalDouble containing 2.7 (not boxed)
+.	  val g = f.toScala                     // Back to Option(2.7)
+.	  val h = f.toJavaGeneric               // Same as e
+.	  val i = e.toJavaPrimitive             // Same as f
+.	}}}
+
+# 2323	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:Herebyfile.mjs	829
+.	task("runtests-parallel").flags = {
+.	    "   --coverage": "Generate test coverage using c8",
+.	    "   --light": "Run tests in light mode (fewer verifications, but tests run faster).",
+.	    "   --keepFailed": "Keep tests in .failed-tests even if they pass.",
+.	    "   --dirty": "Run tests without first cleaning test output directories.",
+>	    "   --stackTraceLimit=<limit>": "Sets the maximum number of stack frames to display. Use 'full' to show all frames.",
+.	    "   --workers=<number>": "The number of parallel workers to use.",
+.	    "   --timeout=<ms>": "Overrides the default test timeout.",
+.	    "   --built": "Compile using the built version of the compiler.",
+.	    "   --shards": "Total number of shards running tests (default: 1)",
+.	    "   --shardId": "1-based ID of this shard (default: 1)",
+.	};
+
+# 2328	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Multisets.java	797
+.	{@snippet :
+>	for (E e : occurrencesToRemove) {
+.	  multisetToModify.remove(e);
+.	}
+.	}
+
+# 2333	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/CompareToBuilder.java	785
+.	@param lhs  left-hand side object
+.	@param rhs  right-hand side object
+>	@param comparator  {@link Comparator} used to compare the objects,
+.	 {@code null} means treat lhs as {@link Comparable}
+.	@return {@code this} instance.
+.	@throws ClassCastException  if {@code rhs} is not assignment-compatible
+.	 with {@code lhs}
+.	@since 2.0
+
+# 2335	table	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/vsr/journal.zig	2318
+.	   R>1   replica_count > 1  or  standby
+.	   R=1   replica_count = 1 and !standby
+.	    ok   valid checksum ∧ valid cluster ∧ valid slot ∧ valid command
+.	   nil   operation == reserved
+.	    ✓∑   header.checksum == prepare.checksum
+>	   op⌈   prepare.op is maximum of all prepare.ops
+.	   op>₁  prepare.op > op_prepare_max
+.	   op>₂  header.op > op_prepare_max
+.	   op=   header.op == prepare.op
+.	   op<   header.op  < prepare.op
+.	  view   header.view == prepare.view
+
+# 2336	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/time/FastDateFormat.java	209
+.	@param dateStyle  date style: FULL, LONG, MEDIUM, or SHORT
+.	@param timeStyle  time style: FULL, LONG, MEDIUM, or SHORT
+>	@param timeZone  optional time zone, overrides time zone of
+.	 formatted date
+.	@return a localized standard date/time formatter
+.	@throws IllegalArgumentException if the Locale has no date/time
+.	 pattern defined
+.	@since 2.1
+
+# 2340	prose	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/experimental/mosaic/gpu/utils.py	2439
+.	Only cover the specific case where the divisor is a power of two.
+.	trunci(a, bitwidth) = a % 2**bitwidth = a - k * 2**bitwidth for some k.
+.	When the divisor is a power of 2, there are two cases:
+.	  1. the divisor is smaller than 2**bitwidth. In this case, the divisor
+.	     divides 2**bitwidth; if it divides a, it must thus also divide
+.	     the truncated value a - k*2**bitwidth for any k;
+.	  2. the divisor is larger than 2**bitwidth. In this case, if the
+.	     divisor divides a, then we can conclude that a % 2**bitwidth == 0,
+>	     and thus that the divisor also divides the truncated value.
+
+# 2343	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/BitSet.scala	158
+.	@param   other  the bitset to form the difference with.
+>	@return  the bitset itself.
+
+# 2344	data	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ThreadUtils.java	462
+.	@param threadName The thread name
+.	@param threadGroup The thread group
+.	@return The threads which belongs to a thread group and the thread's name match the specified name,
+.	An empty collection is returned if no such thread exists. The collection returned is always unmodifiable.
+.	@throws NullPointerException if the specified thread name or group is null
+>	@throws  SecurityException
+.	         if the current thread cannot access the system thread group
+
+# 2348	prose	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/state_machine_tests.zig	2451
+>	Insufficient funds.
+
+# 2351	table	plain	github.com/square/okio@9403a094ac98d5a6ba8bad4ec3301399796fad67:okio/src/commonMain/kotlin/okio/Utf8.kt	374
+.	      << 12 = 00000010
+.	      <<  6 =       00001000
+>	      <<  0 =             00000111
+.	        XOR = 00000010001000000111
+
+# 2357	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/DiffBuilder.java	435
+.	@param fieldName the field name
+.	@param lhs       the left-hand side {@code float[]}
+.	@param rhs       the right-hand side {@code float[]}
+>	@return {@code this} instance.
+.	@throws NullPointerException if field name is {@code null}
+
+# 2362	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/reflect/TypeUtils.java	1547
+.	@param owner           the owning type
+>	@param rawClass        the raw class to create a parameterized type instance for
+.	@param typeVariableMap the map used for parameterization
+.	@return {@link ParameterizedType}
+.	@throws NullPointerException if either {@code rawClass} or {@code typeVariableMap} is {@code null}
+.	@since 3.2
+
+# 2363	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/parser.ts	3861
+.	     Foo(?,
+.	     { a: ? }
+.	     Foo(?)
+.	     Foo<?>
+>	     Foo(?=
+.	     (?|
+
+# 2365	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/time/FastDateParser.java	1033
+>	@param source   The text to parse.
+.	@param pos      On input, the position in the source to start parsing, on output, updated position.
+.	@param calendar The calendar into which to set parsed fields.
+.	@return true, if source has been parsed (pos parsePosition is updated); otherwise false (and pos errorIndex is updated)
+.	@throws IllegalArgumentException when Calendar has been set to be not lenient, and a parsed field is out of range.
+
+# 2370	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/transformers/classFields.ts	2287
+.	 constructor() {
+>	     this.x = 1;
+.	 }
+
+# 2371	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/RangeMap.java	154
+.	<p>The returned {@code Map} iterates over entries in descending order of the bounds of the
+>	{@code Range} entries.
+
+# 2376	prose	plain	github.com/square/okio@9403a094ac98d5a6ba8bad4ec3301399796fad67:okio/src/commonTest/kotlin/okio/Utf8KotlinTest.kt	10
+>	Unless required by applicable law or agreed to in writing, software
+.	distributed under the License is distributed on an "AS IS" BASIS,
+.	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+.	See the License for the specific language governing permissions and
+.	limitations under the License.
+
+# 2380	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/CompareToBuilder.java	692
+>	@param lhs  left-hand side value
+.	@param rhs  right-hand side value
+.	@return {@code this} instance.
+
+# 2381	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/CharSetUtils.java	80
+.	@see CharSet#getInstance(String...) for set-syntax.
+>	@param str  String to count characters in, may be null
+.	@param set  String[] set of characters to count, may be null
+.	@return the character count, zero if null string input
+
+# 2383	prose	plain	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/annotation/compileTimeOnly.scala	10
+.	See the NOTICE file distributed with this work for
+>	additional information regarding copyright ownership.
+
+# 2384	art	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/pallas/mosaic/pipeline.py	461
+.	+--------------+------------------|
+.	| Block (0,0)  |                  |
+.	| (256, 256)   |                  |
+.	+--------------+                  |
+>	|    A (600, 600)                 |
+.	|                                 |
+.	+---------------------------------+
+
+# 2389	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/reflect/TypeUtils.java	1392
+>	@param <T>               the generic type of the class in question
+.	@param cls               the class in question
+.	@param parameterizedType the parameterized type
+.	@param typeVarAssigns    the map to be filled
+
+# 2395	prose	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/interpreters/pxla.py	1058
+>	TODO(parkers): One _raw_platform has been unified with platform,
+.	change this back to just read platform.
+
+# 2401	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/RangeSet.java	120
+>	@throws NoSuchElementException if this range set is {@linkplain #isEmpty() empty}
+
+# 2402	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/RandomStringUtils.java	744
+>	@param count   the length of random string to create
+.	@param start   the position in set of chars to start at
+.	@param end     the position in set of chars to end before
+.	@param letters if {@code true}, generated string may include alphabetic characters
+.	@param numbers if {@code true}, generated string may include numeric characters
+.	@param chars   the set of chars to choose randoms from. If {@code null}, then it will use the set of all chars.
+.	@return the random string
+.	@throws ArrayIndexOutOfBoundsException if there are not {@code (end - start) + 1} characters in the set array.
+.	@throws IllegalArgumentException       if {@code count} &lt; 0.
+
+# 2404	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/immutable/SortedMap.scala	45
+>	 val daysUntil2 = days.rangeUntil(2) // TreeMap(1 -> Sunday)
+.	 val daysTo2 = days.rangeTo(2) // TreeMap(1 -> Sunday, 2 -> Monday)
+.	 val daysAfter5 = days.rangeFrom(5) //  TreeMap(5 -> Thursday, 6 -> Friday, 7 -> Saturday)
+.	 }}}
+
+# 2405	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/ValueOf.scala	46
+.	fiveModTen + fourModEleven // compiler error: type mismatch;
+.	                           //   found   : Residue[11]
+>	                           //   required: Residue[10]
+.	}}}
+
+# 2407	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/factory/parenthesizerRules.ts	203
+.	No need to parenthesize the right operand when the binary operator and
+.	operand are the same and one of the following:
+.	 x*(a*b)     => x*a*b
+.	 x|(a|b)     => x|a|b
+.	 x&(a&b)     => x&a&b
+>	 x^(a^b)     => x^a^b
+
+# 2410	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/math/IntMath.java	218
+>	@throws IllegalArgumentException if {@code k < 0}
+
+# 2412	prose	plain	github.com/apple/swift-collections@1fafba0208bc3daf47ecd707fc41d2f40c4337e7:Sources/SortedCollections/BTree/_BTree+UnsafeCursor.swift	5
+>	Copyright (c) 2021 - 2026 Apple Inc. and the Swift project authors
+.	Licensed under Apache License v2.0 with Runtime Library Exception
+
+# 2418	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/concurrent/package-info.java	383
+.	<p>
+.	With {@link org.apache.commons.lang3.concurrent.BasicThreadFactory} Commons Lang has an implementation of
+>	{@link java.util.concurrent.ThreadFactory} that works out of the box for many common use cases. For instance, it is
+.	possible to set a naming pattern for the new threads, set the daemon flag and a priority, or install a handler for
+.	uncaught exceptions. Instances of {@link org.apache.commons.lang3.concurrent.BasicThreadFactory} are created and
+.	configured using the nested {@link org.apache.commons.lang3.concurrent.BasicThreadFactory.Builder} class. The
+.	following example shows a typical usage scenario:
+.	</p>
+
+# 2420	art	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/signatureHelp.ts	586
+.	   foo(   /*comment */     a, b, c      /*comment*/     )
+>	       |                                               |
+
+# 2421	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/io/ByteSink.java	38
+.	<ul>
+>	  <li><b>Methods that return a stream:</b> These methods should return a <i>new</i>, independent
+.	      instance each time they are called. The caller is responsible for ensuring that the
+.	      returned stream is closed.
+.	  <li><b>Convenience methods:</b> These are implementations of common operations that are
+.	      typically implemented by opening a stream using one of the methods in the first category,
+.	      doing something and finally closing the stream or channel that was opened.
+.	</ul>
+
+# 2428	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Iterable.scala	295
+.	{{{
+>	this.sizeIs < size     // this.sizeCompare(size) < 0
+.	this.sizeIs <= size    // this.sizeCompare(size) <= 0
+.	this.sizeIs == size    // this.sizeCompare(size) == 0
+.	this.sizeIs != size    // this.sizeCompare(size) != 0
+.	this.sizeIs >= size    // this.sizeCompare(size) >= 0
+.	this.sizeIs > size     // this.sizeCompare(size) > 0
+.	}}}
+
+# 2429	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Map.scala	171
+.	@param  key the key
+>	@return     the value associated with the given key, or the result of the
+.	            map's `default` method, if none exists.
+
+# 2431	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/time/AbstractFormatCache.java	100
+.	@param dateStyle  date style: FULL, LONG, MEDIUM, or SHORT, null indicates no date in format
+.	@param timeStyle  time style: FULL, LONG, MEDIUM, or SHORT, null indicates no time in format
+>	@param locale  The non-null locale of the desired format
+.	@return a localized standard date/time format
+.	@throws IllegalArgumentException if the Locale has no date/time pattern defined
+
+# 2437	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/ToStringBuilder.java	149
+.	@param object  the Object to be output
+>	@param style  the style of the {@code toString} to create, may be {@code null}
+.	@param outputTransients  whether to include transient fields
+.	@return the String result
+.	@see ReflectionToStringBuilder#toString(Object,ToStringStyle,boolean)
+
+# 2439	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/math/NumberUtils.java	862
+.	@param array  an array, must not be null or empty
+.	@return the maximum value in the array
+>	@throws NullPointerException if {@code array} is {@code null}
+.	@throws IllegalArgumentException if {@code array} is empty
+.	@see IEEE754rUtils#max(float[]) IEEE754rUtils for a version of this method that handles NaN differently
+.	@since 3.4 Changed signature from max(float[]) to max(float...)
+
+# 2443	art	plain	github.com/square/okio@9403a094ac98d5a6ba8bad4ec3301399796fad67:okio/src/jvmMain/kotlin/okio/AsyncTimeout.kt	298
+.	                                      .-------------.
+.	                                      |             |
+.	           .------------ exit() ------|  CANCELED   |
+.	           |                          |             |
+.	           |                          '-------------'
+.	           |                                 ^
+.	           |                                 |  cancel()
+.	           v                                 |
+.	    .-------------.                   .-------------.
+.	    |             |---- enter() ----->|             |
+.	    |    IDLE     |                   |  IN QUEUE   |
+.	    |             |<---- exit() ------|             |
+.	    '-------------'                   '-------------'
+.	           ^                                 |
+.	           |                                 |  time out
+.	           |                                 v
+.	           |                          .-------------.
+.	           |                          |             |
+>	           '------------ exit() ------|  TIMED OUT  |
+.	                                      |             |
+.	                                      '-------------'
+
+# 2447	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/concurrent/Future.scala	873
+.	Asynchronously and non-blockingly transforms a `IterableOnce[A]` into a `Future[IterableOnce[B]]`
+.	 using the provided function `A => Future[B]`.
+.	 This is useful for performing a parallel map. For example, to apply a function to all items of a list
+>	 in parallel:
+
+# 2453	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/WithFilter.scala	32
+.	 @param f      the function to apply to each element.
+.	 @tparam B     the element type of the returned collection.
+.	 @return       a new $coll resulting from applying
+>	               the given function `f` to each element of the filtered outer $coll
+.	               and collecting the results.
+
+# 2454	data	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/concurrent/Future.scala	194
+.	@tparam S  the type of the returned `Future`
+.	@param  s  function that transforms a successful result of the receiver into a successful result of the returned future
+.	@param  f  function that transforms a failure of the receiver into a failure of the returned future
+.	@return    a `Future` that will be completed with the transformed value
+>	@group Transformations
+
+# 2459	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/Multimaps.java	1709
+>	@param values the values to use when constructing the {@code ImmutableListMultimap}
+.	@param keyFunction the function used to produce the key for each value
+.	@return {@code ImmutableListMultimap} mapping the result of evaluating the function {@code
+.	    keyFunction} on each value in the input collection to that value
+.	@throws NullPointerException if any element of {@code values} is {@code null}, or if {@code
+.	    keyFunction} produces {@code null} for any key
+.	@since 10.0
+
+# 2461	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/patternMatcher.ts	259
+.	         Note: We only have a substring match if the lowercase part is prefix match of
+>	         some word part. That way we don't match something like 'Class' when the user
+.	         types 'a'. But we would match 'FooAttribute' (since 'Attribute' starts with
+.	         'a').
+
+# 2465	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/builder/ToStringBuilder.java	581
+.	Append to the {@code toString} a {@code char}
+>	array.
+
+# 2466	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/concurrent/Map.scala	133
+.	@param k         key for which the entry should be replaced
+.	@param oldValue  value expected to be associated with the specified key
+>	                 if replacing is to happen
+.	@param newValue  value to be associated with the specified key
+.	@return          `true` if the entry was replaced, `false` otherwise
+
+# 2471	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/checker.ts	46831
+>	TS 1.0 spec (April 2014): 3.6.1
+.	The predefined type keywords are reserved and cannot be used as names of user defined types.
+
+# 2472	prose	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/services/patternMatcher.ts	263
+>	      c) The word is all lower case. Is it a case insensitive substring of the candidate starting
+.	         on a part boundary of the candidate?
+
+# 2477	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/SortedSet.scala	119
+.	@param f      the function to apply to each element.
+.	@tparam B     the element type of the returned collection.
+.	@return       a new $coll resulting from applying the given function
+>	              `f` to each element of this $coll and collecting the results.
+
+# 2483	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/ObjectUtils.java	289
+.	@param <T> type of the values processed by this method
+.	@param c1  the first comparable, may be null
+>	@param c2  the second comparable, may be null
+.	@return a negative value if c1 &lt; c2, zero if c1 = c2
+.	 and a positive value if c1 &gt; c2
+
+# 2499	art	doc	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/selects/Select.kt	324
+.	                                                +-----------+                 +-----------+
+.	                                                | CANCELLED |                 | COMPLETED |
+.	                                                +-----------+                 +-----------+
+.	                                                      ^                             ^
+.	    INITIAL STATE                                     |                             | this `select`
+.	    ------------+                                     |  cancelled                  | is completed
+.	                 \                                    |                             |
+.	                  +=============+     move to     +------+    successful   +------------+
+.	               +--|  STATE_REG  |---------------> | cont |-----------------| ClauseData |
+.	               |  +=============+  WAITING phase  +------+  trySelect(..)  +------------+
+.	               |    ^     |                                                       ^
+.	               |    |     |    some clause has been selected during registration  |
+.	        add a  |    |     +-------------------------------------------------------+
+.	  clause to be |    |                                                             |
+.	 re-registered |    | re-register                   some clause has been selected |
+.	               |    | clauses                     during registration while there |
+.	               v    |                            are clauses to be re-registered; |
+.	         +------------------+                                   ignore the latter |
+.	      +--| List<ClauseData> |-----------------------------------------------------+
+.	      |  +------------------+
+.	      |            ^
+>	      |            |  add one more clause
+.	      |            |  for re-registration
+.	      +------------+
+
+# 2505	prose	plain	github.com/swiftlang/swift-testing@ba0861fb203553caf2e21dd0479d2c0169307021:Sources/Testing/ExitTests/ExitTest.swift	872
+>	Inherit the environment from the parent process and make any necessary
+.	platform-specific changes.
+
+# 2509	data	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/primitives/UnsignedLongs.java	372
+.	<ul>
+.	  <li>{@code 0x}<i>HexDigits</i>
+>	  <li>{@code 0X}<i>HexDigits</i>
+.	  <li>{@code #}<i>HexDigits</i>
+.	  <li>{@code 0}<i>OctalDigits</i>
+.	</ul>
+
+# 2513	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/SortedMap.scala	174
+.	@param pf     the partial function which filters and maps the $coll.
+.	@return       a new $coll resulting from applying the given partial function
+.	              `pf` to each element on which it is defined and collecting the results.
+>	              The order of the elements is preserved.
+
+# 2515	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Seq.scala	1046
+.	@param  S       Sequence that may contain target
+.	@param  m0      First index of S to consider
+.	@param  m1      Last index of S to consider (exclusive)
+>	@param  W       Target sequence
+.	@param  n0      First index of W to match
+.	@param  n1      Last index of W to match (exclusive)
+.	@param  forward Direction of search (from beginning==true, from end==false)
+.	@return Index of start of sequence if found, -1 if not (relative to beginning of S, not m0).
+
+# 2516	data	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/graph/Network.java	346
+>	<ul>
+.	  <li>{@code view.equals(view)} evaluates to {@code true} (but any other {@code equals()}
+.	      expression involving {@code view} will throw)
+.	  <li>{@code hashCode()} does not throw
+.	  <li>if {@code edge} is re-added to the network after having been removed, {@code view}'s
+.	      behavior is undefined
+.	</ul>
+
+# 2518	code	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/exception/ExceptionUtils.java	107
+.	Throws the given (usually checked) exception without adding the exception to the throws
+.	clause of the calling method. This method prevents throws clause
+.	inflation and reduces the clutter of "Caused by" exceptions in the
+.	stack trace.
+.	<p>
+.	The use of this technique may be controversial, but useful.
+.	</p>
+.	<pre>
+.	 // There is no throws clause in the method signature.
+.	 public int propagateExample {
+.	     try {
+.	         // Throws IOException
+.	         invocation();
+.	     } catch (Exception e) {
+.	         // Propagates a checked exception.
+.	         throw ExceptionUtils.asRuntimeException(e);
+.	     }
+.	     // more processing
+.	     ...
+.	     return value;
+.	 }
+.	</pre>
+.	<p>
+.	This is an alternative to the more conservative approach of wrapping the
+.	checked exception in a RuntimeException:
+.	</p>
+.	<pre>
+.	 // There is no throws clause in the method signature.
+.	 public int wrapExample() {
+.	     try {
+.	         // throws IOException.
+.	         invocation();
+>	     } catch (Error e) {
+.	         throw e;
+.	     } catch (RuntimeException e) {
+.	         // Throws an unchecked exception.
+.	         throw e;
+.	     } catch (Exception e) {
+.	         // Wraps a checked exception.
+.	         throw new UndeclaredThrowableException(e);
+.	     }
+.	     // more processing
+.	     ...
+.	     return value;
+.	 }
+.	</pre>
+.	<p>
+.	One downside to using this approach is that the Java compiler will not
+.	allow invoking code to specify a checked exception in a catch clause
+.	unless there is some code path within the try block that has invoked a
+.	method declared with that checked exception. If the invoking site wishes
+.	to catch the shaded checked exception, it must either invoke the shaded
+.	code through a method re-declaring the desired checked exception, or
+.	catch Exception and use the {@code instanceof} operator. Either of these
+.	techniques are required when interacting with non-Java JVM code such as
+.	Jython, Scala, or Groovy, since these languages do not consider any
+.	exceptions as checked.
+.	</p>
+
+# 2520	data	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Predef.scala	274
+.	@see [[scala.annotation.elidable elidable]]
+.	@param assertion   the expression to test
+.	@param message     a String to include in the failure message
+>	@group assertions
+
+# 2526	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/ImmutableSortedMultiset.java	442
+.	{@snippet :
+.	public static final ImmutableSortedMultiset<Bean> BEANS =
+>	    new ImmutableSortedMultiset.Builder<Bean>(colorComparator())
+.	        .addCopies(Bean.COCOA, 4)
+.	        .addCopies(Bean.GARDEN, 6)
+.	        .addCopies(Bean.RED, 8)
+.	        .addCopies(Bean.BLACK_EYED, 10)
+.	        .build();
+.	}
+
+# 2527	code	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/collect/ImmutableSetMultimap.java	132
+.	static final ImmutableSetMultimap<Character, Character> FIRST_LETTER_MULTIMAP =
+.	    ImmutableSetMultimap.<Character, Character>builder()
+.	        .putAll('b', Arrays.asList('a', 'n'))
+>	        .putAll('a', Arrays.asList('p', 'l', 'e', 's', 'a', 'r', 'g', 'u'))
+.	        .putAll('c', Arrays.asList('a', 'r', 'o', 't', 'h', 'e', 'y'))
+.	        .build();
+.	}
+
+# 2528	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/IterableOnce.scala	796
+.	@tparam A1     The type parameter for the binary operator, a supertype of `A`.
+.	@param z       An initial value; may be used an arbitrary number of times in the
+>	               computation of the result; must be a neutral value for `op` for the
+.	               result to always be the same across runs.
+.	@param op      A binary operator; must be associative for the result to always be the
+.	               same across runs.
+.	@return        The result of applying `op` between all the elements and `z`, or `z`
+.	               if this $coll is empty.
+
+# 2533	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/mutable/StringBuilder.scala	247
+.	@param  start  The beginning index, inclusive.
+>	@param  end    The ending index, exclusive.
+.	@return        This StringBuilder.
+.	@throws StringIndexOutOfBoundsException   if start < 0 || start > end
+
+# 2537	table	doc	github.com/square/okio@9403a094ac98d5a6ba8bad4ec3301399796fad67:okio/src/commonMain/kotlin/okio/Path.kt	135
+.	<table>
+.	<tr><th> Path                         <th> Parent             <th> Root       <th> Name          <th> Notes                          </tr>
+.	<tr><td> `/`                          <td> null               <td> `/`        <td> (empty)       <td> root                           </tr>
+.	<tr><td> `/home/jesse/notes.txt`      <td> `/home/jesse`      <td> `/`        <td> `notes.txt`   <td> absolute path                  </tr>
+.	<tr><td> `project/notes.txt`          <td> `project`          <td> null       <td> `notes.txt`   <td> relative path                  </tr>
+.	<tr><td> `../../project/notes.txt`    <td> `../../project`    <td> null       <td> `notes.txt`   <td> relative path with traversal   </tr>
+.	<tr><td> `../../..`                   <td> null               <td> null       <td> `..`          <td> relative path with traversal   </tr>
+.	<tr><td> `.`                          <td> null               <td> null       <td> `.`           <td> current working directory      </tr>
+.	<tr><td> `C:\`                        <td> null               <td> `C:\`      <td> (empty)       <td> volume root (Windows)          </tr>
+.	<tr><td> `C:\Windows\notepad.exe`     <td> `C:\Windows`       <td> `C:\`      <td> `notepad.exe` <td> volume absolute path (Windows) </tr>
+.	<tr><td> `\`                          <td> null               <td> `\`        <td> (empty)       <td> absolute path (Windows)        </tr>
+.	<tr><td> `\Windows\notepad.exe`       <td> `\Windows`         <td> `\`        <td> `notepad.exe` <td> absolute path (Windows)        </tr>
+.	<tr><td> `C:`                         <td> null               <td> null       <td> (empty)       <td> volume-relative path (Windows) </tr>
+.	<tr><td> `C:project\notes.txt`        <td> `C:project`        <td> null       <td> `notes.txt`   <td> volume-relative path (Windows) </tr>
+.	<tr><td> `\\server`                   <td> null               <td> `\\server` <td> `server`      <td> UNC server (Windows)           </tr>
+>	<tr><td> `\\server\project\notes.txt` <td> `\\server\project` <td> `\\server` <td> `notes.txt`   <td> UNC absolute path (Windows)    </tr>
+.	</table>
+
+# 2540	art	plain	github.com/Kotlin/kotlinx.coroutines@8564f65764d3d05893cec026c6e94250e2b23874:kotlinx-coroutines-core/common/src/JobSupport.kt	70
+.	   +---------+       +---------+                          }
+.	   | EMPTY_N | ----> | EMPTY_A | ----+                    } Empty states
+.	   +---------+       +---------+     |                    }
+.	        |  |           |     ^       |    +----------+
+.	        |  |           |     |       +--> |  FINAL_* |
+.	        |  |           V     |       |    +----------+
+.	        |  |         +---------+     |                    }
+.	        |  |         | SINGLE  | ----+                    } JobNode states
+.	        |  |         +---------+     |                    }
+.	        |  |              |          |                    }
+.	        |  |              V          |                    }
+.	        |  |         +---------+     |                    }
+.	        |  +-------> | SINGLE+ | ----+                    }
+.	        |            +---------+     |                    }
+.	        |                 |          |
+.	        V                 V          |
+.	   +---------+       +---------+     |                    }
+.	   | LIST_N  | ----> | LIST_A  | ----+                    } [Inactive]NodeList states
+.	   +---------+       +---------+     |                    }
+.	      |   |             |   |        |
+.	      |   |    +--------+   |        |
+.	      |   |    |            V        |
+.	      |   |    |    +------------+   |   +------------+   }
+>	      |   +-------> | COMPLETING | --+-- | CANCELLING |   } Finishing states
+.	      |        |    +------------+       +------------+   }
+.	      |        |         |                    ^
+.	      |        |         |                    |
+.	      +--------+---------+--------------------+
+
+# 2546	art	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/utilitiesPublic.ts	555
+.	               |                                                                     /
+.	               |                                                                /----
+>	 T1            |                                                           /----
+.	               |                                                      /----
+.	               |                                                 /----
+
+# 2548	code	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:Herebyfile.mjs	687
+.	task("runtests").flags = {
+.	    "-t --tests=<regex>": "Pattern for tests to run.",
+>	    "   --failed": "Runs tests listed in '.failed-tests'.",
+.	    "   --coverage": "Generate test coverage using c8",
+.	    "-r --reporter=<reporter>": "The mocha reporter to use.",
+.	    "-i --break": "Runs tests in inspector mode (NodeJS 8 and later)",
+.	    "   --keepFailed": "Keep tests in .failed-tests even if they pass",
+.	    "   --light": "Run tests in light mode (fewer verifications, but tests run faster)",
+.	    "   --dirty": "Run tests without first cleaning test output directories",
+.	    "   --stackTraceLimit=<limit>": "Sets the maximum number of stack frames to display. Use 'full' to show all frames.",
+.	    "   --no-color": "Disables color",
+.	    "   --timeout=<ms>": "Overrides the default test timeout.",
+.	    "   --built": "Compile using the built version of the compiler.",
+.	    "   --shards": "Total number of shards running tests (default: 1)",
+.	    "   --shardId": "1-based ID of this shard (default: 1)",
+.	};
+
+# 2552	code	plain	github.com/jax-ml/jax@f89b64d60e936e8612f15d8d5dd0c0003d5007fb:jax/_src/pjit.py	2802
+.	`ppermute(x, axes, perm)` treats `axes` as one flat group of `prod(sizes)`
+.	devices, with `devices[i, j, ...]` giving the device ID at `(i, j, ...)`.
+.	Transposing into `cur_flat` / `dst_flat` order and raveling lists device IDs
+.	in flat shard order (0..N-1); since each dim keeps the same shard count,
+.	flat index `k` names the same array block in both. E.g. for mesh shape
+.	(2, 4) on ('x', 'y') (8 devices) and P(('x', 'y')) -> P(('y', 'x')):
+.	  devices = [[0, 1, 2, 3], [4, 5, 6, 7]]
+>	  src_devs = devices.transpose([0, 1]).ravel()  # [0, 1, 2, 3, 4, 5, 6, 7]
+.	  dst_devs = devices.transpose([1, 0]).ravel()  # [0, 4, 1, 5, 2, 6, 3, 7]
+.	  perm = ((0, 0), (1, 4), (2, 1), (3, 5), (4, 2), (5, 6), (6, 3), (7, 7))
+
+# 2561	art	plain	github.com/tigerbeetle/tigerbeetle@6966f637c9d38cf1d07d46e701b6952ec3c89eaa:src/message_buffer.zig	330
+.	To this:
+.	| bytes |    message    |     hole      |     bytes    |
+>	                        ^suspend_size   ^process_size  ^receive_size
+
+# 2563	prose	doc	com.google.guava:guava:33.4.8-jre:sources:com/google/common/base/Functions.java	342
+.	@param value the constant value for the function to return
+>	@return a function that always returns {@code value}
+
+# 2564	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/math/IEEE754rUtils.java	188
+>	@param a  value 1
+.	@param b  value 2
+.	@param c  value 3
+.	@return  the smallest of the values
+
+# 2567	prose	doc	org.apache.commons:commons-lang3:3.17.0:sources:org/apache/commons/lang3/compare/ComparableUtils.java	187
+>	Checks if the tested object is less than or equal to {@code b}
+
+# 2568	art	plain	github.com/apple/swift-collections@1fafba0208bc3daf47ecd707fc41d2f40c4337e7:Sources/DequeModule/_UnsafeDequeHandle.swift	1239
+>	  0) CD.̲.̲.̲EFGHI.....AB
+.	  1) ...̲C̲D̲EFGHI.....AB
+.	  1) .AB̲C̲D̲EFGHI.......
+
+# 2572	table	plain	github.com/microsoft/TypeScript@1e4744d68260a7cb91b62b12edc3f6a2187faaf1:src/compiler/scanner.ts	578
+.	ES5 7.3:
+.	The ECMAScript line terminator characters are listed in Table 3.
+.	    Table 3: Line Terminator Characters
+>	    Code Unit Value     Name                    Formal Name
+.	    \u000A              Line Feed               <LF>
+.	    \u000D              Carriage Return         <CR>
+.	    \u2028              Line separator          <LS>
+.	    \u2029              Paragraph separator     <PS>
+.	Only the characters in Table 3 are treated as line terminators. Other new line or line
+.	breaking characters are treated as white space but not as line terminators.
+
+# 2588	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/collection/Iterator.scala	1033
+>	@param  end The number of elements returned by the iterator
+.	@param  f   The function computing element values
+.	@return An iterator that produces the values `f(0), ..., f(n -1)`.
+
+# 2594	code	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/annotation/ConstantAnnotation.scala	40
+.	{{{
+.	  class Ann(value: Int, x: Int = 0) extends scala.annotation.ConstantAnnotation
+.	  class Test {
+.	    def someInt = 0
+.	    @Ann(value = 0, x = 1) def g = 0
+.	    @Ann(0) def f = 0                 // Internal representation contains `@Ann(value = 0)`
+>	    @Ann(someInt)                     // error: argument needs to be a compile-time constant
+.	  }
+.	}}}
+
+# 2595	data	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/jdk/javaapi/StreamConverters.scala	254
+>	$parNote
+
+# 2598	prose	doc	github.com/scala/scala@98f40d00ddcf59a802862d38a9fe79806cde59fa:src/library/scala/Product5.scala	36
+.	@param n number of the projection to be returned
+.	@return  same as `._(n+1)`, for example `productElement(0)` is the same as `._1`.
+>	@throws  IndexOutOfBoundsException if the `n` is out of range(n < 0 || n >= 5).

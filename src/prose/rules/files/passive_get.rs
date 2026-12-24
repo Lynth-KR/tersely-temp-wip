@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: MIT
 
-use super::super::engine::Class;
+use super::super::class::WordClassKind;
 use super::super::participle::{AuxiliaryParticiple, AuxiliarySpec};
-use super::super::rule::{Examples, Meta, Reads, Rule};
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
 use super::passive_voice::PASSIVE_VOICE;
-use crate::diagnostic::Severity;
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static PASSIVE_GET: Rule = Rule {
     meta: Meta {
-        name: "PassiveGet",
+        name: "passive-get",
         reports_as: Some(&PASSIVE_VOICE),
         description: "A get-verb followed by a past participle.",
-        notes: &[
-            "The get-passive, such as `gets run` or `got deleted`, which `PassiveVoice` does not match.",
-            "Tersely reports this rule as `PassiveVoice`.",
-            "The participle follows the verb right away, so a determiner and an adjective, as in `gets a fixed date`, do not match.",
-        ],
-        message: "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise keep it.",
-        level: Severity::Warning,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule also reports a form of `get` right before a past participle, such as `gets run` or `got deleted`.",
+            ],
+            reason: &[],
+            resolution: &[],
+        },
+        message: "Passive voice. If the code shows the actor and the actor matters, name it in the active voice. Otherwise retain the passive.",
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["The test gets run twice.", "The file got deleted by the cleanup."],
             negative: &[
@@ -34,7 +36,7 @@ pub(super) static PASSIVE_GET: Rule = Rule {
 static MATCHER: AuxiliaryParticiple = AuxiliaryParticiple::new(AuxiliarySpec {
     auxiliaries: &["get", "gets", "got", "getting", "gotten"],
     max_gap: 0,
-    gap_not: &[],
-    class: Class::Participle,
+    excluded_gap_words: &[],
+    class: WordClassKind::Participle,
     context: "get",
 });

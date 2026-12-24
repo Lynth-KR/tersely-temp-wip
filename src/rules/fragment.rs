@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! This module implements the `Fragment` rule, which catches short leading or pre-colon phrases.
+//! This module implements the `fragment` rule, which reports short leading or pre-colon phrases.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::diagnostic::{Finding, ProseNeed, RuleDoc, RuleScope, Severity};
-use crate::rules::helpers::sentence_units;
+use crate::outcome::diagnostic::{Explanation, Finding, RuleDoc, RuleScope, Severity};
+use crate::rules::report::sentence_units;
 use crate::rules::{CheckContext, Rule};
-use crate::util::sentence_words;
-use proseloot::Span;
+use crate::text::words::word_count;
 
 const OPENING_MARKS: &[char] = &['[', '"', '\'', '*', '_', '<'];
 
@@ -20,25 +19,25 @@ static CONJUNCTION_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r
 
 static COLON_RE: LazyLock<Regex> = LazyLock::new(|| crate::compile_regex(r":\s+"));
 
-fn fragments(text: &str, limit: usize) -> Vec<&'static str> {
-    let mut found = Vec::new();
-    let opener = text.trim_start_matches(OPENING_MARKS);
-    if (opener.starts_with('(') || CONJUNCTION_RE.is_match(opener)) && sentence_words(text) <= limit {
-        found.push("a short sentence opens with a parenthesis or a conjunction: join it to the sentence before it");
+fn fragment_messages(text: &str, limit: usize) -> Vec<&'static str> {
+    let mut messages = Vec::new();
+    let trimmed_text = text.trim_start_matches(OPENING_MARKS);
+    if (trimmed_text.starts_with('(') || CONJUNCTION_RE.is_match(trimmed_text)) && word_count(text) <= limit {
+        messages.push("a short sentence opens with a parenthesis or a conjunction: join it to the sentence before it");
     }
     if let Some(colon) = COLON_RE.find(text)
-        && sentence_words(&text[..colon.start()]) <= limit
+        && word_count(&text[..colon.start()]) <= limit
     {
-        found.push(
+        messages.push(
             "the text before the colon is a short phrase: write a full sentence, or drop a label such as `Note:`",
         );
     }
-    found
+    messages
 }
 
 impl Rule for Fragment {
     fn id(&self) -> &'static str {
-        "Fragment"
+        "fragment"
     }
 
     fn description(&self) -> &'static str {
@@ -53,29 +52,39 @@ impl Rule for Fragment {
         RuleScope::Prose
     }
 
-    fn prose_need(&self) -> ProseNeed {
-        ProseNeed::Always
-    }
-
     fn doc(&self) -> RuleDoc {
         RuleDoc {
-            name: "a.py",
-            bad: "x = 1\n# No message: the runner reports it.\n".to_string(),
-            good: "x = 1\n# The test prints no message, because the runner reports the failure.\n".to_string(),
-            remedy: "Write a full sentence in place of the phrase.",
+            file_name: "a.py",
+            bad_example: "x = 1\n# No message: the runner reports it.\n".to_string(),
+            good_example: "x = 1\n# The test prints no message, because the runner reports the failure.\n".to_string(),
+            explanation: Explanation {
+                coverage: &[
+                    "The rule reports a short phrase before a colon, if text follows the colon in the same paragraph.",
+                    "So a phrase that introduces a list, such as `The arms:`, is no finding.",
+                    "The setting `fragment-words` is the largest number of words of such a phrase, 3 by default.",
+                    "The rule also reports a sentence of so few words that opens with a parenthesis or with `And`, `Or`, `But`, `Nor` or `Yet`.",
+                    "The first sentence of a doc comment or of a file header is no exception.",
+                ],
+                reason: &["A phrase states no claim that a reader can check against the code."],
+                resolution: &[
+                    "- Write the full sentence that the phrase means.",
+                    "- Delete a label such as `Note:`.",
+                    "- Join a short sentence to the sentence before it.",
+                ],
+            },
         }
     }
 
-    fn check(&self, ctx: &CheckContext<'_>, out: &mut Vec<Finding>) {
+    fn check(&self, ctx: &CheckContext<'_>, findings: &mut Vec<Finding>) {
         let limit = ctx.options.fragment_words;
-        for (_, unit) in sentence_units(ctx.view) {
-            for &Span { start, end } in &unit.sentences {
-                let Some(place) = unit.place(start) else {
+        for (_, unit) in sentence_units(ctx.prose) {
+            for &span in &unit.sentences {
+                let Some(place) = unit.place(span.start) else {
                     continue;
                 };
-                let text = &unit.text[start..end];
-                for message in fragments(text, limit) {
-                    out.push(self.finding(place.line(), ctx.column(place.line(), place.offset()), message));
+                let text = &unit.text[span.byte_range()];
+                for message in fragment_messages(text, limit) {
+                    findings.push(self.finding_at(ctx, place, message));
                 }
             }
         }

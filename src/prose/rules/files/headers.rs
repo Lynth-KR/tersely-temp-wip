@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static HEADERS: Rule = Rule {
     meta: Meta {
-        name: "Headers",
+        name: "headers",
         reports_as: None,
         description: "A heading of a template.",
-        notes: &["Header templating: the listicle shapes generated docs fall into."],
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a heading of a template, such as `Understanding ...`, `Why ... Matters`, `Key Takeaways` or `Best Practices`.",
+            ],
+            reason: &[
+                "Generated documents often use such headings, and the heading does not say what its section contains.",
+            ],
+            resolution: &["State what the section covers."],
+        },
         message: "Templated header: '%s'. Say what the section actually covers.",
-        level: Severity::Suggestion,
-        reads: Reads::Heading,
+        severity: Severity::Suggestion,
+        applies_to: RuleScope::Heading,
         examples: Examples {
             positive: &["## Why Caching Matters", "## Mastering Font Merging", "## Best Practices"],
             negative: &["## Cache Eviction Policy", "## Merging Two Fonts"],

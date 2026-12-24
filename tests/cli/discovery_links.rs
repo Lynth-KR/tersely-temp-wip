@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: MIT
-//! Tests that the walk of a folder finds the same files with Git and without it, and survives symbolic links.
+//! This file tests that the walk of a folder discovers the same files with Git and without it, and survives symbolic
+//! links.
 
 use std::os::unix::fs::symlink;
 
-use crate::common::{TestResult, ceiling_dir, git_init, run_cli, run_cli_outside_git, write_file};
+use crate::harness::{TestResult, ceiling_dir, git_init, run_cli, run_cli_outside_git, write_file};
 
 fn linked_tree() -> TestResult<tempfile::TempDir> {
-    let tmp = tempfile::tempdir()?;
-    write_file(tmp.path(), "a.md", "Text.\n")?;
-    write_file(tmp.path(), "sub/b.md", "Text.\n")?;
-    write_file(tmp.path(), "real/c.md", "Text.\n")?;
-    symlink("a.md", tmp.path().join("link_file.md"))?;
-    symlink("real", tmp.path().join("link_dir"))?;
-    symlink(".", tmp.path().join("sub/loop"))?;
-    Ok(tmp)
+    let temp_dir = tempfile::tempdir()?;
+    write_file(temp_dir.path(), "a.md", "Text.\n")?;
+    write_file(temp_dir.path(), "sub/b.md", "Text.\n")?;
+    write_file(temp_dir.path(), "real/c.md", "Text.\n")?;
+    symlink("a.md", temp_dir.path().join("link_file.md"))?;
+    symlink("real", temp_dir.path().join("link_dir"))?;
+    symlink(".", temp_dir.path().join("sub/loop"))?;
+    Ok(temp_dir)
 }
 
 #[test]
-fn the_walk_without_git_finds_the_files_that_git_lists_and_does_not_loop_on_links() -> TestResult {
-    let tmp = linked_tree()?;
-    let without = run_cli_outside_git(tmp.path(), &ceiling_dir(tmp.path())?, &["check", "--show-files"])?;
-    assert_eq!((without.code, without.stderr.as_str()), (0, ""));
-    git_init(tmp.path())?;
-    let with = run_cli(tmp.path(), &["check", "--show-files"])?;
-    assert_eq!((with.code, with.stderr.as_str()), (0, ""));
-    assert_eq!(without.stdout, with.stdout);
-    assert_eq!(with.stdout, "a.md\nlink_file.md\nreal/c.md\nsub/b.md\n");
+fn the_walk_without_git_discovers_the_files_that_git_lists_and_does_not_loop_on_links() -> TestResult {
+    let temp_dir = linked_tree()?;
+    let without_git = run_cli_outside_git(temp_dir.path(), &ceiling_dir(temp_dir.path())?, &["check", "--show-files"])?;
+    assert_eq!((without_git.code, without_git.stderr.as_str()), (0, ""));
+    git_init(temp_dir.path())?;
+    let with_git = run_cli(temp_dir.path(), &["check", "--show-files"])?;
+    assert_eq!((with_git.code, with_git.stderr.as_str()), (0, ""));
+    assert_eq!(without_git.stdout, with_git.stdout);
+    assert_eq!(with_git.stdout, "a.md\nlink_file.md\nreal/c.md\nsub/b.md\n");
     Ok(())
 }

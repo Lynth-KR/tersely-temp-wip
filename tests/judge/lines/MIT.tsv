@@ -1,0 +1,1500 @@
+# 4	code	plain	github.com/eslint/eslint@e369c141c215a3a2a981bad443c3c0199bc6c0a5:lib/rules/one-var.js	448
+.	`var x,
+.	tokenAfterDeclarator ^
+>	     y`
+.	     ^ afterComma
+
+# 13	prose	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/rush-lib/src/api/test/PhasedCommandEngineSharing.test.ts	237
+>	An unset flag of the parser (--quiet) is false, and command-line.json sets its settings only if they are not
+.	the defaults. Two commands that can serve each other get the same text in both directions.
+
+# 22	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/copilot/copilotToolDisplay.ts	1191
+>	Custom tool overrides may wrap the args: { kind: 'custom-tool', args: { command: '...' } }
+
+# 70	table	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/compress/flate/Token.zig	159
+>	     Extra               Extra               Extra
+.	Code Bits Length(s) Code Bits Lengths   Code Bits Length(s)
+
+# 84	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/test/node/e2e/providers/codexAgentHostE2E.integrationTest.ts	2
+>	 Copyright (c) Microsoft Corporation. All rights reserved.
+.	 Licensed under the MIT License. See License.txt in the project root for license information.
+
+# 85	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/browser/ui/menu/menu.ts	435
+>	Scroll Logic
+
+# 123	code	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/crypto/ml_kem.zig	1150
+.	Decompress_q(x, d) = ⌈(q/2ᵈ)x⌋
+>	                   = ⌊(q/2ᵈ)x+½⌋
+.	                   = ⌊(qx + 2ᵈ⁻¹)/2ᵈ⌋
+.	                   = (qx + (1<<(d-1))) >> d
+
+# 141	art	plain	github.com/eslint/eslint@e369c141c215a3a2a981bad443c3c0199bc6c0a5:lib/linter/apply-disable-directives.js	119
+.	    // eslint-disable-line rule-one , rule-two , rule-three -- comment
+>	                                    ^^^^^^^^^^^
+
+# 158	code	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/os/linux/aarch64.zig	99
+>	syscall(SYS_clone, flags, stack, ptid, tls, ctid)
+.	        x8,        x0,    x1,    x2,   x3,  x4
+
+# 164	table	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gtest/gtest.h	221
+.	  GTEST_OS_AIX      - IBM AIX
+.	  GTEST_OS_CYGWIN   - Cygwin
+.	  GTEST_OS_DRAGONFLY - DragonFlyBSD
+.	  GTEST_OS_FREEBSD  - FreeBSD
+.	  GTEST_OS_FUCHSIA  - Fuchsia
+.	  GTEST_OS_GNU_KFREEBSD - GNU/kFreeBSD
+.	  GTEST_OS_HAIKU    - Haiku
+>	  GTEST_OS_HPUX     - HP-UX
+.	  GTEST_OS_LINUX    - Linux
+.	    GTEST_OS_LINUX_ANDROID - Google Android
+.	  GTEST_OS_MAC      - Mac OS X
+.	    GTEST_OS_IOS    - iOS
+.	  GTEST_OS_NACL     - Google Native Client (NaCl)
+.	  GTEST_OS_NETBSD   - NetBSD
+.	  GTEST_OS_OPENBSD  - OpenBSD
+.	  GTEST_OS_OS2      - OS/2
+.	  GTEST_OS_QNX      - QNX
+.	  GTEST_OS_SOLARIS  - Sun Solaris
+.	  GTEST_OS_WINDOWS  - Windows (Desktop, MinGW, or Mobile)
+.	    GTEST_OS_WINDOWS_DESKTOP  - Windows Desktop
+.	    GTEST_OS_WINDOWS_MINGW    - MinGW
+.	    GTEST_OS_WINDOWS_MOBILE   - Windows Mobile
+.	    GTEST_OS_WINDOWS_PHONE    - Windows Phone
+.	    GTEST_OS_WINDOWS_RT       - Windows Store App/WinRT
+.	  GTEST_OS_ZOS      - z/OS
+
+# 179	prose	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/zig/Ast.zig	1076
+>	last statement
+
+# 181	table	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/tar/test.zig	447
+.	 size path
+.	 0    a/
+.	 0    a/b/
+.	 0    a/b/c/
+>	 2    a/b/c/file.txt
+.	 0    d/
+.	 0    d/b/
+.	 0    d/b/c/
+.	 2    d/b/c/file.txt
+
+# 194	prose	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/zig/Ast.zig	732
+>	fn token
+
+# 212	art	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/test/browser/ui/grid/grid.test.ts	27
+.	 V
+.	 +-H
+.	 | +-4
+>	 | +-2
+.	 +-H
+.	   +-V
+.	   | +-1
+.	   | +-5
+.	   +-3
+
+# 229	prose	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/lodash/scripts/generate-fp.ts	8
+.	Assumptions:
+.	- All functions are defined in one of the files in the "common" subfolder
+.	- All functions are defined inside of the LoDashStatic interface (although functions like _.partial may refer to another interface in the same file)
+.	- Consistent indentation is used for the start and end of the above interface
+>	- Consistent spacing is used for interface definitions: interface MyInterface {
+.	- Consistent line breaks (\n, \r, or \r\n) are used in all files
+.	- All overloads of a given function are defined in the same file
+
+# 280	data	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/node/v25/node-tests/vm.ts	41
+>	Prints: [{ globalVar: 'set' }, { globalVar: 'set' }, { globalVar: 'set' }]
+
+# 299	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/files/node/watcher/nodejs/nodejsWatcherLib.ts	416
+.	-   macOS: "rename" event is reported and events
+>	           stop working
+.	-   Linux: "rename" event is reported and events
+.	           stop working
+.	- Windows: "rename" event is reported and events
+.	           continue to work when file is restored
+
+# 355	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/math/complex/sqrt.zig	92
+>	sqrt(inf + i nan)    = inf + nan i
+.	sqrt(inf + iy)       = inf + i0
+.	sqrt(-inf + i nan)   = nan +- inf i
+.	sqrt(-inf + iy)      = 0 + inf i
+
+# 363	prose	plain	github.com/dotnet/efcore@39e202b6b11e054eb77cb36e1a78a07aa51eded3:src/EFCore/Metadata/Internal/ClrPropertySetter.cs	1
+>	Licensed to the .NET Foundation under one or more agreements.
+.	The .NET Foundation licenses this file to you under the MIT license.
+
+# 374	prose	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/css/syntax-parser.js	3456
+.	Anything else: mark, then consume a nested declaration, appending it to
+>	decls and discarding the mark. Failing that, restore the mark and consume
+.	a nested qualified rule stopping at <semicolon-token>, into rules.
+
+# 394	art	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/math/big/int.zig	4514
+.	          a   b   c *
+>	          a   b   c =
+
+# 446	prose	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/regex/regexp2/testdata/corpus/rust-regex/regression.toml	61
+>	See: https://github.com/rust-lang/regex/issues/99
+
+# 475	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/zig/llvm/Builder.zig	1884
+.	Function Attributes
+>	alignstack: Alignment.Lazy,
+
+# 481	code	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/regex/regexp2/syntax/tree.go	77
+>	NtOnerep      NodeType = 0  // lef,back char,min,max    a {n}
+.	NtNotonerep   NodeType = 1  // lef,back char,min,max    .{n}
+.	NtSetrep      NodeType = 2  // lef,back set,min,max     [\d]{n}
+
+# 500	prose	plain	github.com/eslint/eslint@e369c141c215a3a2a981bad443c3c0199bc6c0a5:lib/rules/newline-after-var.js	78
+>	Helpers
+
+# 525	code	plain	github.com/gabime/spdlog@v1.15.3:include/spdlog/fmt/bundled/color.h	24
+>	rgb(0,0,0)
+
+# 534	code	plain	github.com/gabime/spdlog@v1.15.3:example/example.cpp	156
+.	or specify the env variable name:
+.	MYAPP_LEVEL=info,mylogger=trace && ./example
+.	spdlog::cfg::load_env_levels("MYAPP_LEVEL");
+.	or from command line:
+.	./example SPDLOG_LEVEL=info,mylogger=trace
+>	#include "spdlog/cfg/argv.h" // for loading levels from argv
+.	spdlog::cfg::load_argv_levels(args, argv);
+
+# 543	table	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/node-core-library/src/Executable.ts	288
+.	win32 format:
+.	PPID PID NAME
+.	51234 56784 process name
+.	unix format:
+>	 PPID     PID   COMMAND
+.	51234   56784   process name
+
+# 544	table	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/math/log10.zig	128
+.	Value of top bits:
+.	               +c1  +c2  1&2  +c3  +c4  3&4   ^
+>	        0..=9  010  011  010  110  011  010  000 = 0
+.	      10..=99  011  011  011  110  011  010  001 = 1
+.	    100..=999  011  100  000  110  011  010  010 = 2
+.	  1000..=9999  011  100  000  111  011  011  011 = 3
+.	10000..=99999  011  100  000  111  100  100  100 = 4
+
+# 560	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/test/common/async.test.ts	2320
+>	First iterator should consume all values
+
+# 571	code	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/windows/electron-main/windowsStateHandler.ts	180
+.	macOS
+>	    -     quit(1): onBeforeShutdown(1), onBeforeCloseWindow(1, true)
+.	    -     quit(2): onBeforeShutdown(2), onBeforeCloseWindow(2, true), onBeforeCloseWindow(2, true)
+.	    -     quit(0): onBeforeShutdown(0)
+.	    -    close(1): onBeforeCloseWindow(1, false)
+
+# 572	table	plain	github.com/eslint/eslint@e369c141c215a3a2a981bad443c3c0199bc6c0a5:lib/rules/constructor-super.js	161
+.	{{hasExtends: boolean, scope: Scope, codePath: CodePath}[]}
+.	Information for each constructor.
+.	- upper:      Information of the upper constructor.
+.	- hasExtends: A flag which shows whether own class has a valid `extends`
+>	              part.
+.	- scope:      The scope of own class.
+.	- codePath:   The code path object of the constructor.
+
+# 578	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/test/node/e2e/harness/ahpSnapshot.ts	3
+.	 Copyright (c) Microsoft Corporation. All rights reserved.
+>	 Licensed under the MIT License. See License.txt in the project root for license information.
+
+# 585	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/zig/llvm/ir.zig	109
+.	@"invariant.group" = 16,
+.	@"align" = 17,
+.	@"llvm.loop" = 18,
+.	type = 19,
+.	section_prefix = 20,
+.	absolute_symbol = 21,
+.	associated = 22,
+.	callees = 23,
+.	irr_loop = 24,
+.	@"llvm.access.group" = 25,
+.	callback = 26,
+.	@"llvm.preserve.access.index" = 27,
+.	vcall_visibility = 28,
+.	noundef = 29,
+.	annotation = 30,
+>	nosanitize = 31,
+.	func_sanitize = 32,
+.	exclude = 33,
+.	memprof = 34,
+.	callsite = 35,
+.	kcfi_type = 36,
+.	pcsections = 37,
+.	DIAssignID = 38,
+.	@"coro.outside.frame" = 39,
+
+# 604	table	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/tar/test.zig	456
+.	 size path
+.	 0    a/
+.	 0    a/b/
+.	 0    a/b/c/
+.	 2    a/b/c/file.txt
+.	 0    d/
+.	 0    d/b/
+.	 0    d/b/c/
+>	 2    d/b/c/file.txt
+
+# 612	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/WriterT.scala	243
+.	Example:
+>	{{{
+.	scala> import cats.data.WriterT
+.	scala> import cats.syntax.all._
+
+# 620	code	plain	github.com/mono/SkiaSharp@ba5e49b756852a9038d9cec881b4f02f90a954f9:binding/SkiaSharp/Generated/SKCodecScanlineOrder.generated.cs	17
+>	TOP_DOWN_SK_CODEC_SCANLINE_ORDER = 0
+
+# 662	art	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/browser/ui/pixelSpinner/pixelSpinner.css	107
+.	Ring variant: same 2×3 grid layout as the cascading variant, but the
+.	highlight travels clockwise around the perimeter of the 6 dots:
+.	  [1][2]      1 → 2
+>	  [3][4]      ↑   ↓
+.	  [5][6]      3   4
+.	              ↑   ↓
+.	              5 ← 6
+
+# 663	prose	doc	github.com/gabime/spdlog@v1.15.3:include/spdlog/fmt/bundled/format.h	4190
+.	Formats `args` according to specifications in `fmt` and returns the result
+>	as a string.
+
+# 690	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/lodash/lodash-tests.ts	1315
+>	_.take
+.	_.takeRight
+
+# 700	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/utils.lua	844
+>	print(hello("Hello", "!"))  --> "Hello world !"
+.	print(hello("Bye", "?"))    --> "Bye world ?"
+
+# 712	code	plain	github.com/AutoMapper/AutoMapper@d14380da2e1a6f39395aa9816c73479ec6863162:src/UnitTests/CustomMapping.cs	1275
+>	destination = { Ident: 1, Number: 0 /* should be 13 */, ChildField: "alpha" }
+
+# 719	table	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gtest/gtest.h	7686
+.	 Range(begin, end [, step]) - Yields values {begin, begin+step,
+.	                              begin+step+step, ...}. The values do not
+.	                              include end. step defaults to 1.
+.	 Values(v1, v2, ..., vN)    - Yields values {v1, v2, ..., vN}.
+.	 ValuesIn(container)        - Yields values from a C-style array, an STL
+.	 ValuesIn(begin,end)          container, or an iterator range [begin, end).
+>	 Bool()                     - Yields sequence {false, true}.
+.	 Combine(g1, g2, ..., gN)   - Yields all combinations (the Cartesian product
+.	                              for the math savvy) of the values generated
+.	                              by the N generators.
+
+# 731	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/common/marked/marked.js	1381
+>	fences
+
+# 772	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/math/complex/exp.zig	27
+>	max_exp * ln2 ~= 88.72283955
+
+# 809	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/common/glob.ts	62
+>	Matches:  (Path Sep OR Path Val followed by Path Sep) 0-many times except when it's the last pattern
+.	          in which case also matches (Path Sep followed by Path Val)
+.	Group is non capturing because we don't need to capture at all (?:...)
+.	Overall we use non-greedy matching because it could be that we match too much
+
+# 818	table	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/common/strings.ts	765
+.	Do a cheap trick to better support wrapping of wide characters, treat them as 2 columns
+.	http://jrgraphix.net/research/unicode_blocks.php
+.	         2E80 - 2EFF   CJK Radicals Supplement
+.	         2F00 - 2FDF   Kangxi Radicals
+.	         2FF0 - 2FFF   Ideographic Description Characters
+.	         3000 - 303F   CJK Symbols and Punctuation
+.	         3040 - 309F   Hiragana
+.	         30A0 - 30FF   Katakana
+.	         3100 - 312F   Bopomofo
+.	         3130 - 318F   Hangul Compatibility Jamo
+.	         3190 - 319F   Kanbun
+.	         31A0 - 31BF   Bopomofo Extended
+.	         31F0 - 31FF   Katakana Phonetic Extensions
+.	         3200 - 32FF   Enclosed CJK Letters and Months
+.	         3300 - 33FF   CJK Compatibility
+.	         3400 - 4DBF   CJK Unified Ideographs Extension A
+>	         4DC0 - 4DFF   Yijing Hexagram Symbols
+.	         4E00 - 9FFF   CJK Unified Ideographs
+.	         A000 - A48F   Yi Syllables
+.	         A490 - A4CF   Yi Radicals
+.	         AC00 - D7AF   Hangul Syllables
+.	[IGNORE] D800 - DB7F   High Surrogates
+.	[IGNORE] DB80 - DBFF   High Private Use Surrogates
+.	[IGNORE] DC00 - DFFF   Low Surrogates
+.	[IGNORE] E000 - F8FF   Private Use Area
+.	         F900 - FAFF   CJK Compatibility Ideographs
+.	[IGNORE] FB00 - FB4F   Alphabetic Presentation Forms
+.	[IGNORE] FB50 - FDFF   Arabic Presentation Forms-A
+.	[IGNORE] FE00 - FE0F   Variation Selectors
+.	[IGNORE] FE20 - FE2F   Combining Half Marks
+.	[IGNORE] FE30 - FE4F   CJK Compatibility Forms
+.	[IGNORE] FE50 - FE6F   Small Form Variants
+.	[IGNORE] FE70 - FEFF   Arabic Presentation Forms-B
+.	         FF00 - FFEF   Halfwidth and Fullwidth Forms
+.	              [https://en.wikipedia.org/wiki/Halfwidth_and_fullwidth_forms]
+.	              of which FF01 - FF5E fullwidth ASCII of 21 to 7E
+.	              and FFE0 - FFE6 fullwidth symbol variants
+.	[IGNORE]    and FF65 - FFDC halfwidth of Katakana and Hangul
+.	[IGNORE] FFF0 - FFFF   Specials
+
+# 875	prose	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/xml.lua	25
+.	Can be used as a lightweight one-stop-shop for simple XML processing; a simple XML parser is included
+.	but the default is to use `lxp.lom` if it can be found.
+.	<pre>
+.	Prosody IM
+.	Copyright (C) 2008-2010 Matthew Wild
+.	Copyright (C) 2008-2010 Waqas Hussain--
+.	classic Lua XML parser by Roberto Ierusalimschy.
+.	modified to output LOM format.
+.	http://lua-users.org/wiki/LuaXml
+.	</pre>
+>	See @{06-data.md.XML|the Guide}
+
+# 890	code	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/regex/regexp2/syntax/charclass.go	1047
+>	c.ranges = []SingleRange{{'\x00', unicode.MaxRune}}
+
+# 906	code	plain	github.com/AutoMapper/AutoMapper@d14380da2e1a6f39395aa9816c73479ec6863162:src/UnitTests/Bug/MapAtRuntime/Entity20.cs	9
+.	this.Entities8 = new Entity8();
+.	this.Entities26 = new Entity26();
+>	this.Entities12 = new Entity12();
+.	this.Entities17 = new Entity17();
+.	this.Entities21 = new Entity21();
+.	this.Entities16 = new Entity16();
+
+# 909	code	plain	github.com/mono/SkiaSharp@ba5e49b756852a9038d9cec881b4f02f90a954f9:binding/SkiaSharp/Generated/SKManagedWStreamDestroyProxyDelegate.generated.cs	13
+>	typedef void (*)(sk_wstream_managedstream_t* s, void* context)* sk_managedwstream_destroy_proc
+
+# 916	table	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/math/log10.zig	128
+.	Value of top bits:
+.	               +c1  +c2  1&2  +c3  +c4  3&4   ^
+.	        0..=9  010  011  010  110  011  010  000 = 0
+.	      10..=99  011  011  011  110  011  010  001 = 1
+.	    100..=999  011  100  000  110  011  010  010 = 2
+.	  1000..=9999  011  100  000  111  011  011  011 = 3
+>	10000..=99999  011  100  000  111  100  100  100 = 4
+
+# 921	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/browser/ui/tree/dataTree.ts	127
+>	Implementation
+
+# 948	prose	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gtest/gtest.h	3722
+.	  - returns false if either number is (or both are) NAN.
+>	  - treats really large numbers as almost equal to infinity.
+.	  - thinks +0.0 and -0.0 are 0 DLP's apart.
+
+# 964	table	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/lint/meta.go	27
+.	    meta.class.url       a link's target
+.	    meta.class.image     an image's source
+.	    meta.class.noalt     the source of an image with no alt text
+.	    meta.class.language  a code block's language
+.	    meta.class.anchor    an id a link can point at
+.	    meta.class.definition and meta.class.reference
+.	                         the labels a page's links are defined by, and use
+.	    meta.class.footnote and meta.class.footnote-reference
+.	                         the footnotes it defines, and refers to
+.	    meta.class.<name>    a tag's, directive's or component's attribute of
+>	                         that name, as Markdoc's are
+
+# 967	code	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/copilot/copilotGitHubTelemetryForwarder.ts	620
+.	__GDPR__
+.	"copilotSdk/hydrafusion_turn": {
+.	    "owner": "amunger",
+.	    "comment": "Reports the aggregate outcome, committed constituent attribution, duration, and usage of a completed HydraFusion turn. It does not contain prompts or generated content.",
+.	    "${include}": [ "${CopilotSdkForwardedTelemetry}" ],
+.	    "copilot_pid": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Process identifier for the Copilot CLI runtime." },
+.	    "interaction_id": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "Identifier that correlates events in an interaction." },
+.	    "engagement_id": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "Identifier that correlates events in an engagement." },
+.	    "fusion_id": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "Identifier correlating HydraFusion route, phase, and turn events." },
+.	    "turnId": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "Agent host turn that owns the HydraFusion workflow, for joining with agentHost.turnCompleted. Absent when the host had not yet attributed the workflow to a turn, which can happen for a route event; other events with the same fusion_id carry it." },
+.	    "synthetic_model": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "Synthetic HydraFusion model used for the turn." },
+.	    "pattern": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "HydraFusion execution pattern used for the turn." },
+.	    "outcome": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Aggregate completion outcome of the HydraFusion turn." },
+.	    "degraded_reason": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Bounded reason that the HydraFusion turn completed in a degraded mode." },
+.	    "final_source_model": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "Constituent model whose output was committed; redacted in standard telemetry and verbatim only in restricted telemetry." },
+.	    "follow_up_model": { "classification": "SystemMetaData", "purpose": "FeatureInsight", "comment": "Constituent model recommended for follow-up turns; redacted in standard telemetry and verbatim only in restricted telemetry." },
+.	    "phase_count": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Number of constituent phases executed by the HydraFusion turn.", "isMeasurement": true },
+.	    "request_count": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Number of model requests issued by the HydraFusion turn.", "isMeasurement": true },
+>	    "input_tokens": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Aggregate number of input tokens consumed by the HydraFusion turn.", "isMeasurement": true },
+.	    "output_tokens": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Aggregate number of output tokens produced by the HydraFusion turn.", "isMeasurement": true },
+.	    "cached_tokens": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Aggregate number of input tokens read from cache by the HydraFusion turn.", "isMeasurement": true },
+.	    "cache_write_tokens": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Aggregate number of input tokens written to cache by the HydraFusion turn.", "isMeasurement": true },
+.	    "total_nano_aiu": { "classification": "SystemMetaData", "purpose": "BusinessInsight", "comment": "Aggregate model cost for the HydraFusion turn in nano AI units.", "isMeasurement": true },
+.	    "duration_ms": { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "Aggregate wall-clock duration of the HydraFusion turn in milliseconds.", "isMeasurement": true }
+.	}
+
+# 975	art	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/test/node/providerIntegration/copilotLocalModel.integrationTest.ts	35
+.	  runtime ──► LocalModelCopilotRequestHandler (real router, route table and turn ledger)
+>	                ├─► fake CAPI (`/auto` picks the `-local` model with a cloud fallback)
+.	                ├─► fake OpenAI-compatible `llama-server` (loopback, per-spawn API key bearer, streams SSE with a tool call)
+.	                └─► fake BYOK provider (an unrelated named provider, passed through)
+
+# 978	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/copilot/copilotAgent.ts	4442
+.	Losing the credential is the only moment this agent knows for certain
+.	that it is unauthenticated. Advertise it so clients can re-supply a
+>	token they still hold; another window may have revoked this one while
+.	its own authentication provider was still loading. Without this the
+.	host stays silently unauthenticated -- publishing an empty model list
+.	-- until a window reloads, because the resulting SDK failure is a
+.	local `InvalidArg` rather than a 401 and never reaches
+.	`_handleCopilotSessionAuthRequired`.
+
+# 988	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/fmt/parse_float/convert_eisel_lemire.zig	773
+>	5^239
+
+# 990	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/node/node-tests/util.ts	437
+>	$ExpectType { alpha: boolean; beta?: boolean; gamma?: boolean; }
+
+# 1000	code	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gmock/gmock.h	7978
+.	    try { ... }
+.	    catch (const std::exception&) { /* an expected exception */ }
+>	    catch (const std::exception&) { /* exception of a wrong type */ }
+
+# 1006	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/react/v17/test/tsx.tsx	184
+.	Below tests that & generic still works
+.	This is invalid because 'S' may specify a different type for `baseProp`.
+.	export abstract class SetStateTestForAndedState<P, S> extends React.Component<P, S & { baseProp: string }> {
+.	       foo() {
+>	           this.setState({ baseProp: 'foobar' });
+.	       }
+.	}
+
+# 1021	table	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gmock/gmock.h	749
+>	  Result:               the function's return type.
+.	  Arg<N>:               the type of the N-th argument, where N starts with 0.
+.	  ArgumentTuple:        the tuple type consisting of all parameters of F.
+.	  ArgumentMatcherTuple: the tuple type consisting of Matchers for all
+.	                        parameters of F.
+.	  MakeResultVoid:       the function type obtained by substituting void
+.	                        for the return type of F.
+.	  MakeResultIgnoredValue:
+.	                        the function type obtained by substituting Something
+.	                        for the return type of F.
+
+# 1027	table	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gmock/gmock.h	8585
+.	  source file that contains the statement => file_
+.	  line number of the statement            => line_
+.	  matchers                                => matchers_
+>	  multi-argument-matcher                  => extra_matcher_
+.	  action                                  => action_
+
+# 1033	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/utils.lua	914
+.	function stringx.islower(str)
+.	  raise_deprecation {
+.	    source = "Penlight " .. utils._VERSION,                   -- optional
+.	    message = "function 'islower' was renamed to 'is_lower'", -- required
+.	    version_removed = "2.0.0",                                -- optional
+.	    deprecated_after = "1.2.3",                               -- optional
+.	    no_trace = true,                                          -- optional
+.	  }
+>	  return stringx.is_lower(str)
+.	end
+.	-- output: "[Penlight 1.9.2] function 'islower' was renamed to 'is_lower' (deprecated after 1.2.3, scheduled for removal in 2.0.0)"
+
+# 1039	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/OptionT.scala	370
+>	 scala> val optionT: OptionT[List, Int] = OptionT[List, Int](List(Some(100), None, Some(421), Some(333)))
+.	 scala> optionT.filterF(n => List(n % 100 == 0, n.toString.toSet.size == 1))
+
+# 1045	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/NonEmptyList.scala	251
+.	{{{
+.	scala> import cats.data.NonEmptyList
+.	scala> val nel = NonEmptyList.of(1, 2, 3, 4, 5)
+.	scala> nel.collect { case v if v < 3 => v }
+.	res0: scala.collection.immutable.List[Int] = List(1, 2)
+.	scala> nel.collect {
+>	     |  case v if v % 2 == 0 => "even"
+.	     |  case _ => "odd"
+.	     | }
+.	res1: scala.collection.immutable.List[String] = List(odd, even, odd, even, odd)
+.	}}}
+
+# 1047	code	plain	github.com/lsegal/yard@d776b6b128ee9ed99f1e95137fdae65209e026f2:lib/yard/tags/library.rb	436
+.	@example
+.	  # @overload set(key, value)
+.	  #   Sets a value on key
+.	  #   @param key [Symbol] describe key param
+.	  #   @param value [Object] describe value param
+.	  # @overload set(value)
+.	  #   Sets a value on the default key +:foo+
+.	  #   @param value [Object] describe value param
+>	  def set(*args) end
+.	@yard.signature method_signature(parameters)
+.	  Indented docstring for overload method
+
+# 1048	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/otel/agentHostOTelService.ts	671
+.	Also feed decoded spans to forwarders that consume IDecodeResult
+>	(FileForwarder / ConsoleForwarder). OTLP-style forwarders consume
+.	the raw body via onForward below.
+
+# 1084	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/process/Child.zig	1097
+.	Fully iterate the wildcard matches via NtQueryDirectoryFile and take note of all versions
+.	of the app_name we should try to spawn.
+.	Note: This is necessary because the order of the files returned is filesystem-dependent:
+>	      On NTFS, `blah.exe*` will always return `blah.exe` first if it exists.
+.	      On FAT32, it's possible for something like `blah.exe.obj` to be returned first.
+
+# 1090	art	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/rush-lib/src/logic/GitStatusParser.ts	158
+.	1 MM N... 100644 100644 100644 d20c7e41acf4295db610f395f50a554145b4ece7 8299b2a7d657ec1211649f14c85737d68a920d9e path/b.ts\0
+>	     ^
+
+# 1137	table	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/css/syntax-parser.js	21426
+.	WHY: the struct-of-arrays store - nodes live in reused typed-array columns. A
+.	node ref is its integer id and fields live in parallel arrays indexed by it,
+.	with two reused int slots (`_aux0/1`) and a flags byte for the per-type
+.	extras, and child lists on three object arrays. Aux slot meaning by type:
+.	  url:         aux0 contentStart, aux1 contentEnd
+>	  function:    aux0 nameEnd
+.	  declaration: aux0 nameEnd, flags bit0 important, aux1 spelling id once
+.	               `FLAG_PROPERTY_ID_READ` says it was read (see `spellingIdOf`)
+.	  at-rule:     aux0 nameEnd, aux1 blockStart (blockEnd == end)
+.	  qualified:   aux1 blockStart (blockEnd == end)
+.	`name` / `nameStart` / a simple block's `token` are derived from the source
+.	on read (see the accessors), so they need no slot. A node's main content
+.	(value | prelude | stylesheet rules) is a `_listItems` span (see below).
+.	`grammar` resets `_nodeCount` to 0 after each top-level rule's walk, so the
+.	buffers are reused across rules and the parse allocates almost nothing.
+
+# 1157	table	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/tar/test.zig	448
+.	 size path
+.	 0    a/
+.	 0    a/b/
+.	 0    a/b/c/
+.	 2    a/b/c/file.txt
+>	 0    d/
+.	 0    d/b/
+.	 0    d/b/c/
+.	 2    d/b/c/file.txt
+
+# 1171	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/claude/claudeAgentSession.ts	1261
+.	Cross-transport switch on a live session: the running subprocess is
+.	pinned to the old transport/credential, and pushing the new model onto
+.	it may 400 on a model that transport doesn't serve. Flag the switch and
+.	skip the hot-swap — the next `send` pre-flight rebuilds on the new
+>	transport (conversation preserved via the resume rebuild), and the
+.	rematerializer clears the flag once the new subprocess is live.
+
+# 1173	prose	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/javascript/syntax-parser.js	12619
+>	a parse runs no base prototype code: `rereadYieldContext` inlined
+
+# 1179	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/lodash/lodash-tests.ts	7352
+>	$ExpectType { a: boolean; }
+
+# 1196	prose	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/optimize/LazyBarrels.js	492
+>	import declarations
+
+# 1209	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/arrow/Choice.scala	59
+.	scala> f(Right(3))
+>	res0: Int = 3
+
+# 1240	code	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/regex/regexp2/syntax/prefixanalyzer.go	368
+.	    cmp := load64le(a, i) ^ load64le(b, i)
+>	    if cmp != 0 {
+.	        return i + bits.LeadingZeros64(cmp)/8
+.	    }
+
+# 1250	prose	plain	github.com/Alamofire/Alamofire@bda9ed57d72988a3a2ada33d824583541f86eac6:Source/Extensions/Result+Alamofire.swift	4
+>	 Copyright (c) 2019 Alamofire Software Foundation (http://alamofire.org/)
+
+# 1261	code	plain	github.com/lsegal/yard@d776b6b128ee9ed99f1e95137fdae65209e026f2:lib/yard/tags/library.rb	430
+.	@example
+.	  # @overload set(key, value)
+>	  #   Sets a value on key
+.	  #   @param key [Symbol] describe key param
+.	  #   @param value [Object] describe value param
+.	  # @overload set(value)
+.	  #   Sets a value on the default key +:foo+
+.	  #   @param value [Object] describe value param
+.	  def set(*args) end
+.	@yard.signature method_signature(parameters)
+.	  Indented docstring for overload method
+
+# 1282	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/crypto/Certificate.zig	1072
+.	14.  If H = H', output "consistent".  Otherwise, output
+>	     "inconsistent".
+
+# 1297	prose	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/os/linux/IoUring/test.zig	2076
+>	 submit and test close_direct
+
+# 1320	table	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gmock-gtest-all.cc	4234
+>	  test_suite_name:  name of the test suite
+.	  name:             name of the test
+.	  type_param:       the name of the test's type parameter, or NULL if
+.	                    this is not a typed or a type-parameterized test.
+.	  value_param:      text representation of the test's value parameter,
+.	                    or NULL if this is not a value-parameterized test.
+.	  code_location:    code location where the test is defined
+.	  fixture_class_id: ID of the test fixture class
+.	  set_up_tc:        pointer to the function that sets up the test suite
+.	  tear_down_tc:     pointer to the function that tears down the test suite
+.	  factory:          pointer to the factory that creates a test object.
+.	                    The newly created TestInfo instance will assume
+.	                    ownership of the factory object.
+
+# 1347	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/pie.zig	183
+.	The compiler does not necessarily have any obligation to load the `l7` register (pointing
+>	to the GOT), so do it ourselves just in case.
+
+# 1382	code	plain	github.com/lsegal/yard@d776b6b128ee9ed99f1e95137fdae65209e026f2:lib/yard/tags/library.rb	545
+.	@example
+.	  # @todo Add support for Jabberwocky service.
+.	  #   There is an open source Jabberwocky library available
+.	  #   at https://jbrwcky.org that can be easily integrated.
+>	  class Wonderlander; end
+.	@see tag:note
+
+# 1392	prose	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/react/v16/index.d.ts	479
+>	TODO (TypeScript 3.0): unknown
+
+# 1393	prose	plain	github.com/Alamofire/Alamofire@bda9ed57d72988a3a2ada33d824583541f86eac6:Source/Core/AFError.swift	4
+>	 Copyright (c) 2014-2018 Alamofire Software Foundation (http://alamofire.org/)
+
+# 1423	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/test/node/agentHostChangesetService.test.ts	1063
+.	First compute pass — no edits yet, so just establishes the
+>	per-turn state at status: ready with an empty file list.
+
+# 1444	code	plain	github.com/lsegal/yard@d776b6b128ee9ed99f1e95137fdae65209e026f2:lib/yard/parser/rbs/rbs_parser.rb	278
+>	def method_name: overload1
+.	               | overload2
+.	Also handles: def self.method_name: ..., def self?.method_name: ...
+.	and a leading `public` or `private` modifier.
+
+# 1446	art	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/bootstrap-import.ts	7
+>	*                                                                   *
+.	*  We need this to redirect to node_modules from the remote-folder. *
+.	*  This ONLY applies when running out of source.                   *
+.	*                                                                   *
+
+# 2001	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/jquery/test/example-tests.ts	509
+>	Outputs: foo
+
+# 2011	code	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/rush-lib/src/logic/pnpm/PnpmShrinkwrapFile.ts	232
+.	Example: "path.pkgs.visualstudio.com/@scope/depame/1.4.0"  --> 0="@scope/depame" 1="1.4.0"
+.	Example: "/isarray/2.0.1"                                  --> 0="isarray"       1="2.0.1"
+.	Example: "/sinon-chai/2.8.0/chai@3.5.0+sinon@1.17.7"       --> 0="sinon-chai"    1="2.8.0/chai@3.5.0+sinon@1.17.7"
+.	Example: "/typescript@5.1.6"                               --> 0=typescript      1="5.1.6"
+.	Example: 1.2.3_peer-dependency@.4.5.6                      --> no match
+>	Example: 1.2.3_@scope+peer-dependency@.4.5.6               --> no match
+.	Example: 1.2.3(peer-dependency@.4.5.6)                     --> no match
+.	Example: 1.2.3(@scope/peer-dependency@.4.5.6)              --> no match
+
+# 2024	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/Validated.scala	372
+.	scala> v1.toValidatedNec
+>	res0: ValidatedNec[String, Int] = Invalid(Chain(error))
+
+# 2041	table	doc	github.com/gabime/spdlog@v1.15.3:include/spdlog/fmt/bundled/chrono.h	118
+>	NaN                              | NaN
+.	Inf                              | Inf
+.	normal, fits in output           | converted (possibly lossy)
+.	normal, does not fit in output   | ec is set
+.	subnormal                        | best effort
+.	-Inf                             | -Inf
+
+# 2050	code	doc	github.com/fmtlib/fmt@11.2.0:include/fmt/ranges.h	822
+>	    auto t = std::tuple<int, char>{1, 'a'};
+.	    fmt::print("{}", fmt::join(t, ", "));
+.	    // Output: 1, a
+
+# 2058	prose	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/pretty.lua	394
+>	Any `nil` entries will be printed as `"<nil>"` to make them explicit.
+.	@param ... the parameters to dump to stdout.
+.	@usage
+.	-- example debug output
+.	require"pl.pretty" ("hello", nil, "world", { bye = "world", true} )
+
+# 2066	table	plain	github.com/fmtlib/fmt@11.2.0:test/chrono-test.cc	208
+.	macOS  %D - "04/25/01" (%y)
+>	Linux  %D - "04/25/99" (%y)
+.	fmt    %D - "04/25/01" (%y)
+
+# 2072	prose	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/zon/parse.zig	2493
+>	String literal with embedded null
+
+# 2073	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/crypto/Certificate.zig	968
+.	1.   If the length of M is greater than the input limitation for
+.	     the hash function (2^61 - 1 octets for SHA-1), output
+>	     "inconsistent" and stop.
+.	All the cryptographic hash functions in the standard library have a limit of >= 2^61 - 1.
+.	Even then, this check is only there for paranoia. In the context of TLS certificates, emBit cannot exceed 4096.
+
+# 2079	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/node/v25/node-tests/module.ts	136
+>	$ExpectType Require
+
+# 2083	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/template.lua	13
+.	   #  for i = 1,3 do
+.	      $(i) Hello, Word!
+>	   #  end
+.	   ===>
+.	   1 Hello, Word!
+.	   2 Hello, Word!
+.	   3 Hello, Word!
+
+# 2091	table	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/test/node/testRemoteAgentHost.sh	21
+.	Options:
+.	  --server-port <N>   Agent host WebSocket port (default: 8081)
+>	  --cdp-port <N>      CDP debugging port for Sessions app (default: 9224)
+.	  --timeout <N>       Seconds to wait for response (default: 60)
+.	  --no-kill           Don't kill processes after the test
+.	  --skip-message      Only validate connection, don't send a message
+
+# 2093	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/crypto/ml_kem.zig	856
+>	 ℤ_q[x]/(x²⁵⁶+1) → ℤ_q[x]/(x²-ζ) x … x  ℤ_q[x]/(x²+ζ¹²⁷)
+
+# 2100	art	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/tar/test.zig	436
+.	   root
+.	   ├── a
+>	   │   └── b
+.	   │       └── c
+.	   │           └── file.txt
+.	   └── d
+.	       └── b
+.	           └── c
+.	               └── file.txt
+
+# 2104	art	plain	github.com/date-fns/date-fns@cd53d2538cfa318404eff7ade6449b49bf34562e:pkgs/tz/src/date/mini.js	166
+.	  o internal UTC fields: 2024-02-11 00:00
+>	  |
+.	  | + Asia/Singapore offset (+08:00)
+.	  v
+.	  x internal UTC fields: 2024-02-11 08:00
+
+# 2116	prose	plain	github.com/dotnet/efcore@39e202b6b11e054eb77cb36e1a78a07aa51eded3:src/EFCore/ChangeTracking/Internal/ChangeDetector.cs	601
+>	An unmatched null or original element was found, so use it as the original and discard the extra entry.
+
+# 2119	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/IorT.scala	322
+.	Same as [[liftF]], but expressed as a FunctionK for use with [[IorT.mapK]]
+.	{{{
+.	scala> import cats._, data._, implicits._
+.	scala> val a: OptionT[Eval, Int] = 1.pure[OptionT[Eval, *]]
+.	scala> val b: OptionT[IorT[Eval, String, *], Int] = a.mapK(IorT.liftK)
+>	scala> b.value.value.value
+.	res0: cats.data.Ior[String,Option[Int]] = Right(Some(1))
+.	}}}
+
+# 2127	data	plain	github.com/Alamofire/Alamofire@bda9ed57d72988a3a2ada33d824583541f86eac6:Source/Core/RequestTaskMap.swift	2
+>	 RequestTaskMap.swift
+
+# 2135	prose	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/Io/Uring.zig	2210
+>	passed concurrency=false
+
+# 2137	art	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/optimize/ConcatenatedModule.js	1912
+.	 |
+.	 [6] EMIT EXPORTS - __esModule flag + exports getters, UNUSED/INLINED lists
+.	 [7] BUILD NS - namespace object sources built as strings (not emitted yet)
+.	 [8] DEFINE - everything that must exist before any body runs: namespace
+.	 |     objects, wrapper accessors (wrapped modules and wrapped externals),
+>	 |     deferred external loaders
+.	 [9] EVALUATE - bodies in concatenation order: plain bodies inline, externals
+.	 |     as require(); a wrapped body stays behind its accessor
+.	 v
+.	 [10] RESULT - CodeGenerationResult { sources, data, runtimeRequirements }
+
+# 2146	code	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vscode-dts/vscode.proposed.codiconDecoration.d.ts	11
+.	export interface FileDecorationProvider {
+>	    provideFileDecoration(uri: Uri, token: CancellationToken): ProviderResult<FileDecoration | FileDecoration1>;
+.	}
+
+# 2148	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/codex/codexAgent.ts	4286
+>	The request handler must return Codex's JSON-RPC result wrapper; keep
+.	the approval method below focused on the host-side permission decision.
+
+# 2149	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/files/test/node/fixtures/resolver/examples/conway.js	78
+>	todo - need to guard with worl[row] exists?
+
+# 2158	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/Ior.scala	456
+>	scala> "abc".leftIor[Int].toList
+.	res0: List[Int] = List()
+
+# 2163	code	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/os/linux.zig	473
+.	#define O_RSYNC    04010000
+>	#define O_SYNC     04010000
+.	#define O_TMPFILE 020200000
+.	#define O_NDELAY O_NONBLOCK
+
+# 2164	prose	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/optimize/CircularModulesPlugin.js	304
+>	A self-loop is synchronous-circular but not a group to report.
+
+# 2173	code	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:apps/api-extractor/src/collector/Collector.ts	553
+.	Example 3:
+.	  class X { } <--- nameForEmit should be "X_1" because Y has a stronger claim to the name
+.	  export { X as A };
+>	  export { X as B };
+.	  class Y { } <--- nameForEmit should be "X"
+.	  export { Y as X };
+
+# 2176	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/node/v22/test/util_types.ts	95
+>	$ExpectType RegExp
+
+# 2177	prose	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/javascript/syntax-printer.js	20968
+>	A value of constants is new and reads nothing: made where it is read
+.	instead, nothing before tells, where that read runs once.
+
+# 2199	prose	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/rush-lib/src/logic/pnpm/PnpmYamlCommon.ts	1
+>	Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT license.
+.	See LICENSE in the project root for license information.
+
+# 2203	data	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/node/v24/test/path.ts	26
+.	returns
+>	   '/foo/bar/baz'
+
+# 2207	code	plain	github.com/lsegal/yard@d776b6b128ee9ed99f1e95137fdae65209e026f2:lib/yard/handlers/ruby/legacy/class_condition_handler.rb	33
+.	Right now we can handle very simple unary conditions like:
+>	  if true
+.	  if false
+.	  if 0
+.	  if 100 (not 0)
+.	  if defined? SOME_CONSTANT
+
+# 2208	table	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/regex/regexp2/helpers/runes.go	33
+.	BDFHJLNPRTVX = 10101010 10101010 10101010 00000000
+>	B            = 00000000 00000000 00000000 01000010
+.	char=B-B     = 00000000 00000000 00000000 00000000
+.	BDFH.. << 0  = 10101010 10101010 10101010 00000000
+.	char-32      = 11111111 11111111 11111111 11100000
+.	&            = 10101010 10101010 10101010 00000000
+.	first bit is 1 then negative, so it matches
+
+# 2215	prose	plain	github.com/mrdoob/three.js@7e89746a687bb88271253698fa108b1dd59825d0:src/animation/AnimationObjectGroup.js	67
+>	inside: { we don't care, here }
+
+# 2219	prose	plain	github.com/tokio-rs/tokio@b53b2001ed2ccfd9b87e32a0c6da1a1eebdc80b8:tokio/src/signal/reusable_box.rs	112
+.	SAFETY: The user of this box cannot move the box, and we do not move it
+>	either.
+
+# 2225	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/zig/system/x86.zig	310
+>	Unknown CPU Model
+
+# 2227	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/app.lua	163
+.	Note: if a flag is repeated, the last value wins.
+.	@tparam {string} args an array of strings (default is the global `arg`)
+.	@tab flags_with_values any flags that take values, either list or hash
+.	table e.g. `{ out=true }` or `{ "out" }`.
+.	@tab flags_valid (optional) flags that are valid, either list or hashtable.
+.	If not given, everything
+.	will be accepted(everything in `flags_with_values` will automatically be allowed)
+.	@return a table of flags (flag=value pairs)
+.	@return an array of parameters
+.	@raise if args is nil, then the global `args` must be available!
+.	@usage
+.	-- Simple form:
+.	local flags, params = app.parse_args(nil,
+>	     { "hello", "world" },  -- list of flags taking values
+.	     { "l", "a", "b"})      -- list of allowed flags (value ones will be added)
+
+# 2233	code	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/telemetry/test/browser/telemetryService.test.ts	350
+>	        try {
+.	            let service = new MainTelemetryService();
+.	            let testAppender = new TestTelemetryAppender();
+.	            service.addTelemetryAppender(testAppender);
+
+# 2236	code	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/check/manager_test.go	24
+.	    mgr := Manager{
+.	        AllChecks: make(map[string]Check),
+.	        Config:    cfg,
+>	        Scopes:    make(map[string]struct{})}
+
+# 2237	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/OptionT.scala	47
+.	scala> val optionT: OptionT[List, Int] = OptionT[List, Int](List(Some(23), None))
+.	scala> optionT.foldF(Nil)(v => List(v, v * 2))
+>	res0: List[Int] = List(23, 46)
+.	}}}
+
+# 2248	code	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/rush-lib/src/logic/pnpm/PnpmShrinkwrapFile.ts	172
+.	Example: @babel/preset-env@7.26.0                                                          -> name=@babel/preset-env version=7.26.0
+.	Example: @babel/preset-env@7.26.0(peer@1.2.3)                                              -> name=@babel/preset-env version=7.26.0
+>	Example: https://github.com/jonschlinkert/pad-left/tarball/2.1.0                           -> name=undefined         version=undefined
+.	Example: pad-left@https://github.com/jonschlinkert/pad-left/tarball/2.1.0                  -> name=pad-left          nonSemverVersion=https://xxxx
+.	Example: pad-left@https://codeload.github.com/jonschlinkert/pad-left/tar.gz/7798d648225aa5 -> name=pad-left          nonSemverVersion=https://xxxx
+
+# 2253	art	plain	github.com/mrdoob/three.js@7e89746a687bb88271253698fa108b1dd59825d0:src/animation/AnimationMixer.js	378
+.	[ active actions |  inactive actions  ]
+.	[  active actions >| inactive actions ]
+>	                s        a
+.	                 <-swap->
+.	                a        s
+
+# 2257	art	plain	github.com/date-fns/date-fns@cd53d2538cfa318404eff7ade6449b49bf34562e:pkgs/tz/src/date/mini.js	377
+.	  o  external as Asia/Singapore: 1900-01-01 00:00:56
+.	  |
+.	  |  + `secondsOffset`
+>	  |  + `systemSecondsOffset`
+.	  v
+.	  x  external as Asia/Singapore: 1900-01-01 00:00:31
+
+# 2258	table	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/crypto/pbkdf2.zig	24
+>	Input:          P          password, an octet string
+.	                S          salt, an octet string
+.	                c          iteration count, a positive integer
+.	                dk_len      intended length in octets of the derived
+.	                           key, a positive integer, at most
+.	                           (2^32 - 1) * h_len
+
+# 2268	code	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/zig/AstGen.zig	5037
+.	We will use the scratch buffer, starting here, for the bodies:
+.	   bodies: { // for every fields_len
+.	       field_type_body_inst: Inst, // for each field_type_body_len
+>	       align_body_inst: Inst, // for each align_body_len
+.	       init_body_inst: Inst, // for each init_body_len
+.	   }
+.	Note that the scratch buffer is simultaneously being used by WipMembers, however
+.	it will not access any elements beyond this point in the ArrayList. It also
+.	accesses via the ArrayList items field so it can handle the scratch buffer being
+.	reallocated.
+.	No defer needed here because it is handled by `wip_members.deinit()` above.
+
+# 2274	prose	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/optimize/LazyBarrels.js	591
+>	replayed by classify; copied since star re-exports pass the barrel's own set
+
+# 2286	art	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/compress/flate/Compress.zig	1271
+.	The optimal tree for the above frequencies is
+.	4             1   1
+.	               \ /
+.	3           2   #
+>	             \ /
+.	2   8   8 4   #
+.	     \ /   \ /
+.	1     #     #
+.	       \   /
+.	0        #
+
+# 2292	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/react/v17/test/managedAttributes.tsx	106
+>	class UnannotatedPropTypes extends React.Component {
+.	    static propTypes = propTypes;
+.	}
+
+# 2297	code	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/math/complex/sqrt.zig	93
+.	sqrt(inf + i nan)    = inf + nan i
+>	sqrt(inf + iy)       = inf + i0
+.	sqrt(-inf + i nan)   = nan +- inf i
+.	sqrt(-inf + iy)      = 0 + inf i
+
+# 2301	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/copilot/customizations/copilotCustomizationInstallations.ts	682
+>	Expiry or disposal can release the operation while the client starts.
+
+# 2305	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/lodash/lodash-tests.ts	1860
+>	$ExpectType PrimitiveChain<boolean>
+
+# 2309	code	plain	github.com/mono/SkiaSharp@ba5e49b756852a9038d9cec881b4f02f90a954f9:binding/SkiaSharp/Generated/SkiaApi_include_c_sk_font_h.generated.cs	56
+>	sk_font_edging_t sk_font_get_edging(const sk_font_t* font)
+
+# 2313	data	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/math/acos.zig	2
+.	Ported from musl, which is licensed under the MIT license:
+>	https://git.musl-libc.org/cgit/musl/tree/COPYRIGHT
+
+# 2315	code	plain	github.com/mrdoob/three.js@7e89746a687bb88271253698fa108b1dd59825d0:src/helpers/PointLightHelper.js	105
+.	    this.lightDistance.visible = true;
+>	    this.lightDistance.scale.set( d, d, d );
+
+# 2320	table	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/crypto/pbkdf2.zig	20
+>	Options:        PRF        underlying pseudorandom function (h_len
+.	                           denotes the length in octets of the
+.	                           pseudorandom function output)
+
+# 2325	prose	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/rush-daemon-protocol/src/StatusValidation.ts	2
+.	Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT license.
+>	See LICENSE in the project root for license information.
+
+# 2332	art	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/common/fuzzyScorer.ts	91
+.	     t   a   r   g   e   t
+>	 q
+.	 u
+.	 e
+.	 r
+.	 y
+
+# 2338	table	plain	github.com/eslint/eslint@e369c141c215a3a2a981bad443c3c0199bc6c0a5:lib/rules/func-call-spacing.js	137
+.	never allowNewlines hasWhitespace hasNewline message
+.	F     F             F             F          Missing space between function name and paren.
+.	F     F             F             T          (Invalid `!hasWhitespace && hasNewline`)
+.	F     F             T             T          Unexpected newline between function name and paren.
+.	F     F             T             F          (OK)
+.	F     T             T             F          (OK)
+.	F     T             T             T          (OK)
+.	F     T             F             T          (Invalid `!hasWhitespace && hasNewline`)
+.	F     T             F             F          Missing space between function name and paren.
+.	T     T             F             F          (Invalid `never && allowNewlines`)
+.	T     T             F             T          (Invalid `!hasWhitespace && hasNewline`)
+.	T     T             T             T          (Invalid `never && allowNewlines`)
+.	T     T             T             F          (Invalid `never && allowNewlines`)
+.	T     F             T             F          Unexpected space between function name and paren.
+.	T     F             T             T          Unexpected space between function name and paren.
+>	T     F             F             T          (Invalid `!hasWhitespace && hasNewline`)
+.	T     F             F             F          (OK)
+
+# 2341	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/permute.lua	144
+.	@param ... list-like tables, they are nil-safe if a length-field `n` is provided
+.	@return a list of lists, the sub-lists have an 'n' field for nil-safety
+.	@usage
+.	local strs = utils.pack("one", nil, "three")  -- adds an 'n' field for nil-safety
+.	local bools = utils.pack(true, false)
+.	local results = permute.list_table(strs, bools)
+.	-- results = {
+>	--   { "one, true, n = 2 }
+.	--   { nil, true, n = 2 },
+.	--   { "three, true, n = 2 },
+.	--   { "one, false, n = 2 },
+.	--   { nil, false, n = 2 },
+.	--   { "three", false, n = 2 },
+.	-- }
+
+# 2350	table	doc	github.com/fmtlib/fmt@11.2.0:include/fmt/chrono.h	119
+.	NaN                              | NaN
+>	Inf                              | Inf
+.	normal, fits in output           | converted (possibly lossy)
+.	normal, does not fit in output   | ec is set
+.	subnormal                        | best effort
+.	-Inf                             | -Inf
+
+# 2352	data	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/node/v25/node-tests/stream.ts	237
+>	https://nodejs.org/api/stream.html#stream_stream_pipeline_source_transforms_destination_callback
+
+# 2359	data	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:apps/api-extractor/src/analyzer/ExportAnalyzer.ts	756
+.	ImportEqualsDeclaration:
+.	  ImportKeyword:  pre=[import] sep=[ ]
+.	  Identifier:  pre=[myLib] sep=[ ]
+.	  FirstAssignment:  pre=[=] sep=[ ]
+.	  ExternalModuleReference:
+.	    RequireKeyword:  pre=[require]
+.	    OpenParenToken:  pre=[(]
+.	    StringLiteral:  pre=['my-lib']
+>	    CloseParenToken:  pre=[)]
+.	  SemicolonToken:  pre=[;]
+
+# 2360	table	plain	github.com/date-fns/date-fns@cd53d2538cfa318404eff7ade6449b49bf34562e:pkgs/core/src/parse/_lib/parsers/index.ts	40
+.	|     | Unit                           |     | Unit                           |
+.	|-----|--------------------------------|-----|--------------------------------|
+.	|  a  | AM, PM                         |  A* | Milliseconds in day            |
+.	|  b  | AM, PM, noon, midnight         |  B  | Flexible day period            |
+.	|  c  | Stand-alone local day of week  |  C* | Localized hour w/ day period   |
+>	|  d  | Day of month                   |  D  | Day of year                    |
+.	|  e  | Local day of week              |  E  | Day of week                    |
+.	|  f  |                                |  F* | Day of week in month           |
+.	|  g* | Modified Julian day            |  G  | Era                            |
+.	|  h  | Hour [1-12]                    |  H  | Hour [0-23]                    |
+.	|  i! | ISO day of week                |  I! | ISO week of year               |
+.	|  j* | Localized hour w/ day period   |  J* | Localized hour w/o day period  |
+.	|  k  | Hour [1-24]                    |  K  | Hour [0-11]                    |
+.	|  l* | (deprecated)                   |  L  | Stand-alone month              |
+.	|  m  | Minute                         |  M  | Month                          |
+.	|  n  |                                |  N  |                                |
+.	|  o! | Ordinal number modifier        |  O* | Timezone (GMT)                 |
+.	|  p  |                                |  P  |                                |
+.	|  q  | Stand-alone quarter            |  Q  | Quarter                        |
+.	|  r* | Related Gregorian year         |  R! | ISO week-numbering year        |
+.	|  s  | Second                         |  S  | Fraction of second             |
+.	|  t! | Seconds timestamp              |  T! | Milliseconds timestamp         |
+.	|  u  | Extended year                  |  U* | Cyclic year                    |
+.	|  v* | Timezone (generic non-locat.)  |  V* | Timezone (location)            |
+.	|  w  | Local week of year             |  W* | Week of month                  |
+.	|  x  | Timezone (ISO-8601 w/o Z)      |  X  | Timezone (ISO-8601)            |
+.	|  y  | Year (abs)                     |  Y  | Local week-numbering year      |
+.	|  z* | Timezone (specific non-locat.) |  Z* | Timezone (aliases)             |
+
+# 2375	prose	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/node/v24/test/util.ts	452
+>	allow negative options and passed multiple arguments
+
+# 2378	code	plain	github.com/errata-ai/vale@96031a585bdf31c77f8bd763c7932ebe04c6be77:internal/regex/regexp2/syntax/tree.go	79
+.	NtOnerep      NodeType = 0  // lef,back char,min,max    a {n}
+.	NtNotonerep   NodeType = 1  // lef,back char,min,max    .{n}
+>	NtSetrep      NodeType = 2  // lef,back set,min,max     [\d]{n}
+
+# 2385	table	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/sharing/semver.js	67
+.	WHY: the ordering this loop implements, by the type of each side.
+.	a       b  EOA     object  undefined  number  string
+.	EOA        a == b  a < b   b < a      a < b   a < b
+>	object     b < a   (0)     b < a      a < b   a < b
+.	undefined  a < b   a < b   (0)        a < b   a < b
+.	number     b < a   b < a   b < a      (1)     a < b
+.	string     b < a   b < a   b < a      b < a   (1)
+.	EOA end of array
+.	(0) continue on
+.	(1) compare them via "<"
+
+# 2392	data	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/codex/protocol/generated/v2/ThreadSettingsUpdatedNotification.ts	7
+.	AUTOGENERATED - do not edit.
+.	Source: `codex app-server generate-ts --experimental`
+.	Generated from @openai/codex 0.170.0, licensed Apache-2.0.
+.	Modified by VS Code to rewrite imports and apply repository formatting.
+.	See README.md in this directory for provenance and licensing notes.
+.	Regenerate: npm run codex:gen-protocol
+>	Source file: v2/ThreadSettingsUpdatedNotification.ts
+
+# 2403	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/Set.lua	12
+.	    > Set = require 'pl.Set'
+.	    > = Set{'one','two'} == Set{'two','one'}
+.	    true
+.	    > fruit = Set{'apple','banana','orange'}
+.	    > = fruit['banana']
+.	    true
+.	    > = fruit['hazelnut']
+.	    nil
+.	    > colours = Set{'red','orange','green','blue'}
+>	    > = fruit,colours
+.	    [apple,orange,banana]   [blue,green,orange,red]
+.	    > = fruit+colours
+.	    [blue,green,apple,red,orange,banana]
+.	    [orange]
+.	    > more_fruits = fruit + 'apricot'
+.	    > = fruit*colours
+.	   > =  more_fruits, fruit
+.	   [banana,apricot,apple,orange]    [banana,apple,orange]
+
+# 2406	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/Build/Watch/FsEvents.zig	217
+.	a) Don't include the output of one step as a watch input of another; only mark external
+>	   files as watch inputs. Or...
+
+# 2414	table	plain	github.com/date-fns/date-fns@cd53d2538cfa318404eff7ade6449b49bf34562e:pkgs/core/src/parse/_lib/parsers/index.ts	43
+.	|     | Unit                           |     | Unit                           |
+.	|-----|--------------------------------|-----|--------------------------------|
+.	|  a  | AM, PM                         |  A* | Milliseconds in day            |
+.	|  b  | AM, PM, noon, midnight         |  B  | Flexible day period            |
+.	|  c  | Stand-alone local day of week  |  C* | Localized hour w/ day period   |
+.	|  d  | Day of month                   |  D  | Day of year                    |
+.	|  e  | Local day of week              |  E  | Day of week                    |
+.	|  f  |                                |  F* | Day of week in month           |
+>	|  g* | Modified Julian day            |  G  | Era                            |
+.	|  h  | Hour [1-12]                    |  H  | Hour [0-23]                    |
+.	|  i! | ISO day of week                |  I! | ISO week of year               |
+.	|  j* | Localized hour w/ day period   |  J* | Localized hour w/o day period  |
+.	|  k  | Hour [1-24]                    |  K  | Hour [0-11]                    |
+.	|  l* | (deprecated)                   |  L  | Stand-alone month              |
+.	|  m  | Minute                         |  M  | Month                          |
+.	|  n  |                                |  N  |                                |
+.	|  o! | Ordinal number modifier        |  O* | Timezone (GMT)                 |
+.	|  p  |                                |  P  |                                |
+.	|  q  | Stand-alone quarter            |  Q  | Quarter                        |
+.	|  r* | Related Gregorian year         |  R! | ISO week-numbering year        |
+.	|  s  | Second                         |  S  | Fraction of second             |
+.	|  t! | Seconds timestamp              |  T! | Milliseconds timestamp         |
+.	|  u  | Extended year                  |  U* | Cyclic year                    |
+.	|  v* | Timezone (generic non-locat.)  |  V* | Timezone (location)            |
+.	|  w  | Local week of year             |  W* | Week of month                  |
+.	|  x  | Timezone (ISO-8601 w/o Z)      |  X  | Timezone (ISO-8601)            |
+.	|  y  | Year (abs)                     |  Y  | Local week-numbering year      |
+.	|  z* | Timezone (specific non-locat.) |  Z* | Timezone (aliases)             |
+
+# 2422	data	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:apps/api-extractor/src/enhancers/ValidationEnhancer.ts	287
+.	- VariableDeclaration:
+.	  - Identifier:  pre=[mySymbol]
+.	  - ColonToken:  pre=[:] sep=[ ]
+.	  - TypeOperator:
+.	    - UniqueKeyword:  pre=[unique] sep=[ ]
+>	    - SymbolKeyword:  pre=[symbol]
+
+# 2423	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/xml.lua	153
+.	@tparam string tag a tag name
+.	@tparam table|string items either a single child (text or Node), or a table where the hash
+.	part is the attributes and the list part is the children (text or Nodes).
+.	@return the new Node
+.	@see xml.new
+.	@see xml.tags
+.	@usage
+.	local doc = xml.elem("top", "hello world")                -- <top>hello world</top>
+.	local doc = xml.elem("main", xml.new("child"))            -- <main><child/></main>
+.	local doc = xml.elem("main", { "this ", "is ", "nice" })  -- <main>this is nice</main>
+.	local doc = xml.elem("main", { xml.new "this",
+.	                               xml.new "is",
+.	                               xml.new "nice" })          -- <main><this/><is/><nice/></main>
+.	local doc = xml.elem("main", { hello = "world" })         -- <main hello='world'/>
+>	local doc = xml.elem("main", {
+.	  "prefix",
+.	  xml.elem("child", { "this ", "is ", "nice"}),
+.	  "postfix",
+.	  attrib = "value"
+.	})   -- <main attrib='value'>prefix<child>this is nice</child>postfix</main>"
+
+# 2430	prose	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gmock-gtest-all.cc	7818
+>	Sets *value to the value of the flag.
+
+# 2435	code	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/Ior.scala	527
+.	Example:
+.	{{{
+.	scala> import cats.data.Ior
+>	scala> import cats.syntax.all._
+
+# 2446	art	plain	github.com/fmtlib/fmt@11.2.0:test/gtest/gmock-gtest-all.cc	12966
+.	. [ source ]                                        .
+.	.   |||                                             .
+>	.   |||                                             .
+.	.   ||\--> left[0]=1  ---\    right[0]=-1 ----\     .
+.	.   ||                   |                    |     .
+.	.   |\---> left[1]=-1    \--> right[1]=0  ---\|     .
+.	.   |                                        ||     .
+.	.   \----> left[2]=2  ------> right[2]=2  --\||     .
+.	.                                           |||     .
+.	.         elements           matchers       vvv     .
+.	.                                         [ sink ]  .
+
+# 2449	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/files/node/watcher/nodejs/nodejsWatcherLib.ts	322
+.	-   macOS: not reported but events continue to
+.	           work even when the folder is brought
+>	           back, though it seems every change
+.	           to a file is reported as "rename"
+.	-   Linux: "rename" event is reported with the
+.	           name of the folder and events stop
+.	           working
+.	- Windows: repeated "rename" events report the
+.	           full watched path
+
+# 2456	code	plain	github.com/lunarmodules/Penlight@e0bc8f7fce3b6a4fdef3660066f5006bf8456b32:lua/pl/permute.lua	91
+>	print(iter())    --> 1, one, true
+.	print(iter())    --> 2, nil, true
+.	print(iter())    --> 3, three, true
+.	print(iter())    --> 4, one, false
+.	print(iter())    --> 5, nil, false
+.	print(iter())    --> 6, three, false
+
+# 2467	prose	doc	github.com/typelevel/cats@32a50dcfad9d897459bb755c4b5a22b4c7bc745c:core/src/main/scala/cats/data/NonEmptyChain.scala	34
+.	@note This object is kept public for the sake of binary compatibility only
+>	      and therefore is subject to changes in future versions of Cats.
+.	      Do not use directly - use [[cats.data.NonEmptyChain]] instead.
+
+# 2468	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/math/pow.zig	49
+.	pow(nan, y) = nan    for any y != 0
+>	pow(x, nan) = nan    for any x != 1
+
+# 2473	data	plain	github.com/fmtlib/fmt@11.2.0:test/chrono-test.cc	168
+.	MSVC:
+>	 minkernel\crts\ucrt\src\appcrt\time\wcsftime.cpp(971) : Assertion failed:
+.	 timeptr->tm_year >= -1900 && timeptr->tm_year <= 8099
+
+# 2476	table	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:lib/css/syntax-parser.js	21430
+.	WHY: the struct-of-arrays store - nodes live in reused typed-array columns. A
+.	node ref is its integer id and fields live in parallel arrays indexed by it,
+.	with two reused int slots (`_aux0/1`) and a flags byte for the per-type
+.	extras, and child lists on three object arrays. Aux slot meaning by type:
+.	  url:         aux0 contentStart, aux1 contentEnd
+.	  function:    aux0 nameEnd
+.	  declaration: aux0 nameEnd, flags bit0 important, aux1 spelling id once
+.	               `FLAG_PROPERTY_ID_READ` says it was read (see `spellingIdOf`)
+.	  at-rule:     aux0 nameEnd, aux1 blockStart (blockEnd == end)
+>	  qualified:   aux1 blockStart (blockEnd == end)
+.	`name` / `nameStart` / a simple block's `token` are derived from the source
+.	on read (see the accessors), so they need no slot. A node's main content
+.	(value | prelude | stylesheet rules) is a `_listItems` span (see below).
+.	`grammar` resets `_nodeCount` to 0 after each top-level rule's walk, so the
+.	buffers are reused across rules and the parse allocates almost nothing.
+
+# 2485	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/jquery/jquery-tests.ts	3276
+.	// $ExpectType "success" | "notmodified" | "nocontent" | "error" | "timeout" | "abort" | "parsererror"
+>	textStatus;
+.	$ExpectType jqXHR<any>
+
+# 2493	prose	plain	github.com/webpack/webpack@e9f0c9b25456ae5d80739ba7f498ae5b623ca194:eslint.config.mjs	150
+.	WORKAROUND(eslint-config-webpack): the released rule rejects https
+>	headers; turn it back on after bumping to a release with #228.
+
+# 2497	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/react/v16/test/tsx.tsx	309
+.	NOTE: this test _requires_ TypeScript 3.1
+.	It is passing, for what it's worth.
+.	const Memoized7 = React.memo((() => {
+.	    function HasDefaultProps(props: { test: boolean }) { return null; }
+>	    HasDefaultProps.defaultProps = {
+.	        test: true
+.	    };
+.	    return HasDefaultProps;
+.	})());
+.	// $ExpectType boolean
+.	Memoized7.type.defaultProps.test;
+
+# 2498	code	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/codex/protocol/generated/InternalChatMessageMetadataPassthrough.ts	6
+.	AUTOGENERATED - do not edit.
+.	Source: `codex app-server generate-ts --experimental`
+.	Generated from @openai/codex 0.170.0, licensed Apache-2.0.
+.	Modified by VS Code to rewrite imports and apply repository formatting.
+.	See README.md in this directory for provenance and licensing notes.
+>	Regenerate: npm run codex:gen-protocol
+.	Source file: InternalChatMessageMetadataPassthrough.ts
+
+# 2514	table	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/node-core-library/src/JsonFile.ts	541
+.	Given this input:    ['items', '4', 'syntax', 'parameters', 'string "with" symbols", 'type']
+>	Return this string:  items[4].syntax.parameters["string \"with\" symbols"].type
+
+# 2517	art	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/test/browser/ui/grid/grid.test.ts	19
+.	 +-----+---------------+
+.	 |  4  |      2        |
+.	 +-----+---------+-----+
+>	 |        1      |     |
+.	 +---------------+  3  |
+.	 |        5      |     |
+.	 +---------------+-----+
+
+# 2521	table	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/base/common/strings.ts	776
+.	Do a cheap trick to better support wrapping of wide characters, treat them as 2 columns
+.	http://jrgraphix.net/research/unicode_blocks.php
+.	         2E80 - 2EFF   CJK Radicals Supplement
+.	         2F00 - 2FDF   Kangxi Radicals
+.	         2FF0 - 2FFF   Ideographic Description Characters
+.	         3000 - 303F   CJK Symbols and Punctuation
+.	         3040 - 309F   Hiragana
+.	         30A0 - 30FF   Katakana
+.	         3100 - 312F   Bopomofo
+.	         3130 - 318F   Hangul Compatibility Jamo
+.	         3190 - 319F   Kanbun
+.	         31A0 - 31BF   Bopomofo Extended
+.	         31F0 - 31FF   Katakana Phonetic Extensions
+.	         3200 - 32FF   Enclosed CJK Letters and Months
+.	         3300 - 33FF   CJK Compatibility
+.	         3400 - 4DBF   CJK Unified Ideographs Extension A
+.	         4DC0 - 4DFF   Yijing Hexagram Symbols
+.	         4E00 - 9FFF   CJK Unified Ideographs
+.	         A000 - A48F   Yi Syllables
+.	         A490 - A4CF   Yi Radicals
+.	         AC00 - D7AF   Hangul Syllables
+.	[IGNORE] D800 - DB7F   High Surrogates
+.	[IGNORE] DB80 - DBFF   High Private Use Surrogates
+.	[IGNORE] DC00 - DFFF   Low Surrogates
+.	[IGNORE] E000 - F8FF   Private Use Area
+.	         F900 - FAFF   CJK Compatibility Ideographs
+.	[IGNORE] FB00 - FB4F   Alphabetic Presentation Forms
+>	[IGNORE] FB50 - FDFF   Arabic Presentation Forms-A
+.	[IGNORE] FE00 - FE0F   Variation Selectors
+.	[IGNORE] FE20 - FE2F   Combining Half Marks
+.	[IGNORE] FE30 - FE4F   CJK Compatibility Forms
+.	[IGNORE] FE50 - FE6F   Small Form Variants
+.	[IGNORE] FE70 - FEFF   Arabic Presentation Forms-B
+.	         FF00 - FFEF   Halfwidth and Fullwidth Forms
+.	              [https://en.wikipedia.org/wiki/Halfwidth_and_fullwidth_forms]
+.	              of which FF01 - FF5E fullwidth ASCII of 21 to 7E
+.	              and FFE0 - FFE6 fullwidth symbol variants
+.	[IGNORE]    and FF65 - FFDC halfwidth of Katakana and Hangul
+.	[IGNORE] FFF0 - FFFF   Specials
+
+# 2522	art	plain	github.com/eslint/eslint@e369c141c215a3a2a981bad443c3c0199bc6c0a5:lib/rules/no-useless-assignment.js	84
+.	The identifier node is in an expression that is evaluated before the assignment.
+.	e.g. x = id;
+.	         ^^ identifier to check
+>	     ^      assignment identifier
+
+# 2530	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/react/v17/test/managedAttributes.tsx	237
+.	const weakComponentPropTypes = {
+.	    foo: PropTypes.string,
+.	    bar: PropTypes.bool.isRequired
+.	};
+.	interface WeakComponentProps1 {
+.	    foo: any;
+.	    bar: number;
+.	}
+.	interface WeakComponentProps2 {
+.	    foo: string;
+.	    bar: any;
+.	}
+.	interface WeakComponentProps3 {
+>	    foo: any;
+.	    bar: any;
+.	}
+
+# 2531	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/crypto/ml_kem.zig	1172
+.	Recall from the discussion in ntt(), that a transformed polynomial is
+>	an element of ℤ_q[x]/(x²-ζ) x … x  ℤ_q[x]/(x²+ζ¹²⁷);
+.	that is: 128 degree-one polynomials instead of simply 256 elements
+.	from ℤ_q as in the regular NTT.  So instead of pointwise multiplication,
+.	we multiply the 128 pairs of degree-one polynomials modulo the
+.	right equation:
+
+# 2534	code	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/crypto/pcurves/p256/p256_scalar_64.zig	46
+.	Computed values:
+.	  eval z = z[0] + (z[1] << 64) + (z[2] << 128) + (z[3] << 192)
+.	  bytes_eval z = z[0]
+.	  + (z[1] << 8)
+.	  + (z[2] << 16)
+.	  + (z[3] << 24)
+.	  + (z[4] << 32)
+.	  + (z[5] << 40)
+.	  + (z[6] << 48)
+.	  + (z[7] << 56)
+.	  + (z[8] << 64)
+.	  + (z[9] << 72)
+.	  + (z[10] << 80)
+.	  + (z[11] << 88)
+.	  + (z[12] << 96)
+.	  + (z[13] << 104)
+.	  + (z[14] << 112)
+.	  + (z[15] << 120)
+.	  + (z[16] << 128)
+.	  + (z[17] << 136)
+.	  + (z[18] << 144)
+.	  + (z[19] << 152)
+.	  + (z[20] << 160)
+.	  + (z[21] << 168)
+.	  + (z[22] << 176)
+.	  + (z[23] << 184)
+.	  + (z[24] << 192)
+.	  + (z[25] << 200)
+.	  + (z[26] << 208)
+.	  + (z[27] << 216)
+.	  + (z[28] << 224)
+.	  + (z[29] << 232)
+>	  + (z[30] << 240)
+.	  + (z[31] << 248)
+.	  twos_complement_eval z = let x1 := z[0] + (z[1] << 64) + (z[2] << 128) + (z[3] << 192) in
+.	                           if x1 & (2^256-1) < 2^255 then x1 & (2^256-1) else (x1 & (2^256-1)) - 2^256
+
+# 2536	code	plain	github.com/DefinitelyTyped/DefinitelyTyped@1bafe90c8008f4e6239d4fb06af5d7a4622e372b:types/react/test/hooks.tsx	108
+.	Bonus typescript@next version
+>	const [reducerState, dispatch] = React.useReducer(reducer, true as const, arg => arg && initialState);
+.	Compile error in typescript@3.0 but not in typescript@3.1.
+.	const [reducerState, dispatch] = React.useReducer(reducer, true as true, arg => arg && initialState);
+
+# 2538	table	plain	github.com/mrdoob/three.js@7e89746a687bb88271253698fa108b1dd59825d0:src/objects/BatchedMesh.js	354
+.	layout (1 matrix = 4 pixels)
+.	     RGBA RGBA RGBA RGBA (=> column1, column2, column3, column4)
+.	 with  8x8  pixel texture max   16 matrices * 4 pixels =  (8 * 8)
+>	      16x16 pixel texture max   64 matrices * 4 pixels = (16 * 16)
+.	      32x32 pixel texture max  256 matrices * 4 pixels = (32 * 32)
+.	      64x64 pixel texture max 1024 matrices * 4 pixels = (64 * 64)
+
+# 2543	table	plain	github.com/date-fns/date-fns@cd53d2538cfa318404eff7ade6449b49bf34562e:pkgs/core/src/parse/_lib/parsers/index.ts	51
+.	|     | Unit                           |     | Unit                           |
+.	|-----|--------------------------------|-----|--------------------------------|
+.	|  a  | AM, PM                         |  A* | Milliseconds in day            |
+.	|  b  | AM, PM, noon, midnight         |  B  | Flexible day period            |
+.	|  c  | Stand-alone local day of week  |  C* | Localized hour w/ day period   |
+.	|  d  | Day of month                   |  D  | Day of year                    |
+.	|  e  | Local day of week              |  E  | Day of week                    |
+.	|  f  |                                |  F* | Day of week in month           |
+.	|  g* | Modified Julian day            |  G  | Era                            |
+.	|  h  | Hour [1-12]                    |  H  | Hour [0-23]                    |
+.	|  i! | ISO day of week                |  I! | ISO week of year               |
+.	|  j* | Localized hour w/ day period   |  J* | Localized hour w/o day period  |
+.	|  k  | Hour [1-24]                    |  K  | Hour [0-11]                    |
+.	|  l* | (deprecated)                   |  L  | Stand-alone month              |
+.	|  m  | Minute                         |  M  | Month                          |
+.	|  n  |                                |  N  |                                |
+>	|  o! | Ordinal number modifier        |  O* | Timezone (GMT)                 |
+.	|  p  |                                |  P  |                                |
+.	|  q  | Stand-alone quarter            |  Q  | Quarter                        |
+.	|  r* | Related Gregorian year         |  R! | ISO week-numbering year        |
+.	|  s  | Second                         |  S  | Fraction of second             |
+.	|  t! | Seconds timestamp              |  T! | Milliseconds timestamp         |
+.	|  u  | Extended year                  |  U* | Cyclic year                    |
+.	|  v* | Timezone (generic non-locat.)  |  V* | Timezone (location)            |
+.	|  w  | Local week of year             |  W* | Week of month                  |
+.	|  x  | Timezone (ISO-8601 w/o Z)      |  X  | Timezone (ISO-8601)            |
+.	|  y  | Year (abs)                     |  Y  | Local week-numbering year      |
+.	|  z* | Timezone (specific non-locat.) |  Z* | Timezone (aliases)             |
+
+# 2544	prose	plain	github.com/microsoft/vscode@c1c08d4bc39acf595a956a93846b9cd257d466af:src/vs/platform/agentHost/node/copilot/copilotAgentSession.ts	11814
+>	No tool runs before the turn-start checkpoint is captured. Subagent tools (with an
+.	`agentId`) skip the wait: the root tool call that spawned them already waited.
+.	Runtime SessionStart/UserPromptSubmit command hooks may still run concurrently with the snapshot.
+
+# 2551	code	plain	github.com/microsoft/rushstack@d36c36bcdbcecfa487bbbecf565609928f0df7c0:libraries/rush-lib/src/logic/setup/SetupPackageRegistry.ts	326
+.	  @.npm:registry=https://your-company.jfrog.io/your-artifacts/api/npm/npm-private/
+>	  //your-company.jfrog.io/your-artifacts/api/npm/npm-private/:_password=dGhlIHRva2VuIGdvZXMgaGVyZQ==
+.	  //your-company.jfrog.io/your-artifacts/api/npm/npm-private/:username=your.name@your-company.com
+.	  //your-company.jfrog.io/your-artifacts/api/npm/npm-private/:email=your.name@your-company.com
+.	  //your-company.jfrog.io/your-artifacts/api/npm/npm-private/:always-auth=true
+
+# 2554	prose	plain	codeberg.org/ziglang/zig@be248cc1fdc3cc654f9ec8ba68514bcb93b204fe:lib/std/debug/Dwarf/expression.zig	1147
+>	Register values
+
+# 2570	table	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/crypto/pbkdf2.zig	29
+.	Input:          P          password, an octet string
+.	                S          salt, an octet string
+.	                c          iteration count, a positive integer
+.	                dk_len      intended length in octets of the derived
+.	                           key, a positive integer, at most
+>	                           (2^32 - 1) * h_len
+
+# 2581	code	plain	github.com/mono/SkiaSharp@ba5e49b756852a9038d9cec881b4f02f90a954f9:binding/SkiaSharp/SKFont.cs	893
+>	GetGlyphPositions (glyphs)
+
+# 2585	prose	plain	github.com/ziglang/zig@3db960767d12b6214bcf43f1966a037c7a586a12:lib/std/fmt/parse_float/convert_eisel_lemire.zig	86
+.	This will only occur if:
+>	 1. The lower 64 bits of the 128-bit representation is 0.
+.	     IE, 5^q fits in single 64-bit word.
+.	 2. The least-significant bit prior to truncated mantissa is odd.
+.	 3. All the bits truncated when shifting to mantissa bits + 1 are 0.

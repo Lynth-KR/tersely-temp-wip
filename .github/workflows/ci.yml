@@ -17,7 +17,7 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets --locked -- -D warnings
       # The tests also check the whole repository with `tersely check --max-warnings 0`.
-      # They also check that `.claude/` and the plugin manifest match `ai/` (`tests/sync.rs`).
+      # They also check that `.claude/` and `.agents/` match `ai/` (`tests/sync.rs`).
       - name: Run the tests
         run: cargo test --locked
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
@@ -27,13 +27,23 @@ jobs:
         run: cargo test --locked --test licenses -- --ignored
       - name: Run REUSE license check
         run: pipx run reuse==6.3.0 lint
-      # The harnesses of `differential/` need containers and downloads, so CI checks only their code.
-      - name: Check the format and the lint of the harnesses
-        run: |
-          pipx run ruff==0.17.1 format --check differential
-          pipx run ruff==0.17.1 check differential
 
-  # A wheel for each platform, each on a runner of that platform.
+  # Tersely ships a wheel for macOS and for Windows, so the tests run there too.
+  test-platforms:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # The tests compare whole files, and Git on Windows writes CRLF by default.
+      - name: Check out each file with its own line ends
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the tests
+        run: cargo test --locked
+
   # The wheels do not wait for the tests, because they publish nothing, and pypi waits for both.
   wheels:
     if: github.event_name == 'push'
@@ -55,7 +65,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # crt-static links the C runtime into the binary, so the wheel needs no Visual C++ Redistributable.
+      # `crt-static` links the C runtime into the binary, so the wheel needs no Visual C++ Redistributable.
       - name: Link the C runtime statically
         if: runner.os == 'Windows'
         shell: pwsh
@@ -123,7 +133,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, test-platforms]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -133,7 +143,7 @@ jobs:
   pypi:
     if: startsWith(github.ref, 'refs/tags/v')
     # The wheels build next to the tests, and only a tag whose tests pass publishes them.
-    needs: [test, wheels, sdist]
+    needs: [test, test-platforms, wheels, sdist]
     runs-on: ubuntu-24.04
     environment:
       name: pypi

@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static VAGUE_REASONS: Rule = Rule {
     meta: Meta {
-        name: "VagueReasons",
+        name: "vague-reasons",
         reports_as: None,
         description: "A reason without the reason.",
-        notes: &[
-            "A reason given without giving the reason.",
-            "`for various reasons` and `due to the nature of the system` occupy the slot where the explanation belongs.",
-            "If nobody knows the reason any more, write `nobody remembers why`.",
-            "That is more useful than a phrase that implies that someone knows the reason.",
-        ],
-        message: "Non-reason: '%s'. Give the reason if the code or its history shows it, or ask for it.",
-        level: Severity::Error,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a phrase in the place of a reason or a result, such as `for various reasons`, `this is by design` or `as expected`.",
+            ],
+            reason: &["The text claims that a reason exists and does not state it."],
+            resolution: &[
+                "- State the reason or the expected result if the code or its history shows it.",
+                "- If the text already states it, delete the phrase.",
+                "- If neither shows the reason, ask for it.",
+                "- If nobody knows the reason, write that, because a vague phrase implies that someone knows it.",
+            ],
+        },
+        message: "'%s' does not state the reason or the expected result. State it if the code or its history shows it, delete the phrase if the text already states it, or ask for it.",
+        severity: Severity::Error,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["Skip this check for performance reasons.", "Keep the old flag for legacy reasons."],
             negative: &["Skip this check because hashing 10,000 glyphs takes 400 ms."],

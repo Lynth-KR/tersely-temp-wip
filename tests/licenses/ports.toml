@@ -1,4 +1,4 @@
-# The code that Tersely ports from the doc tools of other projects.
+# This file lists the code, the rules and the word lists that Tersely derives from other projects.
 #
 # This file is the only place that names a port.
 # `tests/licenses.rs` writes the "Ported code" section of `THIRD-PARTY-LICENSES.txt` from it.
@@ -8,10 +8,10 @@
 # - `spdx` is the license of the upstream as an SPDX expression.
 #   A port with no `spdx` is in the public domain.
 #   Its `reuse_license` names the `LicenseRef-` text in `LICENSES/`.
-#   `REUSE.toml` gives the texts in `tests/licenses/ports/` the license and the copyright of the upstream.
+#   `REUSE.toml` assigns the texts in `tests/licenses/ports/` the license and the copyright of the upstream.
 # - `copyright` lists the holders that the upstream names.
 # - `upstream` lists the files of the upstream that the code names.
-# - `files` lists the files of Tersely that hold the port.
+# - `files` lists the files of Tersely that contain the port.
 # - `text` is the license text of the upstream in `tests/licenses/ports/`, copied as the upstream ships it at `version`.
 #   `notice` is its NOTICE text, where it has one.
 #   `extra_texts` lists texts of `LICENSES/` that the upstream refers to.
@@ -23,20 +23,16 @@ url = "https://github.com/llvm/llvm-project"
 spdx = "Apache-2.0 WITH LLVM-exception"
 copyright = ["LLVM Project contributors"]
 upstream = [
-  "clang/include/clang/AST/CommentCommandTraits.h",
   "clang/include/clang/AST/CommentCommands.td",
-  "clang/include/clang/AST/CommentHTMLTags.td",
-  "clang/include/clang/AST/CommentLexer.h",
-  "clang/include/clang/AST/CommentParser.h",
-  "clang/lib/AST/CommentCommandTraits.cpp",
   "clang/lib/AST/CommentLexer.cpp",
   "clang/lib/AST/CommentParser.cpp",
-  "clang/lib/AST/CommentSema.cpp",
+  "clang/lib/AST/RawCommentList.cpp",
 ]
 files = [
-  "crates/proseloot/src/comments/doc_formats/clang_comment/commands.rs",
-  "crates/proseloot/src/comments/doc_formats/clang_comment/lexer.rs",
-  "crates/proseloot/src/comments/doc_formats/clang_comment/parser.rs",
+  "src/parse/doc_comments/clang_lines.rs",
+  "src/parse/doc_comments/doxygen/commands.rs",
+  "src/parse/doc_comments/doxygen/lines.rs",
+  "src/parse/doc_comments/doxygen/parser.rs",
 ]
 text = "llvm.txt"
 
@@ -48,10 +44,17 @@ spdx = "MIT OR Apache-2.0"
 copyright = ["The Rust Project Contributors"]
 upstream = [
   "compiler/rustc_ast/src/util/comments.rs",
+  "compiler/rustc_hir/src/def.rs",
   "compiler/rustc_resolve/src/rustdoc.rs",
   "compiler/rustc_parse/src/lexer/mod.rs",
+  "compiler/rustc_parse/src/parser/attr.rs",
+  "src/librustdoc/passes/collect_intra_doc_links.rs",
 ]
-files = ["crates/proseloot/src/comments/doc_formats/rust.rs"]
+files = [
+  "src/parse/extract/rust.rs",
+  "src/parse/doc_comments/rustdoc.rs",
+  "src/parse/doc_comments/rustdoc/links.rs",
+]
 text = "rust.txt"
 extra_texts = ["LICENSES/Apache-2.0.txt"]
 
@@ -67,24 +70,29 @@ upstream = [
   "src/go/ast/ast_test.go",
   "src/go/doc/comment/old_test.go",
   "src/go/doc/comment/parse.go",
+  "src/go/doc/comment/std.go",
+  "src/go/doc/comment/testdata_test.go",
+  "src/go/doc/doc.go",
   "src/go/doc/example.go",
+  "src/go/doc/reader.go",
   "src/go/parser/parser.go",
+  "src/go/scanner/scanner.go",
+  "src/path/path.go",
+  "src/strconv/quote.go",
+  "src/unicode/graphic.go",
+  "src/unicode/letter.go",
+  "src/unicode/tables.go",
 ]
-files = ["crates/proseloot/src/comments/doc_formats/go.rs"]
+files = [
+  "src/parse/doc_comments/godoc.rs",
+  "src/parse/doc_comments/godoc/ast.rs",
+  "src/parse/doc_comments/godoc/parse.rs",
+  "src/parse/doc_comments/godoc/std_pkgs.rs",
+  "src/parse/doc_comments/godoc/testdata.rs",
+  "src/parse/doc_comments/godoc/unicode.rs",
+  "src/parse/extract/unquote.rs",
+]
 text = "go.txt"
-
-[[port]]
-name = "Roslyn"
-version = "4.8.0 (tag Visual-Studio-2022-Version-17.8)"
-url = "https://github.com/dotnet/roslyn"
-spdx = "MIT"
-copyright = [".NET Foundation and Contributors"]
-upstream = [
-  "src/Compilers/CSharp/Portable/Parser/DocumentationCommentParser.cs",
-  "src/Compilers/CSharp/Portable/Parser/Lexer.cs",
-]
-files = ["crates/proseloot/src/comments/doc_formats/csharp.rs"]
-text = "roslyn.txt"
 
 [[port]]
 name = "JSDoc"
@@ -95,25 +103,26 @@ copyright = ["2011-present Michael Mathews and the contributors to JSDoc"]
 upstream = [
   "lib/jsdoc/doclet.js",
   "lib/jsdoc/name.js",
+  "lib/jsdoc/src/handlers.js",
+  "lib/jsdoc/src/parser.js",
   "lib/jsdoc/tag.js",
   "lib/jsdoc/tag/dictionary.js",
   "lib/jsdoc/tag/dictionary/definitions.js",
+  "lib/jsdoc/tag/inline.js",
   "lib/jsdoc/tag/type.js",
+  "lib/jsdoc/tag/validator.js",
+  "lib/jsdoc/util/markdown.js",
+  "lib/jsdoc/util/templateHelper.js",
   "plugins/markdown.js",
 ]
-files = ["crates/proseloot/src/comments/doc_formats/jsdoc.rs"]
+files = [
+  "src/parse/doc_comments/jsdoc.rs",
+  "src/parse/doc_comments/jsdoc/inline.rs",
+  "src/parse/doc_comments/jsdoc/tags.rs",
+  "src/parse/doc_comments/jsdoc/text.rs",
+]
 text = "jsdoc.txt"
 extra_texts = ["LICENSES/Apache-2.0.txt"]
-
-[[port]]
-name = "TSDoc"
-version = "main branch (the code names no version)"
-url = "https://github.com/microsoft/tsdoc"
-spdx = "MIT"
-copyright = ["Microsoft Corporation"]
-upstream = ["tsdoc/src/__tests__/ParsingBasics.test.ts"]
-files = ["crates/proseloot/src/comments/doc_formats/jsdoc.rs"]
-text = "tsdoc.txt"
 
 [[port]]
 name = "TypeDoc"
@@ -123,13 +132,20 @@ spdx = "Apache-2.0"
 copyright = ["TypeDoc contributors"]
 upstream = [
   "src/lib/converter/comments/blockLexer.ts",
+  "src/lib/converter/comments/index.ts",
   "src/lib/converter/comments/parser.ts",
   "src/lib/converter/comments/tagName.ts",
   "src/lib/output/themes/MarkedPlugin.tsx",
   "src/lib/utils/options/tsdoc-defaults.ts",
   "src/test/comments.test.ts",
 ]
-files = ["crates/proseloot/src/comments/doc_formats/typedoc.rs"]
+files = [
+  "src/parse/doc_comments/typedoc.rs",
+  "src/parse/doc_comments/typedoc/block_lexer.rs",
+  "src/parse/doc_comments/typedoc/names.rs",
+  "src/parse/doc_comments/typedoc/parser.rs",
+  "src/parse/doc_comments/typedoc/text.rs",
+]
 text = "typedoc.txt"
 
 [[port]]
@@ -138,8 +154,14 @@ version = "swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a"
 url = "https://github.com/swiftlang/swift"
 spdx = "Apache-2.0 WITH Swift-exception"
 copyright = ["2014-2017 Apple Inc. and the Swift project authors"]
-upstream = ["lib/Markup/LineList.cpp"]
-files = ["crates/proseloot/src/comments/doc_formats/swift.rs"]
+upstream = ["lib/AST/RawComment.cpp", "lib/Markup/LineList.cpp", "lib/SymbolGraphGen/Symbol.cpp"]
+files = [
+  "src/parse/doc_comments/docc.rs",
+  "src/parse/doc_comments/docc/callout.rs",
+  "src/parse/doc_comments/docc/block_directive_parser.rs",
+  "src/parse/doc_comments/docc/markdown.rs",
+  "src/parse/doc_comments/docc/text.rs",
+]
 text = "swift.txt"
 
 [[port]]
@@ -148,8 +170,19 @@ version = "swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a"
 url = "https://github.com/swiftlang/swift-markdown"
 spdx = "Apache-2.0 WITH Swift-exception"
 copyright = ["2021-2025 Apple Inc. and the Swift project authors"]
-upstream = ["Sources/Markdown/Parser/BlockDirectiveParser.swift", "Sources/Markdown/Interpretive Nodes/Aside.swift"]
-files = ["crates/proseloot/src/comments/doc_formats/swift.rs"]
+upstream = [
+  "Sources/Markdown/Base/DirectiveArgument.swift",
+  "Sources/Markdown/Interpretive Nodes/Aside.swift",
+  "Sources/Markdown/Parser/BlockDirectiveParser.swift",
+  "Sources/Markdown/Parser/CommonMarkConverter.swift",
+]
+files = [
+  "src/parse/doc_comments/docc.rs",
+  "src/parse/doc_comments/docc/callout.rs",
+  "src/parse/doc_comments/docc/block_directive_parser.rs",
+  "src/parse/doc_comments/docc/markdown.rs",
+  "src/parse/doc_comments/docc/text.rs",
+]
 text = "swift-markdown.txt"
 notice = "swift-markdown.notice.txt"
 
@@ -160,86 +193,19 @@ url = "https://github.com/swiftlang/swift-docc"
 spdx = "Apache-2.0 WITH Swift-exception"
 copyright = ["2021-2026 Apple Inc. and the Swift project authors"]
 upstream = [
+  "Sources/DocCCommon/TermListItem.swift",
   "Sources/SwiftDocC/Model/DocumentationNode.swift",
   "Sources/SwiftDocC/Utility/MarkupExtensions/ListItemExtractor.swift",
 ]
-files = ["crates/proseloot/src/comments/doc_formats/swift.rs"]
+files = [
+  "src/parse/doc_comments/docc.rs",
+  "src/parse/doc_comments/docc/callout.rs",
+  "src/parse/doc_comments/docc/block_directive_parser.rs",
+  "src/parse/doc_comments/docc/markdown.rs",
+  "src/parse/doc_comments/docc/text.rs",
+]
 text = "swift-docc.txt"
 notice = "swift-docc.notice.txt"
-
-[[port]]
-name = "LDoc"
-version = "e1dff24"
-url = "https://github.com/lunarmodules/ldoc"
-spdx = "MIT"
-copyright = ["2011 Steve Donovan"]
-upstream = [
-  "ldoc.lua",
-  "ldoc/doc.lua",
-  "ldoc/html/ldoc_ltp.lua",
-  "ldoc/lang.lua",
-  "ldoc/markup.lua",
-  "ldoc/parse.lua",
-]
-files = ["crates/proseloot/src/comments/doc_formats/ldoc.rs"]
-text = "ldoc.txt"
-
-[[port]]
-name = "markdown.lua (the markdown rock)"
-version = "0.34"
-url = "https://github.com/lunarmodules/markdown"
-spdx = "MIT"
-copyright = ["2008 Niklas Frykholm", "2015 Peter Melnichenko", "2026 LunarModules maintainers"]
-upstream = ["markdown.lua"]
-files = ["crates/proseloot/src/comments/doc_formats/ldoc/markdown_lua.rs"]
-text = "markdown-lua.txt"
-
-[[port]]
-name = "lua-language-server (LuaLS)"
-version = "a58fc7b"
-url = "https://github.com/LuaLS/lua-language-server"
-spdx = "MIT"
-copyright = ["2018 最萌小汐"]
-upstream = [
-  "script/core/hover/description.lua",
-  "script/parser/compile.lua",
-  "script/parser/luadoc.lua",
-  "script/provider/markdown.lua",
-]
-files = [
-  "crates/proseloot/src/comments/doc_formats/luacats.rs",
-  "crates/proseloot/src/comments/doc_formats/luacats/parse.rs",
-]
-text = "luals.txt"
-
-[[port]]
-name = "Scala 3 (Scaladoc and the compiler)"
-version = "7cb8343631e0671d486bd770c4fdd8ae34a290c2"
-url = "https://github.com/scala/scala3"
-spdx = "Apache-2.0"
-copyright = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka"]
-upstream = [
-  "compiler/src/dotty/tools/dotc/core/Comments.scala",
-  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Comments.scala",
-  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Cleaner.scala",
-  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Preparser.scala",
-  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/CommentRegex.scala",
-  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/SafeHtml.scala",
-]
-files = ["crates/proseloot/src/comments/doc_formats/scaladoc.rs"]
-text = "scala3.txt"
-notice = "scala3.notice.txt"
-
-[[port]]
-name = "Scala 2 (Scaladoc)"
-version = "v2.13.18"
-url = "https://github.com/scala/scala"
-spdx = "Apache-2.0"
-copyright = ["2002-2025 EPFL", "2011-2025 Lightbend, Inc. dba Akka"]
-upstream = ["src/scaladoc/scala/tools/nsc/doc/base/CommentFactoryBase.scala"]
-files = ["crates/proseloot/src/comments/doc_formats/scaladoc.rs"]
-text = "scala2.txt"
-notice = "scala2.notice.txt"
 
 [[port]]
 name = "Sphinx (napoleon and the directives)"
@@ -252,14 +218,18 @@ upstream = [
   "sphinx/domains/changeset.py",
   "sphinx/domains/python/__init__.py",
   "sphinx/ext/napoleon/docstring.py",
+  "sphinx/pycode/parser.py",
+  "sphinx/roles.py",
   "sphinx/util/docfields.py",
   "sphinx/util/docstrings.py",
+  "sphinx/util/nodes.py",
 ]
 files = [
-  "crates/proseloot/src/comments/doc_formats/docstring.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/directives.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/napoleon.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/rst.rs",
+  "src/parse/doc_comments/docstring/napoleon.rs",
+  "src/parse/extract/python.rs",
+  "src/parse/rst/directives.rs",
+  "src/parse/rst/fields.rs",
+  "src/parse/rst/roles.rs",
 ]
 text = "sphinx.txt"
 
@@ -270,58 +240,94 @@ url = "https://docutils.sourceforge.io/"
 reuse_license = "LicenseRef-docutils-public-domain"
 copyright = []
 upstream = [
+  "docutils/nodes.py",
   "docutils/parsers/rst/directives/__init__.py",
+  "docutils/parsers/rst/directives/body.py",
+  "docutils/parsers/rst/languages/en.py",
+  "docutils/parsers/rst/roles.py",
   "docutils/parsers/rst/states.py",
   "docutils/statemachine.py",
   "docutils/utils/__init__.py",
+  "docutils/utils/_roman_numerals.py",
+  "docutils/utils/punctuation_chars.py",
+  "docutils/utils/urischemes.py",
 ]
 files = [
-  "crates/proseloot/src/comments/doc_formats/docstring.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/directives.rs",
-  "crates/proseloot/src/comments/doc_formats/docstring/rst.rs",
+  "src/parse/rst/directives.rs",
+  "src/parse/rst/explicit.rs",
+  "src/parse/rst/fields.rs",
+  "src/parse/rst.rs",
+  "src/parse/rst/inliner.rs",
+  "src/parse/rst/punctuation_chars.rs",
+  "src/parse/rst/roles.rs",
+  "src/parse/rst/roman_numerals.rs",
+  "src/parse/rst/statemachine.rs",
+  "src/parse/rst/states.rs",
+  "src/parse/rst/tables.rs",
+  "src/parse/pytext.rs",
 ]
 text = "docutils.txt"
 
 [[port]]
 name = "YARD"
-version = "0.9.46"
+version = "0.9.47"
 url = "https://github.com/lsegal/yard"
 spdx = "MIT"
 copyright = ["2007-2026 Loren Segal"]
 upstream = [
+  "lib/yard/code_objects/macro_object.rb",
   "lib/yard/docstring_parser.rb",
   "lib/yard/handlers/ruby/dsl_handler_methods.rb",
   "lib/yard/parser/ruby/ruby_parser.rb",
   "lib/yard/parser/source_parser.rb",
+  "lib/yard/tags/default_factory.rb",
+  "lib/yard/tags/directives.rb",
+  "lib/yard/tags/library.rb",
+  "lib/yard/tags/overload_tag.rb",
   "lib/yard/templates/helpers/html_helper.rb",
-  "lib/yard/templates/helpers/markup/hybrid_markdown.rb",
-  "lib/yard/templates/helpers/markup_helper.rb",
 ]
 files = [
-  "crates/proseloot/src/comments/doc_formats/yard.rs",
-  "crates/proseloot/src/comments/doc_formats/yard/hybrid.rs",
+  "src/parse/doc_comments/yard.rs",
+  "src/parse/doc_comments/yard/commonmark.rs",
+  "src/parse/doc_comments/yard/docstring_parser.rs",
+  "src/parse/doc_comments/yard/default_factory.rs",
+  "src/parse/extract/ruby.rs",
 ]
 text = "yard.txt"
 
 [[port]]
-name = "RDoc"
-version = "6.6.3.1"
-url = "https://github.com/ruby/rdoc"
-spdx = "Ruby"
-copyright = ["RDoc contributors"]
-upstream = ["lib/rdoc/markup/parser.rb"]
-files = ["crates/proseloot/src/comments/doc_formats/yard/rdoc.rs"]
-text = "rdoc.txt"
+name = "Zig (the Markdown parser of Autodoc)"
+version = "0.17.1"
+url = "https://codeberg.org/ziglang/zig"
+spdx = "MIT"
+copyright = ["Zig contributors"]
+upstream = [
+  "lib/docs/wasm/main.zig",
+  "lib/docs/wasm/markdown.zig",
+  "lib/docs/wasm/markdown/Parser.zig",
+]
+files = [
+  "src/parse/doc_comments/zigdoc.rs",
+  "src/parse/doc_comments/zigdoc/parser.rs",
+  "src/parse/doc_comments/zigdoc/tests.rs",
+]
+text = "zig.txt"
 
 [[port]]
-name = "dartdoc"
-version = "main branch, 9.1.0-wip (the code names no version)"
-url = "https://github.com/dart-lang/dartdoc"
-spdx = "BSD-3-Clause"
-copyright = ["2014 the Dart project authors"]
-upstream = ["lib/src/model/documentation_comment.dart"]
-files = ["crates/proseloot/src/comments/doc_formats/dart.rs"]
-text = "dartdoc.txt"
+name = "PowerShell (comment-based help)"
+version = "7.7.1"
+url = "https://github.com/PowerShell/PowerShell"
+spdx = "MIT"
+copyright = ["Microsoft Corporation"]
+upstream = ["src/System.Management.Automation/help/HelpCommentsParser.cs"]
+files = [
+  "src/parse/doc_comments/pshelp.rs",
+  "src/parse/doc_comments/pshelp/tests.rs",
+  "src/parse/extract/powershell.rs",
+  "src/parse/extract/powershell/help_comments_parser.rs",
+  "src/parse/extract/powershell/tests.rs",
+]
+text = "powershell.txt"
 
 [[port]]
 name = "Harper (the dictionary)"
@@ -432,6 +438,150 @@ files = [
 text = "microsoft-style.txt"
 
 [[port]]
+name = "Kotlin (the lexer and the parser of KDoc in the compiler)"
+version = "v2.5.0"
+url = "https://github.com/JetBrains/kotlin"
+spdx = "Apache-2.0"
+copyright = ["2010-2024 JetBrains s.r.o and respective authors and developers"]
+upstream = [
+  "compiler/psi/parser/src/org/jetbrains/kotlin/kdoc/lexer/KDoc.flex",
+  "compiler/psi/parser/src/org/jetbrains/kotlin/kdoc/lexer/KDocLexer.java",
+  "compiler/psi/parser/src/org/jetbrains/kotlin/kdoc/parser/KDocParser.java",
+  "compiler/psi/psi-api/src/org/jetbrains/kotlin/kdoc/parser/KDocKnownTag.kt",
+  "compiler/psi/psi-api/src/org/jetbrains/kotlin/kdoc/psi/impl/KDocSection.kt",
+  "compiler/psi/psi-api/src/org/jetbrains/kotlin/kdoc/psi/impl/KDocTag.kt",
+]
+files = [
+  "src/parse/doc_comments/kdoc.rs",
+  "src/parse/doc_comments/kdoc/lexer.rs",
+]
+text = "kotlin.txt"
+notice = "kotlin.notice.txt"
+
+[[port]]
+name = "dartdoc"
+version = "9.0.11"
+url = "https://github.com/dart-lang/dartdoc"
+spdx = "BSD-3-Clause"
+copyright = ["2014, the Dart project authors"]
+upstream = [
+  "lib/src/model/documentation_comment.dart",
+]
+files = [
+  "src/parse/doc_comments/dartdoc.rs",
+]
+text = "dartdoc.txt"
+
+[[port]]
+name = "analyzer (the builder of the doc comments of Dart)"
+version = "14.7.0"
+url = "https://github.com/dart-lang/sdk/tree/main/pkg/analyzer"
+spdx = "BSD-3-Clause"
+copyright = ["2013, the Dart project authors"]
+upstream = [
+  "lib/src/fasta/doc_comment_builder.dart",
+]
+files = [
+  "src/parse/doc_comments/dartdoc.rs",
+  "src/parse/doc_comments/dartdoc/names.rs",
+]
+text = "dart-analyzer.txt"
+
+[[port]]
+name = "_fe_analyzer_shared (the scanner and the parser of Dart)"
+version = "111.0.0"
+url = "https://github.com/dart-lang/sdk/tree/main/pkg/_fe_analyzer_shared"
+spdx = "BSD-3-Clause"
+copyright = ["2019, the Dart project authors"]
+upstream = [
+  "lib/src/parser/parser_impl.dart",
+  "lib/src/scanner/token.dart",
+]
+files = [
+  "src/parse/doc_comments/dartdoc/names.rs",
+]
+text = "dart-fe-analyzer-shared.txt"
+
+[[port]]
+name = "LuaLS (the parser of the annotations of Lua)"
+version = "3.19.4"
+url = "https://github.com/LuaLS/lua-language-server"
+spdx = "MIT"
+copyright = ["2018 最萌小汐"]
+upstream = [
+  "script/parser/luadoc.lua",
+]
+files = [
+  "src/parse/doc_comments/luacats/parser.rs",
+]
+text = "luals.txt"
+
+[[port]]
+name = "ReflectionDocBlock (the split of a DocBlock of PHP and its tags)"
+version = "5.6.7"
+url = "https://github.com/phpDocumentor/ReflectionDocBlock"
+spdx = "MIT"
+copyright = ["2010 Mike van Riel"]
+upstream = [
+  "src/DocBlockFactory.php",
+  "src/DocBlock/DescriptionFactory.php",
+  "src/DocBlock/StandardTagFactory.php",
+  "src/DocBlock/Tags/Author.php",
+  "src/DocBlock/Tags/Example.php",
+  "src/DocBlock/Tags/See.php",
+  "src/DocBlock/Tags/Since.php",
+  "src/DocBlock/Tags/Source.php",
+  "src/DocBlock/Tags/TagWithType.php",
+]
+files = [
+  "src/parse/doc_comments/phpdoc/docblock.rs",
+]
+text = "reflection-docblock.txt"
+
+[[port]]
+name = "reflection-common (the pattern of an FQSEN of PHP)"
+version = "2.2.0"
+url = "https://github.com/phpDocumentor/ReflectionCommon"
+spdx = "MIT"
+copyright = ["2015 phpDocumentor"]
+upstream = [
+  "src/Fqsen.php",
+]
+files = [
+  "src/parse/doc_comments/phpdoc/docblock.rs",
+]
+text = "reflection-common.txt"
+
+[[port]]
+name = "TypeResolver (the resolution of an FQSEN of PHP)"
+version = "1.12.0"
+url = "https://github.com/phpDocumentor/TypeResolver"
+spdx = "MIT"
+copyright = ["2010 Mike van Riel"]
+upstream = [
+  "src/FqsenResolver.php",
+]
+files = [
+  "src/parse/doc_comments/phpdoc/docblock.rs",
+]
+text = "type-resolver.txt"
+
+[[port]]
+name = "phpdoc-parser (the rules of the end of a type of PHPDoc)"
+version = "2.3.2"
+url = "https://github.com/phpstan/phpdoc-parser"
+spdx = "MIT"
+copyright = ["2016 Ondřej Mirtes"]
+upstream = [
+  "src/Parser/PhpDocParser.php",
+  "src/Parser/TypeParser.php",
+]
+files = [
+  "src/parse/doc_comments/phpdoc/values.rs",
+]
+text = "phpdoc-parser.txt"
+
+[[port]]
 name = "Google (the Vale style)"
 version = "main branch, commit f4be470aa050f694013a85552a4e1227fb45a5c9"
 url = "https://github.com/errata-ai/Google"
@@ -469,3 +619,171 @@ files = [
   "src/prose/rules/files/wordiness.rs",
 ]
 text = "redhat-style.txt"
+
+[[port]]
+name = "Unicode Character Database (the names, the properties and the aliases of the characters)"
+version = "17.0.0"
+url = "https://www.unicode.org/Public/17.0.0/ucd/"
+spdx = "Unicode-3.0"
+copyright = ["1991-2025 Unicode, Inc."]
+upstream = ["EastAsianWidth.txt", "NameAliases.txt", "UnicodeData.txt"]
+files = [
+  "src/parse/doc_comments/godoc/unicode.rs",
+  "src/parse/extract/value/unicode_names/table.rs",
+  "src/parse/rst/unicode.rs",
+]
+text = "unicode.txt"
+
+[[port]]
+name = "Griffe"
+version = "2.4.1"
+url = "https://github.com/mkdocstrings/griffe"
+spdx = "ISC"
+copyright = ["2021, Timothée Mazzucotelli and contributors"]
+upstream = [
+  "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+  "packages/griffelib/src/griffe/_internal/docstrings/google.py",
+  "packages/griffelib/src/griffe/_internal/docstrings/numpy.py",
+  "packages/griffelib/src/griffe/_internal/docstrings/sphinx.py",
+]
+files = [
+  "src/parse/doc_comments/docstring/griffe.rs",
+  "src/parse/extract/griffe.rs",
+]
+text = "griffe.txt"
+
+[[port]]
+name = "Python-Markdown"
+version = "3.11.4"
+url = "https://github.com/Python-Markdown/markdown"
+spdx = "BSD-3-Clause"
+copyright = ["2007, 2008 The Python Markdown Project", "2004, 2005, 2006 Yuri Takhteyev", "2004 Manfred Stienstra"]
+upstream = [
+  "markdown/extensions/admonition.py",
+]
+files = [
+  "src/rules/markdown_dialect.rs",
+]
+text = "python-markdown.txt"
+
+[[port]]
+name = "PyMdown Extensions"
+version = "13.1.2"
+url = "https://github.com/facelessuser/pymdown-extensions"
+spdx = "MIT"
+copyright = ["2014 - 2025 Isaac Muse"]
+upstream = [
+  "pymdownx/blocks/__init__.py",
+  "pymdownx/details.py",
+  "pymdownx/tabbed.py",
+]
+files = [
+  "src/rules/markdown_dialect.rs",
+]
+text = "pymdown-extensions.txt"
+
+[[port]]
+name = "RDoc"
+version = "8.1.0"
+url = "https://github.com/ruby/rdoc"
+# RDoc is under `Ruby OR GPL-2.0-only`, and Tersely chooses the terms of the Ruby license.
+spdx = "Ruby"
+copyright = ["RDoc contributors"]
+upstream = [
+  "lib/rdoc/markup/inline_parser.rb",
+  "lib/rdoc/markup/parser.rb",
+]
+files = [
+  "src/rules/markdown_dialect.rs",
+]
+text = "rdoc.txt"
+
+[[port]]
+name = "Scala 3 (the compiler and Scaladoc)"
+version = "3.10.1"
+url = "https://github.com/scala/scala3"
+spdx = "Apache-2.0"
+copyright = ["2012-2026 EPFL", "2012-2026 Lightbend, Inc. dba Akka"]
+upstream = [
+  "compiler/src/dotty/tools/dotc/core/Comments.scala",
+  "compiler/src/dotty/tools/dotc/util/Chars.scala",
+  "compiler/src/dotty/tools/dotc/util/CommentParsing.scala",
+  "scaladoc/src/dotty/tools/scaladoc/parsers/WikiCodeBlockParser.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Cleaner.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/CommentRegex.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Preparser.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/Queries.scala",
+  "scaladoc/src/dotty/tools/scaladoc/tasty/comments/markdown/DocFlexmarkExtension.scala",
+]
+files = [
+  "src/parse/doc_comments/scaladoc.rs",
+  "src/parse/doc_comments/scaladoc/cleaner.rs",
+  "src/parse/doc_comments/scaladoc/macros.rs",
+  "src/parse/doc_comments/scaladoc/preparser.rs",
+  "src/parse/doc_comments/scaladoc/wiki.rs",
+]
+text = "scala3.txt"
+notice = "scala3.notice.txt"
+
+[[port]]
+name = "flexmark-java (the inline parser and the wiki links)"
+version = "0.64.8"
+url = "https://github.com/vsch/flexmark-java"
+spdx = "BSD-2-Clause"
+copyright = ["2015-2016 Atlassian Pty Ltd", "2016-2018 Vladimir Schneider"]
+upstream = [
+  "flexmark/src/main/java/com/vladsch/flexmark/parser/internal/InlineParserImpl.java",
+  "flexmark-ext-wikilink/src/main/java/com/vladsch/flexmark/ext/wikilink/internal/WikiLinkLinkRefProcessor.java",
+]
+files = [
+  "src/parse/doc_comments/scaladoc/wiki.rs",
+]
+text = "flexmark.txt"
+
+[[port]]
+name = "Svelte (the parser of a component)"
+version = "5.61.1"
+url = "https://github.com/sveltejs/svelte"
+spdx = "MIT"
+copyright = ["2016-2026 Svelte Contributors"]
+upstream = [
+  "packages/svelte/src/compiler/phases/1-parse/index.js",
+  "packages/svelte/src/compiler/phases/1-parse/state/element.js",
+  "packages/svelte/src/compiler/phases/1-parse/utils/bracket.js",
+  "packages/svelte/src/compiler/phases/1-parse/utils/whitespace.js",
+]
+files = [
+  "src/parse/extract/svelte.rs",
+]
+text = "svelte.txt"
+
+[[port]]
+name = "Vim (the filetype detection)"
+version = "v9.2.1531"
+url = "https://github.com/vim/vim"
+spdx = "Vim"
+copyright = ["The Vim Project"]
+upstream = [
+  "runtime/filetype.vim",
+  "runtime/autoload/dist/ft.vim",
+]
+files = [
+  "src/project/vim.rs",
+]
+text = "vim.txt"
+
+[[port]]
+name = "Visual Studio Code (language associations and glob matching)"
+version = "1.151.0"
+url = "https://github.com/microsoft/vscode"
+spdx = "MIT"
+copyright = ["Microsoft Corporation"]
+upstream = [
+  "src/vs/base/common/glob.ts",
+  "src/vs/editor/common/services/languagesAssociations.ts",
+  "src/vs/workbench/services/language/common/languageService.ts",
+]
+files = [
+  "src/project/vscode.rs",
+]
+text = "vscode.txt"

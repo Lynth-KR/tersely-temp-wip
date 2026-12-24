@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+// The forms of the basic verbs of Germanic origin that `germanic-verb` reports, one for each line, sorted.
+// Each verb has many senses, and technical text often uses it in a figurative sense.
+// The list omits the verbs with one settled sense in programming, such as `read`, `write`, `set`, `run` and `put`.
+// It omits forms that are mostly other words: `given`, `left`, `leaves`, `lay` and the noun `turn`.
+// It omits `see`, because `See X` is the usual cross-reference of a doc comment.
+bring
+bringing
+brings
+brought
+came
+come
+comes
+coming
+gave
+get
+gets
+getting
+give
+gives
+giving
+go
+goes
+going
+gone
+got
+gotten
+held
+hold
+holding
+holds
+keep
+keeping
+keeps
+kept
+lain
+leave
+leaving
+let
+lets
+letting
+lie
+lies
+lying
+made
+make
+makes
+making
+sat
+sit
+sits
+sitting
+stand
+standing
+stands
+stood
+take
+taken
+takes
+taking
+tell
+telling
+tells
+told
+took
+turned
+turning
+turns
+went

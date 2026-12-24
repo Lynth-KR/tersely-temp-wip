@@ -1,66 +1,82 @@
 // SPDX-License-Identifier: MIT
-//! This module runs the rules of prose on the units of a view and turns each match into a finding at its source place.
+//! This module runs the rules of prose on the units of a view.
+//! It converts each match into a finding at its source place.
 
-use crate::assets::CODE_NAME;
-use crate::diagnostic::Finding;
-use proseloot::{ProseMap, Unit, char_column};
+use crate::outcome::diagnostic::{Finding, FixKind};
+use crate::parse::{ProseMap, Unit};
+use crate::text::position::{CharColumn, CharCount, char_column};
 
-use super::rules::{RuleMatch, Rules, one_line};
+use super::rules::{CODE_NAME, RuleMatch, Rules, one_line};
 
 /// Returns the findings of `rules` in the units of `view`, in the order of the units.
-/// `lines` holds the source lines, which turn the byte place of a match into a column.
+/// The function uses the source lines in `lines` to convert the byte place of a match into a column.
 pub(crate) fn findings(view: &ProseMap, lines: &[String], rules: &Rules) -> Vec<Finding> {
-    let mut found = Vec::new();
+    let mut results = Vec::new();
     for unit in &view.units {
         for matched in rules.check(&unit.text, unit.scope, &unit.sentences) {
-            found.extend(finding_of(unit, matched, lines));
+            results.extend(finding_of(unit, matched, lines));
         }
     }
-    found
+    results
+}
+
+/// This struct pairs the starting byte offset of a code name in a source line with its source text.
+#[derive(Debug, PartialEq, Eq)]
+struct SourceCodeName {
+    start: usize,
+    text: String,
 }
 
 /// Returns the finding of `matched` at the source place of its first byte.
-/// It is `None` when no byte of the unit from there has a place.
+/// When no byte of the unit has a place, the result is `None`.
+/// It is also `None` for a name of code that the format cannot mark.
 fn finding_of(unit: &Unit, matched: RuleMatch, lines: &[String]) -> Option<Finding> {
     let place = unit.place(matched.span.start)?;
-    let line = place.line();
-    let source = lines.get(line.checked_sub(1)?).map(String::as_str);
-    let text = unit.text.get(matched.span.start..matched.span.end).unwrap_or_default();
-    let (mut offset, mut text, mut message) = (place.offset(), text.to_string(), matched.message);
-    if matched.rule == CODE_NAME
-        && let Some(source) = source
-    {
-        // The finding names the name as the source writes it.
-        // The unit masks code, and it drops the address of a link and inline HTML.
-        let written = unit
-            .end_place(matched.span.end)
-            .filter(|end| end.line() == line && end.offset() > offset)
-            .and_then(|end| source.get(offset..end.offset()))
-            .unwrap_or(&text);
-        let (start, name) = name_in_source(source, offset, written);
-        message = message.replacen(&format!("'{}'", one_line(&text)), &format!("'{}'", one_line(&name)), 1);
-        (offset, text) = (start, name);
+    let line_number = place.line;
+    let line_text = lines.get(line_number.index()).map(String::as_str);
+    let mut byte_offset = place.offset.get();
+    let matched_text = unit.text.get(matched.span.byte_range()).unwrap_or_default();
+    let mut source_text = unit.source_text(matched.span.byte_range(), lines);
+    let mut message = matched.message;
+    let mut length = CharCount::of(matched_text);
+    if matched.rule == CODE_NAME {
+        message = format!("{message} with {}", unit.code_mark_at(matched.span.start)?.name_notation(matched_text)?);
+        if let Some(line_text) = line_text {
+            let widened = name_in_source(line_text, byte_offset, &source_text);
+            byte_offset = widened.start;
+            source_text = widened.text;
+        }
+        length = CharCount::of(&source_text);
     }
-    let column = source.map_or(offset + 1, |source| char_column(source, offset));
-    let mut finding = Finding::new(line, matched.rule, message, matched.severity, column);
-    finding.length = text.chars().count();
-    finding.replacement = matched.replacement;
+    // The rule read the text of the unit, and the message shows the text of the source.
+    message = message.replacen(&format!("'{}'", one_line(matched_text)), &format!("'{}'", one_line(&source_text)), 1);
+    let column = line_text
+        .map_or(CharColumn::after(CharCount::new(byte_offset)), |line_text| char_column(line_text, byte_offset));
+    let mut finding = Finding::new(line_number, matched.rule, message, matched.severity, column);
+    finding.length = length;
+    // The source can write the matched text in another form, such as with emphasis or a character reference.
+    // A fix replaces only text that the source contains in the matched form, and it changes no line break.
+    if matched.replacement.is_some() && source_text == matched_text && !source_text.contains('\n') {
+        finding.replacement = matched.replacement;
+        finding.fix = FixKind::Unsafe;
+    }
     Some(finding)
 }
 
-/// Returns the start in `line` and the text of the name that `matched` is at the byte `index` of `line`.
-/// The format reads `__VA_ARGS__` as emphasis around `VA_ARGS`, so the name widens over the underscores that close it.
-fn name_in_source(line: &str, index: usize, matched: &str) -> (usize, String) {
+/// Returns the start in `line` and the text of the name for the match `matched` at the byte `index` of `line`.
+/// The format reads `__VA_ARGS__` as emphasis around `VA_ARGS`, so the name widens over the underscores on both sides.
+fn name_in_source(line: &str, index: usize, matched: &str) -> SourceCodeName {
     let bytes = line.as_bytes();
     if line.get(index..index + matched.len()) != Some(matched) {
-        return (index, matched.to_string());
+        return SourceCodeName { start: index, text: matched.to_string() };
     }
-    let (mut start, mut end) = (index, index + matched.len());
+    let mut start = index;
+    let mut end = index + matched.len();
     while start > 0 && end < bytes.len() && bytes[start - 1] == b'_' && bytes[end] == b'_' {
         start -= 1;
         end += 1;
     }
-    (start, line[start..end].to_string())
+    SourceCodeName { start, text: line[start..end].to_string() }
 }
 
 #[cfg(test)]
@@ -68,48 +84,96 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use proseloot::{Markdown, markdown_segment, read_segments};
+    use crate::prose::rules::TERMS;
 
     fn check(text: &str) -> Vec<Finding> {
+        check_with_terms(text, &BTreeMap::new())
+    }
+
+    fn check_with_terms(text: &str, terms: &BTreeMap<String, Vec<String>>) -> Vec<Finding> {
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let view = read_segments(&Markdown::file(), &[markdown_segment(&lines)]);
-        let Ok(rules) = Rules::new(&BTreeMap::new()) else {
+        let view = crate::parse::markdown_prose(text);
+        let Ok(rules) = Rules::new(terms) else {
             return Vec::new();
         };
         findings(&view, &lines, &rules)
     }
 
     #[test]
+    fn a_finding_of_terms_has_a_fix_only_where_one_source_line_contains_the_name() {
+        let terms = BTreeMap::from([("check".to_string(), vec!["code audit".to_string(), "Q&A".to_string()])]);
+        for (text, replacement) in [
+            ("Run a code audit.", Some("check")),
+            ("Code audit reports are old.", Some("Check")),
+            ("Run a code **audit**.", None),
+            ("Run a code\naudit.", None),
+            ("Read the Q&amp;A.", None),
+        ] {
+            let all_findings = check_with_terms(text, &terms);
+            let finding = all_findings.iter().find(|finding| finding.rule_id == TERMS);
+            let fix = if replacement.is_some() { FixKind::Unsafe } else { FixKind::None };
+            assert_eq!(
+                finding.map(|finding| (finding.replacement.as_deref(), finding.fix)),
+                Some((replacement, fix)),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn a_name_widens_over_the_underscores_that_close_it() {
-        let found = check("Use __VA_ARGS__ here.");
-        let found: Vec<_> = found.iter().filter(|f| f.rule == CODE_NAME).collect();
-        assert_eq!(found.len(), 1);
-        assert_eq!((found[0].line, found[0].column, found[0].length), (1, 5, 11));
-        assert_eq!(found[0].message, "'__VA_ARGS__' looks like a name of code: put it in backticks.");
+        let all_findings = check("Use __VA_ARGS__ here.");
+        let code_findings: Vec<_> = all_findings.iter().filter(|finding| finding.rule_id == CODE_NAME).collect();
+        assert_eq!(code_findings.len(), 1);
+        assert_eq!(
+            (code_findings[0].line.get(), code_findings[0].column.get(), code_findings[0].length.get()),
+            (1, 5, 11)
+        );
+        assert_eq!(code_findings[0].message, "'__VA_ARGS__' looks like a name of code: mark it as code with backticks");
     }
 
     #[test]
     fn a_name_is_shown_as_the_source_writes_it() {
         let text = "Call EvalSymlinks(`c:\\a`) and BitsTo{Int<N>,Float<N>} and UnescapeString([EscapeString](s)) now.";
-        let found = check(text);
-        let names: Vec<String> = found.iter().filter(|f| f.rule == CODE_NAME).map(|f| f.message.to_string()).collect();
-        let want = |name: &str| format!("'{name}' looks like a name of code: put it in backticks.");
+        let all_findings = check(text);
+        let messages: Vec<String> = all_findings
+            .iter()
+            .filter(|finding| finding.rule_id == CODE_NAME)
+            .map(|finding| finding.message.to_string())
+            .collect();
+        let expected = |name: &str| format!("'{name}' looks like a name of code: mark it as code with backticks");
         assert_eq!(
-            names,
-            [want("EvalSymlinks(`c:\\a`)"), want("BitsTo{Int<N>,Float<N>}"), want("UnescapeString([EscapeString](s))")]
+            messages,
+            [
+                expected("EvalSymlinks(`c:\\a`)"),
+                expected("BitsTo{Int<N>,Float<N>}"),
+                expected("UnescapeString([EscapeString](s))"),
+            ]
         );
-        let lengths: Vec<usize> = found.iter().filter(|f| f.rule == CODE_NAME).map(|f| f.length).collect();
+        let lengths: Vec<usize> = all_findings
+            .iter()
+            .filter(|finding| finding.rule_id == CODE_NAME)
+            .map(|finding| finding.length.get())
+            .collect();
         assert_eq!(lengths, [20, 23, 33]);
     }
 
     #[test]
-    fn a_match_that_the_line_does_not_hold_keeps_its_text() {
-        assert_eq!(name_in_source("자", 0, "x"), (0, "x".to_string()));
+    fn a_match_that_the_line_does_not_contain_retains_its_text() {
+        assert_eq!(name_in_source("자", 0, "x"), SourceCodeName { start: 0, text: "x".to_string() });
     }
 
     #[test]
     fn a_finding_after_non_ascii_text_has_the_character_column_of_its_match() {
-        let found = check("\u{e9}\u{20ac}\u{1f600} Under the hood audit.");
-        assert_eq!((found[0].rule, found[0].line, found[0].column, found[0].length), ("Ceremony", 1, 5, 14));
+        let all_findings = check("\u{e9}\u{20ac}\u{1f600} Under the hood audit.");
+        assert_eq!(
+            (
+                all_findings[0].rule_id,
+                all_findings[0].line.get(),
+                all_findings[0].column.get(),
+                all_findings[0].length.get(),
+            ),
+            ("ceremony", 1, 5, 14)
+        );
     }
 }

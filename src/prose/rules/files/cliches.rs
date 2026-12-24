@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static CLICHES: Rule = Rule {
     meta: Meta {
-        name: "Cliches",
+        name: "cliches",
         reports_as: None,
         description: "An idiom that says nothing precise.",
-        notes: &[
-            "A cliche stands in for the fact that the writer left out, and a reader who does not know the idiom cannot read the fact.",
-            "Say what happens in plain words.",
-            "The list leaves out the idioms that another rule reports, such as `needless to say` (`Vocabulary`) and `keep an eye on` (`PhrasalVerbs`), so one text gets one finding.",
-        ],
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports an idiom that replaces a fact, such as `bite the bullet` or `back to square one`.",
+                "It skips an idiom that another rule reports as a whole, such as `needless to say` (`vocabulary`).",
+            ],
+            reason: &["The idiom replaces the fact, and a reader who does not know the idiom cannot learn the fact."],
+            resolution: &["State in plain words what happens."],
+        },
         message: "Cliche: '%s'. Say the fact in plain words.",
-        level: Severity::Warning,
-        reads: Reads::Default,
+        severity: Severity::Warning,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["This is a blast from the past.", "We bite the bullet here."],
             negative: &[

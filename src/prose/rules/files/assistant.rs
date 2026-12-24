@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static ASSISTANT: Rule = Rule {
     meta: Meta {
-        name: "Assistant",
+        name: "assistant",
         reports_as: None,
         description: "Chat-assistant voice.",
-        notes: &[
-            "Chat-assistant voice in committed prose, such as PR descriptions, commit bodies, and docs pasted from a model.",
-            "This is almost never intentional, so the level is error.",
-        ],
-        message: "Assistant voice in committed prose: '%s'. Delete it.",
-        level: Severity::Error,
-        reads: Reads::Default,
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports a phrase of a chat assistant, such as `I hope this helps` or `Great question`.",
+            ],
+            reason: &[
+                "Such a phrase remains in a text that a model wrote, and it states no fact about the subject.",
+                "An author almost never writes it on purpose, so the severity is `error`.",
+            ],
+            resolution: &["Delete the phrase, or state the fact or the instruction without it."],
+        },
+        message: "'%s' states no fact about the subject. Delete it, or state the fact or the instruction without it.",
+        severity: Severity::Error,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &["Great catch! I hope this helps.", "Feel free to ask if you have any questions."],
             negative: &["Fix the off-by-one bound in the loop."],

@@ -17,19 +17,15 @@ LLVM Project (the comment parser of Clang) llvmorg-23.1.7 (Apache-2.0 WITH LLVM-
 Source: https://github.com/llvm/llvm-project
 Copyright: LLVM Project contributors
 Ported from:
-  - clang/include/clang/AST/CommentCommandTraits.h
   - clang/include/clang/AST/CommentCommands.td
-  - clang/include/clang/AST/CommentHTMLTags.td
-  - clang/include/clang/AST/CommentLexer.h
-  - clang/include/clang/AST/CommentParser.h
-  - clang/lib/AST/CommentCommandTraits.cpp
   - clang/lib/AST/CommentLexer.cpp
   - clang/lib/AST/CommentParser.cpp
-  - clang/lib/AST/CommentSema.cpp
+  - clang/lib/AST/RawCommentList.cpp
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/clang_comment/commands.rs
-  - crates/proseloot/src/comments/doc_formats/clang_comment/lexer.rs
-  - crates/proseloot/src/comments/doc_formats/clang_comment/parser.rs
+  - src/parse/doc_comments/clang_lines.rs
+  - src/parse/doc_comments/doxygen/commands.rs
+  - src/parse/doc_comments/doxygen/lines.rs
+  - src/parse/doc_comments/doxygen/parser.rs
 
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -320,10 +316,15 @@ Source: https://github.com/rust-lang/rust
 Copyright: The Rust Project Contributors
 Ported from:
   - compiler/rustc_ast/src/util/comments.rs
+  - compiler/rustc_hir/src/def.rs
   - compiler/rustc_resolve/src/rustdoc.rs
   - compiler/rustc_parse/src/lexer/mod.rs
+  - compiler/rustc_parse/src/parser/attr.rs
+  - src/librustdoc/passes/collect_intra_doc_links.rs
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/rust.rs
+  - src/parse/extract/rust.rs
+  - src/parse/doc_comments/rustdoc.rs
+  - src/parse/doc_comments/rustdoc/links.rs
 
 Copyright (c) The Rust Project Contributors
 
@@ -441,10 +442,26 @@ Ported from:
   - src/go/ast/ast_test.go
   - src/go/doc/comment/old_test.go
   - src/go/doc/comment/parse.go
+  - src/go/doc/comment/std.go
+  - src/go/doc/comment/testdata_test.go
+  - src/go/doc/doc.go
   - src/go/doc/example.go
+  - src/go/doc/reader.go
   - src/go/parser/parser.go
+  - src/go/scanner/scanner.go
+  - src/path/path.go
+  - src/strconv/quote.go
+  - src/unicode/graphic.go
+  - src/unicode/letter.go
+  - src/unicode/tables.go
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/go.rs
+  - src/parse/doc_comments/godoc.rs
+  - src/parse/doc_comments/godoc/ast.rs
+  - src/parse/doc_comments/godoc/parse.rs
+  - src/parse/doc_comments/godoc/std_pkgs.rs
+  - src/parse/doc_comments/godoc/testdata.rs
+  - src/parse/doc_comments/godoc/unicode.rs
+  - src/parse/extract/unquote.rs
 
 Copyright 2009 The Go Authors.
 
@@ -477,42 +494,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===============================================================================
 
-Roslyn 4.8.0 (tag Visual-Studio-2022-Version-17.8) (MIT)
-
-Source: https://github.com/dotnet/roslyn
-Copyright: .NET Foundation and Contributors
-Ported from:
-  - src/Compilers/CSharp/Portable/Parser/DocumentationCommentParser.cs
-  - src/Compilers/CSharp/Portable/Parser/Lexer.cs
-Tersely files:
-  - crates/proseloot/src/comments/doc_formats/csharp.rs
-
-The MIT License (MIT)
-
-Copyright (c) .NET Foundation and Contributors
-
-All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-===============================================================================
-
 JSDoc 4.0.5 (Apache-2.0)
 
 Source: https://github.com/jsdoc/jsdoc
@@ -520,13 +501,22 @@ Copyright: 2011-present Michael Mathews and the contributors to JSDoc
 Ported from:
   - lib/jsdoc/doclet.js
   - lib/jsdoc/name.js
+  - lib/jsdoc/src/handlers.js
+  - lib/jsdoc/src/parser.js
   - lib/jsdoc/tag.js
   - lib/jsdoc/tag/dictionary.js
   - lib/jsdoc/tag/dictionary/definitions.js
+  - lib/jsdoc/tag/inline.js
   - lib/jsdoc/tag/type.js
+  - lib/jsdoc/tag/validator.js
+  - lib/jsdoc/util/markdown.js
+  - lib/jsdoc/util/templateHelper.js
   - plugins/markdown.js
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/jsdoc.rs
+  - src/parse/doc_comments/jsdoc.rs
+  - src/parse/doc_comments/jsdoc/inline.rs
+  - src/parse/doc_comments/jsdoc/tags.rs
+  - src/parse/doc_comments/jsdoc/text.rs
 
 # License
 
@@ -711,54 +701,24 @@ limitations under the License.
 
 ===============================================================================
 
-TSDoc main branch (the code names no version) (MIT)
-
-Source: https://github.com/microsoft/tsdoc
-Copyright: Microsoft Corporation
-Ported from:
-  - tsdoc/src/__tests__/ParsingBasics.test.ts
-Tersely files:
-  - crates/proseloot/src/comments/doc_formats/jsdoc.rs
-
-Copyright (c) Microsoft Corporation. All rights reserved.
-
-MIT License
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-
-===============================================================================
-
 TypeDoc 0.28.20 (Apache-2.0)
 
 Source: https://github.com/TypeStrong/typedoc
 Copyright: TypeDoc contributors
 Ported from:
   - src/lib/converter/comments/blockLexer.ts
+  - src/lib/converter/comments/index.ts
   - src/lib/converter/comments/parser.ts
   - src/lib/converter/comments/tagName.ts
   - src/lib/output/themes/MarkedPlugin.tsx
   - src/lib/utils/options/tsdoc-defaults.ts
   - src/test/comments.test.ts
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/typedoc.rs
+  - src/parse/doc_comments/typedoc.rs
+  - src/parse/doc_comments/typedoc/block_lexer.rs
+  - src/parse/doc_comments/typedoc/names.rs
+  - src/parse/doc_comments/typedoc/parser.rs
+  - src/parse/doc_comments/typedoc/text.rs
 
 Apache License
                            Version 2.0, January 2004
@@ -969,9 +929,15 @@ Swift (the compiler) swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a (Apache-2.0 WITH Sw
 Source: https://github.com/swiftlang/swift
 Copyright: 2014-2017 Apple Inc. and the Swift project authors
 Ported from:
+  - lib/AST/RawComment.cpp
   - lib/Markup/LineList.cpp
+  - lib/SymbolGraphGen/Symbol.cpp
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/swift.rs
+  - src/parse/doc_comments/docc.rs
+  - src/parse/doc_comments/docc/callout.rs
+  - src/parse/doc_comments/docc/block_directive_parser.rs
+  - src/parse/doc_comments/docc/markdown.rs
+  - src/parse/doc_comments/docc/text.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1193,10 +1159,16 @@ swift-markdown swift-DEVELOPMENT-SNAPSHOT-2026-12-01-a (Apache-2.0 WITH Swift-ex
 Source: https://github.com/swiftlang/swift-markdown
 Copyright: 2021-2025 Apple Inc. and the Swift project authors
 Ported from:
-  - Sources/Markdown/Parser/BlockDirectiveParser.swift
+  - Sources/Markdown/Base/DirectiveArgument.swift
   - Sources/Markdown/Interpretive Nodes/Aside.swift
+  - Sources/Markdown/Parser/BlockDirectiveParser.swift
+  - Sources/Markdown/Parser/CommonMarkConverter.swift
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/swift.rs
+  - src/parse/doc_comments/docc.rs
+  - src/parse/doc_comments/docc/callout.rs
+  - src/parse/doc_comments/docc/block_directive_parser.rs
+  - src/parse/doc_comments/docc/markdown.rs
+  - src/parse/doc_comments/docc/text.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1463,10 +1435,15 @@ swift-docc eef84f8bd298285565738151b30b1b45b9b0ae1c (Apache-2.0 WITH Swift-excep
 Source: https://github.com/swiftlang/swift-docc
 Copyright: 2021-2026 Apple Inc. and the Swift project authors
 Ported from:
+  - Sources/DocCCommon/TermListItem.swift
   - Sources/SwiftDocC/Model/DocumentationNode.swift
   - Sources/SwiftDocC/Utility/MarkupExtensions/ListItemExtractor.swift
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/swift.rs
+  - src/parse/doc_comments/docc.rs
+  - src/parse/doc_comments/docc/callout.rs
+  - src/parse/doc_comments/docc/block_directive_parser.rs
+  - src/parse/doc_comments/docc/markdown.rs
+  - src/parse/doc_comments/docc/text.rs
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1755,682 +1732,6 @@ https://github.com/apple/swift-lmdb.
 
 ===============================================================================
 
-LDoc e1dff24 (MIT)
-
-Source: https://github.com/lunarmodules/ldoc
-Copyright: 2011 Steve Donovan
-Ported from:
-  - ldoc.lua
-  - ldoc/doc.lua
-  - ldoc/html/ldoc_ltp.lua
-  - ldoc/lang.lua
-  - ldoc/markup.lua
-  - ldoc/parse.lua
-Tersely files:
-  - crates/proseloot/src/comments/doc_formats/ldoc.rs
-
-LDoc License
------------
-Copyright (C) 2011 Steve Donovan.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-
-
-===============================================================================
-
-markdown.lua (the markdown rock) 0.34 (MIT)
-
-Source: https://github.com/lunarmodules/markdown
-Copyright: 2008 Niklas Frykholm; 2015 Peter Melnichenko; 2026 LunarModules maintainers
-Ported from:
-  - markdown.lua
-Tersely files:
-  - crates/proseloot/src/comments/doc_formats/ldoc/markdown_lua.rs
-
-Copyright &copy; 2008 Niklas Frykholm.
-Copyright &copy; 2015 Peter Melnichenko.
-Copyright &copy; 2026 LunarModules maintainers.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this
-software and associated documentation files (the "Software"), to deal in the Software
-without restriction, including without limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
-to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies
-or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-
-===============================================================================
-
-lua-language-server (LuaLS) a58fc7b (MIT)
-
-Source: https://github.com/LuaLS/lua-language-server
-Copyright: 2018 最萌小汐
-Ported from:
-  - script/core/hover/description.lua
-  - script/parser/compile.lua
-  - script/parser/luadoc.lua
-  - script/provider/markdown.lua
-Tersely files:
-  - crates/proseloot/src/comments/doc_formats/luacats.rs
-  - crates/proseloot/src/comments/doc_formats/luacats/parse.rs
-
-MIT License
-
-Copyright (c) 2018 最萌小汐
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-
-===============================================================================
-
-Scala 3 (Scaladoc and the compiler) 7cb8343631e0671d486bd770c4fdd8ae34a290c2 (Apache-2.0)
-
-Source: https://github.com/scala/scala3
-Copyright: 2012-2026 EPFL; 2012-2026 Lightbend, Inc. dba Akka
-Ported from:
-  - compiler/src/dotty/tools/dotc/core/Comments.scala
-  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/Comments.scala
-  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/Cleaner.scala
-  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/Preparser.scala
-  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/CommentRegex.scala
-  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/SafeHtml.scala
-Tersely files:
-  - crates/proseloot/src/comments/doc_formats/scaladoc.rs
-
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-
-   APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-   Copyright [yyyy] [name of copyright owner]
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-
-
-NOTICE of Scala 3 (Scaladoc and the compiler)
-
-Scala 3 (https://www.scala-lang.org)
-Copyright 2012-2026 EPFL
-Copyright 2012-2026 Lightbend, Inc. dba Akka
-
-Licensed under the Apache License, Version 2.0 (the "License"):
-http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-
-The Scala 3 compiler is also known as Dotty. The Dotty compiler
-frontend has been developed since November 2012 by Martin Odersky. It
-is expected and hoped for that the list of contributors to the
-codebase will grow quickly. Dotty draws inspiration and code from the
-original Scala 2 compiler "nsc", which is still developed at scala/scala [1].
-
-The majority of the Dotty codebase is new code, with the exception of the
-components mentioned below. We have for each component tried to come up with a
-list of the original authors in the scala/scala [1] codebase. Apologies if some
-major authors were omitted by oversight.
-
-  * dotty.tools.dotc.ast: The syntax tree handling is mostly new, but some
-    elements, such as the idea of tree copiers and the `TreeInfo` module,
-    were adopted from scala/scala [1]. The original authors of these parts
-    include Martin Odersky, Paul Phillips, Adriaan Moors, and Matthias Zenger.
-
-  * dotty.tools.dotc.classpath: The classpath handling is taken mostly as is
-    from scala/scala [1]. The original authors were Grzegorz Kossakowski,
-    Michał Pociecha, Lukas Rytz, Jason Zaugg and others.
-
-  * dotty.tools.dotc.config: The configuration components were adapted and
-    extended from scala/scala [1]. The original sources were authored by Paul
-    Phillips with contributions from Martin Odersky, Miguel Garcia and others.
-
-  * dotty.tools.dotc.core: The core data structures and operations are mostly
-    new. Some parts (e.g. those dealing with names) were adapted from
-    scala/scala [1]. These were originally authored by Martin Odersky, Adriaan
-    Moors, Jason Zaugg, Paul Phillips, Eugene Burmako and others.
-
-  * dotty.tools.dotc.core.pickling: The classfile readers were adapted from the
-    current Scala compiler. Original authors were Martin Odersky, Iulian
-    Dragos, Matthias Zenger and others.
-
-  * dotty.tools.dotc.parsing: The lexical and syntactic analysis components
-    were adapted from the current Scala compiler. They were originally authored
-    by Martin Odersky, Burak Emir, Paul Phillips, Lex Spoon, Sean McDirmid and
-    others.
-
-  * dotty.tools.dotc.profile: The per-phase profiling support is taken mostly
-    as is from scala/scala. The original author was Mike Skells.
-
-  * dotty.tools.dotc.reporting: Adapted from scala/scala [1] with some heavy
-    modifications. They were originally authored by Matthias Zenger, Martin
-    Odersky, and others.
-
-  * dotty.tools.dotc.typer: This is new code except for some minor components
-    (e.g. the ConstantFolder). It uses however many solution details that have
-    been developed over time by many people, including Jason Zaugg, Adriaan
-    Moors, Lukas Rytz, Paul Phillips, Grzegorz Kossakowski, and others.
-
-  * dotty.tools.dotc.util: The utilities package is a mix of new and adapted
-    components. The files in scala/scala [1] were originally authored by many
-    people, including Paul Phillips, Martin Odersky, Sean McDirmid, and others.
-
-  * dotty.tools.io: The I/O support library was adapted from current Scala
-    compiler. Original authors were Paul Phillips and others.
-
-  * dotty.test.DottyBytecodeTest: Is an adaptation of the bytecode testing from
-    scala/scala [1]. It has been reworked to fit the needs of dotty. Original
-    authors include: Adrian Moors, Lukas Rytz, Grzegorz Kossakowski, Paul
-    Phillips.
-
-  * dotty.tools.dotc.sbt and everything in sbt-bridge: The sbt compiler phases
-    are based on [2] which attempts to integrate the sbt phases into scalac and
-    is itself based on the compiler bridge in sbt 0.13 [3], but has been
-    heavily adapted and refactored. Original authors were Mark Harrah, Grzegorz
-    Kossakowski, Martin Duhemm, Adriaan Moors and others.
-
-  * dotty.tools.dotc.plugins: Adapted from scala/scala [1] with some
-    modifications. They were originally authored by Lex Spoon, Som Snytt,
-    Adriaan Moors, Paul Phillips and others.
-
-  * dotty.tools.scaladoc: The Scaladoc documentation utility ships some
-    third-party JavaScript and CSS libraries which are located under
-    scaladoc/resources/dotty_res/styles/, scaladoc/resources/dotty_res/scripts/, docs/css/ and
-    docs/js/. Please refer to the license header of the concerned files for
-    details.
-
-  * dotty.tools.dotc.coverage: Coverage instrumentation utilities have been
-    adapted from the scoverage plugin for scala 2 [4], which is under the
-    Apache 2.0 license.
-
-  * dooty.tools.pc: Presentation compiler implementation adapted from
-    scalameta/metals [5] mtags module, which is under the Apache 2.0 license.
-
-  * The Dotty codebase contains parts which are derived from
-    the ScalaPB protobuf library [6], which is under the Apache 2.0 license.
-
-
-[1] https://github.com/scala/scala
-[2] https://github.com/adriaanm/scala/tree/sbt-api-consolidate/src/compiler/scala/tools/sbt
-[3] https://github.com/sbt/sbt/tree/0.13/compile/interface/src/main/scala/xsbt
-[4] https://github.com/scoverage/scalac-scoverage-plugin
-[5] https://github.com/scalameta/metals
-[6] https://github.com/scalapb/protobuf-scala-runtime
-
-
-===============================================================================
-
-Scala 2 (Scaladoc) v2.13.18 (Apache-2.0)
-
-Source: https://github.com/scala/scala
-Copyright: 2002-2025 EPFL; 2011-2025 Lightbend, Inc. dba Akka
-Ported from:
-  - src/scaladoc/scala/tools/nsc/doc/base/CommentFactoryBase.scala
-Tersely files:
-  - crates/proseloot/src/comments/doc_formats/scaladoc.rs
-
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-
-   APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-   Copyright [yyyy] [name of copyright owner]
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-
-
-NOTICE of Scala 2 (Scaladoc)
-
-Scala
-Copyright (c) 2002-2025 EPFL
-Copyright (c) 2011-2025 Lightbend, Inc. dba Akka
-
-Scala includes software developed at
-LAMP/EPFL (https://lamp.epfl.ch/) and
-Akka (https://akka.io/).
-
-Licensed under the Apache License, Version 2.0 (the "License").
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-
-This software includes projects with other licenses -- see `doc/LICENSE.md`.
-
-
-===============================================================================
-
 Sphinx (napoleon and the directives) 9.2.0 (BSD-2-Clause)
 
 Source: https://github.com/sphinx-doc/sphinx
@@ -2440,13 +1741,17 @@ Ported from:
   - sphinx/domains/changeset.py
   - sphinx/domains/python/__init__.py
   - sphinx/ext/napoleon/docstring.py
+  - sphinx/pycode/parser.py
+  - sphinx/roles.py
   - sphinx/util/docfields.py
   - sphinx/util/docstrings.py
+  - sphinx/util/nodes.py
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/docstring.rs
-  - crates/proseloot/src/comments/doc_formats/docstring/directives.rs
-  - crates/proseloot/src/comments/doc_formats/docstring/napoleon.rs
-  - crates/proseloot/src/comments/doc_formats/docstring/rst.rs
+  - src/parse/doc_comments/docstring/napoleon.rs
+  - src/parse/extract/python.rs
+  - src/parse/rst/directives.rs
+  - src/parse/rst/fields.rs
+  - src/parse/rst/roles.rs
 
 License for Sphinx
 ==================
@@ -2487,14 +1792,30 @@ Docutils 0.23.1 (public domain)
 
 Source: https://docutils.sourceforge.io/
 Ported from:
+  - docutils/nodes.py
   - docutils/parsers/rst/directives/__init__.py
+  - docutils/parsers/rst/directives/body.py
+  - docutils/parsers/rst/languages/en.py
+  - docutils/parsers/rst/roles.py
   - docutils/parsers/rst/states.py
   - docutils/statemachine.py
   - docutils/utils/__init__.py
+  - docutils/utils/_roman_numerals.py
+  - docutils/utils/punctuation_chars.py
+  - docutils/utils/urischemes.py
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/docstring.rs
-  - crates/proseloot/src/comments/doc_formats/docstring/directives.rs
-  - crates/proseloot/src/comments/doc_formats/docstring/rst.rs
+  - src/parse/rst/directives.rs
+  - src/parse/rst/explicit.rs
+  - src/parse/rst/fields.rs
+  - src/parse/rst.rs
+  - src/parse/rst/inliner.rs
+  - src/parse/rst/punctuation_chars.rs
+  - src/parse/rst/roles.rs
+  - src/parse/rst/roman_numerals.rs
+  - src/parse/rst/statemachine.rs
+  - src/parse/rst/states.rs
+  - src/parse/rst/tables.rs
+  - src/parse/pytext.rs
 
 .. include:: docs/header0.rst
 
@@ -2651,21 +1972,27 @@ licenses_ directory.
 
 ===============================================================================
 
-YARD 0.9.46 (MIT)
+YARD 0.9.47 (MIT)
 
 Source: https://github.com/lsegal/yard
 Copyright: 2007-2026 Loren Segal
 Ported from:
+  - lib/yard/code_objects/macro_object.rb
   - lib/yard/docstring_parser.rb
   - lib/yard/handlers/ruby/dsl_handler_methods.rb
   - lib/yard/parser/ruby/ruby_parser.rb
   - lib/yard/parser/source_parser.rb
+  - lib/yard/tags/default_factory.rb
+  - lib/yard/tags/directives.rb
+  - lib/yard/tags/library.rb
+  - lib/yard/tags/overload_tag.rb
   - lib/yard/templates/helpers/html_helper.rb
-  - lib/yard/templates/helpers/markup/hybrid_markdown.rb
-  - lib/yard/templates/helpers/markup_helper.rb
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/yard.rs
-  - crates/proseloot/src/comments/doc_formats/yard/hybrid.rs
+  - src/parse/doc_comments/yard.rs
+  - src/parse/doc_comments/yard/commonmark.rs
+  - src/parse/doc_comments/yard/docstring_parser.rs
+  - src/parse/doc_comments/yard/default_factory.rs
+  - src/parse/extract/ruby.rs
 
 Copyright (c) 2007-2026 Loren Segal
 
@@ -2693,112 +2020,78 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 ===============================================================================
 
-RDoc 6.6.3.1 (Ruby)
+Zig (the Markdown parser of Autodoc) 0.17.1 (MIT)
 
-Source: https://github.com/ruby/rdoc
-Copyright: RDoc contributors
+Source: https://codeberg.org/ziglang/zig
+Copyright: Zig contributors
 Ported from:
-  - lib/rdoc/markup/parser.rb
+  - lib/docs/wasm/main.zig
+  - lib/docs/wasm/markdown.zig
+  - lib/docs/wasm/markdown/Parser.zig
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/yard/rdoc.rs
+  - src/parse/doc_comments/zigdoc.rs
+  - src/parse/doc_comments/zigdoc/parser.rs
+  - src/parse/doc_comments/zigdoc/tests.rs
 
-RDoc is copyrighted free software.
+The MIT License (Expat)
 
-You can redistribute it and/or modify it under either the terms of the GPL
-version 2 (see the file GPL), or the conditions below:
+Copyright (c) Zig contributors
 
-1. You may make and give away verbatim copies of the source form of the
-   software without restriction, provided that you duplicate all of the
-   original copyright notices and associated disclaimers.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-2. You may modify your copy of the software in any way, provided that
-   you do at least ONE of the following:
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
 
-   a. place your modifications in the Public Domain or otherwise
-      make them Freely Available, such as by posting said
-      modifications to Usenet or an equivalent medium, or by allowing
-      the author to include your modifications in the software.
-
-   b. use the modified software only within your corporation or
-      organization.
-
-   c. give non-standard binaries non-standard names, with
-      instructions on where to get the original software distribution.
-
-   d. make other distribution arrangements with the author.
-
-3. You may distribute the software in object code or binary form,
-   provided that you do at least ONE of the following:
-
-   a. distribute the binaries and library files of the software,
-      together with instructions (in the manual page or equivalent)
-      on where to get the original distribution.
-
-   b. accompany the distribution with the machine-readable source of
-      the software.
-
-   c. give non-standard binaries non-standard names, with
-      instructions on where to get the original software distribution.
-
-   d. make other distribution arrangements with the author.
-
-4. You may modify and include the part of the software into any other
-   software (possibly commercial).  But some files in the distribution
-   are not written by the author, so that they are not under these terms.
-
-   For the list of those files and their copying conditions, see the
-   file LEGAL.
-
-5. The scripts and library files supplied as input to or produced as
-   output from the software do not automatically fall under the
-   copyright of the software, but belong to whomever generated them,
-   and may be sold commercially, and may be aggregated with this
-   software.
-
-6. THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS OR
-   IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
-   WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
-   PURPOSE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 
 ===============================================================================
 
-dartdoc main branch, 9.1.0-wip (the code names no version) (BSD-3-Clause)
+PowerShell (comment-based help) 7.7.1 (MIT)
 
-Source: https://github.com/dart-lang/dartdoc
-Copyright: 2014 the Dart project authors
+Source: https://github.com/PowerShell/PowerShell
+Copyright: Microsoft Corporation
 Ported from:
-  - lib/src/model/documentation_comment.dart
+  - src/System.Management.Automation/help/HelpCommentsParser.cs
 Tersely files:
-  - crates/proseloot/src/comments/doc_formats/dart.rs
+  - src/parse/doc_comments/pshelp.rs
+  - src/parse/doc_comments/pshelp/tests.rs
+  - src/parse/extract/powershell.rs
+  - src/parse/extract/powershell/help_comments_parser.rs
+  - src/parse/extract/powershell/tests.rs
 
-Copyright 2014, the Dart project authors. 
+Copyright (c) Microsoft Corporation.
 
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
+MIT License
 
-    * Redistributions of source code must retain the above copyright
-      notice, this list of conditions and the following disclaimer.
-    * Redistributions in binary form must reproduce the above
-      copyright notice, this list of conditions and the following
-      disclaimer in the documentation and/or other materials provided
-      with the distribution.
-    * Neither the name of Google LLC nor the names of its
-      contributors may be used to endorse or promote products derived
-      from this software without specific prior written permission.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 
 ===============================================================================
@@ -3234,6 +2527,542 @@ SOFTWARE.
 
 ===============================================================================
 
+Kotlin (the lexer and the parser of KDoc in the compiler) v2.5.0 (Apache-2.0)
+
+Source: https://github.com/JetBrains/kotlin
+Copyright: 2010-2024 JetBrains s.r.o and respective authors and developers
+Ported from:
+  - compiler/psi/parser/src/org/jetbrains/kotlin/kdoc/lexer/KDoc.flex
+  - compiler/psi/parser/src/org/jetbrains/kotlin/kdoc/lexer/KDocLexer.java
+  - compiler/psi/parser/src/org/jetbrains/kotlin/kdoc/parser/KDocParser.java
+  - compiler/psi/psi-api/src/org/jetbrains/kotlin/kdoc/parser/KDocKnownTag.kt
+  - compiler/psi/psi-api/src/org/jetbrains/kotlin/kdoc/psi/impl/KDocSection.kt
+  - compiler/psi/psi-api/src/org/jetbrains/kotlin/kdoc/psi/impl/KDocTag.kt
+Tersely files:
+  - src/parse/doc_comments/kdoc.rs
+  - src/parse/doc_comments/kdoc/lexer.rs
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+
+NOTICE of Kotlin (the lexer and the parser of KDoc in the compiler)
+
+   =========================================================================
+   ==  NOTICE file corresponding to the section 4 d of                    ==
+   ==  the Apache License, Version 2.0,                                   ==
+   ==  in this case for the Kotlin Compiler distribution.                 ==
+   =========================================================================
+
+   Kotlin Compiler
+   Copyright 2010-2024 JetBrains s.r.o and respective authors and developers
+
+
+===============================================================================
+
+dartdoc 9.0.11 (BSD-3-Clause)
+
+Source: https://github.com/dart-lang/dartdoc
+Copyright: 2014, the Dart project authors
+Ported from:
+  - lib/src/model/documentation_comment.dart
+Tersely files:
+  - src/parse/doc_comments/dartdoc.rs
+
+Copyright 2014, the Dart project authors. 
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google LLC nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+===============================================================================
+
+analyzer (the builder of the doc comments of Dart) 14.7.0 (BSD-3-Clause)
+
+Source: https://github.com/dart-lang/sdk/tree/main/pkg/analyzer
+Copyright: 2013, the Dart project authors
+Ported from:
+  - lib/src/fasta/doc_comment_builder.dart
+Tersely files:
+  - src/parse/doc_comments/dartdoc.rs
+  - src/parse/doc_comments/dartdoc/names.rs
+
+Copyright 2013, the Dart project authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google LLC nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+===============================================================================
+
+_fe_analyzer_shared (the scanner and the parser of Dart) 111.0.0 (BSD-3-Clause)
+
+Source: https://github.com/dart-lang/sdk/tree/main/pkg/_fe_analyzer_shared
+Copyright: 2019, the Dart project authors
+Ported from:
+  - lib/src/parser/parser_impl.dart
+  - lib/src/scanner/token.dart
+Tersely files:
+  - src/parse/doc_comments/dartdoc/names.rs
+
+Copyright 2019, the Dart project authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google LLC nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+===============================================================================
+
+LuaLS (the parser of the annotations of Lua) 3.19.4 (MIT)
+
+Source: https://github.com/LuaLS/lua-language-server
+Copyright: 2018 最萌小汐
+Ported from:
+  - script/parser/luadoc.lua
+Tersely files:
+  - src/parse/doc_comments/luacats/parser.rs
+
+MIT License
+
+Copyright (c) 2018 最萌小汐
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+===============================================================================
+
+ReflectionDocBlock (the split of a DocBlock of PHP and its tags) 5.6.7 (MIT)
+
+Source: https://github.com/phpDocumentor/ReflectionDocBlock
+Copyright: 2010 Mike van Riel
+Ported from:
+  - src/DocBlockFactory.php
+  - src/DocBlock/DescriptionFactory.php
+  - src/DocBlock/StandardTagFactory.php
+  - src/DocBlock/Tags/Author.php
+  - src/DocBlock/Tags/Example.php
+  - src/DocBlock/Tags/See.php
+  - src/DocBlock/Tags/Since.php
+  - src/DocBlock/Tags/Source.php
+  - src/DocBlock/Tags/TagWithType.php
+Tersely files:
+  - src/parse/doc_comments/phpdoc/docblock.rs
+
+The MIT License (MIT)
+
+Copyright (c) 2010 Mike van Riel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+===============================================================================
+
+reflection-common (the pattern of an FQSEN of PHP) 2.2.0 (MIT)
+
+Source: https://github.com/phpDocumentor/ReflectionCommon
+Copyright: 2015 phpDocumentor
+Ported from:
+  - src/Fqsen.php
+Tersely files:
+  - src/parse/doc_comments/phpdoc/docblock.rs
+
+The MIT License (MIT)
+
+Copyright (c) 2015 phpDocumentor
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+
+===============================================================================
+
+TypeResolver (the resolution of an FQSEN of PHP) 1.12.0 (MIT)
+
+Source: https://github.com/phpDocumentor/TypeResolver
+Copyright: 2010 Mike van Riel
+Ported from:
+  - src/FqsenResolver.php
+Tersely files:
+  - src/parse/doc_comments/phpdoc/docblock.rs
+
+The MIT License (MIT)
+
+Copyright (c) 2010 Mike van Riel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+===============================================================================
+
+phpdoc-parser (the rules of the end of a type of PHPDoc) 2.3.2 (MIT)
+
+Source: https://github.com/phpstan/phpdoc-parser
+Copyright: 2016 Ondřej Mirtes
+Ported from:
+  - src/Parser/PhpDocParser.php
+  - src/Parser/TypeParser.php
+Tersely files:
+  - src/parse/doc_comments/phpdoc/values.rs
+
+MIT License
+
+Copyright (c) 2016 Ondřej Mirtes
+Copyright (c) 2025 PHPStan s.r.o.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+===============================================================================
+
 Google (the Vale style) main branch, commit f4be470aa050f694013a85552a4e1227fb45a5c9 (MIT)
 
 Source: https://github.com/errata-ai/Google
@@ -3291,6 +3120,782 @@ Tersely files:
 MIT License
 
 Copyright (c) 2021 Rolfe Dlugy-Hegwer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+===============================================================================
+
+Unicode Character Database (the names, the properties and the aliases of the characters) 17.0.0 (Unicode-3.0)
+
+Source: https://www.unicode.org/Public/17.0.0/ucd/
+Copyright: 1991-2025 Unicode, Inc.
+Ported from:
+  - EastAsianWidth.txt
+  - NameAliases.txt
+  - UnicodeData.txt
+Tersely files:
+  - src/parse/doc_comments/godoc/unicode.rs
+  - src/parse/extract/value/unicode_names/table.rs
+  - src/parse/rst/unicode.rs
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2025 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+
+===============================================================================
+
+Griffe 2.4.1 (ISC)
+
+Source: https://github.com/mkdocstrings/griffe
+Copyright: 2021, Timothée Mazzucotelli and contributors
+Ported from:
+  - packages/griffelib/src/griffe/_internal/agents/visitor.py
+  - packages/griffelib/src/griffe/_internal/docstrings/google.py
+  - packages/griffelib/src/griffe/_internal/docstrings/numpy.py
+  - packages/griffelib/src/griffe/_internal/docstrings/sphinx.py
+Tersely files:
+  - src/parse/doc_comments/docstring/griffe.rs
+  - src/parse/extract/griffe.rs
+
+ISC License
+
+Copyright (c) 2021, Timothée Mazzucotelli and contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+===============================================================================
+
+Python-Markdown 3.11.4 (BSD-3-Clause)
+
+Source: https://github.com/Python-Markdown/markdown
+Copyright: 2007, 2008 The Python Markdown Project; 2004, 2005, 2006 Yuri Takhteyev; 2004 Manfred Stienstra
+Ported from:
+  - markdown/extensions/admonition.py
+Tersely files:
+  - src/rules/markdown_dialect.rs
+
+BSD 3-Clause License
+
+Copyright 2007, 2008 The Python Markdown Project (v. 1.7 and later)  
+Copyright 2004, 2005, 2006 Yuri Takhteyev (v. 0.2-1.6b)  
+Copyright 2004 Manfred Stienstra (the original version)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+===============================================================================
+
+PyMdown Extensions 13.1.2 (MIT)
+
+Source: https://github.com/facelessuser/pymdown-extensions
+Copyright: 2014 - 2025 Isaac Muse
+Ported from:
+  - pymdownx/blocks/__init__.py
+  - pymdownx/details.py
+  - pymdownx/tabbed.py
+Tersely files:
+  - src/rules/markdown_dialect.rs
+
+## PyMdown Extensions
+
+The MIT License (MIT)
+
+Copyright (c) 2014 - 2025 Isaac Muse
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+
+===============================================================================
+
+RDoc 8.1.0 (Ruby)
+
+Source: https://github.com/ruby/rdoc
+Copyright: RDoc contributors
+Ported from:
+  - lib/rdoc/markup/inline_parser.rb
+  - lib/rdoc/markup/parser.rb
+Tersely files:
+  - src/rules/markdown_dialect.rs
+
+:stopdoc:
+SPDX-License-Identifier: Ruby or GPL-2.0-only
+:startdoc:
+
+= License
+
+RDoc is copyrighted free software.
+
+You can redistribute it and/or modify it under either the terms of the GPL
+version 2 (see the file GPL), or the conditions below:
+
+1. You may make and give away verbatim copies of the source form of the
+   software without restriction, provided that you duplicate all of the
+   original copyright notices and associated disclaimers.
+
+2. You may modify your copy of the software in any way, provided that
+   you do at least ONE of the following:
+
+   a. place your modifications in the Public Domain or otherwise
+      make them Freely Available, such as by posting said
+      modifications to Usenet or an equivalent medium, or by allowing
+      the author to include your modifications in the software.
+
+   b. use the modified software only within your corporation or
+      organization.
+
+   c. give non-standard binaries non-standard names, with
+      instructions on where to get the original software distribution.
+
+   d. make other distribution arrangements with the author.
+
+3. You may distribute the software in object code or binary form,
+   provided that you do at least ONE of the following:
+
+   a. distribute the binaries and library files of the software,
+      together with instructions (in the manual page or equivalent)
+      on where to get the original distribution.
+
+   b. accompany the distribution with the machine-readable source of
+      the software.
+
+   c. give non-standard binaries non-standard names, with
+      instructions on where to get the original software distribution.
+
+   d. make other distribution arrangements with the author.
+
+4. You may modify and include the part of the software into any other
+   software (possibly commercial).  But some files in the distribution
+   are not written by the author, so that they are not under these terms.
+
+   For the list of those files and their copying conditions, see the
+   file LEGAL.
+
+5. The scripts and library files supplied as input to or produced as
+   output from the software do not automatically fall under the
+   copyright of the software, but belong to whomever generated them,
+   and may be sold commercially, and may be aggregated with this
+   software.
+
+6. THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS OR
+   IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
+   WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+   PURPOSE.
+
+
+===============================================================================
+
+Scala 3 (the compiler and Scaladoc) 3.10.1 (Apache-2.0)
+
+Source: https://github.com/scala/scala3
+Copyright: 2012-2026 EPFL; 2012-2026 Lightbend, Inc. dba Akka
+Ported from:
+  - compiler/src/dotty/tools/dotc/core/Comments.scala
+  - compiler/src/dotty/tools/dotc/util/Chars.scala
+  - compiler/src/dotty/tools/dotc/util/CommentParsing.scala
+  - scaladoc/src/dotty/tools/scaladoc/parsers/WikiCodeBlockParser.scala
+  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/Cleaner.scala
+  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/CommentRegex.scala
+  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/Preparser.scala
+  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/Queries.scala
+  - scaladoc/src/dotty/tools/scaladoc/tasty/comments/markdown/DocFlexmarkExtension.scala
+Tersely files:
+  - src/parse/doc_comments/scaladoc.rs
+  - src/parse/doc_comments/scaladoc/cleaner.rs
+  - src/parse/doc_comments/scaladoc/macros.rs
+  - src/parse/doc_comments/scaladoc/preparser.rs
+  - src/parse/doc_comments/scaladoc/wiki.rs
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+
+NOTICE of Scala 3 (the compiler and Scaladoc)
+
+Scala 3 (https://www.scala-lang.org)
+Copyright 2012-2026 EPFL
+Copyright 2012-2026 Lightbend, Inc. dba Akka
+
+Licensed under the Apache License, Version 2.0 (the "License"):
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+The Scala 3 compiler is also known as Dotty. The Dotty compiler
+frontend has been developed since November 2012 by Martin Odersky. It
+is expected and hoped for that the list of contributors to the
+codebase will grow quickly. Dotty draws inspiration and code from the
+original Scala 2 compiler "nsc", which is still developed at scala/scala [1].
+
+The majority of the Dotty codebase is new code, with the exception of the
+components mentioned below. We have for each component tried to come up with a
+list of the original authors in the scala/scala [1] codebase. Apologies if some
+major authors were omitted by oversight.
+
+  * dotty.tools.dotc.ast: The syntax tree handling is mostly new, but some
+    elements, such as the idea of tree copiers and the `TreeInfo` module,
+    were adopted from scala/scala [1]. The original authors of these parts
+    include Martin Odersky, Paul Phillips, Adriaan Moors, and Matthias Zenger.
+
+  * dotty.tools.dotc.classpath: The classpath handling is taken mostly as is
+    from scala/scala [1]. The original authors were Grzegorz Kossakowski,
+    Michał Pociecha, Lukas Rytz, Jason Zaugg and others.
+
+  * dotty.tools.dotc.config: The configuration components were adapted and
+    extended from scala/scala [1]. The original sources were authored by Paul
+    Phillips with contributions from Martin Odersky, Miguel Garcia and others.
+
+  * dotty.tools.dotc.core: The core data structures and operations are mostly
+    new. Some parts (e.g. those dealing with names) were adapted from
+    scala/scala [1]. These were originally authored by Martin Odersky, Adriaan
+    Moors, Jason Zaugg, Paul Phillips, Eugene Burmako and others.
+
+  * dotty.tools.dotc.core.pickling: The classfile readers were adapted from the
+    current Scala compiler. Original authors were Martin Odersky, Iulian
+    Dragos, Matthias Zenger and others.
+
+  * dotty.tools.dotc.parsing: The lexical and syntactic analysis components
+    were adapted from the current Scala compiler. They were originally authored
+    by Martin Odersky, Burak Emir, Paul Phillips, Lex Spoon, Sean McDirmid and
+    others.
+
+  * dotty.tools.dotc.profile: The per-phase profiling support is taken mostly
+    as is from scala/scala. The original author was Mike Skells.
+
+  * dotty.tools.dotc.reporting: Adapted from scala/scala [1] with some heavy
+    modifications. They were originally authored by Matthias Zenger, Martin
+    Odersky, and others.
+
+  * dotty.tools.dotc.typer: This is new code except for some minor components
+    (e.g. the ConstantFolder). It uses however many solution details that have
+    been developed over time by many people, including Jason Zaugg, Adriaan
+    Moors, Lukas Rytz, Paul Phillips, Grzegorz Kossakowski, and others.
+
+  * dotty.tools.dotc.util: The utilities package is a mix of new and adapted
+    components. The files in scala/scala [1] were originally authored by many
+    people, including Paul Phillips, Martin Odersky, Sean McDirmid, and others.
+
+  * dotty.tools.io: The I/O support library was adapted from current Scala
+    compiler. Original authors were Paul Phillips and others.
+
+  * dotty.test.DottyBytecodeTest: Is an adaptation of the bytecode testing from
+    scala/scala [1]. It has been reworked to fit the needs of dotty. Original
+    authors include: Adrian Moors, Lukas Rytz, Grzegorz Kossakowski, Paul
+    Phillips.
+
+  * dotty.tools.dotc.sbt and everything in sbt-bridge: The sbt compiler phases
+    are based on [2] which attempts to integrate the sbt phases into scalac and
+    is itself based on the compiler bridge in sbt 0.13 [3], but has been
+    heavily adapted and refactored. Original authors were Mark Harrah, Grzegorz
+    Kossakowski, Martin Duhemm, Adriaan Moors and others.
+
+  * dotty.tools.dotc.plugins: Adapted from scala/scala [1] with some
+    modifications. They were originally authored by Lex Spoon, Som Snytt,
+    Adriaan Moors, Paul Phillips and others.
+
+  * dotty.tools.scaladoc: The Scaladoc documentation utility ships some
+    third-party JavaScript and CSS libraries which are located under
+    scaladoc/resources/dotty_res/styles/, scaladoc/resources/dotty_res/scripts/, docs/css/ and
+    docs/js/. Please refer to the license header of the concerned files for
+    details.
+
+  * dotty.tools.dotc.coverage: Coverage instrumentation utilities have been
+    adapted from the scoverage plugin for scala 2 [4], which is under the
+    Apache 2.0 license.
+
+  * dooty.tools.pc: Presentation compiler implementation adapted from
+    scalameta/metals [5] mtags module, which is under the Apache 2.0 license.
+
+  * The Dotty codebase contains parts which are derived from
+    the ScalaPB protobuf library [6], which is under the Apache 2.0 license.
+
+
+[1] https://github.com/scala/scala
+[2] https://github.com/adriaanm/scala/tree/sbt-api-consolidate/src/compiler/scala/tools/sbt
+[3] https://github.com/sbt/sbt/tree/0.13/compile/interface/src/main/scala/xsbt
+[4] https://github.com/scoverage/scalac-scoverage-plugin
+[5] https://github.com/scalameta/metals
+[6] https://github.com/scalapb/protobuf-scala-runtime
+
+
+===============================================================================
+
+flexmark-java (the inline parser and the wiki links) 0.64.8 (BSD-2-Clause)
+
+Source: https://github.com/vsch/flexmark-java
+Copyright: 2015-2016 Atlassian Pty Ltd; 2016-2018 Vladimir Schneider
+Ported from:
+  - flexmark/src/main/java/com/vladsch/flexmark/parser/internal/InlineParserImpl.java
+  - flexmark-ext-wikilink/src/main/java/com/vladsch/flexmark/ext/wikilink/internal/WikiLinkLinkRefProcessor.java
+Tersely files:
+  - src/parse/doc_comments/scaladoc/wiki.rs
+
+Copyright (c) 2015-2016, Atlassian Pty Ltd
+All rights reserved.
+
+Copyright (c) 2016-2018, Vladimir Schneider,
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+===============================================================================
+
+Svelte (the parser of a component) 5.61.1 (MIT)
+
+Source: https://github.com/sveltejs/svelte
+Copyright: 2016-2026 Svelte Contributors
+Ported from:
+  - packages/svelte/src/compiler/phases/1-parse/index.js
+  - packages/svelte/src/compiler/phases/1-parse/state/element.js
+  - packages/svelte/src/compiler/phases/1-parse/utils/bracket.js
+  - packages/svelte/src/compiler/phases/1-parse/utils/whitespace.js
+Tersely files:
+  - src/parse/extract/svelte.rs
+
+Copyright (c) 2016-2026 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+===============================================================================
+
+Vim (the filetype detection) v9.2.1531 (Vim)
+
+Source: https://github.com/vim/vim
+Copyright: The Vim Project
+Ported from:
+  - runtime/filetype.vim
+  - runtime/autoload/dist/ft.vim
+Tersely files:
+  - src/project/vim.rs
+
+VIM LICENSE
+
+I)  There are no restrictions on distributing unmodified copies of Vim except
+    that they must include this license text.  You can also distribute
+    unmodified parts of Vim, likewise unrestricted except that they must
+    include this license text.  You are also allowed to include executables
+    that you made from the unmodified Vim sources, plus your own usage
+    examples and Vim scripts.
+
+II) It is allowed to distribute a modified (or extended) version of Vim,
+    including executables and/or source code, when the following four
+    conditions are met:
+    1) This license text must be included unmodified.
+    2) The modified Vim must be distributed in one of the following five ways:
+       a) If you make changes to Vim yourself, you must clearly describe in
+          the distribution how to contact you.  When the maintainer asks you
+          (in any way) for a copy of the modified Vim you distributed, you
+          must make your changes, including source code, available to the
+          maintainer without fee.  The maintainer reserves the right to
+          include your changes in the official version of Vim.  What the
+          maintainer will do with your changes and under what license they
+          will be distributed is negotiable.  If there has been no negotiation
+          then this license, or a later version, also applies to your changes.
+          The current maintainers are listed here: https://github.com/orgs/vim/people.
+          If this changes it will be announced in appropriate places (most likely
+          vim.sf.net, www.vim.org and/or comp.editors). When it is completely
+          impossible to contact the maintainer, the obligation to send him
+          your changes ceases.  Once the maintainer has confirmed that he has
+          received your changes they will not have to be sent again.
+       b) If you have received a modified Vim that was distributed as
+          mentioned under a) you are allowed to further distribute it
+          unmodified, as mentioned at I).  If you make additional changes the
+          text under a) applies to those changes.
+       c) Provide all the changes, including source code, with every copy of
+          the modified Vim you distribute.  This may be done in the form of a
+          context diff.  You can choose what license to use for new code you
+          add.  The changes and their license must not restrict others from
+          making their own changes to the official version of Vim.
+       d) When you have a modified Vim which includes changes as mentioned
+          under c), you can distribute it without the source code for the
+          changes if the following three conditions are met:
+          - The license that applies to the changes permits you to distribute
+            the changes to the Vim maintainer without fee or restriction, and
+            permits the Vim maintainer to include the changes in the official
+            version of Vim without fee or restriction.
+          - You keep the changes for at least three years after last
+            distributing the corresponding modified Vim.  When the maintainer
+            or someone who you distributed the modified Vim to asks you (in
+            any way) for the changes within this period, you must make them
+            available to him.
+          - You clearly describe in the distribution how to contact you.  This
+            contact information must remain valid for at least three years
+            after last distributing the corresponding modified Vim, or as long
+            as possible.
+       e) When the GNU General Public License (GPL) applies to the changes,
+          you can distribute the modified Vim under the GNU GPL version 2 or
+          any later version.
+    3) A message must be added, at least in the output of the ":version"
+       command and in the intro screen, such that the user of the modified Vim
+       is able to see that it was modified.  When distributing as mentioned
+       under 2)e) adding the message is only required for as far as this does
+       not conflict with the license used for the changes.
+    4) The contact information as required under 2)a) and 2)d) must not be
+       removed or changed, except that the person himself can make
+       corrections.
+
+III) If you distribute a modified version of Vim, you are encouraged to use
+     the Vim license for your changes and make them available to the
+     maintainer, including the source code.  The preferred way to do this is
+     by e-mail or by uploading the files to a server and e-mailing the URL.
+     If the number of changes is small (e.g., a modified Makefile) e-mailing a
+     context diff will do.  The e-mail address to be used is
+     <maintainer@vim.org>
+
+IV)  It is not allowed to remove this license from the distribution of the Vim
+     sources, parts of it or from a modified version.  You may use this
+     license for previous Vim releases instead of the license that they came
+     with, at your option.
+
+
+===============================================================================
+
+Visual Studio Code (language associations and glob matching) 1.151.0 (MIT)
+
+Source: https://github.com/microsoft/vscode
+Copyright: Microsoft Corporation
+Ported from:
+  - src/vs/base/common/glob.ts
+  - src/vs/editor/common/services/languagesAssociations.ts
+  - src/vs/workbench/services/language/common/languageService.ts
+Tersely files:
+  - src/project/vscode.rs
+
+MIT License
+
+Copyright (c) 2015 - present Microsoft Corporation
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -3519,7 +4124,7 @@ limitations under the License.
 
 ===============================================================================
 
-comrak 1.2.0
+comrak 1.4.0
 (BSD-2-Clause)
 
 Copyright (c) <year> <owner> 
@@ -3531,6 +4136,33 @@ Redistribution and use in source and binary forms, with or without modification,
 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+===============================================================================
+
+tree-sitter-cmake 0.7.6
+(MIT)
+
+ The MIT License (MIT)
+
+Copyright (c) 2025 Uy Ha
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ===============================================================================
 
@@ -3845,6 +4477,7 @@ DEALINGS IN THE SOFTWARE.
 
 heck 0.5.0
 unicode-normalization 0.1.26
+unicode-properties 0.1.5
 (MIT)
 
 Copyright (c) 2015 The Rust Project Developers
@@ -4233,6 +4866,32 @@ DEALINGS IN THE SOFTWARE.
 
 ===============================================================================
 
+tree-sitter-yaml 0.7.2
+(MIT)
+
+Copyright (c) 2024 tree-sitter-grammars contributors
+Copyright (c) 2019-2021 Ika
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
 fearless_simd_macros 0.1.0
 (MIT)
 
@@ -4545,6 +5204,33 @@ SOFTWARE.
 
 ===============================================================================
 
+tree-sitter-powershell 0.26.6
+(MIT)
+
+MIT License
+
+Copyright (c) 2023 Airbus CERT
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
 sentencex 0.1.37
 (MIT)
 
@@ -4627,11 +5313,16 @@ SOFTWARE.
 ===============================================================================
 
 tree-sitter-scss 1.0.0
+ra-ap-rustc_lexer 0.174.0
 tree-sitter-cpp 0.23.4
+tree-sitter-dockerfile-updated 0.2.0
 tree-sitter-java 0.23.5
-tree-sitter-kotlin-ng 1.1.0
+tree-sitter-julia 0.23.1
 tree-sitter-lua 0.5.0
+tree-sitter-objc 3.0.2
 tree-sitter-ruby 0.23.1
+tree-sitter-svelte-ng 1.0.2
+tree-sitter-toml-ng 0.7.0
 tree-sitter-typescript 0.23.2
 tree-sitter-zig 1.1.2
 windows-link 0.101.0
@@ -4821,6 +5512,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ===============================================================================
 
+pulldown-cmark 0.11.3
 pulldown-cmark 0.13.6
 (MIT)
 
@@ -5070,6 +5762,34 @@ SOFTWARE.
 
 ===============================================================================
 
+tree-sitter-php 0.25.2
+(MIT)
+
+The MIT License (MIT)
+
+Copyright (c) 2017 Josh Vera, GitHub
+Copyright (c) 2019 Max Brunsfeld, Amaan Qureshi, Christian Frøystad, Caleb White
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
 tree-sitter-swift 0.7.4
 (MIT)
 
@@ -5098,6 +5818,7 @@ THE SOFTWARE.
 ===============================================================================
 
 tree-sitter-bash 0.25.1
+tree-sitter-zsh 0.64.3
 (MIT)
 
 The MIT License (MIT)
@@ -5207,6 +5928,33 @@ SOFTWARE.
 
 ===============================================================================
 
+roxmltree 0.21.2
+(MIT)
+
+The MIT License (MIT)
+
+Copyright (c) 2018 Yevhenii Reizner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
 tree-sitter-swift 0.7.4
 (MIT)
 
@@ -5270,12 +6018,27 @@ DEALINGS IN THE SOFTWARE.
 
 ===============================================================================
 
-tree-sitter-javadoc 0.3.1
+tree-sitter-kotlin 0.4.0
 (MIT)
 
 The MIT License (MIT)
 
-Copyright (c) 2025 Robert Muir
+Copyright (c) 2019 fwcd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+===============================================================================
+
+jsonc-parser 0.34.2
+(MIT)
+
+The MIT License (MIT)
+
+Copyright (c) 2020 David Sherret
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -5306,6 +6069,51 @@ UNICODE LICENSE V3
 COPYRIGHT AND PERMISSION NOTICE
 
 Copyright © 1991-2023 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+===============================================================================
+
+unicode-properties 0.1.5
+(Unicode-3.0)
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
 
 NOTICE TO USER: Carefully read the following legal agreement. BY
 DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR

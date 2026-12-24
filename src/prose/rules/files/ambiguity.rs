@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: MIT
 
 use super::super::phrases::{Boundary, Entry, PhraseSpec, Phrases};
-use super::super::rule::{Examples, Meta, Reads, Rule};
-use crate::diagnostic::Severity;
+use super::super::rule::{Examples, Meta, Rule, RuleScope};
+use crate::outcome::diagnostic::{Explanation, Severity};
 
 pub(super) static AMBIGUITY: Rule = Rule {
     meta: Meta {
-        name: "Ambiguity",
+        name: "ambiguity",
         reports_as: None,
-        description: "An ambiguous shorthand, such as and/or, etc. or e.g.",
-        notes: &[
-            "Avoid ambiguous shorthand, open-ended lists, and Latin abbreviations.",
-            "Unlike vale-llm-slop, this rule does not flag slash-separated file paths.",
-            "The no-break space around the slash of `and/or` reads as white space.",
-            "`if applicable` is a finding of `EmptyQualifiers`, so this rule skips it.",
-        ],
-        message: "'%s' is ambiguous. Write out what it stands for, as the code shows it: the alternatives, the items or the condition. Ask for them if the code does not show them.",
-        level: Severity::Error,
-        reads: Reads::Default,
+        description: "A short form that leaves its meaning to the reader, such as `and/or`, `etc.` or `e.g.`.",
+        explanation: Explanation {
+            coverage: &[
+                "The rule reports `and/or`, `etc.`, `e.g.`, `i.e.`, `and so on`, and phrases such as `if necessary` and `as required`.",
+                "A path with a slash, such as `src/engine/main.rs`, is no finding.",
+                "`empty-qualifiers` reports `if applicable`, so this rule skips it.",
+            ],
+            reason: &[
+                "Such a short form leaves its meaning to the reader: which alternatives, which items or which condition.",
+            ],
+            resolution: &[
+                "- For `and/or`, name the alternatives, such as `a font, a recipe or both`.",
+                "- For `etc.` and `and so on`, name the remaining items, or introduce the list with `such as`.",
+                "- For `e.g.`, write `for example` or `such as`, and for `i.e.`, write `that is`.",
+                "- For `if necessary`, state the condition.",
+                "- If the code does not show the meaning, ask for it.",
+            ],
+        },
+        message: "State in full what '%s' means, such as the alternatives, the items, the condition or `for example`. Ask for the meaning if the code does not show it.",
+        severity: Severity::Error,
+        applies_to: RuleScope::All,
         examples: Examples {
             positive: &[
                 "Pass a font and/or a recipe.",

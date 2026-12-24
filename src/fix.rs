@@ -1,239 +1,286 @@
 // SPDX-License-Identifier: MIT
-//! This module computes and applies safe layout edits and unsafe term replacements.
+//! This module computes and applies the edits of the findings that have a fix.
+//! Examples are the blank for `marker-space`, the replacement for `terms` and the deletion for `empty-comment`.
+//! No edit changes where a sentence starts or ends, because only the author knows that.
 
-mod comments;
-mod markdown;
-mod reflow;
-mod terms;
+mod lines;
+mod rule_edits;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
 
+use rayon::prelude::*;
 use similar::TextDiff;
 
-use crate::config::{Config, Resolver};
-use crate::diagnostic::{Finding, PathFinding};
-use crate::diff::DiffAlgorithm;
-use crate::engine::{Reuse, Stdin, check_text_for_fix, run_for_fix};
-use crate::error::{Error, Result};
-use crate::util::{lines_with_starts, sorted_unique};
-use proseloot::{is_markdown, is_rst};
+use crate::check::engine::{CheckOutcome, Stdin, check_text, run_with_texts};
+use crate::infra::diff::DiffAlgorithm;
+use crate::outcome::diagnostic::{Finding, FixKind, PathFinding};
+use crate::outcome::error::{Error, Result};
+use crate::parse::{Parsed, Reading, parse};
+use crate::project::{File, Head, Project};
+use crate::rules::{Rule, Unreadable};
+use crate::text::position::{ByteOffset, SourceFile, raw_byte_range};
 
-use comments::comment_edits;
-use markdown::markdown_edits;
-use terms::term_edits;
+use lines::TextLines;
+use rule_edits::{empty_comment_edit, replacement_edit};
 
 // The cap stops two fixes that undo each other from looping forever.
 const FIX_ROUNDS: usize = 10;
 
-/// An `Edit` replaces the UTF-8 bytes in `start..end` of source text with `text`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FixMode {
+    SafeOnly,
+    IncludeUnsafe,
+}
+
+impl FixMode {
+    pub(crate) fn from_unsafe(include_unsafe: bool) -> Self {
+        if include_unsafe { Self::IncludeUnsafe } else { Self::SafeOnly }
+    }
+
+    pub(super) fn includes_unsafe(self) -> bool {
+        self == Self::IncludeUnsafe
+    }
+}
+
+/// An `Edit` replaces the UTF-8 bytes in `range` of a source file with `text`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Edit {
-    pub(crate) start: usize,
-    pub(crate) end: usize,
+    pub(crate) range: Range<ByteOffset<SourceFile>>,
     pub(crate) text: String,
 }
 
-/// A `Changed` holds the text of a file before and after the fixes.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Changed {
-    pub(crate) before: String,
-    pub(crate) after: String,
+pub(crate) struct FileChange {
+    pub(crate) old_text: String,
+    pub(crate) new_text: String,
 }
 
-/// A `FixOutcome` is the result of applying multi-round automated fixes across checked files.
+/// A `FixOutcome` is the result of applying multi-round fixes across checked files.
 pub(crate) struct FixOutcome {
     pub(crate) findings: Vec<PathFinding>,
-    pub(crate) changed: BTreeMap<String, Changed>,
+    pub(crate) changes: BTreeMap<String, FileChange>,
+    /// These are the identifiers of the languages that `[doc-formats]` does not name, in the files that the fix did not
+    /// change for that reason.
+    pub(crate) undeclared_languages: BTreeSet<&'static str>,
+    /// These are the paths of `CheckOutcome::unparsed_paths`.
+    pub(crate) unparsed_paths: BTreeSet<String>,
 }
 
-pub(super) struct ReflowContext<'a> {
-    pub(super) kind: &'a str,
-    pub(super) lines: &'a [&'a str],
-    pub(super) starts: &'a [usize],
-    pub(super) newline: &'a str,
-    pub(super) layout: &'a HashSet<usize>,
-    pub(super) config: &'a Config,
+/// Returns the languages of `DocFormatByLanguage::undeclared_languages` in `text`, the text of `file`.
+/// The fix must not change a file with such a language.
+/// The check reads each comment of such a language as a plain comment, which can be a wrong reading of a doc comment.
+/// A wrong reading damages nothing in a check, but a fix by it can change a name of code in a doc comment.
+fn undeclared_languages_of(file: &File, text: &str) -> BTreeSet<&'static str> {
+    file.kind.map(|kind| file.config.doc_formats.undeclared_languages(kind, text)).unwrap_or_default()
 }
 
-/// Computes edits for `found` in `text` at `path`, returning byte-indexed `Edit` entries.
-pub(crate) fn edits_of<'a>(
-    path: &str,
+/// Reports whether fixes must skip `file` with `text`.
+/// Tersely skips reStructuredText files and files containing languages omitted from `[doc-formats]`.
+fn skips_fixes(file: &File, text: &str) -> bool {
+    !undeclared_languages_of(file, text).is_empty() || file.kind.is_some_and(|kind| kind.reading == Reading::Rst)
+}
+
+/// Computes the edits that `fix_mode` allows for `findings`, the findings of `file` with the text `text`.
+fn edits_of<'a>(
+    file: &File,
     text: &str,
-    found: impl IntoIterator<Item = &'a Finding> + Clone,
-    config: &Config,
-    unsafe_fixes: bool,
+    findings: impl IntoIterator<Item = &'a Finding>,
+    fix_mode: FixMode,
 ) -> Vec<Edit> {
-    edits_from(path, text, found, config, unsafe_fixes, None)
+    let allowed_findings: Vec<&Finding> =
+        findings.into_iter().filter(|finding| finding.fix == FixKind::Safe || fix_mode.includes_unsafe()).collect();
+    finding_edits_of(file, text, &allowed_findings).into_iter().flatten().collect()
 }
 
-/// Computes the edits of `edits_of`, with what the check read from `text` if `reuse` holds it.
-fn edits_from<'a>(
-    path: &str,
-    text: &str,
-    found: impl IntoIterator<Item = &'a Finding> + Clone,
-    config: &Config,
-    unsafe_fixes: bool,
-    reuse: Option<Reuse>,
-) -> Vec<Edit> {
-    // Tersely reflows and compares the structure of Markdown only, so `--fix` leaves a reStructuredText file as it is.
-    if is_rst(&config.kind(path)) {
-        return Vec::new();
-    }
-    let layout: HashSet<usize> = found.clone().into_iter().filter(|f| f.is_layout()).map(|f| f.line).collect();
-    if layout.is_empty() && !unsafe_fixes {
-        return Vec::new();
-    }
-    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let (line_refs, starts) = lines_with_starts(text);
-
-    let mut edits = Vec::new();
-    if !layout.is_empty() {
-        let kind = config.kind(path);
-        let ctx = ReflowContext { kind: &kind, lines: &line_refs, starts: &starts, newline, layout: &layout, config };
-        if is_markdown(&kind) {
-            edits.extend(markdown_edits(&ctx, found.clone(), reuse));
-        } else {
-            edits.extend(comment_edits(&ctx, text, reuse));
-        }
-    }
-    if unsafe_fixes {
-        edits.extend(term_edits(text, &line_refs, &starts, found, config).into_iter().flatten());
-    }
-    edits
+/// Returns what the parse layer reads from `text`, the text of `file`, or `None` for a file that it does not read.
+fn parse_file(file: &File, text: &str) -> Option<Parsed> {
+    parse(file.key.as_str(), file.kind?, text, &file.config.parse_settings())
 }
 
-/// Computes the replacement of each finding in `found` that a `[terms]` alias covers, in the order of `found`.
-/// The entry of a finding that has no replacement to make is `None`.
-/// It splits the lines of `text` once for all of `found`, and not once for each finding.
-pub(crate) fn term_edits_of(text: &str, found: &[&Finding], config: &Config) -> Vec<Option<Edit>> {
-    let (lines, starts) = lines_with_starts(text);
-    term_edits(text, &lines, &starts, found.iter().copied(), config)
+/// Computes the edit of each finding in `findings` that has a fix, in the order of `findings`.
+/// When Tersely skips fixes for the file, each entry is `None`.
+/// When a finding produces no edit, its entry is also `None`.
+pub(crate) fn finding_edits_of(file: &File, text: &str, findings: &[&Finding]) -> Vec<Option<Edit>> {
+    if findings.is_empty() || skips_fixes(file, text) {
+        return vec![None; findings.len()];
+    }
+    let TextLines { lines, line_starts } = TextLines::of(text);
+    let parsed =
+        findings.iter().any(|finding| finding.rule_id == "empty-comment").then(|| parse_file(file, text)).flatten();
+    findings
+        .iter()
+        .map(|finding| match finding.fix {
+            FixKind::Safe | FixKind::Unsafe if finding.rule_id == "empty-comment" => {
+                parsed.as_ref().and_then(|parsed| empty_comment_edit(text, &lines, &line_starts, parsed, finding))
+            }
+            FixKind::Safe | FixKind::Unsafe => replacement_edit(&lines, &line_starts, finding),
+            FixKind::None => None,
+        })
+        .collect()
 }
 
-/// Applies `edits` to `text` in byte order after dropping the repeats, and skips an edit that overlaps an earlier one.
-pub(crate) fn apply(text: &str, edits: Vec<Edit>) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut at = 0;
-    for edit in sorted_unique(edits) {
-        if edit.start < at {
+/// Applies `edits` to `text` in byte order, and skips an edit that overlaps an earlier one.
+/// Each edit replaces at least one byte, so a repeat of an edit overlaps it.
+pub(crate) fn apply(text: &str, mut edits: Vec<Edit>) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut cursor = 0;
+    edits.sort_unstable_by(|a, b| (a.range.start, a.range.end, &a.text).cmp(&(b.range.start, b.range.end, &b.text)));
+    for edit in edits {
+        let Range { start, end } = raw_byte_range(&edit.range);
+        if start < cursor {
             continue;
         }
-        out.push_str(&text[at..edit.start]);
-        out.push_str(&edit.text);
-        at = edit.end;
+        result.push_str(&text[cursor..start]);
+        result.push_str(&edit.text);
+        cursor = end;
     }
-    out.push_str(&text[at..]);
-    out
+    result.push_str(&text[cursor..]);
+    result
 }
 
-/// Iteratively computes and applies automated edits across `paths` up to convergence.
+/// This struct is a file that one round of the fix reads, with its findings.
+struct FixTarget<'a> {
+    file: File,
+    text: String,
+    findings: &'a [PathFinding],
+}
+
+/// This struct is a file whose text one round of the fix changed.
+struct FixedFile {
+    path: String,
+    old_text: String,
+    new_text: String,
+}
+
+impl FixTarget<'_> {
+    /// Applies the edits of one round.
+    /// When the edits do not change the text, this function returns `None`.
+    fn fixed_file(self, fix_mode: FixMode) -> Option<FixedFile> {
+        let Self { file, text, findings } = self;
+        let edits = edits_of(&file, &text, findings.iter().map(|item| &item.finding), fix_mode);
+        let new_text = apply(&text, edits);
+        (new_text != text).then_some(FixedFile { path: file.key, old_text: text, new_text })
+    }
+}
+
+/// Applies the fixes to the files of `paths` in rounds until no text changes, for at most `FIX_ROUNDS` rounds.
 pub(crate) fn fix_all(
     root: &Path,
     paths: &[String],
-    resolver: &mut Resolver,
+    project: &mut Project,
     stdin: Option<&Stdin>,
-    unsafe_fixes: bool,
+    fix_mode: FixMode,
 ) -> Result<FixOutcome> {
-    fix_all_with_texts(root, paths, resolver, Stdin::buffers(stdin), unsafe_fixes)
+    fix_all_with_texts(root, paths, project, Stdin::buffers(stdin), fix_mode)
 }
 
 fn fix_all_with_texts(
     root: &Path,
     paths: &[String],
-    resolver: &mut Resolver,
-    mut current: BTreeMap<String, String>,
-    unsafe_fixes: bool,
+    project: &mut Project,
+    mut texts: BTreeMap<String, String>,
+    fix_mode: FixMode,
 ) -> Result<FixOutcome> {
-    let mut old: BTreeMap<String, String> = BTreeMap::new();
-    let mut checked = run_for_fix(root, paths, resolver, &current, true)?;
-    let mut found = std::mem::take(&mut checked.found);
-    // The first round fixes every file with findings, and then only the files that the last round changed.
-    let mut todo: Option<Vec<String>> = None;
+    let mut originals: BTreeMap<String, String> = BTreeMap::new();
+    let mut undeclared_languages = BTreeSet::new();
+    let CheckOutcome { mut findings, unparsed_paths, .. } = run_with_texts(root, paths, project, &texts)?;
+    // The first round fixes every file with findings.
+    // Each later round fixes only the files that the previous round changed.
+    let mut pending_paths: Option<Vec<String>> = None;
 
     for _ in 0..FIX_ROUNDS {
-        // `found` stays sorted by path.
+        // `findings` stays sorted by path.
         // Only the findings of a changed file can differ after a round.
-        let mut changed_paths: Vec<String> = Vec::new();
-        for group in found.chunk_by(|a, b| a.path == b.path) {
+        let mut targets: Vec<FixTarget<'_>> = Vec::new();
+        for group in findings.chunk_by(|a, b| a.path == b.path) {
             let path = &*group[0].path;
-            if todo.as_ref().is_some_and(|todo| todo.binary_search_by(|p| p.as_str().cmp(path)).is_err()) {
+            if pending_paths
+                .as_ref()
+                .is_some_and(|pending| pending.binary_search_by(|candidate| candidate.as_str().cmp(path)).is_err())
+            {
                 continue;
             }
-            let text = if let Some(in_mem) = current.get(path) {
-                in_mem.clone()
+            // The check did not read such a file, and the fix cannot read it either.
+            if group.iter().any(|item| item.finding.rule_id == Unreadable.id()) {
+                continue;
+            }
+            let text = if let Some(in_memory_text) = texts.get(path) {
+                in_memory_text.clone()
             } else {
                 let bytes = fs::read(root.join(path)).map_err(|err| Error::io(path, err))?;
                 String::from_utf8_lossy(&bytes).into_owned()
             };
-            let settings = resolver.for_path(path)?;
-            let edits = edits_from(
-                path,
-                &text,
-                group.iter().map(|f| &f.finding),
-                &settings,
-                unsafe_fixes,
-                checked.reuse.remove(path),
-            );
-            let new = apply(&text, edits);
-            if new != text {
-                old.entry(path.to_string()).or_insert(text);
-                current.insert(path.to_string(), new);
-                changed_paths.push(path.to_string());
+            let file = project.file(path, Head::Text(&text))?;
+            let languages = undeclared_languages_of(&file, &text);
+            if !languages.is_empty() {
+                undeclared_languages.extend(languages);
+                continue;
             }
+            targets.push(FixTarget { file, text, findings: group });
+        }
+        let fixed_files: Vec<FixedFile> =
+            targets.into_par_iter().filter_map(|target| target.fixed_file(fix_mode)).collect();
+        let changed_paths: Vec<String> = fixed_files.iter().map(|fixed_file| fixed_file.path.clone()).collect();
+        for FixedFile { path, old_text, new_text } in fixed_files {
+            originals.entry(path.clone()).or_insert(old_text);
+            texts.insert(path, new_text);
         }
         if changed_paths.is_empty() {
             break;
         }
-        let rechecked = run_for_fix(root, &changed_paths, resolver, &current, true)?;
-        found.retain(|f| changed_paths.binary_search_by(|p| p.as_str().cmp(&f.path)).is_err());
-        found.extend(rechecked.found);
-        checked.reuse.extend(rechecked.reuse);
-        found.sort();
-        todo = Some(changed_paths);
+        let recheck_outcome = run_with_texts(root, &changed_paths, project, &texts)?;
+        findings.retain(|item| changed_paths.binary_search_by(|candidate| candidate.as_str().cmp(&item.path)).is_err());
+        findings.extend(recheck_outcome.findings);
+        findings.sort();
+        pending_paths = Some(changed_paths);
     }
 
-    let changed = old
+    let changes = originals
         .into_iter()
-        .map(|(path, before)| {
-            let after = current.remove(&path).unwrap_or_default();
-            (path, Changed { before, after })
+        .map(|(path, old_text)| {
+            let new_text = texts.remove(&path).unwrap_or_default();
+            (path, FileChange { old_text, new_text })
         })
         .collect();
-    Ok(FixOutcome { findings: found, changed })
+    Ok(FixOutcome { findings, changes, undeclared_languages, unparsed_paths })
 }
 
-/// Iteratively computes and applies automated edits to one in-memory buffer up to convergence.
-pub(crate) fn fix_text(
-    path: &str,
-    text: &str,
-    settings: &Config,
-    unsafe_fixes: bool,
-) -> Result<(Vec<Finding>, String)> {
-    let mut current = text.to_string();
-    let (mut found, mut reuse) = check_text_for_fix(path, &current, settings, true)?;
+/// Applies the fixes to one in-memory buffer in rounds until the text stays the same, for at most `FIX_ROUNDS` rounds.
+/// Each round retains the kind of `file`.
+/// The rules of Vim read the first word of each line, also in a comment.
+/// So a fix of a comment can change the kind that these rules assign to the text.
+/// A project specifies such a kind with `associations`.
+pub(crate) fn fix_text(file: &File, text: &str, fix_mode: FixMode) -> Result<String> {
+    let mut current_text = text.to_string();
+    let mut findings = check_text(file, &current_text)?;
     for _ in 0..FIX_ROUNDS {
-        let edits = edits_from(path, &current, &found, settings, unsafe_fixes, reuse);
-        let next = apply(&current, edits);
-        if next == current {
+        let edits = edits_of(file, &current_text, &findings, fix_mode);
+        let next_text = apply(&current_text, edits);
+        if next_text == current_text {
             break;
         }
-        current = next;
-        (found, reuse) = check_text_for_fix(path, &current, settings, true)?;
+        current_text = next_text;
+        findings = check_text(file, &current_text)?;
     }
-    Ok((found, current))
+    Ok(current_text)
 }
 
-/// Renders unified diffs for all modified files in `changed`, each diffed by the algorithm that `algorithm_of` names.
-pub(crate) fn format_diff(changed: &BTreeMap<String, Changed>, algorithm_of: impl Fn(&str) -> DiffAlgorithm) -> String {
+/// Renders unified diffs for all modified files in `changes`, each diffed by the algorithm that `algorithm_of` names.
+#[expect(clippy::let_underscore_must_use, reason = "a write to a String cannot fail")]
+pub(crate) fn format_diff(
+    changes: &BTreeMap<String, FileChange>,
+    algorithm_of: impl Fn(&str) -> DiffAlgorithm,
+) -> String {
     let mut diff = String::new();
-    for (path, Changed { before, after }) in changed {
-        let old_lines: Vec<&str> = before.split_inclusive('\n').collect();
-        let new_lines: Vec<&str> = after.split_inclusive('\n').collect();
+    for (path, FileChange { old_text, new_text }) in changes {
+        let old_lines: Vec<&str> = old_text.split_inclusive('\n').collect();
+        let new_lines: Vec<&str> = new_text.split_inclusive('\n').collect();
         let text_diff = TextDiff::configure()
-            .algorithm(algorithm_of(path).algorithm())
+            .algorithm(algorithm_of(path).similar_algorithm())
             .newline_terminated(true)
             .diff_slices(&old_lines, &new_lines);
         let _ = write!(
@@ -248,73 +295,46 @@ pub(crate) fn format_diff(changed: &BTreeMap<String, Changed>, algorithm_of: imp
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::diagnostic::Severity;
-    use crate::engine::{markdown_findings, run_with_texts, source_findings};
-    use crate::prose::{Rules, findings};
-    use proseloot::{comment_format, read_code, read_markdown, read_segments};
+    use crate::settings::config::Config;
     use std::error::Error;
 
     #[test]
     fn apply_deduplicates_drops_overlaps_and_handles_utf8() -> std::result::Result<(), Box<dyn Error>> {
         let text = "Café audit and café.";
-        let start1 = "Café ".len();
-        let end1 = start1 + "audit".len();
-        let start2 = text.rfind("café").ok_or("missing lowercase café")?;
-        let end2 = start2 + "café".len();
+        let first_start = ByteOffset::new("Café ".len());
+        let first_end = first_start + "audit".len();
+        let second_start = ByteOffset::new(text.rfind("café").ok_or("missing lowercase café")?);
+        let second_end = second_start + "café".len();
         let edits = vec![
-            Edit { start: start1, end: end1, text: "check".to_string() },
-            Edit { start: start1, end: end1, text: "check".to_string() },
-            Edit { start: start1 + 1, end: end1, text: "skip".to_string() },
-            Edit { start: start2, end: end2, text: "coffee".to_string() },
+            Edit { range: first_start..first_end, text: "check".to_string() },
+            Edit { range: first_start..first_end, text: "check".to_string() },
+            Edit { range: first_start + 1..first_end, text: "skip".to_string() },
+            Edit { range: second_start..second_end, text: "coffee".to_string() },
         ];
         assert_eq!(apply(text, edits), "Café check and coffee.");
         Ok(())
     }
 
     #[test]
-    fn edits_of_reflows_comments_with_crlf_and_unicode() -> std::result::Result<(), Box<dyn Error>> {
-        let text = "int x;\r\n// Café holds\r\n// one entry. It works.\r\n";
-        let cfg = Config::default();
-        let source = read_code("a.cpp", text, &cfg.reading()).ok_or("expected C++ comments")?;
-        let view = read_segments(comment_format(), &source.classified.segments);
-        let alerts = findings(&view, &source.lines, &Rules::new(&cfg.terms)?);
-        let found = source_findings(&source, &view, &cfg, alerts);
-        let edits = edits_of("a.cpp", text, &found, &cfg, false);
-        let after = apply(text, edits);
-        assert_eq!(after, "int x;\r\n// Café holds one entry.\r\n// It works.\r\n");
+    fn edits_of_inserts_a_blank_with_crlf_and_unicode() -> std::result::Result<(), Box<dyn Error>> {
+        let text = "int x;\r\n//Café holds one entry. It works.\r\n";
+        let config = Config::for_tests();
+        let findings = check_text(&File::of("a.cpp", text, &config), text)?;
+        let edits = edits_of(&File::of("a.cpp", text, &config), text, &findings, FixMode::SafeOnly);
+        assert_eq!(apply(text, edits), "int x;\r\n// Café holds one entry. It works.\r\n");
         Ok(())
     }
 
     #[test]
-    fn edits_of_splits_markdown_sentences_with_unicode_and_unsafe_terms() -> std::result::Result<(), Box<dyn Error>> {
-        let text = "> - Café audit. **Parse** it.\r\n";
-        let mut terms = BTreeMap::new();
-        terms.insert("check".to_string(), vec!["audit".to_string()]);
-        let cfg = Config { terms, ..Config::default() };
-        let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let rules = Rules::new(&cfg.terms)?;
-        let mut view = read_markdown(&lines, &cfg.reading());
-        let alerts = findings(&view, &lines, &rules);
-        let found = markdown_findings(&lines, &mut view, alerts, &cfg);
-        let edits = edits_of("a.md", text, &found, &cfg, true);
-        let after = apply(text, edits);
-        assert_eq!(after, "> - Café audit.\r\n>   **Parse** it.\r\n");
-
-        let second_lines: Vec<String> = after.lines().map(str::to_string).collect();
-        let mut second_view = read_markdown(&second_lines, &cfg.reading());
-        let second_alerts = findings(&second_view, &second_lines, &rules);
-        let second_found = markdown_findings(&second_lines, &mut second_view, second_alerts, &cfg);
-        let second_edits = edits_of("a.md", &after, &second_found, &cfg, true);
-        let second_after = apply(&after, second_edits);
-        assert_eq!(second_after, "> - Café check.\r\n>   **Parse** it.\r\n");
-
-        let mut term_finding = Finding::new(1, "Terms", "replace", Severity::Warning, 10);
-        term_finding.length = 5;
-        term_finding.replacement = Some("check".to_string());
-        let safe_only = edits_of("a.md", text, &[term_finding.clone()], &cfg, false);
-        assert_eq!(safe_only, Vec::new());
-        let unsafe_ed = edits_of("a.md", text, &[term_finding], &cfg, true);
-        assert_eq!(apply(text, unsafe_ed), "> - Café check. **Parse** it.\r\n");
+    fn edits_of_replaces_a_term_only_as_an_unsafe_fix() -> std::result::Result<(), Box<dyn Error>> {
+        let text = "Café audit. `Parse` it.\r\n";
+        let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
+        let config = Config { terms, ..Config::for_tests() };
+        let file = File::of("a.md", text, &config);
+        let findings = check_text(&file, text)?;
+        assert_eq!(edits_of(&file, text, &findings, FixMode::SafeOnly), Vec::new());
+        let unsafe_edits = edits_of(&file, text, &findings, FixMode::IncludeUnsafe);
+        assert_eq!(apply(text, unsafe_edits), "Café check. `Parse` it.\r\n");
         Ok(())
     }
 
@@ -323,103 +343,81 @@ mod tests {
     -> std::result::Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
-        let cfg = Config { terms, ..Config::default() };
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
+        let config = Config { terms, ..Config::for_tests() };
+        let mut project = Project::new(dir.path().to_path_buf(), Some(config));
         let texts = BTreeMap::from([
-            ("a.md".to_string(), "- Run audit. Check output.\n".to_string()),
+            ("a.md".to_string(), "Run audit. Check output.\n".to_string()),
             ("b.md".to_string(), "Do not leave out a step.\n".to_string()),
             ("c.md".to_string(), "Run the check.\n".to_string()),
         ]);
         let paths: Vec<String> = texts.keys().cloned().collect();
-        let outcome = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts.clone(), true)?;
-        assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
+        let outcome = fix_all_with_texts(dir.path(), &paths, &mut project, texts.clone(), FixMode::IncludeUnsafe)?;
+        assert_eq!(outcome.changes.keys().collect::<Vec<_>>(), ["a.md"]);
 
-        let mut after = texts.clone();
-        after.insert("a.md".to_string(), outcome.changed["a.md"].after.clone());
-        let all = run_with_texts(dir.path(), &paths, &mut resolver, &after)?;
-        assert_eq!(outcome.findings, all);
-        assert!(outcome.findings.iter().any(|f| &*f.path == "b.md" && f.finding.rule == "PhrasalVerbs"));
+        let mut fixed_texts = texts.clone();
+        fixed_texts.insert("a.md".to_string(), outcome.changes["a.md"].new_text.clone());
+        let all_findings = run_with_texts(dir.path(), &paths, &mut project, &fixed_texts)?.findings;
+        assert_eq!(outcome.findings, all_findings);
+        assert!(outcome.findings.iter().any(|item| &*item.path == "b.md" && item.finding.rule_id == "phrasal-verbs"));
         Ok(())
     }
 
     #[test]
-    fn term_edits_of_gives_for_each_finding_the_edit_that_edits_of_gives_for_it_alone() {
-        let text = "Run an audit.\nThen the review.\nAn audit again.\n";
+    fn finding_edits_of_edits_each_finding_with_a_fix_in_a_file_that_the_fix_supports()
+    -> std::result::Result<(), Box<dyn Error>> {
+        let text =
+            "#Missing space.\n# TODO:Missing blank.\n# todo: Lowercase keyword.\n# Run the audit.\nx = 1\n#\ny = 2\n";
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
-        let cfg = Config { terms, ..Config::default() };
-        let finding = |line: usize, column: usize, length: usize, replacement: &str| {
-            let mut finding = Finding::new(line, "Terms", "replace", Severity::Warning, column);
-            finding.length = length;
-            finding.replacement = Some(replacement.to_string());
-            finding
-        };
-        // The second finding names a word that no alias covers.
-        let found = [finding(1, 8, 5, "check"), finding(2, 10, 6, "check"), finding(3, 4, 5, "check")];
-        let refs: Vec<&Finding> = found.iter().collect();
-        let each = term_edits_of(text, &refs, &cfg);
-        assert_eq!(each.iter().map(Option::is_some).collect::<Vec<_>>(), [true, false, true]);
+        let config = Config { terms, ..Config::for_tests() };
+        let file = File::of("a.py", text, &config);
+        let findings = check_text(&file, text)?;
+        let fixable: Vec<&Finding> = findings.iter().filter(|finding| finding.fix != FixKind::None).collect();
+        let rules: Vec<_> = fixable.iter().map(|finding| finding.rule_id).collect();
+        assert_eq!(rules, ["marker-space", "comment-annotation", "comment-annotation", "terms", "empty-comment"]);
+        assert!(finding_edits_of(&file, text, &fixable).iter().all(Option::is_some));
 
-        for (finding, edit) in found.iter().zip(each) {
-            let alone = edits_of("a.md", text, std::slice::from_ref(finding), &cfg, true);
-            assert_eq!(alone, edit.into_iter().collect::<Vec<_>>());
+        for skipped_file in [File::of("a.py", text, &Config::default()), File::of("a.rst", text, &config)] {
+            assert_eq!(finding_edits_of(&skipped_file, text, &fixable), vec![None; fixable.len()]);
         }
-    }
-
-    #[test]
-    fn fix_all_gives_the_same_outcome_when_it_runs_again() -> std::result::Result<(), Box<dyn Error>> {
-        let dir = tempfile::tempdir()?;
-        let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
-        let cfg = Config { terms, line_length: 80, ..Config::default() };
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
-        let trailing =
-            "x = 1  # a comment after the code stays on its line, however long it grows, so a fix cannot break it.";
-        let texts = BTreeMap::from([
-            ("a.md".to_string(), "- Run audit. Check output.\n".to_string()),
-            ("u.py".to_string(), format!("{trailing}\n")),
-        ]);
-        let paths: Vec<String> = texts.keys().cloned().collect();
-        let before = run_with_texts(dir.path(), &paths, &mut resolver, &texts)?;
-        assert!(before.iter().any(|f| &*f.path == "u.py" && f.finding.rule == "LineLength"));
-        let outcome = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts.clone(), true)?;
-        assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
-
-        let again = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts.clone(), true)?;
-        assert_eq!(again.findings, outcome.findings);
         Ok(())
     }
 
     #[test]
-    fn fix_all_converges_and_formats_unified_diff() -> std::result::Result<(), Box<dyn Error>> {
+    fn the_diff_of_fix_all_contains_the_changed_line() -> std::result::Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
-        let cfg = Config { terms, ..Config::default() };
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
-        let stdin = Stdin { path: "a.md".to_string(), text: "- Run audit. Check output.\n".to_string() };
-        let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut resolver, Some(&stdin), true)?;
-        assert_eq!(outcome.changed["a.md"].after, "- Run check.\n  Check output.\n");
-        let diff = format_diff(&outcome.changed, |_| DiffAlgorithm::Myers);
+        let config = Config { terms, ..Config::for_tests() };
+        let mut project = Project::new(dir.path().to_path_buf(), Some(config));
+        let stdin = Stdin { path: "a.md".to_string(), text: "Run audit. Check output.\n".to_string() };
+        let outcome = fix_all(dir.path(), &["a.md".to_string()], &mut project, Some(&stdin), FixMode::IncludeUnsafe)?;
+        assert_eq!(outcome.changes["a.md"].new_text, "Run check. Check output.\n");
+        let diff = format_diff(&outcome.changes, |_| DiffAlgorithm::Myers);
         assert!(diff.contains("--- a/a.md\n"));
         assert!(diff.contains("+++ b/a.md\n"));
-        assert!(diff.contains("+- Run check.\n"));
+        assert!(diff.contains("+Run check. Check output.\n"));
         Ok(())
     }
 
     fn one_diff(old: &str, new: &str) -> String {
         format_diff(
-            &BTreeMap::from([("f.txt".to_string(), Changed { before: old.to_string(), after: new.to_string() })]),
+            &BTreeMap::from([(
+                "f.txt".to_string(),
+                FileChange { old_text: old.to_string(), new_text: new.to_string() },
+            )]),
             |_| DiffAlgorithm::Myers,
         )
     }
 
     #[test]
     fn format_diff_diffs_each_file_by_the_algorithm_of_its_path() {
-        let pair = Changed { before: "0\n2\n1\n0\n3\n1\n1\n".to_string(), after: "3\n2\n0\n2\n2\n1\n".to_string() };
-        let by =
-            |path: &str, algorithm| format_diff(&BTreeMap::from([(path.to_string(), pair.clone())]), |_| algorithm);
-        let (myers, patience) = (by("a.txt", DiffAlgorithm::Myers), by("b.txt", DiffAlgorithm::Patience));
+        let change =
+            FileChange { old_text: "0\n2\n1\n0\n3\n1\n1\n".to_string(), new_text: "3\n2\n0\n2\n2\n1\n".to_string() };
+        let diff_with =
+            |path: &str, algorithm| format_diff(&BTreeMap::from([(path.to_string(), change.clone())]), |_| algorithm);
+        let (myers, patience) = (diff_with("a.txt", DiffAlgorithm::Myers), diff_with("b.txt", DiffAlgorithm::Patience));
         assert_ne!(myers, patience.replace("b.txt", "a.txt"));
 
-        let both = BTreeMap::from([("a.txt".to_string(), pair.clone()), ("b.txt".to_string(), pair.clone())]);
+        let both = BTreeMap::from([("a.txt".to_string(), change.clone()), ("b.txt".to_string(), change.clone())]);
         let mixed =
             format_diff(&both, |path| if path == "b.txt" { DiffAlgorithm::Patience } else { DiffAlgorithm::Myers });
         assert_eq!(mixed, format!("{myers}{patience}"));
@@ -469,14 +467,14 @@ mod tests {
     fn fix_leaves_a_restructuredtext_file_as_it_is() -> std::result::Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
         let terms = BTreeMap::from([("check".to_string(), vec!["audit".to_string()])]);
-        let cfg = Config { terms, line_length: 30, ..Config::default() };
-        let mut resolver = Resolver::new(dir.path().to_path_buf(), Some(cfg));
-        let rst = "Run audit. Check the output of the audit, which is long enough to break the line.\n";
+        let config = Config { terms, ..Config::for_tests() };
+        let mut project = Project::new(dir.path().to_path_buf(), Some(config));
+        let rst = "Run the audit.\n";
         let texts = BTreeMap::from([("a.rst".to_string(), rst.to_string()), ("a.md".to_string(), rst.to_string())]);
         let paths: Vec<String> = texts.keys().cloned().collect();
-        let outcome = fix_all_with_texts(dir.path(), &paths, &mut resolver, texts, true)?;
-        assert_eq!(outcome.changed.keys().collect::<Vec<_>>(), ["a.md"]);
-        assert!(outcome.findings.iter().any(|f| &*f.path == "a.rst" && f.finding.rule == "Terms"));
+        let outcome = fix_all_with_texts(dir.path(), &paths, &mut project, texts, FixMode::IncludeUnsafe)?;
+        assert_eq!(outcome.changes.keys().collect::<Vec<_>>(), ["a.md"]);
+        assert!(outcome.findings.iter().any(|item| &*item.path == "a.rst" && item.finding.rule_id == "terms"));
         Ok(())
     }
 }
